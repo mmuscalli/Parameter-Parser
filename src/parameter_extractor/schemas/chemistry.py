@@ -267,6 +267,9 @@ def _cell_number(text: str):
     return value * 10 ** int(m.group(2)) if m.group(2) else value
 
 
+_REFUSED = re.compile(r"table cell '(.+)' isn't a single number -- not read")
+
+
 def _cell_with_aside(text: str):
     """A number with a bracketed quantity in another unit beside it -> (number, note): '0.20 (106 h)' (Eder1992's
     Table 1, 2026-11-29: the yield and the time it was reached -- the yields were never read). Only a bracket
@@ -465,6 +468,12 @@ class ChemistryExtraction(BaseModel):
             else:
                 self.solutes.extend(table.entries())
         self.groups, self.tables = [], waiting    # kept once, in `solutes` (what's saved and replayed)
+        # a cell an earlier version refused ('0.20 (106 h)', saved with its text in the note): read by today's rules,
+        # so a rebuild or a replay gains what a rule learned since (2026-11-29: Eder1992's Asp-Asp yields)
+        for entry in self.solutes:
+            refused = _REFUSED.fullmatch(entry.conversion_note or "")
+            if entry.concentration_value is None and refused and (aside := _cell_with_aside(refused.group(1))):
+                entry.concentration_value, entry.conversion_note = aside
         return self
 
     def fill_grids(self, grids) -> List[str]:

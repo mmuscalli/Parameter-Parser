@@ -138,6 +138,11 @@ def test_number_parameter_answered_in_its_text():
     from parameter_extractor.schemas.chemistry import _cell_with_aside
     assert _cell_with_aside("0.20 (106 h)")[0] == 0.2 and _cell_with_aside("12 (25 °C)")[0] == 12
     assert _cell_with_aside("2.3 (0.4)") is None and _cell_with_aside("n.d. (5 h)") is None
+    from parameter_extractor.schemas.chemistry import ChemistryExtraction           # a saved answer from before the
+    saved = {"solutes": [{"name": "Asp-Asp", "role": "sampled", "phase": "aq", "concentration_value": None,  # rule:
+                          "concentration_unit_raw": "%", "quote": "q", "source": "Table 1", "confidence": "high",
+                          "conversion_note": "table cell '0.20 (106 h)' isn't a single number -- not read"}]}
+    assert ChemistryExtraction.model_validate(saved).solutes[0].concentration_value == 0.2      # read when loaded
     empty, problems = stage_values(spec, Item.model_validate(dict(col="initial_pH", v=0, q="", src="", c="low")))
     assert empty == {} and "an empty answer" in problems[0]          # 0 with no quote, source or note (2026-11-25)
     assert values(col="initial_pH", v=7.1, txt="7.1")[0] == {"initial_pH": 7.1}
