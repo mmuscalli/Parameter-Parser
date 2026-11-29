@@ -21,7 +21,7 @@ from typing import List, Optional
 import html
 
 from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl
-from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
     QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
@@ -452,10 +452,17 @@ class MainWindow(QMainWindow):
     def show_about(self) -> None:
         """The app's name, what it stands for and its version (2026-11-26: Parameter Extractor became RUMMAGED)."""
         from parameter_extractor import APP_FULL_NAME, APP_TITLE, __version__
-        QMessageBox.about(self, f"About {APP_TITLE}",
-                          f"<h3>{APP_TITLE}</h3><p>{APP_FULL_NAME}</p><p>Version {__version__}</p>"
-                          "<p style='color:gray'>Reads the papers you choose and fills a dataset with the values "
-                          "they report, for you to review. Formerly Parameter Extractor.</p>")
+        box = QMessageBox(self)
+        box.setWindowTitle(f"About {APP_TITLE}")
+        box.setTextFormat(Qt.TextFormat.RichText)
+        box.setText(f"<h3>{APP_TITLE}</h3><p>{APP_FULL_NAME}</p><p>Version {__version__}</p>"
+                    "<p style='color:gray'>Reads the papers you choose and fills a dataset with the values "
+                    "they report, for you to review. Formerly Parameter Extractor.</p>")
+        logo = QPixmap(str(Path(__file__).parent / "resources" / "logo.png"))   # the full logo (the icon: the box)
+        if not logo.isNull():
+            box.setIconPixmap(logo.scaled(200, 200, Qt.AspectRatioMode.KeepAspectRatio,
+                                          Qt.TransformationMode.SmoothTransformation))
+        box.exec()
 
     def show_getting_started(self) -> None:
         """The workflow, step by step (Help menu; also offered on first launch): gui/help_window.py."""
