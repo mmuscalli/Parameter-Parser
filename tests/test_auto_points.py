@@ -259,6 +259,27 @@ def test_riggi_figure_2_five_bar_panels():
                 (name, [round(g, 2) for g in got], ed.points_status.text())
 
 
+def test_unattended_reading_keeps_plots_of_results():
+    """Reading figures in an unattended run (2026-11-29, Mickey): a caption naming a picture asks nothing; a plot read
+    is added only when its values are results -- a sampled yield or concentration, or a yield / recovery under
+    another name -- not pH, a temperature calibration or a fluorescence signal."""
+    from parameter_extractor.pipeline import not_a_plot, plots_results
+    from parameter_extractor.schemas.figures import DigitizedFigure, DigitizedPanel, DigitizedPoint, DigitizedSeries
+    assert not_a_plot("Figure 1. Scheme of the flow reactor") == "Scheme" and not_a_plot("HPLC chromatograms of ...")
+    assert not_a_plot("Fig. 3. ESI mass spectra") and not not_a_plot("Fig. 2 Yields vs. temperature (TEMp)")
+    assert not not_a_plot("Figure 4. Plot of pH as a function of temperature")             # a plot (of no result)
+
+    def figure(column):
+        panel = DigitizedPanel()
+        panel.y.column = column
+        return DigitizedFigure(figure_id="Fig. 1", number=1, page=1, caption="", render_scale=2.0, page_image="",
+                               panels=[panel], series=[DigitizedSeries(label="a", points=[DigitizedPoint(px=1, py=2)])])
+    for column in ("sampled_Gly-Gly_aq_%yield", "sampled_Ala-Ala_aq_mM", "oligo_Phe_aq_%yield", "amino_acid_recovery_%"):
+        assert plots_results(figure(column)), column
+    for column in ("sampled_pH", "sampled_temperature_C", "ANS_fluorescence_intensity_475nm", ""):
+        assert not plots_results(figure(column)), column
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

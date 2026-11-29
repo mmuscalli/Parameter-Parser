@@ -124,3 +124,24 @@ PDFs, batch mode, the Must answer pack (43 columns); all arms scored against the
   label_values didn't read: a compound's name before the quantity. Fixed (0.6.23): a condition after a compound's
   name is read (not a concentration: 'Gly 0.0875 M' stays unread, as before); A2r recovers the four temperatures.
 - Still missed on every run: sampled_Asp-Asp (Eder1992, 8 values), cycle_number 0.56, initial_Phe 0.67.
+
+## The misses traced (2026-11-29): sampled_Asp-Asp, cycle_number, initial_Phe
+
+- **sampled_Asp-Asp (Eder1992, 0 of 8)**: Table 1's yields are printed '0.20 (106 h)' -- the yield and the time it
+  was reached. The chemistry step found all 13 (the name rules read 'Asp₂' as Asp-Asp) but the app refused each cell
+  as "not a single number". Fixed: a number with a bracketed quantity in another unit beside it is read (a bare
+  bracket, '2.3 (0.4)', may be an uncertainty and stays unread); a saved answer's refused cells are read again when
+  it's loaded, so a rebuild gains them. Rebuilt run: **8 of 8**.
+- **cycle_number (Bujdak1996, 0 of 4)**: the paper's 24 h wetting-drying cycles (tables in days: 1, 3, 5, 7) -- its
+  sets were planned as time series, and the wet-dry step's triggers ("wet-dry" in a set's name) never fired, so
+  no cycle values. Fixed: set names also match 'wetting-drying' / 'drying/wetting', and two mentions in the paper's
+  own text (references left out) start the step; the wet_dry module calculates cycle_number from the total time and
+  the cycle length when it comes out whole (formula `whole(duration_hr / cycle_duration_hr)`, a stated number kept).
+  The new trigger also starts the step on iqubal2017, shanker2012 and Huber1998, which mention such cycles only to say
+  none were used (about $0.01-0.03 each; the step answers 'not reported'). Not measured yet: those four papers need
+  the wet-dry step asked (a resume, about $0.5). truman2024's reference gains cycle_number 1-4 and 10 (checked).
+- **initial_Phe (Chen2007, Nooner1977)**: both papers give AMOUNTS (1 mmol, 0.75 mmol); the hand dataset has the
+  amounts in the mM column. Chen2007: the app's 50 mM (1 mmol in its stated volume) is the concentration.
+  Nooner1977: the volume is a range (0.8-1.0 mL), so the app doesn't guess a concentration -- the amounts wait in the
+  review as initial_Phe_aq_mmol. Not app errors; nothing changed.
+- No amino-acid-specific logic was missing: every cause was general (table cells, trigger words, a formula).

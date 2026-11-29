@@ -1836,6 +1836,36 @@ def _new_variable_flags(groups: List[VariableGroup]) -> List[Flag]:
     return flags
 
 
+# a caption naming one of these is a picture, not a plot of values: no suggestions are asked for it in an unattended
+# run (2026-11-29, Mickey: read the figures automatically, but well -- in the 60 P1 papers 98 of 236 figures were
+# schemes, chromatograms or spectra, each a $0.02 request; this skips 66 of them and no figure that was digitized)
+_NOT_A_PLOT = re.compile(r"\b(schemes?|schematic|chromatograms?|spectr(?:um|a)|micrographs?|photographs?|photos?|"
+                         r"structures? of|apparatus|set-?up|mechanisms?|diagrams?|electropherograms?|"
+                         r"reaction pathways?|proposed pathway|flow ?chart|drawing|illustration)\b", re.IGNORECASE)
+_NOT_A_PLOT_ACRONYMS = re.compile(r"\b(SEM|TEM|AFM|NMR|ESI|MALDI|FTIR|XRD)\b")
+
+
+def not_a_plot(caption: str) -> str:
+    """The word that shows a figure's caption describes a picture rather than a plot ('' when none does)."""
+    m = _NOT_A_PLOT.search(caption or "") or _NOT_A_PLOT_ACRONYMS.search(caption or "")
+    return m.group(0) if m else ""
+
+
+def plots_results(fig: DigitizedFigure) -> bool:
+    """A digitized figure whose points are results (a sampled value: a product's yield or concentration), not
+    conditions or calibrations -- the same test as the results check (_has_results). In the P1 run with plots read
+    automatically 123 of 275 figure rows had no result: pH against temperature, a temperature calibration ..."""
+    for series in fig.series:
+        panel = fig.panels[series.panel] if 0 <= series.panel < len(fig.panels) else None
+        column = series.y_column or (panel.y.column if panel is not None else "") or ""
+        # a sampled value, or a yield / recovery under another name ('oligo_Phe_aq_%yield', 'amino_acid_recovery_%')
+        result = (column.startswith(("sampled_", "total_sampled")) and column not in _SAMPLING_CONDITIONS) \
+            or re.search(r"yield|recover", column, re.IGNORECASE)
+        if result and series.points:
+            return True
+    return False
+
+
 def auto_digitize_figures(ex: "Extraction", only: Optional[set] = None) -> Tuple[List[DigitizedFigure], List[str]]:
     """Unattended runs with RunConfig.auto_digitize_figures (Mickey, 2026-11-03): suggestions for every figure of
     the paper itself (not the supplement's), kept when they parse cleanly (digitizing/auto_figure.py); `only`: just
@@ -1843,7 +1873,17 @@ def auto_digitize_figures(ex: "Extraction", only: Optional[set] = None) -> Tuple
     ids); why the others weren't is in ex.auto_figure_notes."""
     from parameter_extractor.digitizing.auto_figure import auto_digitize, figure_for
     wanted = [fig for fig in ex.figures if only is None or fig.figure_id in only]
-    figures = [fig for fig in wanted if not fig.supplement]
+    figures, pictures = [], []
+    for fig in wanted:
+        if fig.supplement:
+            continue
+        word = not_a_plot(getattr(fig, "caption", ""))
+        if word:                                     # a scheme, a chromatogram ...: nothing asked
+            ex.auto_figure_notes.append(f"{fig.figure_id}: its caption names a {word.lower()} -- not a plot of "
+                                        f"values, so no suggestions were asked (digitize it by hand if it is one)")
+            pictures.append(fig.figure_id)
+        else:
+            figures.append(fig)
 
     def one(fig):
         try:
@@ -1856,10 +1896,16 @@ def auto_digitize_figures(ex: "Extraction", only: Optional[set] = None) -> Tuple
     workers = max(1, min(len(figures), step_workers(ex.ctx.config))) if figures else 1
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="figure") as pool:
         outcomes = list(pool.map(one, figures))
-    digitized, skipped = [], [fig.figure_id for fig in wanted if fig.supplement]
+    digitized, skipped = [], [fig.figure_id for fig in wanted if fig.supplement] + pictures
+    results_only = packs.current().uses("results_check")
     for fig, (result, error) in zip(figures, outcomes):
         if error is not None:
             ex.auto_figure_notes.append(f"{fig.figure_id}: automatic digitizing failed ({error})")
+            skipped.append(fig.figure_id)
+        elif result.easy and results_only and not plots_results(result.figure):
+            # rows without a result value (pH against temperature, a calibration): not added unattended
+            ex.auto_figure_notes.append(f"{fig.figure_id}: read, but it plots no result values (no product's yield or "
+                                        f"concentration) -- not added; digitize it by hand if its values are wanted")
             skipped.append(fig.figure_id)
         elif result.easy:
             digitized.append(result.figure)
