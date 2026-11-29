@@ -6,7 +6,9 @@ The row plan names each set and row ('0.1 M glycine, 20 min, 2400 psi'; '150 C, 
 '[Gly]0 = 3e-4 M'). Local, no model:
 - `label_quantities(label)`: the quantities in a label, read with the app's unit table (units.py), each with its kind
   (dimension: temperature, time, pressure, concentration, ..., or pH) and, for a concentration, the compound it names
-  ('0.1 M glycine', '[Gly]0 = 3e-4 M'). Other words after a quantity ('24 h wet-dry cycles') may change what it is:
+  ('0.1 M glycine', '[Gly]0 = 3e-4 M'). A condition may follow a compound's name ('Gly-Gly 240 °C', 'glycine at
+  240 °C'; not a concentration: 'Gly 0.0875 M' stays unread); other leading words may change what a quantity is
+  ('quench 5 °C'): skipped. Other words after a quantity ('24 h wet-dry cycles') may change what it is:
   skipped. A kind given twice in one label ('25/300 C', two temperatures) is skipped --
   ambiguous.
 - A row's quantities come from its sample label, then its set label for kinds the sample label doesn't give.
@@ -70,9 +72,25 @@ def label_quantities(label: str) -> List[LabelQuantity]:
                 if q is not None:
                     name, text, tail = " ".join(words[k:]), " ".join(words[:k]), True
                     break
+        lead = ""
+        if q is None:                                               # 'Gly-Gly 240 °C': a compound, then a quantity
+            # (2026-11-29, faisal2005's sets 'Gly-Gly 240 °C, 20 MPa': the temperature was never read). Only a
+            # compound's name (and 'at') may come first: other words ('quench 5 °C', 'dry 80 °C') change what it is
+            words = text.split()
+            for k in range(1, min(4, len(words))):
+                head = " ".join(words[:k])
+                if re.search(r"\d", head):
+                    break
+                compound = _compound(re.sub(r"\s+at$", "", head, flags=re.IGNORECASE))
+                q = parse_quantity(" ".join(words[k:])) if compound else None
+                if q is not None:
+                    lead, text = compound, " ".join(words[k:])
+                    break
         if q is None:
             continue
         kind = dimension_of(q[1])
+        if lead and kind == "concentration":
+            continue                    # 'Gly 0.0875 M' (truman2024): not read -- only conditions after a compound
         # words after a quantity can change what it is ('24 h wet-dry cycles': one cycle, not the duration): kept
         # only for a concentration they name the compound of
         if tail and not (kind == "concentration" and _compound(name)):
