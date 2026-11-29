@@ -18,7 +18,7 @@ screening tool, never a gate in the pipeline.
 
 Front ends: a PySide6 window (`parameter-extractor-gui`), a command line (`parameter-extract`), and PyInstaller
 builds for macOS (`dist/RUMMAGED.app`, `dist/RUMMAGED Dev.app`; unsigned; signing, notarization and the Windows build are deferred by Mickey; don't start them).
-Version: `parameter_extractor.__version__` (0.6.20, tag `v0.6.20`, on branch levels-and-facets), the one place it is set.
+Version: `parameter_extractor.__version__` (0.6.21, tag `v0.6.21`, on branch levels-and-facets), the one place it is set.
 
 ## Map of the code (`src/parameter_extractor/`, ~36K lines)
 
@@ -161,8 +161,8 @@ Search `docs/history/` for the details and the measurements behind each.
 - **Name**: the app is RUMMAGED (`APP_TITLE`, `APP_FULL_NAME` in `parameter_extractor/__init__.py`). Stored names keep
   "Parameter Extractor" so nothing is lost: the data folder (`registry.APP_NAME`), QSettings, keychain entries, the
   signing identity, the bundle id, `~/Documents/Parameter Extractor`, the package and the command-line tools.
-  The icon comes from `packaging/icons/source/logo.png` (and `logo_small.png` for 64 px and under) via
-  `scripts/make_icons.py` (all icon files at once).
+  The app icon is `packaging/icons/source/logo_small.png` at every size (the Dock shows it); the full `logo.png` is
+  in Help > About. `scripts/make_icons.py` writes all icon files at once.
 - **Wording**: the user-facing term is "data pack" (code and prompts keep "pack" / "research area"). A *step* is one
   model request per paper (built-in = code; configurable = JSON spec; the code still says "stage"); a *calculation*
   is local and free; a *module* is shared and linked by reference, never copied (`pack_modules.migrate_copies`).
@@ -255,6 +255,6 @@ estimates, local-model speed-ups, ...) and their status: `docs/improvement_sugge
   when present, so "Always Allow" survives a rebuild.
 - Branches: `main` (on GitHub since 2026-11-11) and `flexible-variables`, both at the same commit; keep them
   together until Mickey retires `flexible-variables`. Tags: `v0.2-figure-digitizer`,
-  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`. Tag a state whenever both apps are built for use.
+  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`. Tag a state whenever both apps are built for use.
 - Backups: full project archive `../Backups/EORE_Data_Project_FULL_BACKUP_20261012_030042.tar` (before this
   pipeline); dated `runs/` archives from `scripts/backup_runs.py` in `../Backups/`.
