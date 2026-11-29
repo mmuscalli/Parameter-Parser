@@ -91,22 +91,31 @@ def test_figure_suggestions_are_requested_together():
         easy = plan != "Fig. 3"
         return SimpleNamespace(easy=easy, figure=plan, reasons=[] if easy else ["no axes"])
 
-    figs = [SimpleNamespace(figure_id=f"Fig. {i}", supplement=False) for i in range(1, 7)]
-    figs.append(SimpleNamespace(figure_id="Fig. S1", supplement=True))
+    figs = [SimpleNamespace(figure_id=f"Fig. {i}", supplement=False, caption=f"Fig. {i} Yields vs time")
+            for i in range(1, 7)]
+    figs.append(SimpleNamespace(figure_id="Fig. S1", supplement=True, caption=""))
+    # a picture by its caption: no suggestions asked (2026-11-29)
+    figs.append(SimpleNamespace(figure_id="Fig. 7", supplement=False, caption="Fig. 7 Scheme of the reactor"))
     ex = SimpleNamespace(figures=figs, auto_figure_notes=[],
                          ctx=SimpleNamespace(config=RunConfig.from_settings(api_key="x", batch_mode=True)))
-    with patch.object(pipeline, "plan_figure", slow_plan), patch.object(auto_figure, "auto_digitize", fake_auto), \
-            patch.object(auto_figure, "figure_for", lambda f: f):
+    asked = []
+    with patch.object(pipeline, "plan_figure", lambda ex, fig: (asked.append(fig.figure_id), slow_plan(ex, fig))[1]), \
+            patch.object(auto_figure, "auto_digitize", fake_auto), patch.object(auto_figure, "figure_for", lambda f: f), \
+            patch.object(pipeline, "plots_results", lambda fig: fig != "Fig. 6"):   # Fig. 6: pH against temperature
         start = time.time()
         digitized, skipped = pipeline.auto_digitize_figures(ex)
         took = time.time() - start
     assert peak[0] == 6 and took < 0.6, (peak[0], took)                       # all six together, not 1.2 s
-    assert digitized == ["Fig. 1", "Fig. 2", "Fig. 4", "Fig. 5", "Fig. 6"]   # figure order kept
-    assert skipped == ["Fig. S1", "Fig. 3"] and ex.auto_figure_notes == ["Fig. 3: no axes"]
+    assert "Fig. 7" not in asked                                               # the scheme: nothing asked
+    assert digitized == ["Fig. 1", "Fig. 2", "Fig. 4", "Fig. 5"]             # figure order kept
+    assert skipped == ["Fig. S1", "Fig. 7", "Fig. 3", "Fig. 6"]
+    assert ex.auto_figure_notes[0].startswith("Fig. 7: its caption names a scheme") and "Fig. 3: no axes" in \
+        ex.auto_figure_notes and any(n.startswith("Fig. 6: read, but it plots no result values")
+                                     for n in ex.auto_figure_notes)
     ex.ctx.config = RunConfig.from_settings(api_key="x")                      # direct: the profile's cap
     ex.ctx.config.max_parallel_stages, peak[0], ex.auto_figure_notes = 2, 0, []
     with patch.object(pipeline, "plan_figure", slow_plan), patch.object(auto_figure, "auto_digitize", fake_auto), \
-            patch.object(auto_figure, "figure_for", lambda f: f):
+            patch.object(auto_figure, "figure_for", lambda f: f), patch.object(pipeline, "plots_results", lambda f: True):
         pipeline.auto_digitize_figures(ex)
     assert peak[0] == 2
 
