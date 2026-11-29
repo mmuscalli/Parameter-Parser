@@ -348,6 +348,20 @@ def calibrate_axis(gray: np.ndarray, frame: Frame, side: str, labels: List[float
     horizontal_axis = side in ("bottom", "top")
     line_pos = {"bottom": frame.bottom, "top": frame.top, "left": frame.left, "right": frame.right}[side]
     paired = _pair_with_text(horizontal_axis, line_pos, frame, text_numbers)
+    if paired is None and text_numbers:
+        # numbers read from the image sit a little off their places (Imai1999 Fig. 2A: '20' 13 px from its tick, so
+        # 10, 20, 30 weren't evenly spaced): each moved onto the tick mark next to it, when there is one close by
+        marks = find_ticks(gray, frame, side)
+        if len(marks) >= 2:
+            reach = max(12.0, 0.3 * float(np.median(np.diff(sorted(marks)))))
+
+            def snapped(cx, cy):
+                along = cx if horizontal_axis else cy
+                near = min(marks, key=lambda t: abs(t - along))
+                return near if abs(near - along) <= reach else along
+            moved = [((snapped(cx, cy), cy) if horizontal_axis else (cx, snapped(cx, cy))) + (v,)
+                     for cx, cy, v in text_numbers]
+            paired = _pair_with_text(horizontal_axis, line_pos, frame, moved)
     if paired is None and not horizontal_axis and frame.gridlines and len(labels) >= 2:
         paired = _pair_with_gridlines(frame.gridlines, labels)
     if paired is None:
@@ -593,6 +607,35 @@ def _line_near(gray: np.ndarray, vertical: bool, lo: float, hi: float, a: float,
     return None
 
 
+def _line_end(gray: np.ndarray, vertical: bool, pos: float, start: float, step: int, ink: int = BOX_INK,
+              gap: int = GAP_FILL) -> float:
+    """Where an axis line drawn at `pos` (x of a vertical line, y of a horizontal one) ends, walking from `start` in
+    `step` (+1 / -1) while there is ink within 2 px of it; gaps up to `gap` px (a tick label's gap, a scan) bridged."""
+    h, w = gray.shape
+    p = int(round(pos))
+    limit = (h if vertical else w) - 1
+    k, last, missed = int(round(start)), int(round(start)), 0
+    while 0 <= k <= limit and missed <= gap:
+        band = gray[k, max(p - 2, 0):p + 3] if vertical else gray[max(p - 2, 0):p + 3, k]
+        if band.size and band.min() < ink:
+            last, missed = k, 0
+        else:
+            missed += 1
+        k += step
+    return float(last)
+
+
+def _ink_near(gray: np.ndarray, vertical: bool, pos: float, at: float, ink: int = BOX_INK, reach: int = 3) -> bool:
+    """An axis line drawn at `pos` has ink within `reach` px of `at` along it."""
+    h, w = gray.shape
+    p, a = int(round(pos)), int(round(at))
+    if vertical:
+        block = gray[max(a - reach, 0):a + reach + 1, max(p - 2, 0):p + 3]
+    else:
+        block = gray[max(p - 2, 0):p + 3, max(a - reach, 0):a + reach + 1]
+    return bool(block.size) and bool(block.min() < ink)
+
+
 def number_frames(gray: np.ndarray, text_numbers: Sequence[Tuple[float, float, float]]) -> List[Frame]:
     """Plot frames found from their numbers: an x axis' row of numbers below the end of a y axis' column of numbers,
     the column to the left of the row's start. The axis lines are looked for between them (scanned and faint plots
@@ -629,6 +672,18 @@ def number_frames(gray: np.ndarray, text_numbers: Sequence[Tuple[float, float, f
         # (from just inside the last numbers: a box often ends at the last tick)
         right = _line_near(gray, True, x_hi - 6, beyond_x, y_top, y_low, share_min=0.8, ink=BOX_INK)
         top = _line_near(gray, False, above_y, y_top + 6, x_lo, x_hi, from_hi=True, share_min=0.8, ink=BOX_INK)
+        # where the axis lines themselves end (2026-11-29, Alargov2002 Fig. 6: 20, 25 and 30 weren't read, so the
+        # numbers ended at 15 while the y axis line runs on to 30): a found axis line reaching past the last number
+        # sets the frame's side there
+        # (where the axis line ends, the plot ends: a side found so counts as found -- the frame isn't a guess)
+        # (walked from the last number read, where the axis is known to be -- an axis line can be broken lower down:
+        # Yoshiaki2000 Fig. 5B; only where the line is there at that number)
+        # (scanned axis lines break often: gaps up to 14 px bridged; a line ending AT its last number ends the plot
+        # there too -- the top corner, its box line hidden behind a legend: Yoshiaki2000 Fig. 5B)
+        if top is None and left is not None and _ink_near(gray, True, left, y_top):
+            top = _line_end(gray, True, left, y_top, -1, gap=14)
+        if right is None and bottom is not None and _ink_near(gray, False, bottom, x_hi):
+            right = _line_end(gray, False, bottom, x_hi, +1, gap=14)
         frames.append(Frame(left=left, right=right if right is not None else x_hi + 0.1 * x_span,
                             top=top if top is not None else y_top - 0.06 * y_span, bottom=bottom,
                             has_right_axis=right is not None, has_top_axis=top is not None, from_numbers=True))
@@ -647,7 +702,11 @@ def with_number_frames(frames: List[Frame], gray: np.ndarray,
     def encloses(f: Frame, n: Frame) -> bool:
         return f.left - 5 <= n.left and n.right <= f.right + 5 and f.top - 5 <= n.top and n.bottom < f.bottom - 15
 
-    kept = [f for f in frames if not any(encloses(f, n) for n in from_numbers)]
+    def inside(f: Frame, n: Frame) -> bool:          # a legend's box, or part of the plot found as a frame
+        return n.left - 5 <= f.left and f.right <= n.right + 5 and n.top - 5 <= f.top and f.bottom <= n.bottom + 5 \
+            and (f.right - f.left) * (f.bottom - f.top) < 0.9 * (n.right - n.left) * (n.bottom - n.top)
+
+    kept = [f for f in frames if not any(encloses(f, n) or inside(f, n) for n in from_numbers)]
     added = [n for n in from_numbers if not any(_overlap(n, f) for f in kept)]
     return sorted(kept + added, key=lambda f: (f.top, f.left))
 

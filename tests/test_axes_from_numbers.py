@@ -85,10 +85,16 @@ def test_a_frame_is_read_from_its_numbers_and_its_box():
     assert (y1, w1, y2, w2) == (400, 0.0, 160, 3.0)
 
 
-def test_without_a_box_the_frame_is_marked_estimated():
+def test_without_a_box_the_frame_ends_where_its_axis_lines_end():
+    """No box: the plot ends where its axis lines end -- the y axis runs on to y = 50, past its last number (3, at
+    y = 160); the frame isn't a guess (2026-11-29: was 'estimated', ending a little past the last number, and points
+    beyond it were missed: Alargov2002 Fig. 6, read to 15 of 30). (Walked from the last number, so a break lower
+    down -- this axis is broken every few pixels -- doesn't stop it.) A plot with neither a box nor whole axis
+    lines (numbers only) is still marked estimated: tests below."""
     gray, numbers = _plot(box=False)
     f = number_frames(gray, numbers)[0]
-    assert f.from_numbers and not f.has_top_axis and not f.has_right_axis
+    assert f.from_numbers and f.has_top_axis and abs(f.top - 50) <= 3, f
+    assert f.has_right_axis and abs(f.right - 600) <= 3, f        # the x axis ends at its last number: so does the plot
 
 
 def test_a_box_around_the_figure_is_not_the_plot():
