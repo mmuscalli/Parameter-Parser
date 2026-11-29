@@ -67,6 +67,12 @@
    "folders": [
     "/Users/mickeymuscalli/Documents/Parameter Extractor/controlled_test_20261129/standard/queue_20261129-164942"
    ]
+  },
+  "A2f": {
+   "label": "Standard, Nov 29 answers, rebuilt with the trace fixes (35 papers; 4 need the wet-dry step)",
+   "folders": [
+    "/Users/mickeymuscalli/Documents/Parameter Extractor/controlled_test_20261129/standard/queue_20261129-172830"
+   ]
   }
  },
  "model_standard": [
