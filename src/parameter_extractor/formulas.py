@@ -15,6 +15,8 @@ The expression language -- parsed with Python's `ast` and evaluated by a whiteli
   numbers          2, 0.5, 1e-3; constants pi, e
   arithmetic       + - * / ** and parentheses; comparisons < <= > >= == != ; and, or, not
   functions        abs, min, max, round(x, digits), sqrt, exp, ln, log10
+                   whole(x)                 x when it's a whole number (to 1e-6), else missing: counts from a
+                                            ratio (2026-11-29: cycle_number = whole(duration_hr / cycle_duration_hr))
                    first(a, b, ...)         the first value that's there (e.g. first(measured_T, set_T))
                    ifelse(test, a, b)       a when test is true, else b
                    sum_of("regex"), mean_of, max_of, min_of, count_of
@@ -60,7 +62,7 @@ class FormulaError(ValueError):
 _BACKTICK = re.compile(r"`([^`]+)`")
 _SERIES = {"series_max", "series_min", "series_sum", "series_mean", "series_count"}
 SERIES = "\x00series"          # a row's values: its experiment series' rows' values, for the series_ functions
-_FUNCTIONS = {"abs", "min", "max", "round", "sqrt", "exp", "ln", "log10", "first", "ifelse",
+_FUNCTIONS = {"abs", "min", "max", "round", "whole", "sqrt", "exp", "ln", "log10", "first", "ifelse",
               "sum_of", "mean_of", "max_of", "min_of", "count_of", "col"} | _SERIES
 _AGGREGATES = {"sum_of", "mean_of", "max_of", "min_of", "count_of"}
 _CONSTANTS = {"pi": math.pi, "e": math.e}
@@ -74,6 +76,7 @@ FUNCTION_HELP = [            # (what to write, what it does): the editor's refer
     ("abs(x)", "absolute value"),
     ("min(a, b, ...)   max(a, b, ...)", "smallest, largest"),
     ("round(x, digits)", "rounded to that many decimals"),
+    ("whole(x)", "x when it's a whole number, else nothing (e.g. whole(duration_hr / cycle_duration_hr))"),
     ("sqrt(x)   exp(x)", "square root, e to the power x"),
     ("ln(x)   log10(x)", "natural, base-10 logarithm"),
     ("first(a, b, ...)", "the first value that's there"),
@@ -291,6 +294,8 @@ def _eval(node, values):
             return MISSING
         if name == "round":
             return float(round(args[0], int(args[1]) if len(args) > 1 else 0))
+        if name == "whole":
+            return float(round(args[0])) if abs(args[0] - round(args[0])) < 1e-6 else MISSING
         fn = {"abs": abs, "min": min, "max": max, "sqrt": math.sqrt, "exp": math.exp, "ln": math.log,
               "log10": math.log10}[name]
         return float(fn(*args))

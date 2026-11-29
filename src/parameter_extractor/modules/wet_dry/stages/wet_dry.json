@@ -7,7 +7,9 @@
   "system_prompt": "Extract wet-dry cycling conditions. Report only what the paper states.",
   "trigger": {
     "set_types": ["Evaporation Cycle"],
-    "set_patterns": ["\\b(wet|dry)\\s*[-\u2013\u2212/]\\s*(dry|wet)\\b", "dehydration[-\u2013\u2212 ]rehydration", "evaporation cycl"]
+    "set_patterns": ["\\b(wet(ting)?|dry(ing)?)\\s*[-\u2013\u2212/]\\s*(dry(ing)?|wet(ting)?)\\b", "dehydration[-\u2013\u2212 ]rehydration", "evaporation cycl"],
+    "keywords": ["wet-dry", "wet/dry", "dry-wet", "wetting-drying", "wetting/drying", "drying-wetting", "drying/wetting", "wetting and drying", "drying and wetting", "dehydration-rehydration", "hydration-dehydration", "evaporation cycle", "drying cycle"],
+    "min_hits": 2
   },
   "per": "sample",
   "set_word": "cycling",

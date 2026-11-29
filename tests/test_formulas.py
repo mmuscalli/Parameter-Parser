@@ -19,6 +19,19 @@ from parameter_extractor import packs
 from parameter_extractor.formulas import MISSING, FormulaError, apply_formulas, evaluate, formula_flags, parse
 
 
+
+def test_whole_numbers_and_the_cycle_formula():
+    """whole(x): a count from a ratio, only when it comes out whole (2026-11-29: the wet_dry module's cycle_number from
+    the total time and the cycle length -- Bujdak1996's days of 24 h cycles)."""
+    from parameter_extractor.formulas import MISSING, evaluate
+    assert evaluate("whole(duration_hr / cycle_duration_hr)", {"duration_hr": 72.0, "cycle_duration_hr": 24.0}) == 3
+    assert evaluate("whole(duration_hr / cycle_duration_hr)", {"duration_hr": 36.0, "cycle_duration_hr": 24.0}) \
+        is MISSING
+    from parameter_extractor import modules
+    formula = next(f for f in modules.available()["wet_dry"].manifest.formulas if f["column"] == "cycle_number")
+    assert formula.get("if_present") == "keep"                       # a cycle number the paper gives is kept
+
+
 def test_expressions():
     v = {"temperature_C": 80, "sampled_Gly-Gly_aq_%yield": 2.5, "sampled_Gly-Gly-Gly_aq_%yield": 0.5, "pH": 6,
          "note": "detected", "zero": 0}
