@@ -206,3 +206,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - The Map's title beside its headings; one-line headings with their explanation on a click (2026-11-26, Mickey)
 - The RUMMAGED icon (2026-11-29, Mickey)
 - levels-and-facets merged into main; flexible-variables retired (2026-11-29, Mickey)
+- Controlled test, run 2; a condition after a compound's name in a row label (2026-11-29, Mickey)

@@ -599,6 +599,10 @@ def test_row_labels_checked_and_filled_for_every_kind_of_quantity():
     assert kinds("25/300 C") == [] and kinds("100 °C and 200 °C") == [] and kinds("T series") == []
     assert kinds("0.1 M") == [("concentration", "")]              # no compound named: matches no column
     assert kinds("Gly 0.0875 M, 130 C, pH 9.8, 24 h wet-dry cycles") == [("temperature", ""), ("pH", "")]  # truman2024
+    # a condition after a compound's name (faisal2005's sets, 2026-11-29); other leading words still skip it
+    assert kinds("Gly-Gly 240 °C, 20 MPa") == [("temperature", ""), ("pressure", "")]
+    assert kinds("glycine at 240 °C") == [("temperature", "")]
+    assert kinds("quench 5 °C") == [] and kinds("dry 80 °C") == [] and kinds("Gly 10 mM") == []
     plan = StructurePlan.model_validate({"paper_id": "p", "n_rows": 3, "experiment_sets": [{
         "set_label": "2400 psi, 150 C", "set_type": "Independent", "varies": "time", "src": "Results",
         "samples": [{"sample_label": "0.1 M glycine, 20 min"}, {"sample_label": "t = 40 min"},

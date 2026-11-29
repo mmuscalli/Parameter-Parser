@@ -103,3 +103,24 @@ written as pH 0.0 (Sakata2014, Rode1990). Such an entry is now left out and said
 already was.
 
 With the scorer's final rules, the main run's hand recall on the 39 papers: A0 0.864, **A1 0.893**, B0 0.884, B1 0.880.
+
+## Run 2 (2026-11-29, 0.6.22; hand dataset PaperDataTemplate_Nov29_2026.csv), `run_20261129.json` -> `run_20261129/`
+
+Mickey's Nov 29 hand data puts the 33 day-valued duration_hr of Halmann1968 and Rabinowitz1978 in hours. Same 39
+PDFs, batch mode, the Must answer pack (43 columns); all arms scored against the Nov 29 hand data.
+
+| Arm | Cost | Hand recall (991 printed values, 35 papers) | Agreement | MS recall (525, 11 papers) |
+|---|---|---|---|---|
+| A0 Standard, 0.6.0 (Nov 20) | $4.22 | 0.876 | 0.872 | 0.943 |
+| A1 Standard, 0.6.11 (Nov 25) | $4.67 | 0.905 | 0.876 | 0.970 |
+| A2 Standard, 0.6.22 (Nov 29) | $4.69 | 0.899 | 0.874 | 0.952 |
+| A2r: A2 rebuilt with the label fix (no cost) | -- | **0.904** | 0.875 | 0.952 |
+
+- duration_hr 0.81 -> **0.92** on every arm (the hand fix); initial_pH 0.72 / 0.76 / 0.78 (A0 / A1 / A2).
+- A1 and A2 are the same within a run's variation (one repeat measured 2026-11-24 varies by about this much):
+  A2 gained iqubal2017's solid materials and lost kumar2012's; Chung1971 one Gly-Gly yield.
+- faisal2005: the conditions step left out the per-set temperatures (its Must answer said 'reported', so a
+  parameter_check flag named it). They were in the row plan's set labels ('Gly-Gly 240 °C, 20 MPa'), which
+  label_values didn't read: a compound's name before the quantity. Fixed (0.6.23): a condition after a compound's
+  name is read (not a concentration: 'Gly 0.0875 M' stays unread, as before); A2r recovers the four temperatures.
+- Still missed on every run: sampled_Asp-Asp (Eder1992, 8 values), cycle_number 0.56, initial_Phe 0.67.
