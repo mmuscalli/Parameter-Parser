@@ -267,6 +267,23 @@ def _cell_number(text: str):
     return value * 10 ** int(m.group(2)) if m.group(2) else value
 
 
+def _cell_with_aside(text: str):
+    """A number with a bracketed quantity in another unit beside it -> (number, note): '0.20 (106 h)' (Eder1992's
+    Table 1, 2026-11-29: the yield and the time it was reached -- the yields were never read). Only a bracket
+    holding a number WITH a unit: a bare one ('2.3 (0.4)') may be an uncertainty, and stays unread."""
+    m = re.fullmatch(r"\s*(.+?)\s*\(\s*([^()]+?)\s*\)\s*", text)
+    if not m:
+        return None
+    number = _cell_number(m.group(1))
+    if number is None:
+        return None
+    from parameter_extractor.units import dimension_of, parse_quantity
+    aside = parse_quantity(m.group(2))
+    if aside is None or not aside[1] or not dimension_of(aside[1]):
+        return None
+    return number, f"table cell '{text}': read as {m.group(1).strip()}; '({m.group(2)})' beside it is not part of it"
+
+
 _LIMIT = re.compile(r"^\s*(<=|>=|≤|≥|<|>|&lt;|&gt;)\s*(.+?)\s*$")
 
 
@@ -378,6 +395,8 @@ class TableResults(BaseModel):
                         number, limit = bound            # '<0.2': the bound, with its limit column
                     elif number is None and (rng := _cell_range(text)):
                         number, high = rng               # '5-10': a range, kept as 'low:high'
+                    elif number is None and (aside := _cell_with_aside(text)):
+                        number, note = aside             # '0.20 (106 h)': the value, its bracket as a note
                     elif number is None:                 # '10-4', '~0.02': kept, flagged, never guessed
                         note = f"table cell '{text}' isn't a single number -- not read"
                 out.append(SoluteEntry(

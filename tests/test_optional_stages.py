@@ -24,6 +24,23 @@ from test_pipeline_offline import REPLAY_DIR
 STRUCTURE = StructurePlan.model_validate_json((REPLAY_DIR / "structure_planner.output.json").read_text())
 
 
+
+def test_the_wet_dry_step_starts_on_the_papers_words():
+    """'wetting-drying' / 'drying/wetting' cycles (Bujdak1996, 2026-11-29: its sets were planned as time series and the
+    step never ran): set names in those spellings, and two mentions in the paper's own text (not its references)."""
+    from parameter_extractor import packs
+    packs.activate("prebiotic_chemistry")
+    spec = load_specs()["wet_dry"]
+    plan = lambda label, kind="Time Series": StructurePlan.model_validate({"paper_id": "p", "n_rows": 1,  # noqa: E731
+        "experiment_sets": [{"set_label": label, "set_type": kind, "varies": "time", "src": "Table 1",
+                             "samples": [{"sample_label": "1 day"}]}]})
+    assert spec.triggered(plan("Gly on silica, wetting-drying cycles"))
+    assert not spec.triggered(plan("Gly on silica, 80 C"))
+    text = "Each wetting-drying cycle lasted 24 h. Drying/wetting cycles were applied.\nReferences\n"
+    assert spec.triggered(plan("Gly on silica, 80 C"), text)
+    assert not spec.triggered(plan("Gly on silica, 80 C"), "Results.\nReferences\nwet-dry cycles; wet-dry cycling\n")
+
+
 def test_wet_dry_spec():
     spec = pf.module_step("wet_dry")                         # the Wet-dry module's step
     Item, Result = spec.models()

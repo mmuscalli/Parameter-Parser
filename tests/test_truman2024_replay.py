@@ -46,7 +46,10 @@ def test_truman2024_replay_reproduces_reference():
         assert all(r["original_data_reference"] for r in rows)            # all reproduced from other papers
         table1 = [r for r in rows if r["set_id"] == "001001"]
         assert [r["sampled_Gly-Gly_aq_%yield"] for r in table1] == ["13.96", "10.26", "9.42", "8.36"]
-        assert all(r["initial_pH"] == "9.8" for r in table1) and "cycle_number" not in rows[0]
+        assert all(r["initial_pH"] == "9.8" for r in table1)
+        # the recording's wet-dry answer gave no cycle numbers: the wet_dry module's formula calculates them from the
+        # total time and the 24 h cycle (2026-11-29; was: no cycle_number column)
+        assert [r["cycle_number"] for r in table1] == ["1.0", "2.0", "3.0", "4.0"]
         starting = sorted(float(r["initial_Gly_aq_mM"]) for r in rows if r["sampled_Gly-Gly_aq_mM"])
         assert starting == [0.1, 1.0, 10.0, 100.0]                         # Table 2, per sample
         campbell = [r for r in rows if r["wet_phase_relative_humidity_pct"]]

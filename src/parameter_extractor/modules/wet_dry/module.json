@@ -24,6 +24,14 @@
       ]
     }
   },
+  "formulas": [
+    {
+      "column": "cycle_number",
+      "expression": "whole(duration_hr / cycle_duration_hr)",
+      "description": "the cycle a row ends, from its total time and the cycle length, when the time is a whole number of cycles (24 h cycles: 72 h is cycle 3); a cycle number the paper gives is kept",
+      "if_present": "keep"
+    }
+  ],
   "row_rules": [
     "Wet-dry cycling experiments: one row per cycle sampled, in a set of type \"Evaporation Cycle\"; name each row by its cycle ('Cycle 3').",
     "For wet-dry cycles the duration (`hr`) is the TOTAL time up to the end of that cycle: 24 h cycles -> Cycle 1 = 24, Cycle 2 = 48, Cycle 3 = 72 (cycles of different lengths add up)."
