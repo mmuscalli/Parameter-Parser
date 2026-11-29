@@ -9,7 +9,8 @@ The app's icon is the condensed logo (the box without the letter blocks), when t
 running app's Dock icon from its window icon). The full logo (with the blocks) is shown in Help > About.
 Each logo (transparent background) is cropped to what's drawn and centred in a square with a small margin. Written:
 packaging/icons/app.icns (macOS, every size), app.ico (Windows, 16-256 px), app.png (1024 px) and the window icon
-src/parameter_extractor/gui/resources/app.png (256 px) from the icon; resources/logo.png (512 px) from the full logo.
+src/parameter_extractor/gui/resources/app.png (256 px) from the icon; resources/logo.png (1024 px wide, cropped to the drawing: sharp at About's size on a Retina screen) from the full
+logo.
 Needs Pillow and macOS's iconutil (for the .icns).
 """
 from __future__ import annotations
@@ -31,11 +32,15 @@ ABOUT_LOGO = WINDOW_ICON.with_name("logo.png")
 MARGIN = 0.05                    # of the square, on each side: the logo fills the icon without touching its edge
 
 
-def square(logo: Image.Image, size: int = 1024) -> Image.Image:
-    """What's drawn (alpha above a trace), centred in a size x size transparent square with MARGIN around it."""
+def drawn(logo: Image.Image) -> Image.Image:
+    """What's drawn (alpha above a trace), cropped from its transparent surroundings."""
     logo = logo.convert("RGBA")
-    box = logo.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox()
-    art = logo.crop(box)
+    return logo.crop(logo.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox())
+
+
+def square(logo: Image.Image, size: int = 1024) -> Image.Image:
+    """What's drawn, centred in a size x size transparent square with MARGIN around it."""
+    art = drawn(logo)
     room = round(size * (1 - 2 * MARGIN))
     scale = room / max(art.size)
     art = art.resize((round(art.width * scale), round(art.height * scale)), Image.Resampling.LANCZOS)
@@ -53,7 +58,9 @@ def main(source: Path = SOURCE, small_source: Path = SMALL_SOURCE) -> None:
 
     icon.save(ICONS / "app.png", optimize=True)
     at(256).save(WINDOW_ICON, optimize=True)
-    logo.resize((512, 512), Image.Resampling.LANCZOS).save(ABOUT_LOGO, optimize=True)
+    full = drawn(Image.open(source))                 # About: the full logo as drawn (no square's empty bands)
+    full.resize((1024, round(1024 * full.height / full.width)), Image.Resampling.LANCZOS).save(ABOUT_LOGO,
+                                                                                               optimize=True)
     icon.save(ICONS / "app.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
     if shutil.which("iconutil"):
         with tempfile.TemporaryDirectory() as tmp:

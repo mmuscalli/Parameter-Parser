@@ -452,17 +452,30 @@ class MainWindow(QMainWindow):
     def show_about(self) -> None:
         """The app's name, what it stands for and its version (2026-11-26: Parameter Extractor became RUMMAGED)."""
         from parameter_extractor import APP_FULL_NAME, APP_TITLE, __version__
-        box = QMessageBox(self)
-        box.setWindowTitle(f"About {APP_TITLE}")
-        box.setTextFormat(Qt.TextFormat.RichText)
-        box.setText(f"<h3>{APP_TITLE}</h3><p>{APP_FULL_NAME}</p><p>Version {__version__}</p>"
-                    "<p style='color:gray'>Reads the papers you choose and fills a dataset with the values "
-                    "they report, for you to review. Formerly Parameter Extractor.</p>")
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox
+        dlg = QDialog(self)                               # the full logo large over the name (2026-11-29, Mickey)
+        dlg.setWindowTitle(f"About {APP_TITLE}")
+        v = QVBoxLayout(dlg)
+        v.setContentsMargins(28, 24, 28, 18)
+        v.setSpacing(10)
         logo = QPixmap(str(Path(__file__).parent / "resources" / "logo.png"))   # the full logo (the icon: the box)
         if not logo.isNull():
-            box.setIconPixmap(logo.scaled(200, 200, Qt.AspectRatioMode.KeepAspectRatio,
-                                          Qt.TransformationMode.SmoothTransformation))
-        box.exec()
+            ratio = self.devicePixelRatioF()
+            image = logo.scaledToWidth(round(480 * ratio), Qt.TransformationMode.SmoothTransformation)
+            image.setDevicePixelRatio(ratio)
+            picture = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+            picture.setPixmap(image)
+            v.addWidget(picture)
+        text = QLabel(f"<h2>{APP_TITLE}</h2><p>{APP_FULL_NAME}</p><p>Version {__version__}</p>"
+                      "<p style='color:gray'>Reads the papers you choose and fills a dataset with the values they "
+                      "report, for you to review. Formerly Parameter Extractor.</p>",
+                      textFormat=Qt.TextFormat.RichText, wordWrap=True, alignment=Qt.AlignmentFlag.AlignCenter)
+        text.setFixedWidth(480)
+        v.addWidget(text, 0, Qt.AlignmentFlag.AlignHCenter)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok, accepted=dlg.accept)
+        v.addWidget(buttons)
+        self._about_dialog = dlg
+        dlg.exec()
 
     def show_getting_started(self) -> None:
         """The workflow, step by step (Help menu; also offered on first launch): gui/help_window.py."""
