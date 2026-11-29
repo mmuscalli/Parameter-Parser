@@ -145,3 +145,41 @@ PDFs, batch mode, the Must answer pack (43 columns); all arms scored against the
   Nooner1977: the volume is a range (0.8-1.0 mL), so the app doesn't guess a concentration -- the amounts wait in the
   review as initial_Phe_aq_mmol. Not app errors; nothing changed.
 - No amino-acid-specific logic was missing: every cause was general (table cells, trigger words, a formula).
+
+## Run 3: the fixes measured, and figures read automatically (2026-11-29), arm A3 in `run_20261129.json`
+
+Resume of run 2 (Standard, 39 papers) with figures read automatically: only the missing wet-dry steps and the
+figure suggestions were asked, **$2.40** (estimate $2.20; $2.12 of it figure suggestions). Rules of 0.6.24 (pictures
+by caption get no suggestions; only plots of results added) -- and, since the reading code loads when first used,
+part of the frame fix below, made while the run went.
+
+- Hand recall on the 43 columns: **0.921** (A2r 0.904): Bujdak1996 cycle_number 4/4 (the wet-dry step ran;
+  0 before), Eder1992 Asp-Asp 8/8, a few more values in Alargov2002 and Eder1994 from figures. Agreement 0.862.
+- Figures: 130 found; 45 pictures by caption got no request; 7 read and added (Alargov2002 Figs. 3, 5, 6, 7;
+  Eder1994 Fig. 1; Islam2003 Fig. 7; Matrajt2003 Fig. 1): 96 rows, 63 with a product's value; 3 read but plotting no
+  result, not added.
+- **The values read are accurate**: against the hand dataset's (mostly figure-read, so unscored above) values in the
+  same columns -- Alargov2002 Gly, Gly-Gly, cyclo(Gly-Gly): 45 of 45 hand values matched within 5%; Eder1994
+  Gly-Gly %yield: all 28 values read agree with a hand value (58 of its 93 hand values, the rest in other figures).
+  Coverage is what limits figure reading, not accuracy.
+
+## Figures that couldn't be read: first round (2026-11-29)
+
+`scripts/figure_bench.py QUEUE OUT.json [--compare EARLIER.json]` re-reads a queue's figures with its saved
+suggestions (no requests). On the 236 P1 figures (138 data plots) of November's run: **15 -> 19 read, none lost**.
+
+- Why data plots weren't read: axes not calibrated (78 y, 70 x -- per panel), line plots without markers (25), no
+  points found (11), markers not matched to series.
+- **Frames from the axis lines' ends** (auto_axes.number_frames, `_line_end`): a frame read from the numbers ended a
+  little past the last number read, so where numbers were missed (Alargov2002 Fig. 6: 20, 25, 30 unread) the plot
+  was cut and a legend box taken for it. Now the frame ends where its axis line does (walked from the last number,
+  gaps up to 14 px bridged), and a box found from lines inside a number frame (a legend, a partial frame) is
+  dropped. +4 figures; Yoshiaki2000 Fig. 5B, read before with its y axis cut at 0.1 of 1000, is now read whole.
+- **Numbers read from the image snapped to their tick marks** when they don't fit as read (one axis).
+- **Line plots with some unfindable series**: a line plot whose series have findable markers except a few drawn
+  with crosses, asterisks or no marker is read without those (named in its notes); scatter plots as before.
+  Of the 25 'without markers': ~17 are truly lines (speciation curves, TG/DTG, chromatograms, fits) -- not data
+  points, rightly left; ~8 have markers (kumar2012 x6, Nooner1977, Okamoto1964), which now pass this gate but fail
+  later on telling many coloured markers apart.
+- Left for the next round: coloured multi-series plots (kumar2012), panels without their own frame (Imai1999 Fig. 2B),
+  tick numbers misread or missing (count mismatches, uneven spacing).

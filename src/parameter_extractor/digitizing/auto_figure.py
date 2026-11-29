@@ -396,6 +396,21 @@ def markers_on_every_series(plan: FigurePlan) -> bool:
     return bool(series) and all(describe(s.marker or "").get("shape") not in (None, "stroke") for s in series)
 
 
+def _unfindable_series(plan: FigurePlan) -> list:
+    """The series whose marker the detector can't find: a line alone, crosses, asterisks, or none named."""
+    from parameter_extractor.digitizing.auto_detect import describe
+    return [sr for p in plan.panels for sr in p.series if describe(sr.marker or "").get("shape") in (None, "stroke")]
+
+
+def _without_series(plan: FigurePlan, drop: list) -> FigurePlan:
+    """The plan with these series taken out (a copy)."""
+    gone = {id(sr) for sr in drop}
+    out = plan.model_copy(deep=True)
+    for p_new, p_old in zip(out.panels, plan.panels):
+        p_new.series = [n for n, o in zip(p_new.series, p_old.series) if id(o) not in gone]
+    return out
+
+
 def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResult:
     """Suggestions applied, axes calibrated, points (and error bars) found; `easy` says whether the result may go
     into the dataset without the user checking it in the editor (see the module docstring)."""
@@ -406,10 +421,17 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
         reasons.append("not a numeric data plot")
     if plan.duplicates_tabulated_data:
         reasons.append("may repeat a table's data")
-    if plan.plot_kind == "line" and not markers_on_every_series(plan):
+    # series drawn without a marker the detector finds (crosses, asterisks, a line alone) are left out and named,
+    # when other series have such markers (2026-11-29, Mickey: kumar2012's six figures, 9-16 series of diamonds,
+    # squares and triangles, were refused for one series of crosses each)
+    left_out = _unfindable_series(plan) if plan.plot_kind == "line" else []     # scatter plots as before
+    all_series = [sr for p in plan.panels for sr in p.series]
+    if left_out and len(left_out) < len(all_series):
+        plan = _without_series(plan, left_out)
+    elif plan.plot_kind == "line" and not markers_on_every_series(plan):
         reasons.append("a line plot without markers on every series (only the markers of a line plot can be "
                        "found automatically)")
-    elif plan.plot_kind not in ("bar", "scatter", "scatter_with_fit", "line"):
+    if plan.plot_kind not in ("bar", "scatter", "scatter_with_fit", "line"):
         reasons.append(f"a {plan.plot_kind or 'kind of'} plot (only bar charts, scatter plots and line plots with "
                        f"markers are parsed automatically)")
     if reasons or not apply_plan(fig, plan):
@@ -442,6 +464,9 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
         reasons += result.problems
         if not any(s.points for s in fig.series):
             reasons.append("no points found")
+    if left_out and len(left_out) < len(all_series):
+        notes.append("not read automatically (no marker the detector finds -- add them by hand if wanted): "
+                     + "; ".join(f"'{sr.label}' ({sr.marker or 'no marker named'})" for sr in left_out))
     if not reasons:
         fig.auto_digitized, fig.auto_summary = True, "\n".join(notes)
     return AutoResult(fig, not reasons, reasons, "\n".join(notes))

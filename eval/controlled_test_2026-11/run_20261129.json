@@ -73,6 +73,12 @@
    "folders": [
     "/Users/mickeymuscalli/Documents/Parameter Extractor/controlled_test_20261129/standard/queue_20261129-172830"
    ]
+  },
+  "A3": {
+   "label": "Standard, Nov 29 + trace fixes + wet-dry step + figures read automatically (0.6.24)",
+   "folders": [
+    "/Users/mickeymuscalli/Documents/Parameter Extractor/controlled_test_20261129/standard/queue_20261129-180203"
+   ]
   }
  },
  "model_standard": [
