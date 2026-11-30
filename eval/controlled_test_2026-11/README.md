@@ -228,3 +228,25 @@ cut area, stay as they were).
 - Most of the bench's gains are in papers outside these 39 (kumar2012, Imai1999, Naka2006, Yoshiaki2000, Bujdak2000).
   A figure whose area grew (Imai1999 Fig. 2 type) needs its suggestion asked again with the whole figure: a resume
   reuses the saved one, so a fresh run (or a fresh figure request) is needed to see that part.
+
+## Run 5: fresh runs of two groups with figures read automatically (2026-11-29, 0.6.26), $2.07
+
+Standard, batch, the Must answer pack, figures read automatically -- (a) the five of the 39 whose figure areas
+changed (Chung1971, Eder1992, Schwendinger1991, Truman2024, iqubal2017; $1.05) and (b) the five papers the bench gained
+most on (kumar2012, Imai1999, Naka2006, Yoshiaki2000, Bujdak2000; $1.02). Compared with the November 20 run of the
+same papers (0.6.0, every figure asked): figures read 6 -> 8, figure rows 166 -> 343, rows with a result 98 -> 270.
+
+- **Yoshiaki2000**: result rows 78 -> 246 (3 figures); against the hand dataset 202 of the 246 values within 5% of a
+  hand value in the same column (its Gly-Gly-Gly has no hand values).
+- **Bujdak2000**: Fig. 5 newly read, 24 rows -- all 24 within 5% of the hand values.
+- **Naka2006**: 4 figures read, but their values went to columns outside the pack (oligo-Phe yields): they wait in
+  the review as new variables, so no result rows in the CSV (Nov 20 had 20 under sampled_Phe-Phe).
+- **Imai1999 Fig. 2** was taken for a picture: its long caption's methods mention an 'HPLC apparatus'. Fixed (0.6.27):
+  pictures are screened on the caption's title, its first sentence (P1: 61 of 98 non-plots skipped, no digitized
+  figure lost). Not re-run.
+- **kumar2012**: the fresh suggestions describe its series differently from November's; this time a few markers per
+  figure stay unmatched, or two figures are judged to repeat a table -- none read. Model-to-model variation in the
+  suggestions decides coloured multi-series plots.
+- **The five changed papers**: none read before or after -- their figures are multi-panel plots whose axes still
+  don't calibrate (Eder1992 Fig. 3, iqubal2017 Figs. 6, 10-14), bars that don't match the series (Schwendinger1991
+  Fig. 3), or tables repeated.

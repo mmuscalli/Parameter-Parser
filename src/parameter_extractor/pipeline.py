@@ -1846,8 +1846,12 @@ _NOT_A_PLOT_ACRONYMS = re.compile(r"\b(SEM|TEM|AFM|NMR|ESI|MALDI|FTIR|XRD)\b")
 
 
 def not_a_plot(caption: str) -> str:
-    """The word that shows a figure's caption describes a picture rather than a plot ('' when none does)."""
-    m = _NOT_A_PLOT.search(caption or "") or _NOT_A_PLOT_ACRONYMS.search(caption or "")
+    """The word that shows a figure's caption describes a picture rather than a plot ('' when none does) -- in its
+    title, the first sentence: a long caption's methods ('... the HPLC apparatus ...') say nothing about the figure
+    (2026-11-29, Imai1999 Fig. 2, time courses, was taken for a picture)."""
+    title = re.split(r"(?<=[a-z0-9)\]])\.\s+(?=[A-Z(])", re.sub(r"^\s*fig(?:ure)?\.?\s*\w+[.:]?\s*", "", caption or "",
+                                                              flags=re.IGNORECASE), maxsplit=1)[0]
+    m = _NOT_A_PLOT.search(title) or _NOT_A_PLOT_ACRONYMS.search(title)
     return m.group(0) if m else ""
 
 

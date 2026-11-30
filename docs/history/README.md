@@ -210,3 +210,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - The controlled test's remaining misses traced; figures read unattended only where they hold results (2026-11-29, Mickey)
 - The fixes measured with figures read automatically; first round on unreadable figures (2026-11-29, Mickey)
 - Figures that couldn't be read: second round (2026-11-29, Mickey)
+- Fresh runs of the figure groups; pictures screened on the caption's title (2026-11-29, Mickey)
