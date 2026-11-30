@@ -13,6 +13,7 @@ background thread, so they're usually ready by the time that figure's editor
 opens. Until they arrive the user can start calibrating.
 """
 from __future__ import annotations
+import re
 import threading
 from typing import Callable, Dict, List, Optional
 
@@ -74,13 +75,17 @@ class PlanBridge(QObject):
 
 class FigureReviewDialog(QDialog):
     def __init__(self, figures: List[FigureCandidate], template_columns: List[str],
-                 plan_bridge: Optional[PlanBridge] = None, parent=None, auto_digitize: bool = False):
+                 plan_bridge: Optional[PlanBridge] = None, parent=None, auto_digitize: bool = False,
+                 notes: Optional[Dict[str, str]] = None):
+        """`notes`: figure id -> why automatic reading left it out (a finished run's figures offered again,
+        gui/unread_review.py), shown with the figure and in its editor."""
         super().__init__(parent)
         # "Digitize easy figures automatically" (Mickey, 2026-11-03): a chosen figure whose suggestions parse
         # cleanly (digitizing/auto_figure.py) is saved without opening the editor; the others open as usual
         self.auto_digitize = auto_digitize
         self.auto_done: List[str] = []
-        self._auto_reasons: Dict[str, List[str]] = {}
+        self.notes = {k: v for k, v in (notes or {}).items() if v}
+        self._auto_reasons: Dict[str, List[str]] = {k: [v] for k, v in self.notes.items()}
         self.setWindowTitle("Figures")
         fit_to_screen(self, 1400, 900)
         self.figures = figures
@@ -179,7 +184,9 @@ class FigureReviewDialog(QDialog):
         if pix.width() > 1100:
             pix = pix.scaledToWidth(1100, Qt.TransformationMode.SmoothTransformation)
         self.preview.setPixmap(pix)
-        self.caption.setText(f"Caption (as read from the PDF): {f.caption}")
+        note = self.notes.get(f.figure_id)
+        self.caption.setText((f"Not read automatically: {note}\n\n" if note else "")
+                             + "Caption (as read from the PDF): " + re.sub(r" ?[(]cid:[0-9]+[)]", "", f.caption))
         chosen = ", ".join(c.figure_id for c in self.chosen)
         self.choose_hint.setText(
             "Choose for every figure first; the ones you pick to digitize then open one after another"

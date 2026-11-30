@@ -155,7 +155,10 @@ again. *File › Resume a stopped run…* runs a run or queue that stopped part-
 steps already answered are reused at no cost and only the missing ones are asked. *File › Rebuild a run's dataset…*
 builds the dataset again from the saved answers without asking the model anything, e.g. after accepting variables
 or changing a data pack's formulas. Both write a new folder next to the old one. From the command line:
-`--resume FOLDER` and `--rebuild FOLDER`.
+`--resume FOLDER` and `--rebuild FOLDER`. *File › Review a run's unread figures…* shows the figures a finished run
+or queue didn't digitize (plots first, each with why automatic reading left it out); the ones you choose open in the
+digitizer with the run's suggestions, and the dataset is then rebuilt with them, free, in a new folder. A queue that
+read its figures automatically offers the same at its end (a link under the progress bar).
 
 ## For developers
 

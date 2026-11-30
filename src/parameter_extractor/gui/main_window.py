@@ -134,6 +134,7 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._resume_old = None         # the run folder a running resume / rebuild reuses (resume.py)
         self._resumed_figures = None    # its digitized figures (digitized, skipped)
+        self._unread_folder = None      # a finished queue with figures automatic reading left out (the status link)
         self._stopped_dir = None        # the folder of the last run that failed or was cancelled
         self._pending_resume = None     # Resume chosen in a failure message: started once the run has ended
         self._key_was_stored = False
@@ -197,6 +198,10 @@ class MainWindow(QMainWindow):
                                       triggered=lambda: self.resume_run(rebuild=True))
         file_menu.addAction(self.resume_action)
         file_menu.addAction(self.rebuild_action)
+        # the figures a finished run or queue didn't digitize, read by hand, then rebuilt (2026-11-29)
+        self.unread_figures_action = QAction("Review a run's unread figures…", self,
+                                             triggered=lambda: self.review_unread_figures())
+        file_menu.addAction(self.unread_figures_action)
         file_menu.addSeparator()
         # requests answered by another assistant the user chooses (exchange.py; Mickey, 2026-11-19)
         self.export_requests_action = QAction("Export requests for another assistant…", self,
@@ -1326,6 +1331,14 @@ class MainWindow(QMainWindow):
             first = next((r for r in range(self.papers.count()) if self.queue_run.result_of(r) is not None), None)
             if first is not None:
                 self.papers.table.selectRow(first)        # its results in the tabs; select another paper to switch
+            queue = self.queue_run.queue
+            if queue.config.auto_digitize_figures and not queue.rebuild:
+                from parameter_extractor import unread_figures
+                n = unread_figures.counts(queue.out_dir)["plots"]
+                if n:                                     # offered, never in the way (2026-11-29)
+                    self._unread_folder = queue.out_dir
+                    self.status.setText(self.status.text() + f" <a href='unread'>Review the {n} figure(s) "
+                                                             f"automatic reading couldn't read</a>")
         self._set_inputs_enabled(True)
 
     def _skip_figures(self) -> None:
@@ -1441,10 +1454,30 @@ class MainWindow(QMainWindow):
             self.show_getting_started()
         elif link == "resume" and self._stopped_dir is not None:
             self.resume_run(self._stopped_dir)
+        elif link == "unread" and self._unread_folder is not None:
+            self.review_unread_figures(self._unread_folder)
 
-    def resume_run(self, folder=None, rebuild: bool = False) -> None:
+    def review_unread_figures(self, folder=None) -> None:
+        """File > Review a run's unread figures… (and the link after a queue that read its figures automatically):
+        the figures a finished run or queue didn't digitize, reviewed and digitized by hand (gui/unread_review.py),
+        then the run or queue rebuilt with them into a new folder."""
+        from parameter_extractor.gui import unread_review
+        if self._busy:
+            return
+        if folder is None:
+            folder = QFileDialog.getExistingDirectory(self, "Review a run's unread figures: choose the run's or "
+                                                            "queue's folder", self.out_edit.text())
+            if not folder:
+                return
+        added = unread_review.review(self, Path(folder))
+        if added is not None:
+            self._unread_folder = None
+            self.resume_run(Path(folder), rebuild=True, added_figures=str(added))
+
+    def resume_run(self, folder=None, rebuild: bool = False, added_figures: str = "") -> None:
         """File > Resume a stopped run… / Rebuild a run's dataset… (W1, resume.py): a run folder or a paper queue's
-        folder, run again into a NEW folder next to it, reusing its saved answers."""
+        folder, run again into a NEW folder next to it, reusing its saved answers. `added_figures`: figures
+        digitized after the run (RunConfig.added_figures, gui/unread_review.py)."""
         from parameter_extractor import resume
         from parameter_extractor.errors import PipelineError
         if self._busy:
@@ -1457,6 +1490,7 @@ class MainWindow(QMainWindow):
         folder = Path(folder)
         base = self.current_config()
         base.output_dir = folder.parent                  # the new folder next to the old one
+        base.added_figures = added_figures
         try:
             if resume.is_queue_folder(folder) and not (folder / resume.CONFIG_FILE).is_file():
                 papers = resume.queue_papers(folder)
@@ -1477,7 +1511,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, what, str(e))
             return
         self._start_single(Path(item) if str(item).lower().endswith(".pdf") else item, config, resume_from=folder)
-        self.status.setText(f"{'Rebuilding' if rebuild else 'Resuming'} {folder.name}…")
+        self.status.setText(f"{'Rebuilding' if rebuild else 'Resuming'} {folder.name}"
+                            + (" with the figures just digitized" if added_figures else "") + "…")
 
     def _on_done(self) -> None:
         self._thread.quit()

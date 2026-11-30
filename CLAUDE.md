@@ -18,7 +18,7 @@ screening tool, never a gate in the pipeline.
 
 Front ends: a PySide6 window (`parameter-extractor-gui`), a command line (`parameter-extract`), and PyInstaller
 builds for macOS (`dist/RUMMAGED.app`, `dist/RUMMAGED Dev.app`; unsigned; signing, notarization and the Windows build are deferred by Mickey; don't start them).
-Version: `parameter_extractor.__version__` (0.6.28, tag `v0.6.28`, on `main`), the one place it is set.
+Version: `parameter_extractor.__version__` (0.6.29, tag `v0.6.29`, on `main`), the one place it is set.
 
 ## Map of the code (`src/parameter_extractor/`, ~36K lines)
 
@@ -60,7 +60,10 @@ Version: `parameter_extractor.__version__` (0.6.28, tag `v0.6.28`, on `main`), t
   `check_every` / `--check-every-parameter` / the window's "Answer for every value": a required answer per parameter,
   parameter_checks.csv -- for controlled tests; compound columns are parameters too, described and screened by the
   compound's PubChem title / synonyms, chosen under each compound in the Parameters panel).
-  Earlier runs: `run_folder.py` (a run folder read back into a RunResult: File > Open a results folder…),
+  Earlier runs: `unread_figures.py` + `gui/unread_review.py` (a finished run's or queue's figures it didn't digitize,
+  read by hand afterwards -- File > Review a run's unread figures…, and a link at the end of a queue with figures
+  read automatically; saved in `<app data>/figures_added/`, then a rebuild adds them: `RunConfig.added_figures`),
+  `run_folder.py` (a run folder read back into a RunResult: File > Open a results folder…),
   `resume.py` (resume / rebuild from a run's or queue's saved answers into a NEW folder; CLI --resume / --rebuild).
   `corrections.py` (the reviewer's corrections -> corrections.json + the dataset files; checked marks ->
   flags_checked.json; carried over by rebuild / resume).
@@ -258,6 +261,6 @@ estimates, local-model speed-ups, ...) and their status: `docs/improvement_sugge
 - Branches: `main` (on GitHub since 2026-11-11) is the working branch. `levels-and-facets` was merged into it on
   2026-11-29 (a fast-forward, 0.6.22) and is kept at the same commit; `flexible-variables` was retired the same day
   (it was at `v0.5.0`, nothing lost). Commit to `main`; move `levels-and-facets` along with it until Mickey retires it. Tags: `v0.2-figure-digitizer`,
-  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`, `v0.6.22`, `v0.6.23`, `v0.6.24`, `v0.6.25`, `v0.6.26`, `v0.6.27`, `v0.6.28`. Tag a state whenever both apps are built for use.
+  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`, `v0.6.22`, `v0.6.23`, `v0.6.24`, `v0.6.25`, `v0.6.26`, `v0.6.27`, `v0.6.28`, `v0.6.29`. Tag a state whenever both apps are built for use.
 - Backups: full project archive `../Backups/EORE_Data_Project_FULL_BACKUP_20261012_030042.tar` (before this
   pipeline); dated `runs/` archives from `scripts/backup_runs.py` in `../Backups/`.

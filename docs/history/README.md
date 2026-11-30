@@ -212,3 +212,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Figures that couldn't be read: second round (2026-11-29, Mickey)
 - Fresh runs of the figure groups; pictures screened on the caption's title (2026-11-29, Mickey)
 - Visual pass: Columns, Steps, Rules, Formulas, results; figures read automatically keep their images (2026-11-29, Mickey)
+- Figures a run didn't read, reviewed afterwards (2026-11-29, Mickey)
