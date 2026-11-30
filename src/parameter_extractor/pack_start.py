@@ -95,20 +95,15 @@ def advise(papers: Sequence) -> StartAdvice:
     if advice.coverage and max(advice.coverage.values()) > 0:
         advice.pack_id = max(advice.coverage, key=advice.coverage.get)
     label = packs.available()[advice.pack_id].label if advice.pack_id else ""
-    from parameter_extractor import modules as module_store
-    known = {**module_store.available(), **module_store.core()}
-    modules = ", ".join(known[m].label if m in known else m for m in advice.modules)
     if advice.pack_id and advice.best >= threshold:
         advice.choice = "use"
         advice.reason = (f"'{label}' already records {advice.best:.0%} of what these papers commonly report: use it "
-                         f"as it is (its rules are tested), or copy it to change it. A pack drafted from the papers "
-                         f"would also work (measured: about as accurate).")
+                         f"as it is (its rules are tested). A pack drafted from them would do about as well.")
     else:
         advice.reason = ((f"The app's own data packs record at most {advice.best:.0%} of what these papers commonly "
                           f"report ('{label}'). " if advice.best >= WORTH_NAMING else
                           "None of the app's own data packs records much of what these papers report. ")
-                         + "Draft a data pack from them: its columns come from the papers"
-                         + (f", on the shared parts they call for ({modules})" if modules else "") + ".")
+                         + "Draft one from them: its columns come from the papers.")
     return advice
 
 

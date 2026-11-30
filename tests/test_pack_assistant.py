@@ -125,11 +125,11 @@ def test_the_guided_window():
             w._next()                                                          # design
             _pump(lambda: w.pages.currentIndex() == COLUMNS)
             assert calls["design"][:2] == ("impact_organics", 4) and calls["design"][2] == Path(tmp)
-            assert w.table.rowCount() == 6 and "Also recorded" in w.modules_note.text()
+            assert w.table.rowCount() == 6 and "shared parts" in w.modules_note.text()
             w.table.item(1, KEEP).setCheckState(Qt.CheckState.Unchecked)       # pressure_bar
             w.set_edit.setText("shot")
             w._next()                                                          # save the review
-            assert w.pages.currentIndex() == READY and "ready" in w.ready_label.text()
+            assert w.pages.currentIndex() == READY and "columns of its own" in w.ready_label.text()
             w._next()
             assert w.result() == w.DialogCode.Accepted and w.use_pack == "impact_organics" and not w.open_editor
             draft_now = PackDraft.load(packs.available()["impact_organics"].folder)
