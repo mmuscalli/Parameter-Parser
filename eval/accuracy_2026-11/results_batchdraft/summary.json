@@ -1,0 +1,518 @@
+{
+ "reviewed": {
+  "P2": {
+   "A": {
+    "label": "Standard, built-in prebiotic pack (2026-11-20)",
+    "papers": 16,
+    "papers_with_rows": 15,
+    "cost_usd": 2.29,
+    "rows": 168,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.699,
+     "recall_close": 0.7,
+     "recall_pack_quantities": 0.746,
+     "precision": 0.78,
+     "precision_close": 0.78,
+     "cells_right": 0.888,
+     "cells_elsewhere": 0.004,
+     "cells_wrong": 0.062,
+     "cells_missing": 0.047,
+     "rows_paired": 0.823
+    }
+   },
+   "C": {
+    "label": "Standard, drafted from 5 papers (0.6.0, 2026-11-20)",
+    "papers": 16,
+    "papers_with_rows": 15,
+    "cost_usd": 2.64,
+    "rows": 236,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.403,
+     "recall_close": 0.406,
+     "recall_pack_quantities": 0.595,
+     "precision": 0.595,
+     "precision_close": 0.605,
+     "cells_right": 0.79,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.126,
+     "cells_missing": 0.084,
+     "rows_paired": 0.646
+    }
+   },
+   "C6": {
+    "label": "Standard, drafted from the same 5 papers (0.6.32)",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.86,
+    "rows": 239,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.714,
+     "recall_close": 0.714,
+     "recall_pack_quantities": 0.772,
+     "precision": 0.737,
+     "precision_close": 0.747,
+     "cells_right": 0.807,
+     "cells_elsewhere": 0.001,
+     "cells_wrong": 0.114,
+     "cells_missing": 0.079,
+     "rows_paired": 0.834
+    }
+   },
+   "C6g": {
+    "label": "C6 grown: quantities in 2+ papers remembered, rebuilt",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.86,
+    "rows": 239,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.714,
+     "recall_close": 0.714,
+     "recall_pack_quantities": 0.772,
+     "precision": 0.737,
+     "precision_close": 0.747,
+     "cells_right": 0.807,
+     "cells_elsewhere": 0.001,
+     "cells_wrong": 0.114,
+     "cells_missing": 0.079,
+     "rows_paired": 0.834
+    }
+   },
+   "G": {
+    "label": "Standard, drafted from the whole batch (0.6.32)",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.83,
+    "rows": 245,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.663,
+     "recall_close": 0.663,
+     "recall_pack_quantities": 0.708,
+     "precision": 0.634,
+     "precision_close": 0.642,
+     "cells_right": 0.828,
+     "cells_elsewhere": 0.001,
+     "cells_wrong": 0.095,
+     "cells_missing": 0.076,
+     "rows_paired": 0.796
+    }
+   },
+   "Gg": {
+    "label": "G grown: quantities in 2+ papers remembered, rebuilt",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.83,
+    "rows": 245,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.657,
+     "recall_close": 0.657,
+     "recall_pack_quantities": 0.702,
+     "precision": 0.625,
+     "precision_close": 0.634,
+     "cells_right": 0.828,
+     "cells_elsewhere": 0.001,
+     "cells_wrong": 0.095,
+     "cells_missing": 0.076,
+     "rows_paired": 0.796
+    }
+   }
+  },
+  "P3": {
+   "A": {
+    "label": "Standard, built-in prebiotic pack (2026-11-20)",
+    "papers": 10,
+    "papers_with_rows": 6,
+    "cost_usd": 0.85,
+    "rows": 27,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.41,
+     "recall_close": 0.41,
+     "recall_pack_quantities": 0.505,
+     "precision": 0.416,
+     "precision_close": 0.416,
+     "cells_right": 0.611,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.096,
+     "cells_missing": 0.293,
+     "rows_paired": 0.31
+    }
+   },
+   "C": {
+    "label": "Standard, drafted from 5 papers (0.6.0, 2026-11-20)",
+    "papers": 10,
+    "papers_with_rows": 8,
+    "cost_usd": 1.12,
+    "rows": 65,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.285,
+     "recall_close": 0.285,
+     "recall_pack_quantities": 0.595,
+     "precision": 0.291,
+     "precision_close": 0.291,
+     "cells_right": 0.544,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.119,
+     "cells_missing": 0.337,
+     "rows_paired": 0.214
+    }
+   },
+   "C6": {
+    "label": "Standard, drafted from the same 5 papers (0.6.32)",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.28,
+    "rows": 79,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.531,
+     "recall_close": 0.531,
+     "recall_pack_quantities": 0.57,
+     "precision": 0.309,
+     "precision_close": 0.309,
+     "cells_right": 0.806,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.181,
+     "cells_missing": 0.012,
+     "rows_paired": 0.357
+    }
+   },
+   "C6g": {
+    "label": "C6 grown: quantities in 2+ papers remembered, rebuilt",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.28,
+    "rows": 79,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.531,
+     "recall_close": 0.531,
+     "recall_pack_quantities": 0.57,
+     "precision": 0.309,
+     "precision_close": 0.309,
+     "cells_right": 0.806,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.181,
+     "cells_missing": 0.012,
+     "rows_paired": 0.357
+    }
+   },
+   "G": {
+    "label": "Standard, drafted from the whole batch (0.6.32)",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.19,
+    "rows": 92,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.512,
+     "recall_close": 0.512,
+     "recall_pack_quantities": 0.694,
+     "precision": 0.29,
+     "precision_close": 0.29,
+     "cells_right": 0.628,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.17,
+     "cells_missing": 0.202,
+     "rows_paired": 0.952
+    }
+   },
+   "Gg": {
+    "label": "G grown: quantities in 2+ papers remembered, rebuilt",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.19,
+    "rows": 92,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.512,
+     "recall_close": 0.512,
+     "recall_pack_quantities": 0.694,
+     "precision": 0.29,
+     "precision_close": 0.29,
+     "cells_right": 0.628,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.17,
+     "cells_missing": 0.202,
+     "rows_paired": 0.952
+    }
+   }
+  }
+ },
+ "written": {
+  "P2": {
+   "A": {
+    "label": "Standard, built-in prebiotic pack (2026-11-20)",
+    "papers": 16,
+    "papers_with_rows": 15,
+    "cost_usd": 2.29,
+    "rows": 168,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.727,
+     "recall_close": 0.729,
+     "recall_pack_quantities": 0.745,
+     "precision": 0.804,
+     "precision_close": 0.806,
+     "cells_right": 0.906,
+     "cells_elsewhere": 0.004,
+     "cells_wrong": 0.066,
+     "cells_missing": 0.024,
+     "rows_paired": 0.818
+    }
+   },
+   "C": {
+    "label": "Standard, drafted from 5 papers (0.6.0, 2026-11-20)",
+    "papers": 16,
+    "papers_with_rows": 15,
+    "cost_usd": 2.64,
+    "rows": 236,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.35,
+     "recall_close": 0.351,
+     "recall_pack_quantities": 0.537,
+     "precision": 0.599,
+     "precision_close": 0.6,
+     "cells_right": 0.805,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.142,
+     "cells_missing": 0.053,
+     "rows_paired": 0.613
+    }
+   },
+   "C6": {
+    "label": "Standard, drafted from the same 5 papers (0.6.32)",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.86,
+    "rows": 239,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.746,
+     "recall_close": 0.746,
+     "recall_pack_quantities": 0.77,
+     "precision": 0.732,
+     "precision_close": 0.734,
+     "cells_right": 0.831,
+     "cells_elsewhere": 0.001,
+     "cells_wrong": 0.129,
+     "cells_missing": 0.039,
+     "rows_paired": 0.823
+    }
+   },
+   "C6g": {
+    "label": "C6 grown: quantities in 2+ papers remembered, rebuilt",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.86,
+    "rows": 239,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.753,
+     "recall_close": 0.753,
+     "recall_pack_quantities": 0.778,
+     "precision": 0.731,
+     "precision_close": 0.735,
+     "cells_right": 0.831,
+     "cells_elsewhere": 0.001,
+     "cells_wrong": 0.129,
+     "cells_missing": 0.039,
+     "rows_paired": 0.823
+    }
+   },
+   "G": {
+    "label": "Standard, drafted from the whole batch (0.6.32)",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.83,
+    "rows": 245,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.675,
+     "recall_close": 0.675,
+     "recall_pack_quantities": 0.7,
+     "precision": 0.602,
+     "precision_close": 0.605,
+     "cells_right": 0.86,
+     "cells_elsewhere": 0.002,
+     "cells_wrong": 0.101,
+     "cells_missing": 0.037,
+     "rows_paired": 0.779
+    }
+   },
+   "Gg": {
+    "label": "G grown: quantities in 2+ papers remembered, rebuilt",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.83,
+    "rows": 245,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.675,
+     "recall_close": 0.675,
+     "recall_pack_quantities": 0.7,
+     "precision": 0.593,
+     "precision_close": 0.596,
+     "cells_right": 0.86,
+     "cells_elsewhere": 0.002,
+     "cells_wrong": 0.101,
+     "cells_missing": 0.037,
+     "rows_paired": 0.779
+    }
+   }
+  },
+  "P3": {
+   "A": {
+    "label": "Standard, built-in prebiotic pack (2026-11-20)",
+    "papers": 10,
+    "papers_with_rows": 6,
+    "cost_usd": 0.85,
+    "rows": 27,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.476,
+     "recall_close": 0.476,
+     "recall_pack_quantities": 0.505,
+     "precision": 0.59,
+     "precision_close": 0.59,
+     "cells_right": 0.612,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.09,
+     "cells_missing": 0.298,
+     "rows_paired": 0.19
+    }
+   },
+   "C": {
+    "label": "Standard, drafted from 5 papers (0.6.0, 2026-11-20)",
+    "papers": 10,
+    "papers_with_rows": 8,
+    "cost_usd": 1.12,
+    "rows": 65,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.22,
+     "recall_close": 0.22,
+     "recall_pack_quantities": 0.595,
+     "precision": 0.278,
+     "precision_close": 0.278,
+     "cells_right": 0.827,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.173,
+     "cells_missing": 0.0,
+     "rows_paired": 0.214
+    }
+   },
+   "C6": {
+    "label": "Standard, drafted from the same 5 papers (0.6.32)",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.28,
+    "rows": 79,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.499,
+     "recall_close": 0.499,
+     "recall_pack_quantities": 0.57,
+     "precision": 0.316,
+     "precision_close": 0.316,
+     "cells_right": 0.782,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.203,
+     "cells_missing": 0.015,
+     "rows_paired": 0.238
+    }
+   },
+   "C6g": {
+    "label": "C6 grown: quantities in 2+ papers remembered, rebuilt",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.28,
+    "rows": 79,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.499,
+     "recall_close": 0.499,
+     "recall_pack_quantities": 0.57,
+     "precision": 0.316,
+     "precision_close": 0.316,
+     "cells_right": 0.782,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.203,
+     "cells_missing": 0.015,
+     "rows_paired": 0.238
+    }
+   },
+   "G": {
+    "label": "Standard, drafted from the whole batch (0.6.32)",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.19,
+    "rows": 92,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.437,
+     "recall_close": 0.437,
+     "recall_pack_quantities": 0.694,
+     "precision": 0.25,
+     "precision_close": 0.25,
+     "cells_right": 0.771,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.212,
+     "cells_missing": 0.016,
+     "rows_paired": 0.81
+    }
+   },
+   "Gg": {
+    "label": "G grown: quantities in 2+ papers remembered, rebuilt",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.19,
+    "rows": 92,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.437,
+     "recall_close": 0.437,
+     "recall_pack_quantities": 0.694,
+     "precision": 0.25,
+     "precision_close": 0.25,
+     "cells_right": 0.771,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.212,
+     "cells_missing": 0.016,
+     "rows_paired": 0.81
+    }
+   }
+  }
+ }
+}

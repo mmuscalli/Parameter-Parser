@@ -175,3 +175,30 @@ both runs except one solid-material type. kumar2012's solid materials came back 
 From the repository root: `PARAMETER_EXTRACTOR_NO_KEYCHAIN=1 ../.venv/bin/python
 eval/accuracy_2026-11/score.py eval/accuracy_2026-11/arms.json`. Runs live in `~/Documents/Parameter
 Extractor/accuracy_20261120/` (local, not in the repository; papers in `Paper Files/Accuracy Test 2026-11/`).
+
+## Follow-up: drafting from the whole batch; growing the pack from its run (2026-11-30)
+
+P2 (16 papers) and P3 (10), Standard, batch mode, figures off, scored against the model standards
+(`arms_batchdraft.json`, `results_batchdraft/`; $8.87: drafts $0.71, runs $8.16). C6: drafted from the same 5 papers
+as C, with 0.6.32. G: drafted from the whole batch (the design reads the surveys merged above 8 papers). "g": the
+quantities the run left out in 2+ papers remembered (Grow the data pack's default), then rebuilt ($0).
+
+| Batch | Measure (written) | A built-in | C (0.6.0) | C6 | C6g | G | Gg |
+|---|---|---|---|---|---|---|---|
+| P2 | MS recall (pack's own) | 0.727 (0.745) | 0.350 (0.537) | **0.746** (0.770) | 0.753 (0.778) | 0.675 (0.700) | 0.675 (0.700) |
+| P2 | MS precision; cells right | 0.804; 0.906 | 0.599; 0.805 | 0.732; 0.831 | 0.731; 0.831 | 0.602; 0.860 | 0.593; 0.860 |
+| P3 | MS recall (pack's own) | 0.476 (0.505) | 0.220 (0.595) | **0.499** (0.570) | = C6 | 0.437 (0.694) | = G |
+| P3 | MS precision; cells right | 0.590; 0.612 | 0.278; 0.827 | 0.316; 0.782 | | 0.250; 0.771 | |
+
+- **Drafting from 5 papers is no longer far behind**: since 0.6.0 (C) the drafted pack's MS recall went from 0.35 to
+  0.75 on P2 -- level with the built-in prebiotic pack -- and from 0.22 to 0.50 on P3 (the built-in: 0.48). The
+  modules (lab_experiment, the conditions in the first step, the module vocabularies) did that.
+- **The whole batch, merged, did worse** (P2 0.675, P3 0.437, lower precision). The surveys found far more (distinct
+  variables P2 261 vs 100, P3 207 vs 115), but the pack didn't grow with them: the design, seeing each variable's
+  paper count, kept the variables several papers report and dropped the single papers' (P2: 1 single-paper parameter
+  of 19, against 15 of 19 from 5 papers; P3 9 of 27 vs 34 of 39) -- the synthesis prompt says to leave out a variable
+  only one paper has. Its recall on the quantities it does have is higher (P3 0.694 vs 0.570).
+- **Growing from the run adds little on these batches**: quantities left out in 2+ papers -- P2 4 (G) and 6 (C6), P3
+  none. Mixed batches leave out mostly single papers' quantities. Accepting everything held back ("reviewed") doesn't
+  raise MS recall either (P2 C6 0.714): what's missing is mostly not what was left out.
+- One run per arm; single runs of 12 papers vary by about +-0.03 (C5).
