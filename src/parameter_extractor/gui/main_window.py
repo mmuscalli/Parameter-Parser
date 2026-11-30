@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import List, Optional
 
 import html
+import re
 
 from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
@@ -2268,15 +2269,21 @@ class MainWindow(QMainWindow):
         parts = []
         for f in figures:
             image = f.get("annotated_image") or f.get("image")
-            detail = (f" &middot; {f['series']} series, {f['points']} points (clicked points marked)"
-                      if f["status"] == "digitized" else "")
+            if f["status"].startswith("digitized"):
+                detail = (f" &middot; {f['series']} series, {f['points']} points "
+                          f"({'found' if f['status'] != 'digitized' else 'clicked'} points marked)")
+            elif f.get("reason"):                   # left out by automatic reading (2026-11-29)
+                detail = f" &middot; not read automatically: {html.escape(f['reason'])}"
+            else:
+                detail = ""
             parts.append(
                 f"<h3>{html.escape(f['figure_id'])}"
                 + (f" <span style='font-weight:normal;color:gray'>(page {f['page']})</span>" if f.get("page") else "")
                 + f"</h3><p><b>{status_text.get(f['status'], f['status'])}</b>{detail}</p>"
                 + (f"<p>{self._image_html(image)}</p>" if image else
                    f"<p style='color:gray'>({html.escape(f['image_note'])})</p>" if f.get("image_note") else "")
-                + (f"<p style='color:gray'>{html.escape(f.get('caption', ''))}</p>" if f.get("caption") else "")
+                + (f"<p style='color:gray'>{html.escape(re.sub(r' ?[(]cid:[0-9]+[)]', '', f['caption']))}</p>"
+                   if f.get("caption") else "")                    # (cid:N): a PDF glyph with no text
                 + "<hr>")
         self.figures_view.setHtml("".join(parts))
 
@@ -2403,7 +2410,7 @@ class MainWindow(QMainWindow):
             return ""
         items = "".join(
             f"<li>{f['figure_id']}: {f['status']}"
-            + (f" ({f['series']} series, {f['points']} points)" if f["status"] == "digitized" else "")
+            + (f" ({f['series']} series, {f['points']} points)" if f["status"].startswith("digitized") else "")
             + "</li>" for f in result.figures)
         return f"<h4>Figures</h4><ul>{items}</ul>"
 

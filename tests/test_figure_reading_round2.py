@@ -77,6 +77,36 @@ def test_a_figure_across_both_columns_and_the_numbers_of_its_caption():
     assert _not_prose(numbers, words) == [numbers[1]]
 
 
+def test_figures_read_automatically_keep_their_images_and_unread_ones_their_reason():
+    import json
+    import tempfile
+    from parameter_extractor.pipeline import _tidy_figure_images
+    from parameter_extractor.resume import saved_figure_notes
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        files = {n: tmp / n for n in ("fig-1.png", "fig-2.png", "fig-2.digitized.png", "page-1.png", "page-2.png")}
+        for f in files.values():
+            f.write_text("x")
+        figures = [SimpleNamespace(figure_id="Fig. 1", crop_image=str(files["fig-1.png"]),
+                                   page_image=str(files["page-1.png"])),
+                   SimpleNamespace(figure_id="Fig. 2", crop_image=str(files["fig-2.png"]),
+                                   page_image=str(files["page-2.png"]))]
+        config = SimpleNamespace(save_images=True, save_all_figure_images=False)
+        ex = SimpleNamespace(ctx=SimpleNamespace(config=config), figures=figures)
+        summary = [{"figure_id": "Fig. 1", "status": "skipped", "image": str(files["fig-1.png"])},
+                   {"figure_id": "Fig. 2", "status": "digitized automatically", "image": str(files["fig-2.png"]),
+                    "annotated_image": str(files["fig-2.digitized.png"])}]
+        _tidy_figure_images(ex, summary)
+        assert files["fig-2.png"].is_file() and files["fig-2.digitized.png"].is_file() and files["page-2.png"].is_file()
+        assert not files["fig-1.png"].is_file() and summary[0]["image_note"] and summary[1]["annotated_image"]
+        # a rebuild reads no figure again: the earlier run's reasons, for the figures still unread
+        (tmp / "plausibility_flags.json").write_text(json.dumps({"paper_level": [
+            {"kind": "figure_problem", "message": "Not digitized automatically -- Fig. 1: no points found"},
+            {"kind": "figure_problem", "message": "Not digitized automatically -- Fig. 3: no axes"},
+            {"kind": "auto_digitized", "message": "Fig. 2 was digitized automatically"}]}))
+        assert saved_figure_notes(tmp, ["Fig. 1"]) == ["Fig. 1: no points found"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
