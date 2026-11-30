@@ -81,6 +81,13 @@ class SettingsDialog(QDialog):
                                     "the archive's parameter set for the same paper. Only species or planet names "
                                     "are sent; results are kept on this computer.")
         form.addRow("", self.pubchem_box)
+        # W5 (2026-11-29): the Dock icon bounces and a notification says how it went
+        self.notify_box = QCheckBox("Tell me when a run ends while the app is in the background")
+        self.notify_box.setChecked(True)
+        self.notify_box.setToolTip("For runs of 45 seconds or more: the Dock icon bounces and a notification says "
+                                   "how the run went -- also when a run waits for your review of figures or new "
+                                   "variables. Nothing while the window is in front.")
+        form.addRow("", self.notify_box)
         layout.addWidget(files)
 
         # developer only (dev_features.py): never shown in public builds

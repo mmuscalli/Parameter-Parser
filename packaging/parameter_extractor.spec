@@ -72,6 +72,18 @@ if sys.platform == "darwin":
                 "CFBundleTypeName": "PDF document",
                 "CFBundleTypeRole": "Viewer",
                 "LSItemContentTypes": ["com.adobe.pdf"],
+            }, {                                      # a shared data pack: double-click imports it (pack_sharing.py)
+                "CFBundleTypeName": "RUMMAGED data pack",
+                "CFBundleTypeRole": "Editor",
+                "LSHandlerRank": "Owner",
+                "LSItemContentTypes": ["org.rummaged.datapack"],
+                "CFBundleTypeIconFile": "app.icns",
+            }],
+            "UTExportedTypeDeclarations": [{
+                "UTTypeIdentifier": "org.rummaged.datapack",
+                "UTTypeDescription": "RUMMAGED data pack",
+                "UTTypeConformsTo": ["public.data", "public.zip-archive"],
+                "UTTypeTagSpecification": {"public.filename-extension": ["rummagedpack"]},
             }],
         },
     )

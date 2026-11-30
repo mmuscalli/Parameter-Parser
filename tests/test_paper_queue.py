@@ -121,6 +121,35 @@ def test_the_first_paper_caches_the_shared_instructions_before_the_rest_start():
     assert truman_start > first_plan_done, calls[:8]
 
 
+def test_batch_mode_shares_batches_across_papers():
+    """E4 (2026-11-29): in batch mode every paper's requests go through one shared collector, 48 papers at once;
+    the requests themselves are the same (sent here by the recorded answers)."""
+    import anthropic
+    from parameter_extractor.paper_queue import BATCH_PARALLEL
+    if not (EDER.is_file() and TRUMAN.is_file()):
+        print("SKIP: needs eder1994.pdf and truman2024.pdf"); return
+    seen = []
+
+    def send(ctx, **kw):
+        seen.append(ctx.batch_collector)
+        return routed_send(ctx, **kw)
+    with tempfile.TemporaryDirectory() as tmp, patch.object(api_client, "_send", send), \
+            patch.object(anthropic, "Anthropic", lambda **kw: object()):
+        queue = PaperQueue([EDER, TRUMAN], RunConfig.from_settings(api_key="x", output_dir=Path(tmp),
+                                                                   batch_mode=True))
+        assert queue.parallel == BATCH_PARALLEL == 48
+        queue.start()
+        assert queue.wait(300)
+        assert queue.collector is not None and seen and all(c is queue.collector for c in seen)
+        for p in queue.papers:
+            p.skipped, p.figures_reviewed = [f.figure_id for f in p.figures], True
+            queue.finish_paper(p)
+        assert queue.write_combined()["batches"] == 0              # none sent: the answers were recorded ones
+        direct = PaperQueue([EDER], RunConfig.from_settings(api_key="x", output_dir=Path(tmp)))
+        direct.start()
+        assert direct.wait(300) and direct.collector is None and direct.parallel == 3
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

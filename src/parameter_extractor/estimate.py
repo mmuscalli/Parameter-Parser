@@ -12,8 +12,8 @@ everything that votes times the passes. Each request is priced with the model th
 PDF on this computer; an arXiv ID or DOI counts as a typical paper.
 
 Time: three waits at most -- the row plan, the steps (at once), the figure suggestions (at once) -- each the slowest
-request's time in earlier runs (batch mode: the queue wait, about 2 minutes); papers of a queue run 12 at once in batch
-mode, 3 otherwise. A local server: the recorded speeds don't apply; the estimate says so.
+request's time in earlier runs (batch mode: the queue wait, about 2 minutes); papers of a queue run 48 at once in batch
+mode (paper_queue.BATCH_PARALLEL), 3 otherwise. A local server: the recorded speeds don't apply; the estimate says so.
 
 The range comes from the spread of earlier requests and was checked against the recorded runs
 (scripts/check_estimates.py); it is an estimate, and says so.
@@ -237,7 +237,8 @@ def estimate(config, items: Sequence, figure_suggestions: Optional[bool] = None,
         slow = max(slow, (sum(waits_slow) + SETUP_SECONDS[1]) / 60)
     if known:
         est.cost_low, est.cost_high = low * LOW_FACTOR, high * HIGH_FACTOR
-    at_once = 12 if config.batch_mode and not config.is_local else 3
+    from parameter_extractor.paper_queue import BATCH_PARALLEL, DIRECT_PARALLEL
+    at_once = BATCH_PARALLEL if config.batch_mode and not config.is_local else DIRECT_PARALLEL
     rounds = math.ceil(len(items) / at_once)
     est.minutes_low, est.minutes_high = fast * rounds, slow * rounds
     unread = sum(1 for p in papers if p.text is None)
