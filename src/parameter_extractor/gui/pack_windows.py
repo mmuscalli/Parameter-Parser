@@ -288,9 +288,10 @@ class _PageTabs(QTabWidget):
 DRAFT = "__draft__"            # source_combo: drafted from sample papers (pack_drafting.py)
 DRAFT_HELP = ("The app surveys the papers -- what each one reports (Claude Haiku, under a cent a paper) -- then one "
               "request (Claude Sonnet) designs the data pack: columns with units, categories, extraction steps and "
-              "rules for the rows. Nothing is extracted yet. The more papers, the fewer values a run finds without a "
-              "column: survey the papers you're going to run (Add the papers to run), or 10-30 typical ones that "
-              "differ from each other. The result opens in the editor; drafted_from.md in its folder lists each "
+              "rules for the rows. Nothing is extracted yet. 5-10 typical papers that differ from each other work well "
+              "(measured: as good as the app's own data pack). Surveying the papers you're going to run (Add the "
+              "papers to run) gives more of what they report a column, and a larger pack. The result opens in the "
+              "editor; drafted_from.md in its folder lists each "
               "parameter with the papers that reported it. Uses the models set in Settings (a local model server, if "
               "chosen there).")
 
@@ -431,7 +432,7 @@ class NewPackDialog(QDialog):
         self._show_cost()
 
     def _show_cost(self) -> None:
-        from parameter_extractor.pack_drafting import draft_cost
+        from parameter_extractor.pack_drafting import DIGEST_PAPERS as DRAFT_DIGEST_PAPERS, draft_cost
         n = self.papers.count()
         self.run_papers_btn.setEnabled(bool(list(self._papers_to_run())))
         if not n:
@@ -439,7 +440,8 @@ class NewPackDialog(QDialog):
             return
         low, high = draft_cost(n, self.passes_combo.currentData() or 1)
         self.cost_label.setText(f"{n} paper(s): about ${low:.2f}-{high:.2f} with Claude"
-                                + ("" if n >= 10 else " -- 10 or more papers cover a field better"))
+                                + (" -- a large pack: every variable of these papers gets a column"
+                                   if n > DRAFT_DIGEST_PAPERS else ""))
 
     def _on_label(self, text: str) -> None:
         if not self._id_edited:

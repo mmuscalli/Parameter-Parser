@@ -121,6 +121,23 @@ def test_drafting_from_many_papers_reads_them_merged():
     assert json.loads(line)["papers"] == 12 and len(json.loads(line)["examples"]) == 3
     assert json.loads(next(l for l in digest.splitlines() if '"vessel_material"' in l))["papers"] == 4
     assert digest.index("reaction_temperature") < digest.index("vessel_material")      # most reported first
+    # the design request: from sample papers exactly as before; from many, every variable kept (2026-11-30)
+    from unittest.mock import patch
+    from parameter_extractor import api_client
+    from parameter_extractor.config.run_config import RunConfig
+    seen = []
+
+    def call(ctx, **kw):
+        seen.append(kw["user_content"])
+        raise RuntimeError("stop")
+    with tempfile.TemporaryDirectory() as tmp, patch.object(api_client, "call_structured", call):
+        for papers in (few, many):
+            try:
+                d.synthesize(papers, RunConfig(api_key="x", output_dir=Path(tmp)), Path(tmp), "peptides", "")
+            except RuntimeError:
+                pass
+    assert d.SINGLE_PAPER_RULE in seen[0] and d.SINGLE_PAPER_RULE_BATCH not in seen[0] and "{{" not in seen[0]
+    assert d.SINGLE_PAPER_RULE_BATCH in seen[1] and d.SINGLE_PAPER_RULE not in seen[1] and "{{" not in seen[1]
     low, high = d.draft_cost(40, 2)
     assert 0 < low < high < 1.5 and d.draft_cost(5, 1)[1] < high
 
@@ -152,7 +169,7 @@ def test_the_windows():
         assert not builtin.table.item(stir, ADD).flags() & Qt.ItemFlag.ItemIsEnabled
         n = NewPackDialog(config=lambda: None, papers_to_run=lambda: [Path(tmp) / "a.pdf", Path(tmp) / "b.pdf"])
         n._add_papers_to_run()
-        assert n.papers.count() == 2 and "2 paper(s)" in n.cost_label.text() and "10 or more" in n.cost_label.text()
+        assert n.papers.count() == 2 and "2 paper(s)" in n.cost_label.text() and "large pack" not in n.cost_label.text()
 
 
 def test_menu_and_queue_link():
