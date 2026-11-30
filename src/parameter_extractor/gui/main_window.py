@@ -1736,6 +1736,8 @@ class MainWindow(QMainWindow):
     # ---- Data Packs menu ------------------------------------------------------------------
 
     def new_pack(self, source: Optional[str] = None) -> None:
+        if source is None:                       # the guided window (2026-11-30); a copy keeps the short form
+            return self._new_pack_guided()
         from parameter_extractor.gui.pack_windows import NewPackDialog
         dlg = NewPackDialog(self, source=source, config=self.current_config, papers_to_run=self.papers.items)
         if dlg.exec() and dlg.created is not None:
@@ -1749,6 +1751,21 @@ class MainWindow(QMainWindow):
                                     + ". Check and edit it in the editor; drafted_from.md in its folder lists where "
                                       "each parameter came from.")
             self.refresh_packs(select=dlg.created.id)
+            self._open_pack_editor(dlg.created.folder)
+
+    def _new_pack_guided(self) -> None:
+        """Data Packs > New data pack…: the guided window (gui/pack_assistant.py) -- papers, where to start, the
+        columns, ready; then the pack chosen for the next run and, if asked, its editor (opened here, after it)."""
+        from parameter_extractor.gui.pack_assistant import NewPackAssistant
+        dlg = NewPackAssistant(self, config=self.current_config, papers_to_run=self.papers.items)
+        if not dlg.exec():
+            self.refresh_packs()                 # (a draft closed half-way stays a pack of its own)
+            return
+        self.refresh_packs(select=dlg.use_pack)
+        if dlg.created is not None:
+            self.status.setText(f"Data pack '{dlg.created.label}' is ready"
+                                + (" and chosen for the next run." if dlg.use_pack == dlg.created.id else "."))
+        if dlg.open_editor and dlg.created is not None:
             self._open_pack_editor(dlg.created.folder)
 
     def copy_pack(self) -> None:

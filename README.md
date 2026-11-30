@@ -150,6 +150,12 @@ extracted value beside it); right-click to revert it or add a note. Tick entries
 them; the tab shows how many are left. *Review flagged values…* there shows only the rows with a flagged value, the
 flagged values highlighted; selecting one shows its issues and the table or figure it came from.
 
+**Making a data pack.** *Data Packs › New data pack…* walks through it: name the field and add a few papers (5-10
+typical ones, or the ones you're going to run); the app surveys them (under a cent a paper), tells you what they
+report and where to start -- one of the app's own data packs as it is when it already records most of it, otherwise
+a pack drafted from the papers -- and shows the drafted pack as your dataset's columns, each with how many papers
+report it and examples, to keep, drop or rename. *Copy a data pack…* still makes a copy to change.
+
 **Growing a data pack.** A run keeps every value it found that has no column (with its quote). *Data Packs › Grow a
 data pack from a run…* (or the link at the end of a queue) lists them, one line per quantity with the papers and rows
 that report it: tick *Write* to remember it, so the rebuild that follows writes the values into the dataset at no

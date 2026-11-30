@@ -219,3 +219,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Measured: drafting from the whole batch, growing from the run (2026-11-30, Mickey)
 - The whole batch's design keeps every variable; re-measured (2026-11-30, Mickey)
 - Scoring facts, not cells: the same value under any column (2026-11-30, Mickey)
+- The guided New data pack window (2026-11-30, Mickey)
