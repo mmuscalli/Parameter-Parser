@@ -9,7 +9,7 @@ the hand dataset (P1), the Exoplanet Archive (E1) and a validated model standard
 | `make_subsets.py` | copies the prebiotic batches P1 (60), P2 (16), P3 (10) into `Paper Files/Accuracy Test 2026-11/` |
 | `make_exoplanet_subset.py` | E1: 30 discovery papers sampled by detection method (seed 20261120) + Teng 2023 + Nielsen 2019; saves each paper's archive parameter sets |
 | `batches.json` | batch -> paper key -> its PDF / arXiv id, hand-dataset id, archive reference |
-| `score.py` | the scorer (docstring: what is compared and how). Beyond evaluate_v3: names that mean the same compound match (silica = SiO2, argon = Ar), and two-letter names ('Ar', 'N2') are compared at all -- the study's word matcher skipped them |
+| `score.py` | the scorer (docstring: what is compared and how; section 2b, 2026-11-30: the same fact under any column, from the runs' observations -- `any_column_matches.csv` lists the cross-column matches to check). Beyond evaluate_v3: names that mean the same compound match (silica = SiO2, argon = Ar), and two-letter names ('Ar', 'N2') are compared at all -- the study's word matcher skipped them |
 | `make_draft_samples.py`, `drafts.json` | Phase 1: the papers each drafted pack was made from; `model_standard` lists the standard's papers |
 | `redraft_from_saved.py` | a drafted pack written again from its saved surveys and design (nothing asked) |
 | `inspect_misses.py` | one paper's printed hand values a run misses, next to the run's values (validation) |

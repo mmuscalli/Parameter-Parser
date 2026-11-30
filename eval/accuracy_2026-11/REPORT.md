@@ -223,3 +223,38 @@ unchanged). Drafted again from G's own surveys (only the design differs; $0.37),
   scored worst where it records most.
 - Taken together: the 5-paper draft is as good as the whole batch's on these batches; the window's advice is now 5-10
   typical papers, with the batch's papers as an option for a larger pack.
+
+## Scoring the same fact under any column (2026-11-30)
+
+A paper's values have no single right breakdown into columns: a suggested column, a drafted pack's own name, a general
+column with the product in another one ('production efficiency' + product vs one column per product) all hold the
+same facts as the standard's columns. The column-family scores (above) count those as misses and, in precision, as
+unsupported. `score.py` now also scores **facts** from the runs' observations (one value per line, with its unit,
+place in the paper and quote):
+
+- **recall, any column**: an MS value is found when the arm has it in the same column family, or -- under another
+  column -- the same number (the family's tolerance) of the same dimension (units.dimension_of) whose column names
+  share a word and come from the same table / figure or have the same known dimension; or a distinctive number of the
+  same known dimension that appears once among the paper's MS values; texts overlapping both ways.
+- **precision, any column**: arm values the MS has under any column; **supported by the MS or the paper**: plus the
+  values the MS lacks whose quote was found in the paper and holds the number (or the text's words).
+- Every cross-column match is listed (`any_column_matches.csv`). Checked by hand on two samples of 40: the first
+  rules (number + place) matched unrelated quantities of one table (cycle 6 / pH 6; one rate shared by several
+  products) and short texts inside long ones; with the name words, the uniqueness rule and the overlap both ways,
+  about 2-3 of 40 are wrong (a reaction temperature matched an NMR temperature of 24.85; H2O as the reaction solvent
+  and as the NMR solvent). Values are matched as facts of the paper, not of a row: whether the arm put the value on
+  the right row isn't checked across columns (the cell scores do that for shared columns).
+
+| Batch (written) | A built-in | C6 5 papers | G batch | G2 batch, every variable |
+|---|---|---|---|---|
+| P2 recall by family / any column | 0.727 / 0.701 | 0.746 / 0.725 | 0.675 / 0.669 | 0.768 / 0.704 |
+| P2 precision by family / any column / MS or paper | 0.804 / 0.681 / 0.860 | 0.732 / 0.588 / 0.808 | 0.602 / 0.556 / 0.803 | 0.684 / 0.569 / 0.802 |
+| P3 recall by family / any column | 0.476 / 0.433 | 0.499 / 0.550 | 0.437 / 0.541 | 0.301 / **0.571** |
+| P3 precision by family / any column / MS or paper | 0.590 / 0.483 / 0.740 | 0.316 / 0.308 / 0.670 | 0.250 / 0.284 / 0.666 | 0.151 / 0.200 / 0.621 |
+
+(The any-column measure counts distinct (column, value) observations, so its scale differs from the family measure's;
+compare arms within one measure.) On P2 the arms are within a run's spread of each other. On P3 -- outside the
+prebiotic pack's field -- every drafted pack finds more than the built-in, and G2, last by column family, is first: its
+loss there was its column names. Precision against the MS stays lower for drafted packs; against the paper, 62-86 %
+of every arm's values are supported (the rest: calculated values, values without a quote, steps whose quotes aren't
+checked).

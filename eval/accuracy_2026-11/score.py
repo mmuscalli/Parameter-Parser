@@ -509,6 +509,162 @@ def new_checked(new: dict, ms: pd.DataFrame) -> dict:
     return dict(rec)
 
 
+# ---- 2b. the same fact under any column (2026-11-30, Mickey: a paper's information has no single right breakdown into
+# columns; a value right for the paper but recorded under another column than the standard's -- a suggested column, a
+# drafted pack's own -- isn't a miss) --------------------------------------------------------------------------------
+# From the runs' observations (one value per line: column, value, unit, source, quote, whether the quote is in the
+# paper). An MS value is FOUND IN ANY COLUMN when the arm has it in the same column family (as ms_scores), or the same
+# number (the MS column's tolerance) of the same
+# dimension (units.dimension_of; unitless on either side: allowed only with a shared place) from the same place in the
+# paper (a table / figure / scheme both name) -- or, without a shared place, a distinctive number (not a whole number
+# up to 10) of the same known dimension. Texts: the same words (_same_text) from a shared place, or 12+ characters.
+# An arm value the MS lacks is SUPPORTED BY THE PAPER when its quote was found in the paper and holds the number (as
+# printed, or scaled by a unit factor) or the text's words. Every cross-column match is listed (any_column_matches.csv)
+# so the matcher's own errors can be checked.
+from parameter_extractor.units import dimension_of as _dimension_of  # noqa: E402
+
+_PLACE = re.compile(r"\b(table|fig(?:ure)?s?\.?|scheme|eq(?:uation)?\.?)\s*(S?\d+[a-z]?)", re.IGNORECASE)
+_NUMBERS = re.compile(r"[-+]?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?")
+_FACTORS = (1, 1e3, 1e-3, 1e6, 1e-6, 1e9, 1e-9, 60, 1 / 60, 3600, 1 / 3600, 24, 1 / 24, 100, 0.01)
+ANY_COLUMN_MATCHES: list = []
+
+
+def _places(source: str) -> set:
+    out = set()
+    for kind, n in _PLACE.findall(str(source or "")):
+        k = kind.lower()
+        out.add(("fig" if k.startswith("fig") else "eq" if k.startswith("eq") else k) + " " + n.upper())
+    return out
+
+
+def _obs(run_dir: Path, mode: str) -> list:
+    """[{column, num, text, dim, places, quote, in_paper}] of a run: its observations, and in 'reviewed' mode the
+    values it held back (new_variables.json) too. Identifiers and calculated columns are left out."""
+    out = []
+    hits = sorted(Path(run_dir).glob("*_observations.csv"))
+    rows = list(csv.DictReader(open(hits[0], encoding="utf-8"))) if hits else []
+    if mode == "reviewed":
+        f = Path(run_dir) / "new_variables.json"
+        if f.is_file():
+            for v in json.loads(f.read_text()).get("left_out", []):
+                if v.get("kind") == "assumed_value":
+                    continue
+                rows.append({"column": v.get("proposed_column") or v.get("name", ""), "unit": v.get("unit") or "",
+                             "value": v.get("value") if v.get("value") is not None else v.get("value_text", ""),
+                             "source": v.get("source") or "", "quote": v.get("quote") or "", "quote_in_paper": ""})
+    for r in rows:
+        c = str(r.get("column", ""))
+        if not c or ID_COLUMNS.match(c) or CALCULATED.match(c) or c.endswith(("_err_plus", "_err_minus", "_lim")):
+            continue
+        value = r.get("value")
+        if value in (None, ""):
+            continue
+        x = num(value)
+        unit = r.get("unit") or ""
+        if not unit:
+            from parameter_extractor.ingestion.observations import unit_for_column
+            unit = unit_for_column(c) or ""
+        out.append({"column": c, "num": x, "text": None if x is not None else str(value).strip(),
+                    "dim": _dimension_of(unit) if unit else None, "places": _places(r.get("source", "")),
+                    "quote": str(r.get("quote") or ""), "in_paper": str(r.get("quote_in_paper", "")).lower() == "yes"})
+    return out
+
+
+def _distinct(obs: list) -> list:
+    """One per (column, value): a paper-wide value repeated on every row counts once."""
+    seen, out = set(), []
+    for o in obs:
+        k = (o["column"], o["num"] if o["num"] is not None else (o["text"] or "").lower())
+        if k not in seen:
+            seen.add(k)
+            out.append(o)
+    return out
+
+
+_NAME_NOISE = {"initial", "sampled", "stock", "calculated", "aq", "gas", "solid", "analysis", "range", "avg", "pct",
+               "mm", "um", "nm", "hr", "min", "sec", "c", "k", "ml", "ul", "mg", "g", "bar", "per", "of", "the", "and",
+               "yield", "name", "type", "value"}
+_NOTES = re.compile(r"(^|_)notes?$|_note$|_quote$|_source$")
+
+
+def _name_words(column: str) -> set:
+    return {w for w in re.split(r"[^a-z0-9]+", column.lower()) if len(w) > 1 and w not in _NAME_NOISE}
+
+
+def _words_of(text: str) -> set:
+    return set(re.findall(r"[a-z0-9]{3,}", str(text).lower()))
+
+
+def _same_fact(m: dict, a: dict, unique: bool = True) -> str:
+    """'' or why the arm observation `a` states the MS observation `m` (any column). Checked by hand on a sample of
+    40 (2026-11-30): a number shared by unrelated quantities of one table (cycle 6 / pH 6; one production rate of
+    several species) and a short text inside a long one matched -- hence the name words, the MS value's uniqueness
+    and the overlap both ways. `unique`: the value appears once among the paper's MS values."""
+    if _NOTES.search(m["column"]) or _NOTES.search(a["column"]):
+        return ""
+    shared = bool(m["places"] & a["places"])
+    same_family = family(m["column"])[0] == family(a["column"])[0]
+    named = bool(_name_words(m["column"]) & _name_words(a["column"]))
+    if m["num"] is not None and a["num"] is not None:
+        if not close(m["num"], a["num"], family(m["column"])[1]):
+            return ""
+        if same_family:                                    # the column-family rule (ms_scores), per value
+            return "same column family"
+        if m["dim"] and a["dim"] and m["dim"] != a["dim"]:
+            return ""
+        if named and (shared or (m["dim"] and m["dim"] == a["dim"])):
+            return "number, related name"
+        distinctive = not (float(m["num"]).is_integer() and abs(m["num"]) <= 10)
+        if unique and distinctive and m["dim"] and m["dim"] == a["dim"]:
+            return "number, same dimension, unique"
+        return ""
+    if m["text"] and a["text"] and _same_text(m["text"], a["text"]):
+        if same_family:
+            return "same column family"
+        wm, wa = _words_of(m["text"]), _words_of(a["text"])
+        both_ways = bool(wm and wa) and len(wm & wa) >= 0.5 * len(wm) and len(wm & wa) >= 0.5 * len(wa)
+        if both_ways and (shared or named or len(m["text"]) >= 12):
+            return "text, overlapping both ways"
+    return ""
+
+
+def _in_quote(a: dict) -> bool:
+    """The arm value is in its own quote, which was found in the paper."""
+    if not a["in_paper"] or not a["quote"]:
+        return False
+    if a["num"] is not None:
+        printed = [num(t.replace(",", ".")) for t in _NUMBERS.findall(a["quote"])]
+        return any(p is not None and any(close(a["num"], p * f, MATCH_OTHER) for f in _FACTORS) for p in printed)
+    words = [w for w in re.findall(r"[a-z0-9]{3,}", a["text"].lower())]
+    q = a["quote"].lower()
+    return bool(words) and sum(w in q for w in words) >= max(1, len(words) // 2)
+
+
+def any_column_scores(run_dir: Path, ms_dir: Path, mode: str, label: tuple) -> dict:
+    """o_ms_values / o_found_any; o_arm_values / o_supported_any (by the MS, any column) / o_paper_supported (not in
+    the MS, but its quote in the paper holds it)."""
+    arm, ms = _distinct(_obs(run_dir, mode)), _distinct(_obs(ms_dir, mode))
+    rec = Counter(o_ms_values=len(ms), o_arm_values=len(arm))
+    counts = Counter(round(m["num"], 9) for m in ms if m["num"] is not None)
+    unique = lambda m: m["num"] is None or counts[round(m["num"], 9)] == 1
+    for m in ms:
+        why = next(((a, w) for a in arm for w in [_same_fact(m, a, unique(m))] if w), None)
+        if why:
+            rec["o_found_any"] += 1
+            a, w = why
+            if w != "same column family":
+                ANY_COLUMN_MATCHES.append(dict(zip(("arm", "batch", "paper", "mode"), label), ms_column=m["column"],
+                                               ms_value=m["num"] if m["num"] is not None else m["text"],
+                                               arm_column=a["column"],
+                                               arm_value=a["num"] if a["num"] is not None else a["text"], rule=w))
+    for a in arm:
+        if any(_same_fact(m, a, unique(m)) for m in ms):
+            rec["o_supported_any"] += 1
+        elif _in_quote(a):
+            rec["o_paper_supported"] += 1
+    return dict(rec)
+
+
 # ---- the scoring run --------------------------------------------------------------------------------------------------
 def score(config: dict) -> pd.DataFrame:
     hand = pd.read_csv(config["hand_csv"], encoding="utf-8-sig", dtype=str, keep_default_na=False)
@@ -553,6 +709,7 @@ def score(config: dict) -> pd.DataFrame:
                             ms = with_review(ms, ms_runs[batch][key])
                         rec["has_ms"] = True
                         rec.update(ms_scores(run, ms, arm_families))
+                        rec.update(any_column_scores(folder, ms_runs[batch][key], mode, (arm_id, batch, key, mode)))
                         if new:
                             rec.update(new_checked(new, ms))
                     else:
@@ -634,7 +791,11 @@ def summarize(df: pd.DataFrame) -> dict:
                 "cells_elsewhere": _ratio(m, ["m_cells_elsewhere"], ["m_cells"]),
                 "cells_wrong": _ratio(m, ["m_cells_wrong"], ["m_cells"]),
                 "cells_missing": _ratio(m, ["m_cells_missing"], ["m_cells"]),
-                "rows_paired": _ratio(m, ["m_rows_paired"], ["m_ms_rows"])}
+                "rows_paired": _ratio(m, ["m_rows_paired"], ["m_ms_rows"]),
+                # the same fact under any column (2b): recall and precision over the runs' observations
+                "recall_any_column": _paper_mean(m, ["o_found_any"], ["o_ms_values"]),
+                "precision_any_column": _paper_mean(m, ["o_supported_any"], ["o_arm_values"]),
+                "supported_by_ms_or_paper": _paper_mean(m, ["o_supported_any", "o_paper_supported"], ["o_arm_values"])}
         summary.setdefault(mode, {}).setdefault(batch, {})[arm] = s
     return summary
 
@@ -655,6 +816,16 @@ def markdown(summary: dict) -> str:
                     f"{xo.get('recall') or '–'} ({x.get('pack_quantities', {}).get('recall') or '–'}) | {m.get('recall', '–')} ({m.get('recall_pack_quantities') or '–'}) | "
                     f"{m.get('precision', '–')} | {m.get('cells_right', '–')} | {s['figure_rows_waiting']} |")
             lines.append("")
+            if any(a.get("model_standard", {}).get("recall_any_column") is not None for a in arms.values()):
+                lines += [f"### {batch} ({mode}): the same fact under any column", "",
+                          "| Arm | MS recall by column family | MS recall, any column | MS precision by column family | "
+                          "MS precision, any column | supported by the MS or the paper |", "|" + "---|" * 6]
+                for arm, s in sorted(arms.items()):
+                    m = s.get("model_standard", {})
+                    lines.append(f"| {arm} | {m.get('recall', '–')} | {m.get('recall_any_column', '–')} | "
+                                 f"{m.get('precision', '–')} | {m.get('precision_any_column', '–')} | "
+                                 f"{m.get('supported_by_ms_or_paper', '–')} |")
+                lines.append("")
     return "\n".join(lines)
 
 
@@ -668,4 +839,5 @@ if __name__ == "__main__":
     summary = summarize(df)
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=1, default=str))
     (out_dir / "summary.md").write_text(markdown(summary))
+    pd.DataFrame(ANY_COLUMN_MATCHES).to_csv(out_dir / "any_column_matches.csv", index=False)   # to check the matcher
     print(markdown(summary))
