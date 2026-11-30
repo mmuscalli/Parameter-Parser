@@ -180,6 +180,7 @@ class _PageTabs(QTabWidget):
         self._header_row = hl
         hl.addStretch(1)
         self._extras: Dict[int, QWidget] = {}
+        self._helps: Dict[int, QWidget] = {}
         self._compact: set = set()
         self.nav.currentItemChanged.connect(self._picked)
         self.currentChanged.connect(self._follow)
@@ -231,6 +232,14 @@ class _PageTabs(QTabWidget):
             self._extras[i] = extras
         self._follow(self.currentIndex())
 
+    def add_help(self, i: int, text: str) -> None:
+        """A '?' beside page i's title holding its longer explanation (2026-11-29, Mickey: the pages repeated their
+        own heading as a section title under the page heading, for the sake of its '?')."""
+        button = HelpButton(text)
+        self._header_row.insertWidget(1, button)
+        self._helps[i] = button
+        self._follow(self.currentIndex())
+
     def _item(self, i: int):
         return next((self.nav.item(r) for r in range(self.nav.count()) if self.nav.item(r).data(self.PAGE) == i), None)
 
@@ -249,6 +258,8 @@ class _PageTabs(QTabWidget):
         self.title.setToolTip(self._about.get(i, "") if compact else "")
         for j, extras in self._extras.items():
             extras.setVisible(j == i)
+        for j, button in getattr(self, "_helps", {}).items():
+            button.setVisible(j == i)
 
     # the sidebar follows what code does to the (hidden) tabs
     def setTabText(self, i: int, text: str) -> None:
@@ -568,6 +579,9 @@ class PackEditor(QDialog):
             for name, widget, about in group:
                 self.tabs.add_page(widget, name, about)
         self.tabs.set_compact(self.tab_index("Map"), self.map_bar)      # the map: one heading row, the most view
+        for page, help_text in (("Columns", self._columns_help), ("Modules", self._modules_help),
+                                ("Formulas", self._formulas_help)):
+            self.tabs.add_help(self.tab_index(page), help_text)
         # the sidebar comes back on leaving the Map (a double-click on the map opens another page)
         self.tabs.currentChanged.connect(lambda i: self.sidebar_btn.setChecked(False)
                                          if i != self.tab_index("Map") else None)
@@ -883,13 +897,13 @@ class PackEditor(QDialog):
     def _columns_tab(self) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
-        v.addWidget(_titled("The dataset's columns, by kind of value", "The dataset's columns, grouped by kind of "
+        self._columns_help = ("The dataset's columns, grouped by kind of "
                           "value (variable category) in the order the dataset writes them; click a kind of value for "
                           "its settings. Put the unit at the end of a name "
                           "(temperature_C, pressure_bar, mass_g, yield_pct): values are converted into it. The shared "
                           "columns (paper, authors, DOI, ...) and row identifiers are added automatically. Columns a "
                           "step fills but that aren't listed here are added after these. Double-click a column to "
-                          "rename it; drag it to reorder, or onto another kind of value to move it there."))
+                          "rename it; drag it to reorder, or onto another kind of value to move it there.")
         row = QHBoxLayout()
         self.column_tree = _ColumnTree()
         self.column_tree.setHeaderLabels(["Column", "Unit", "Filled by", "Must answer"])
@@ -900,10 +914,13 @@ class PackEditor(QDialog):
             self._required = set(self.draft.manifest.get("check_columns", []) or [])
         if self.draft.manifest.get("check_columns") and not self.read_only:   # 0.6.6 kept them in pack.json
             set_marked(self.draft.manifest.get("id", ""), self._required)
-        self.column_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        self.column_tree.header().setStretchLastSection(True)
-        self.column_tree.setColumnWidth(0, 360)
-        self.column_tree.setColumnWidth(1, 90)
+        head = self.column_tree.header()           # 'Filled by' takes the room (it was cut to a few letters)
+        head.setStretchLastSection(False)
+        head.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        head.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.column_tree.setColumnWidth(0, 225)
+        self.column_tree.setColumnWidth(1, 60)
+        self.column_tree.setColumnWidth(3, 95)
         self._fill_column_tree(self.draft.columns)
         row.addWidget(self.column_tree, 1)
         side = QVBoxLayout()
@@ -933,7 +950,7 @@ class PackEditor(QDialog):
         from parameter_extractor.gui.category_panel import CategoryPanel
         self.category_panel = CategoryPanel(self.draft.manifest, self.structure_page, self._saved_categories,
                                             self.read_only, open_all=self._open_categories)
-        self.category_panel.setFixedWidth(420)
+        self.category_panel.setFixedWidth(360)
         self.category_panel.changed.connect(self._category_renamed)
         self.category_panel.remove_requested.connect(self._remove_category)
         self.column_tree.currentItemChanged.connect(lambda item, _old: self._show_category_of(item))
@@ -1042,7 +1059,7 @@ class PackEditor(QDialog):
                         and not c.data(0, self.MODULE_COLUMN)]
             if other is not None and children:
                 other.addChildren(children)
-                other.setText(1, f"{len(self._column_children(other))} columns")
+                other.setText(2, f"{len(self._column_children(other))} columns")
             self.column_tree.takeTopLevelItem(self.column_tree.indexOfTopLevelItem(header))
         self.category_panel.show_category(None)
 
@@ -1134,7 +1151,7 @@ class PackEditor(QDialog):
                 self._column_item(groups[key], c, unit_for_column(c), None)
         for key, item in groups.items():                 # counts; empty categories say so
             n = len(self._column_children(item))
-            item.setText(1, f"{n} column{'s' if n != 1 else ''}" if n else "empty")
+            item.setText(2, f"{n} column{'s' if n != 1 else ''}" if n else "empty")
             if not n:
                 item.setToolTip(0, "No columns yet: drag columns here to put them in this category.")
             item.setForeground(1, QBrush(tree.palette().color(QPalette.ColorRole.PlaceholderText)))
@@ -1508,13 +1525,13 @@ class PackEditor(QDialog):
                                                         read_only=self.read_only, on_change=self._mark_module_changes)
         w = QWidget()
         v = QVBoxLayout(w)
-        v.addWidget(_titled("Modules this data pack uses", "Modules are shared parts -- steps, calculations, "
+        self._modules_help = ("Modules are shared parts -- steps, calculations, "
                             "columns, rules, a vocabulary -- that several data packs link. They're linked, not "
                             "copied: an improvement to a module reaches every pack that uses it, and there's only ever "
                             "one version. Tick a module to link it, untick to unlink. For a linked module you can "
                             "change how it works IN THIS DATA PACK (switch its parts off, store a value in another "
                             "unit, change trigger words, add rules); only your changes are kept, the rest follows the "
-                            "module. Saved with Save."))
+                            "module. Saved with Save.")
         self.module_table = QTableWidget(0, 3)                  # column 2 (hidden): the order (_regroup_modules)
         self.module_table.setHorizontalHeaderLabels(["Module", "In this data pack", ""])
         self.module_table.setColumnHidden(2, True)
@@ -1573,7 +1590,7 @@ class PackEditor(QDialog):
             linked.setFlags(linked.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.module_table.setItem(r, 1, linked)
             self.module_table.setItem(r, 2, QTableWidgetItem(""))
-        self.module_table.setColumnWidth(1, 190)
+        self.module_table.setColumnWidth(1, 150)
         self.module_table.itemChanged.connect(lambda it: self._refresh_module_effects() if it.column() == 0 else None)
         self.module_table.currentCellChanged.connect(lambda r, _c, pr, _pc: self._show_module(r) if r != pr else None)
         # the analysis vocabulary: built once, placed on the Analysis methods module's page
@@ -1592,7 +1609,7 @@ class PackEditor(QDialog):
         split.addWidget(self.module_scroll)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 3)
-        split.setSizes([360, 1000])
+        split.setSizes([470, 900])
         split.setChildrenCollapsible(False)
         v.addWidget(split, 1)
         self._regroup_modules()
@@ -1728,11 +1745,18 @@ class PackEditor(QDialog):
         for mod in self._linked_modules():
             for f in mod.stage_files():
                 try:
-                    brought.append(f"{StageSpec.model_validate_json(f.read_text()).label} ({mod.label} module)")
+                    brought.append((StageSpec.model_validate_json(f.read_text()).label, mod.label))
                 except ValueError:
                     pass
-        self.module_stages_note.setText("Also run, from linked modules (adjust them on the Modules tab): " + "; ".join(brought)
-                                        if brought else "")
+        from html import escape
+        muted = themes.MARKS["muted"].name()
+
+        def line(step: str, module: str) -> str:       # the module's name only when the step's doesn't say it
+            said = step.lower().startswith(module.lower()) or module.lower().startswith(step.lower())
+            return "&nbsp;&nbsp;" + escape(step) + ("" if said else
+                                                     f" <span style='color:{muted}'>({escape(module)})</span>")
+        self.module_stages_note.setText("<b>Also run, from linked modules</b> (adjusted on the Modules page):<br>"
+                                        + "<br>".join(line(*b) for b in brought) if brought else "")
         self.module_stages_note.setVisible(bool(brought))
 
     def _show_module(self, row: int) -> None:
@@ -2473,7 +2497,8 @@ class PackEditor(QDialog):
         self.stage_list.blockSignals(True)
         self.stage_list.clear()
         for file, spec in self.draft.stages.items():
-            item = QListWidgetItem(f"{spec.get('label') or spec.get('name')}  ({spec.get('name', '')})")
+            item = QListWidgetItem(spec.get("label") or spec.get("name"))      # its file name in the tooltip
+            item.setToolTip(f"{spec.get('name', '')} (stages/{spec.get('name', '')}.json)")
             item.setData(Qt.ItemDataRole.UserRole, file)
             self.stage_list.addItem(item)
         self.stage_list.blockSignals(False)
@@ -2571,10 +2596,11 @@ class PackEditor(QDialog):
                 p.pop("unit", None)
             params.append(p)
         spec["parameters"] = params
-        # the list shows the current label and name
+        # the list shows the current label (its name in the tooltip)
         for i in range(self.stage_list.count()):
             if self.stage_list.item(i).data(Qt.ItemDataRole.UserRole) == self._stage:
-                self.stage_list.item(i).setText(f"{spec['label'] or spec['name']}  ({spec['name']})")
+                self.stage_list.item(i).setText(spec['label'] or spec['name'])
+                self.stage_list.item(i).setToolTip(f"{spec['name']} (stages/{spec['name']}.json)")
 
     def _add_parameter(self, p: Optional[dict] = None) -> None:
         p = p if isinstance(p, dict) else {}
@@ -2681,10 +2707,10 @@ class PackEditor(QDialog):
         from parameter_extractor.formulas import FUNCTION_HELP, IF_PRESENT
         w = QWidget()
         v = QVBoxLayout(w)
-        v.addWidget(_titled("Formulas, run in this order", "Calculations without code: each formula fills its column on every row where its inputs "
+        self._formulas_help = ("Calculations without code: each formula fills its column on every row where its inputs "
                           "have values, after the review, in this order (a formula can use the columns of the ones "
                           "above it). The column's unit is what its name says; inputs are in their own columns' "
-                          "units, so convert in the formula (e.g. temperature_K = temperature_C + 273.15)."))
+                          "units, so convert in the formula (e.g. temperature_K = temperature_C + 273.15).")
         self.f_table = QTableWidget(0, 4)
         self.f_table.setHorizontalHeaderLabels(["Column it fills", "Formula", "Description",
                                                 "If the paper already gives a value"])
@@ -2700,6 +2726,19 @@ class PackEditor(QDialog):
         assert set(self._if_present) == set(IF_PRESENT)
         for raw in self.draft.manifest.get("formulas", []):
             self._add_formula(raw)
+        # an empty table says what goes in it (2026-11-29)
+        self._no_formulas = QLabel("No formulas yet. Add formula, then write it with the columns listed below "
+                                   "(e.g. temperature_K = initial_temperature_C + 273.15).", self.f_table.viewport())
+        self._no_formulas.setStyleSheet(f"color: {themes.MARKS['muted'].name()}; padding: 14px;")
+        self._no_formulas.setWordWrap(True)
+        self._no_formulas.setFixedWidth(560)
+        self._no_formulas.move(0, 0)
+
+        def follow(*_):
+            self._no_formulas.setVisible(self.f_table.rowCount() == 0)
+        self.f_table.model().rowsInserted.connect(follow)
+        self.f_table.model().rowsRemoved.connect(follow)
+        follow()
         self.f_table.currentCellChanged.connect(lambda *_: self._show_formula_inputs())
         self.f_table.itemChanged.connect(lambda item: self._show_formula_inputs() if item.column() == 1 else None)
         v.addWidget(self.f_table, 2)
@@ -2809,7 +2848,7 @@ class PackEditor(QDialog):
             left.setFont(mono)
             left.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             grid.addWidget(left, r, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-            grid.addWidget(QLabel(what), r, 1, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(QLabel(what, wordWrap=True), r, 1, Qt.AlignmentFlag.AlignTop)   # wrapped, not cut
         grid.setColumnStretch(1, 1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)

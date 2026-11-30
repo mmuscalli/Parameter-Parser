@@ -457,7 +457,7 @@ def _tidy_figure_images(ex: "Extraction", summary: List[dict]) -> None:
     save_all_figure_images, the others) -- or none when save_images is off (Mickey, 2026-10-31). The
     digitized points (fig-N.digitized.json) are data and always kept."""
     config = ex.ctx.config
-    digitized = {f["figure_id"] for f in summary if f["status"] == "digitized"}
+    digitized = {f["figure_id"] for f in summary if f["status"].startswith("digitized")}   # by hand or automatically
     keep = {c.figure_id for c in ex.figures
             if config.save_images and (c.figure_id in digitized or config.save_all_figure_images)}
     kept_pages = {c.page_image for c in ex.figures if c.figure_id in keep}
@@ -1393,11 +1393,15 @@ def finish(
             paper_flags += _pack_postprocess(pack, rows, ex, config)
             paper_flags.append(Flag("paper_summary", SUMMARY_MESSAGE))
     done = {f["figure_id"] for f in figure_summary}
+    why_not = {}                                    # why automatic reading left a figure out (the Figures tab)
+    for note in ex.auto_figure_notes:
+        figure_id, _, reason = note.partition(": ")
+        why_not.setdefault(figure_id, reason)
     for fig in ex.figures:
         if fig.figure_id not in done:
             status = "skipped" if fig.figure_id in skipped_figures else "not digitized"
-            figure_summary.append({"figure_id": fig.figure_id, "status": status,
-                                   "series": 0, "points": 0})
+            figure_summary.append({"figure_id": fig.figure_id, "status": status, "series": 0, "points": 0,
+                                   **({"reason": why_not[fig.figure_id]} if fig.figure_id in why_not else {})})
     found = {f.figure_id: f for f in ex.figures}           # for the Figures tab: image + caption
     for f in figure_summary:
         if f["figure_id"] in found:
@@ -1883,7 +1887,7 @@ def auto_digitize_figures(ex: "Extraction", only: Optional[set] = None) -> Tuple
             continue
         word = not_a_plot(getattr(fig, "caption", ""))
         if word:                                     # a scheme, a chromatogram ...: nothing asked
-            ex.auto_figure_notes.append(f"{fig.figure_id}: its caption names a {word.lower()} -- not a plot of "
+            ex.auto_figure_notes.append(f"{fig.figure_id}: its caption names {'an' if word[:1].lower() in 'aeiou' else 'a'} {word.lower()} -- not a plot of "
                                         f"values, so no suggestions were asked (digitize it by hand if it is one)")
             pictures.append(fig.figure_id)
         else:

@@ -199,6 +199,18 @@ def saved_figures(old: Path, run_dir: Path, figure_ids: Sequence[str]) -> Tuple[
     return digitized, [f for f in figure_ids if f not in done]
 
 
+NOT_READ = "Not digitized automatically -- "
+
+
+def saved_figure_notes(old: Path, skipped: Sequence[str]) -> List[str]:
+    """Why automatic reading left each of `skipped` out in the old run (its figure_problem flags, 'Fig. N: why'):
+    a rebuild reads no figure again, so it says the same (2026-11-29: the Figures tab shows the reason)."""
+    flags = _read(Path(old) / "plausibility_flags.json").get("paper_level", [])
+    notes = [f["message"][len(NOT_READ):] for f in flags
+             if isinstance(f, dict) and f.get("kind") == "figure_problem" and f.get("message", "").startswith(NOT_READ)]
+    return [n for n in notes if n.partition(": ")[0] in set(skipped)]
+
+
 def saved_decisions(old: Path) -> list:
     """The review decisions of the old run (new_variables.json)."""
     from parameter_extractor.ingestion.new_variables import VariableDecision
@@ -238,6 +250,8 @@ def extract_again(old: Path, config: RunConfig, on_progress=None, cancel_event=N
     item = original_item(old)
     ex = read_paper(item, config, on_progress, cancel_event)
     digitized, skipped = saved_figures(old, ex.ctx.run_dir, [f.figure_id for f in ex.figures])
+    if config.rebuild:                               # no figure read again: the earlier run's reasons kept
+        ex.auto_figure_notes = saved_figure_notes(old, skipped)
     # figures still to be read automatically can become rows: the steps run for them (pipeline._extract_unattended)
     ex.no_figure_rows = not digitized and not (config.auto_digitize_figures and skipped)
     return extract_steps(ex), digitized, skipped
