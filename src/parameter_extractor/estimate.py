@@ -12,7 +12,7 @@ everything that votes times the passes. Each request is priced with the model th
 PDF on this computer; an arXiv ID or DOI counts as a typical paper.
 
 Time: three waits at most -- the row plan, the steps (at once), the figure suggestions (at once) -- each the slowest
-request's time in earlier runs (batch mode: the queue wait, about 2 minutes); papers of a queue run 48 at once in batch
+request's time in earlier runs (batch mode: the queue wait, about 2 minutes); papers of a queue run 12 at once in batch
 mode (paper_queue.BATCH_PARALLEL), 3 otherwise. A local server: the recorded speeds don't apply; the estimate says so.
 
 The range comes from the spread of earlier requests and was checked against the recorded runs

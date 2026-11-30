@@ -33,10 +33,10 @@ from parameter_extractor.config.run_config import RunConfig
 from parameter_extractor.errors import PipelineError, RunCancelledError
 from parameter_extractor.paper_source import PaperItem, run_name
 
-# papers extracted at once (direct calls / batch mode). In batch mode every request waits a few minutes in Anthropic's
-# queue however many share its batch, so throughput comes from papers waiting together: 48, their requests pooled
-# into shared batches (E4, 2026-11-29; the focused search's api_client.BatchCollector, 64 at once)
-DIRECT_PARALLEL, BATCH_PARALLEL = 3, 48
+# papers extracted at once (direct calls / batch mode). In batch mode each request is its own one-request batch: pooling
+# the papers' requests into shared batches (E4) was measured 2026-11-29 and NOT kept -- 12 papers on Economy took 16.3
+# min pooled vs 6.3 min (a 24-request batch ends with its slowest request, ~7 min vs ~2 min); as 2026-10-27 for one paper
+DIRECT_PARALLEL, BATCH_PARALLEL = 3, 12
 
 
 @dataclass
@@ -124,18 +124,11 @@ class PaperQueue:
                       and not config.handoff_dir)
         self._warmed = threading.Event()
         self._first: Optional[QueuedPaper] = None
-        self.collector = None                 # batch mode: every paper's requests in shared batches (start())
 
     # ---- running --------------------------------------------------------------------------------
     def start(self) -> None:
         """Read the papers (in order, in the background) and extract each one as soon as it's read."""
         self._pool = ThreadPoolExecutor(max_workers=self.parallel, thread_name_prefix="queue")
-        c = self.config
-        if c.batch_mode and not c.is_local and not c.handoff_dir and c.api_key:
-            import anthropic
-            from parameter_extractor.api_client import BatchCollector
-            self.collector = BatchCollector(anthropic.Anthropic(api_key=c.api_key,
-                                                                max_retries=getattr(c, "max_retries", 5)))
         self._reader = threading.Thread(target=self._read_all, daemon=True, name="queue-reader")
         self._reader.start()
 
@@ -168,8 +161,6 @@ class PaperQueue:
                 try:
                     paper.extraction = read_paper(paper.item, self._config_for(paper), cancel_event=self.cancel_event,
                                                   on_progress=lambda e, p=paper: self._set(p, step=e.message))
-                    if self.collector is not None and paper.extraction.ctx.config.batch_mode:
-                        paper.extraction.ctx.batch_collector = self.collector       # its requests join the others'
                 except RunCancelledError:
                     self._set(paper, "cancelled")
                     paper.extracted.set()
@@ -310,8 +301,6 @@ class PaperQueue:
                             len(p.digitized), round(total_cost(r.usage) or 0, 4) if r else "",
                             str(r.run_dir) if r else (str(p.extraction.ctx.run_dir) if p.extraction else ""),
                             p.error, round(total_cost(r.usage, True) or 0, 4) if r else ""])
-        if self.collector is not None:
-            out["batches"] = len(self.collector.batches)      # shared batches sent (E4)
         out["cost_usd"] = sum((total_cost(p.result.usage) or 0) for p in finished)
         out["cost_total_usd"] = round(sum((total_cost(p.result.usage, True) or 0) for p in finished), 4)
         (self.out_dir / "queue_summary.json").write_text(json.dumps(

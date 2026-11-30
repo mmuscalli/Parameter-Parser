@@ -121,10 +121,9 @@ def test_the_first_paper_caches_the_shared_instructions_before_the_rest_start():
     assert truman_start > first_plan_done, calls[:8]
 
 
-def test_batch_mode_shares_batches_across_papers():
-    """E4 (2026-11-29): in batch mode every paper's requests go through one shared collector, 48 papers at once;
-    the requests themselves are the same (sent here by the recorded answers)."""
-    import anthropic
+def test_batch_mode_sends_each_request_as_its_own_batch():
+    """E4 measured and not kept (2026-11-29): pooling a queue's requests into shared batches made 12 papers take 16.3
+    min instead of 6.3. A queue's papers have no shared collector; 12 run at once in batch mode."""
     from parameter_extractor.paper_queue import BATCH_PARALLEL
     if not (EDER.is_file() and TRUMAN.is_file()):
         print("SKIP: needs eder1994.pdf and truman2024.pdf"); return
@@ -133,22 +132,13 @@ def test_batch_mode_shares_batches_across_papers():
     def send(ctx, **kw):
         seen.append(ctx.batch_collector)
         return routed_send(ctx, **kw)
-    with tempfile.TemporaryDirectory() as tmp, patch.object(api_client, "_send", send), \
-            patch.object(anthropic, "Anthropic", lambda **kw: object()):
+    with tempfile.TemporaryDirectory() as tmp, patch.object(api_client, "_send", send):
         queue = PaperQueue([EDER, TRUMAN], RunConfig.from_settings(api_key="x", output_dir=Path(tmp),
                                                                    batch_mode=True))
-        assert queue.parallel == BATCH_PARALLEL == 48
+        assert queue.parallel == BATCH_PARALLEL == 12
         queue.start()
         assert queue.wait(300)
-        assert queue.collector is not None and seen and all(c is queue.collector for c in seen)
-        for p in queue.papers:
-            p.skipped, p.figures_reviewed = [f.figure_id for f in p.figures], True
-            queue.finish_paper(p)
-        assert queue.write_combined()["batches"] == 0              # none sent: the answers were recorded ones
-        direct = PaperQueue([EDER], RunConfig.from_settings(api_key="x", output_dir=Path(tmp)))
-        direct.start()
-        assert direct.wait(300) and direct.collector is None and direct.parallel == 3
-
+        assert seen and all(c is None for c in seen)
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

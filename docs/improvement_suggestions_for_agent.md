@@ -110,7 +110,7 @@ paid Claude runs or the local server. Update Status as you go: `proposed` → `a
 | E1 | Local models: send the paper first, so the server reads it once per paper | Efficiency | M | local server | done, measured: kept (reading -40 to -55%; paper-first needed priming on hybrid models) |
 | E2 | Local models: a per-model setting for thinking | Efficiency | S | local server | done, measured: setting kept, default unchanged (thinking off loses values on qwen) |
 | E3 | Local models: know the real context and use the room better | Efficiency | S–M | local server | parts 1-2 done (spill flag checked live, calibrated estimate); part 3 postponed |
-| E4 | Paper queues in batch mode: shared batches, more papers in flight | Efficiency | M | Claude (small) | done 2026-11-29 (0.6.30; live timing not measured yet) |
+| E4 | Paper queues in batch mode: shared batches, more papers in flight | Efficiency | M | Claude (small) | measured 2026-11-29, not kept (pooled: 16.3 min vs 6.3 for 12 papers) |
 | W1 | Resume a failed or cancelled run; rebuild a dataset from saved answers | Workflow | M–L | no | done (c9733fa) |
 | W2 | Corrections and "checked" marks in the results window | Workflow | L | no | done (corrections + checked marks; single cells) |
 | W3 | Open a previous run in the window | Workflow | S–M | no | done (5335f6b) |

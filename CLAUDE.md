@@ -18,7 +18,7 @@ screening tool, never a gate in the pipeline.
 
 Front ends: a PySide6 window (`parameter-extractor-gui`), a command line (`parameter-extract`), and PyInstaller
 builds for macOS (`dist/RUMMAGED.app`, `dist/RUMMAGED Dev.app`; unsigned; signing, notarization and the Windows build are deferred by Mickey; don't start them).
-Version: `parameter_extractor.__version__` (0.6.30, tag `v0.6.30`, on `main`), the one place it is set.
+Version: `parameter_extractor.__version__` (0.6.31, tag `v0.6.31`, on `main`), the one place it is set.
 
 ## Map of the code (`src/parameter_extractor/`, ~36K lines)
 
@@ -56,8 +56,7 @@ Version: `parameter_extractor.__version__` (0.6.30, tag `v0.6.30`, on `main`), t
 - Shared logic at the top level: `units.py`, `names.py` (species matching), `registry.py` (columns, synonyms,
   compounds per data pack), `column_order.py`, `value_types.py`, `variable_categories.py`, `formulas.py`, `voting.py`
   (passes), `scopes.py`, `compound_names.py`, `pubchem.py`, `pricing.py`.
-- Multi-paper: `paper_queue.py` (full extraction queue; batch mode: one shared `api_client.BatchCollector`, 48
-  papers in flight -- E4), `focused_search.py` (a few values across many papers;
+- Multi-paper: `paper_queue.py` (full extraction queue), `focused_search.py` (a few values across many papers;
   `check_every` / `--check-every-parameter` / the window's "Answer for every value": a required answer per parameter,
   parameter_checks.csv -- for controlled tests; compound columns are parameters too, described and screened by the
   compound's PubChem title / synonyms, chosen under each compound in the Parameters panel).
@@ -242,6 +241,7 @@ Search `docs/history/` for the details and the measurements behind each.
 | Pre-parse switching off parameters a paper lacks | −3% cost, accuracy 97.5% → 89.7%; not wired in | `eval/preparse_2026-11-08.md` |
 | Figure suggestions on the cached paper | costs more from the 2nd figure on; off | history 2026-11-03 |
 | Pooling one paper's parallel steps into one batch | slower than one-request batches | history 2026-10-27 |
+| Pooling a queue's papers into shared batches (E4) | 12 papers, Economy: 16.3 min vs 6.3 (a 24-request batch ~7 min vs ~2) | history 2026-11-29 |
 | Balanced profile for exoplanets | worse than Economy on cost and matches | history 2026-10-22 |
 | Shared cached step instructions for single papers | +6% for one paper; on only in queues | `eval/shared_instructions_2026-11-07.md` |
 | Trigger thresholds beyond `min_hits` | a false trigger ~$0.01, a miss loses values | `eval/organics_heldout_2026-11-09.md` |
@@ -270,6 +270,6 @@ estimates, local-model speed-ups, ...) and their status: `docs/improvement_sugge
 - Branches: `main` (on GitHub since 2026-11-11) is the working branch. `levels-and-facets` was merged into it on
   2026-11-29 (a fast-forward, 0.6.22) and is kept at the same commit; `flexible-variables` was retired the same day
   (it was at `v0.5.0`, nothing lost). Commit to `main`; move `levels-and-facets` along with it until Mickey retires it. Tags: `v0.2-figure-digitizer`,
-  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`, `v0.6.22`, `v0.6.23`, `v0.6.24`, `v0.6.25`, `v0.6.26`, `v0.6.27`, `v0.6.28`, `v0.6.29`, `v0.6.30`. Tag a state whenever both apps are built for use.
+  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`, `v0.6.22`, `v0.6.23`, `v0.6.24`, `v0.6.25`, `v0.6.26`, `v0.6.27`, `v0.6.28`, `v0.6.29`, `v0.6.30`, `v0.6.31`. Tag a state whenever both apps are built for use.
 - Backups: full project archive `../Backups/EORE_Data_Project_FULL_BACKUP_20261012_030042.tar` (before this
   pipeline); dated `runs/` archives from `scripts/backup_runs.py` in `../Backups/`.
