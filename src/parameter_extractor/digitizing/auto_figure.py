@@ -289,8 +289,42 @@ class PointsResult:
         return "\n".join(self.notes)
 
 
+def _one_per_marker(points: list) -> Tuple[list, int]:
+    """A series' points with any two that overlap -- the same x within half a marker, y within two and a half --
+    merged into the first: one marker found twice (its body and an error bar's cap: kumar2012 Fig. 2a, 2026-11-29).
+    (points, how many were merged)"""
+    kept: list = []
+    merged = 0
+    for f in sorted(points, key=lambda f: (f.x, f.y)):
+        size = max(f.size, 4.0)
+        if any(abs(f.x - k.x) < 0.5 * size and abs(f.y - k.y) < 2.5 * size for k in kept):
+            merged += 1
+        else:
+            kept.append(f)
+    return kept, merged
+
+
+def _without_legend_symbols(found: list, text_boxes) -> Tuple[list, int]:
+    """Markers that are a legend's symbols, not data: a word starts just right of the marker, level with it (a
+    legend without a box around it -- 2026-11-29: in P1's figures such symbols were 'markers not matched to a series'
+    and kept figures from being read). Bars are kept. (markers, how many were left out)"""
+    keep, dropped = [], 0
+    for f in found:
+        size = max(f.size, 4.0)
+        legend = f.kind == "marker" and any(
+            0 < x0 - (f.x + size / 2) < 3.5 * size and top - 0.3 * size <= f.y <= bottom + 0.3 * size
+            and (x1 - x0) > 1.5 * size                        # a word, not a tick or a stray mark
+            for x0, top, x1, bottom in text_boxes)
+        if legend:
+            dropped += 1
+        else:
+            keep.append(f)
+    return keep, dropped
+
+
 def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
-                view_centre: Optional[Tuple[float, float]] = None, error_bars: bool = True) -> PointsResult:
+                view_centre: Optional[Tuple[float, float]] = None, error_bars: bool = True,
+                skipped: Sequence[str] = ()) -> PointsResult:
     """Find bar tops / marker centres (and their error bars) in the frames of the given coordinate systems and add
     them to the series there that have no points yet."""
     from parameter_extractor.digitizing.auto_axes import AutoAxisError, find_boxes_inside
@@ -324,17 +358,30 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
         found, used = detect_points(image.rgb, box, kind,
                                     exclude=find_boxes_inside(image.gray, frame) + list(fig.text_boxes),
                                     tick_numbers=fig.tick_numbers)
+        found, symbols = _without_legend_symbols(found, fig.text_boxes)
+        if symbols:
+            out.notes.append(f"{names}: {symbols} legend symbol(s) left out (a word just right of each)")
         if not found:
             out.notes.append(f"{names}: no {'bars' if used == 'bars' else 'markers'} found")
             out.problems.append(f"{names}: nothing found")
             continue
         bars = find_error_bars(image.rgb, box, found) if error_bars else {}
         index = {id(f): i for i, f in enumerate(found)}
-        assigned, note = assign_to_series(group_by_appearance(found), [fig.series[i].label for i in series])
-        if note:
+        assigned, note = assign_to_series(group_by_appearance(found), [fig.series[i].label for i in series],
+                                          skipped=skipped)
+        stray = len(found) - sum(len(v) for v in assigned.values())
+        if note and 0 < stray <= 2 and stray <= 0.05 * len(found):
+            # one or two stray marks among dozens (a pale legend symbol, a misread blob): said, not a reason to leave
+            # the figure unread (2026-11-29, kumar2012 Fig. 7: 1 of 60)
+            out.notes.append(f"{names}: {note}")
+        elif note:
             out.problems.append(f"{names}: {note}")
         existing = [(p.px, p.py) for i in series for p in fig.series[i].points]
         counts, with_bars = [], 0
+        for k in list(assigned):
+            assigned[k], twins = _one_per_marker(assigned[k])
+            if twins:
+                out.notes.append(f"{names}: {twins} point(s) found twice on one marker merged ('{fig.series[series[k]].label}')")
         for k, pts in assigned.items():
             si = series[k]
             s = fig.series[si]
@@ -459,7 +506,9 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
             reasons.append(f"{panel.name}: plot area estimated from its axis numbers -- check that every point was "
                            f"found")
     if not reasons:
-        result = find_points(fig, image, list(range(len(fig.panels))))
+        result = find_points(fig, image, list(range(len(fig.panels))),
+                             skipped=[f"{sr.label} [{sr.marker}]" for sr in left_out]
+                             if left_out and len(left_out) < len(all_series) else ())
         notes += result.notes
         reasons += result.problems
         if not any(s.points for s in fig.series):

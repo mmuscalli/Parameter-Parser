@@ -617,7 +617,8 @@ def _fits(desc: dict, g: List[Found]) -> Optional[float]:
     return cost - 0.01 * len(desc)          # the more a description says, the better a fit counts
 
 
-def assign_to_series(groups: List[List[Found]], series_text: Sequence[str]) -> Tuple[Dict[int, List[Found]], str]:
+def assign_to_series(groups: List[List[Found]], series_text: Sequence[str],
+                     skipped: Sequence[str] = ()) -> Tuple[Dict[int, List[Found]], str]:
     """{series index: points} for the series (their label + marker text) and a note on what wasn't
     assigned. One series: everything goes to it. Bars of a category chart (one series per bar) go to the
     series in order, left to right; grouped bars by colour, in the order the colours first appear.
@@ -649,6 +650,20 @@ def assign_to_series(groups: List[List[Found]], series_text: Sequence[str]) -> T
             left.append(g)
             continue
         out.setdefault(fits[0][1], []).extend(g)
+    # by colour alone: a kind no description fits by shape goes to the series whose colour it clearly has, when the
+    # series' colours differ (2026-11-29, kumar2012: small markers with coloured lines through them read as circles,
+    # their colours named loosely -- red 'brown', green 'grey' -- but their hues are plain)
+    if left:
+        left = _by_hue(left, descs, out)
+    # markers in the colour of a series left out as unfindable (crosses: kumar2012's purple 'ala2') are its own,
+    # not another series' data: left out with it
+    if left and skipped:
+        everyone = descs + [describe(t) for t in skipped]
+        placed: Dict[int, List[Found]] = {}
+        left = _by_hue(left, everyone, placed)
+        for si, gs in placed.items():
+            if si < len(descs):
+                out.setdefault(si, []).extend(gs)
     # one kind left and one series without a description or points: they belong together
     empty = [si for si in range(len(series_text)) if si not in out]
     if len(left) == 1 and len(empty) == 1:
@@ -658,6 +673,50 @@ def assign_to_series(groups: List[List[Found]], series_text: Sequence[str]) -> T
         note = (f"{sum(len(g) for g in left)} marker(s) of {len(left)} kind(s) not matched to a series "
                 f"({'; '.join(_appearance(g) for g in left[:3])}) -- 'Find similar points' adds them to one")
     return out, note
+
+
+HUE_NEAR, HUE_MARGIN, MIN_SATURATION = 0.15, 1.5, 0.3
+
+
+def _hue(rgb) -> Optional[float]:
+    """A colour's hue (0..1), None when it's too grey to tell."""
+    import colorsys
+    h, sat, _v = colorsys.rgb_to_hsv(*(np.array(rgb, dtype=float) / 255))
+    return h if sat >= MIN_SATURATION else None
+
+
+def _hue_gap(a: float, b: float) -> float:
+    return min(abs(a - b), 1 - abs(a - b))
+
+
+def _by_hue(groups: List[List[Found]], descs: List[dict], out: Dict[int, List[Found]]) -> List[List[Found]]:
+    """Groups placed by colour hue when the series' described colours are all different: each goes to the series
+    whose hue is within HUE_NEAR and clearly nearer (HUE_MARGIN) than the next. Returns the groups still left."""
+    hues = {si: _hue(d["color"]) for si, d in enumerate(descs) if d and d.get("color")}
+    hues = {si: h for si, h in hues.items() if h is not None}
+    # a series already given markers: its colour as drawn ('green' in a spreadsheet chart is an olive, hue 0.22 --
+    # the name's own green, 0.36, sat as far from it as red did)
+    for si, pts in out.items():
+        seen = _hue(tuple(np.mean([f.color for f in pts], axis=0))) if si in hues and pts else None
+        if seen is not None and _hue_gap(seen, hues[si]) <= 0.16:     # its own colour, not a stray kind's
+            hues[si] = seen
+    if len(hues) < 2 or len({round(h, 2) for h in hues.values()}) < len(hues):
+        return groups                               # some series share a colour: colour can't tell them apart
+    still = []
+    for g in groups:
+        h = _hue(tuple(np.mean([f.color for f in g], axis=0)))
+        if h is None:
+            still.append(g)
+            continue
+        near = sorted((_hue_gap(h, sh), si) for si, sh in hues.items())
+        # (two series of nearly one colour -- purple and magenta, 0.79 and 0.83 -- can't be told apart by it:
+        # kumar2012 Fig. 2b gave one point to the other, 2026-11-29)
+        apart = len(near) == 1 or _hue_gap(hues[near[0][1]], hues[near[1][1]]) >= 0.1
+        if apart and near[0][0] <= HUE_NEAR and (len(near) == 1 or near[1][0] >= HUE_MARGIN * max(near[0][0], 0.02)):
+            out.setdefault(near[0][1], []).extend(g)
+        else:
+            still.append(g)
+    return still
 
 
 def _appearance(g: List[Found]) -> str:

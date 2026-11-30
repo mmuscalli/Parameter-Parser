@@ -386,10 +386,22 @@ def calibrate_axis(gray: np.ndarray, frame: Frame, side: str, labels: List[float
             sorted(set(round(t) for t in ticks), reverse=True)
         if len(ordered) != len(values) and len(marks) == len(values) >= 2 and _even(marks):
             ordered = [float(t) for t in marks]
+        if len(ordered) != len(values) or not _even(ordered):
+            # the numbers found don't line up one to one: a split number, one not found, a centre pulled in at the
+            # frame's edge -- matched to the values by one straight line instead (2026-11-29: 65 axes of P1 failed so)
+            lo, hi = ((frame.left, frame.right) if horizontal_axis else (frame.bottom, frame.top))
+            matched = match_labels(ordered, values, lo, hi)
+            if matched is not None:
+                ordered, values = matched
+                ticks_sorted = sorted(ticks)
+                if ticks_sorted:                     # a tick mark at a number is the exact spot
+                    step = abs(ordered[-1] - ordered[0]) / max(len(ordered) - 1, 1)
+                    ordered = [min(ticks_sorted, key=lambda t: abs(t - c)) if min(abs(t - c) for t in ticks_sorted)
+                               < 0.25 * step else c for c in ordered]
         if len(ordered) != len(values):
             raise AutoAxisError(f"found {len(ordered)} tick numbers along the {side} axis but expected "
                                 f"{len(values)} ({', '.join(f'{v:g}' for v in values)}) -- calibrate it by hand")
-        if not _even(ordered):
+        if not _even(ordered) and not _straight(ordered, values):
             raise AutoAxisError(f"the tick numbers along the {side} axis aren't evenly spaced -- calibrate "
                                 f"it by hand")
         linear = _even(values)
@@ -405,6 +417,82 @@ def calibrate_axis(gray: np.ndarray, frame: Frame, side: str, labels: List[float
     p1 = (positions[0], line_pos) if horizontal_axis else (line_pos, positions[0])
     p2 = (positions[-1], line_pos) if horizontal_axis else (line_pos, positions[-1])
     return (*p1, values[0]), (*p2, values[-1]), is_log
+
+
+def _straight_on(positions: Sequence[float], values: Sequence[float], log: bool, share: float = 0.2) -> bool:
+    """The positions lie on one straight line against the values (log: their logs), each within `share` of a step."""
+    import math
+    if len(positions) < 2 or len(positions) != len(values) or (log and any(v <= 0 for v in values)):
+        return False
+    vs = [math.log10(v) for v in values] if log else [float(v) for v in values]
+    if len(set(vs)) < 2:
+        return False
+    slope, icept = np.polyfit(vs, positions, 1)
+    step = abs(slope) * min(np.diff(sorted(set(vs))))
+    return step > 0 and float(np.max(np.abs(np.polyval([slope, icept], vs) - np.array(positions)))) <= share * step
+
+
+def _straight(positions: Sequence[float], values: Sequence[float], share: float = 0.2) -> bool:
+    """The positions lie on one straight line against the values (or their logs), each within `share` of a step."""
+    import math
+    if len(positions) < 2 or len(positions) != len(values):
+        return False
+    for vs in ([float(v) for v in values], [math.log10(v) for v in values] if all(v > 0 for v in values) else None):
+        if vs is None or len(set(vs)) < 2:
+            continue
+        slope, icept = np.polyfit(vs, positions, 1)
+        step = abs(slope) * min(np.diff(sorted(set(vs))))
+        if step > 0 and np.max(np.abs(np.polyval([slope, icept], vs) - np.array(positions))) <= share * step:
+            return True
+    return False
+
+
+def match_labels(found: Sequence[float], values: Sequence[float], lo: float, hi: float):
+    """(positions, values) -- the numbers found along an axis matched to the values it carries by one straight line,
+    when they don't line up one to one: pieces of one number merged ('1' '0'), then every way of placing them on
+    consecutive values tried (a number not found, or one found too many left out); a match must be straight (within a
+    fifth of a step), put every value inside the axis' span (lo..hi, with a little room), and be the only one that
+    does. None otherwise -- never guessed. `found` from the axis' low end; `values` ascending."""
+    import math
+    vals = sorted(float(v) for v in values)
+    if len(vals) < 2 or len(found) < 2:
+        return None
+    pts = list(found)
+    if len(pts) >= 3:                                # pieces of one number: much closer than the usual spacing
+        gap = float(np.median(np.abs(np.diff(pts))))
+        merged = [pts[0]]
+        for p in pts[1:]:
+            if abs(p - merged[-1]) < 0.35 * gap:
+                merged[-1] = (merged[-1] + p) / 2
+            else:
+                merged.append(p)
+        pts = merged
+    span_lo, span_hi = min(lo, hi), max(lo, hi)
+    room = 0.08 * (span_hi - span_lo)
+    logs = all(v > 0 for v in vals)
+    found_ok = []
+    for subset in ([pts] + ([pts[:k] + pts[k + 1:] for k in range(len(pts))] if len(pts) > 2 else [])):
+        n = len(subset)
+        for j in range(0, len(vals) - n + 1):
+            chosen = vals[j:j + n]
+            if _straight_on(subset, chosen, log=False):
+                scale = float
+            elif logs and _straight_on(subset, chosen, log=True):
+                scale = math.log10
+            else:
+                continue
+            slope, icept = np.polyfit([scale(v) for v in chosen], subset, 1)
+            every = [float(np.polyval([slope, icept], scale(v))) for v in vals]
+            if all(span_lo - room <= q <= span_hi + room for q in every):
+                found_ok.append((len(subset), j, every))
+    if not found_ok:
+        return None
+    best = max(k for k, _, _ in found_ok)
+    top = [f for f in found_ok if f[0] == best]
+    if len({round(f[1]) for f in top}) != 1:         # two placements fit as well: not guessed
+        return None
+    every = top[0][2]
+    return every, vals
 
 
 def _pair_with_gridlines(gridlines: Sequence[float], labels: List[float]):
@@ -697,7 +785,7 @@ def with_number_frames(frames: List[Frame], gray: np.ndarray,
     replace it; frames read from numbers where no frame was found are added."""
     from_numbers = number_frames(gray, text_numbers)
     if not from_numbers:
-        return frames
+        return without_nested(frames, text_numbers)
 
     def encloses(f: Frame, n: Frame) -> bool:
         return f.left - 5 <= n.left and n.right <= f.right + 5 and f.top - 5 <= n.top and n.bottom < f.bottom - 15
@@ -708,7 +796,23 @@ def with_number_frames(frames: List[Frame], gray: np.ndarray,
 
     kept = [f for f in frames if not any(encloses(f, n) or inside(f, n) for n in from_numbers)]
     added = [n for n in from_numbers if not any(_overlap(n, f) for f in kept)]
-    return sorted(kept + added, key=lambda f: (f.top, f.left))
+    return without_nested(sorted(kept + added, key=lambda f: (f.top, f.left)), text_numbers)
+
+
+def without_nested(frames: List[Frame], text_numbers: Sequence[Tuple[float, float, float]] = ()) -> List[Frame]:
+    """Frames inside another frame are its legend boxes, not plots -- unless numbers sit along their own left or bottom
+    side (an inset plot). 2026-11-29, Imai1999 Fig. 2: panels A and B each held a legend box, and in reading order
+    'panel B' was given A's legend."""
+    def inside(f: Frame, g: Frame) -> bool:
+        return f is not g and g.left - 3 <= f.left and f.right <= g.right + 3 and g.top - 3 <= f.top \
+            and f.bottom <= g.bottom + 3 and (f.right - f.left) * (f.bottom - f.top) < 0.6 * (g.right - g.left) * (g.bottom - g.top)
+
+    def own_numbers(f: Frame) -> bool:
+        below = sum(1 for x, y, _ in text_numbers if f.left - 5 <= x <= f.right + 5 and f.bottom < y < f.bottom + 40)
+        left = sum(1 for x, y, _ in text_numbers if f.left - 60 < x < f.left and f.top - 5 <= y <= f.bottom + 5)
+        return below >= 2 or left >= 2
+
+    return [f for f in frames if not any(inside(f, g) for g in frames) or own_numbers(f)]
 
 
 def choose_frame(frames: List[Frame], view_centre: Optional[Tuple[float, float]], index: int) -> Frame:

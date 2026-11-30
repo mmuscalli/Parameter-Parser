@@ -104,6 +104,23 @@ def _is_body_line(line: dict, col_width: float) -> bool:
     return (line["x1"] - line["x0"]) >= 0.55 * col_width and len(line["compact"]) >= 30
 
 
+def _with_its_image(bbox, page):
+    """The figure's area grown to the whole embedded image it lies on, when the image reaches past it (a figure across
+    both columns whose caption sits in one: Imai1999 Fig. 2 -- panels B and C were outside its area, 2026-11-29).
+    A page-sized image (a scanned page) isn't a figure's own: left alone."""
+    x0, top, x1, bottom = bbox
+    for im in getattr(page, "images", []) or []:
+        ix0, itop, ix1, ibottom = im["x0"], im["top"], im["x1"], im["bottom"]
+        if ix1 - ix0 > 0.85 * page.width and ibottom - itop > 0.85 * page.height:
+            continue
+        overlap = max(0.0, min(x1, ix1) - max(x0, ix0)) * max(0.0, min(bottom, ibottom) - max(top, itop))
+        # most of the image belongs here: a good share of it lies in the figure's area (Imai1999: Fig. 2's image is
+        # 40% inside Fig. 2's area, 20% inside its neighbour Fig. 3's)
+        if overlap > 0.3 * (ix1 - ix0) * (ibottom - itop):
+            x0, top, x1, bottom = min(x0, ix0), min(top, itop), max(x1, ix1), max(bottom, ibottom)
+    return (max(x0, 0.0), max(top, 0.0), min(x1, page.width), min(bottom, page.height))
+
+
 def _find_on_page(page, page_no: int, caption_re=CAPTION_RE) -> List[dict]:
     mid = page.width / 2
     columns: Dict[str, Tuple[float, float]] = {
@@ -179,6 +196,7 @@ def _find_on_page(page, page_no: int, caption_re=CAPTION_RE) -> List[dict]:
                               min(cx1 - (SIDE_MARGIN if col == "left" else 20), page.width), cap_top - 1)
         if cap["figure_bbox"][3] - cap["figure_bbox"][1] < MIN_FIGURE_HEIGHT:
             continue        # no room for a figure above it: running text, not a caption
+        cap["figure_bbox"] = _with_its_image(cap["figure_bbox"], page)
         cap["caption_bbox"] = (min(l["x0"] for l in cap["block"]), cap_top,
                                max(l["x1"] for l in cap["block"]), cap_bottom)
         cap["caption"] = _caption_text(cap["block"])
@@ -193,17 +211,27 @@ def _find_on_page(page, page_no: int, caption_re=CAPTION_RE) -> List[dict]:
 _NUMBER = re.compile(r"[-−–]?\d+(?:[.,]\d+)?")
 
 
+def _not_prose(numbers, words):
+    """The numbers that aren't part of a line of text (a caption or body text inside a figure's area -- 'times of 34
+    and 78 s' -- once the area grows to its image: Imai1999 Fig. 2, 2026-11-29): no three words on their line."""
+    def prose(n):
+        return sum(1 for w in words if abs(w["top"] - n["top"]) < 2.5 and re.search(r"[A-Za-z]{2}", w["text"])
+                   and abs(w["x0"] - n["x0"]) < 160) >= 3
+    return [n for n in numbers if not prose(n)]
+
+
 def _numbers_in(words, figure_bbox, offset):
     """Numeric words (pdfplumber boxes) inside the figure, in rendered-page points."""
     from parameter_extractor.ingestion.pdf_parser import to_render_box
-    _, ftop, _, fbottom = figure_bbox
+    fx0, ftop, fx1, fbottom = figure_bbox
     out = []
     for w in words:
         if not _NUMBER.fullmatch(w["text"]):
             continue
         box = to_render_box([w["x0"], w["top"], w["x1"], w["bottom"]], offset)
-        # any x: y-axis numbers can sit outside the estimated plot area's sides
-        if ftop - 5 <= box[1] and box[3] <= fbottom + 5:
+        # y-axis numbers can sit outside the estimated area's sides -- but not a column away (2026-11-29: the other
+        # column's text beside Imai1999 Fig. 2 counted as its tick numbers)
+        if ftop - 5 <= box[1] and box[3] <= fbottom + 5 and fx0 - 60 <= box[0] and box[2] <= fx1 + 60:
             out.append((box, float(w["text"].replace(",", ".").replace("−", "-").replace("–", "-"))))
     return out
 
@@ -237,6 +265,31 @@ def recognized_ticks(img, figure_bbox, render_scale: float):
             ticks.append(((wx0 + wx1) / 2, (wy0 + wy1) / 2,
                           float(text.replace(",", ".").replace("−", "-").replace("–", "-"))))
     return ticks, boxes
+
+
+def recognized_words(img, figure_bbox, render_scale: float) -> list:
+    """Boxes of the words drawn inside a figure's image, by text recognition -- labels written into a plot ('Gly',
+    '(Gly)2', 'diketopiperazine') aren't in the PDF's text layer, and their letters ('o') were taken for markers
+    (Imai1999 Fig. 3, 2026-11-29). Only real words: at least two letters other than o, x and 0 (a row of open circles
+    can read as 'ooo'). [] without macOS Vision."""
+    import tempfile
+    from parameter_extractor.ingestion import table_ocr
+    if not table_ocr.available():
+        return []
+    x0, top, x1, bottom = (v * render_scale for v in figure_bbox)
+    box = (max(0, int(x0)), max(0, int(top)), min(img.width, int(x1)), min(img.height, int(bottom)))
+    if box[2] - box[0] < 20 or box[3] - box[1] < 20:
+        return []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "figure.png"
+        img.crop(box).save(path)
+        words = table_ocr.words(path)
+    out = []
+    for w in words:
+        if len(re.findall(r"[A-Za-z]", re.sub(r"[oOxX]", "", w.text))) >= 2:
+            out.append((round(w.box[0] + box[0], 1), round(w.box[1] + box[1], 1), round(w.box[2] + box[0], 1),
+                        round(w.box[3] + box[1], 1)))
+    return out
 
 
 def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCALE, supplement: bool = False,
@@ -285,7 +338,8 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
             crop_path = out_dir / f"fig-{s}{number}.png"
             img.crop(crop_box).save(crop_path)
             ticks = [((x0 + x1) / 2 * render_scale, (t + b) / 2 * render_scale, v)
-                     for (x0, t, x1, b), v in _numbers_in(c.get("numbers", []), figure_bbox, offset)]
+                     for (x0, t, x1, b), v in _numbers_in(_not_prose(c.get("numbers", []), c.get("words", [])),
+                                                          figure_bbox, offset)]
             text_boxes = [tuple(round(v * render_scale, 1) for v in to_render_box([w["x0"], w["top"], w["x1"],
                                                                                   w["bottom"]], offset))
                           for w in c.get("words", [])]
@@ -293,6 +347,7 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
                 read_ticks, read_boxes = recognized_ticks(img, figure_bbox, render_scale)
                 if len(read_ticks) > len(ticks):
                     ticks, text_boxes = read_ticks, text_boxes + read_boxes
+            text_boxes = text_boxes + recognized_words(img, figure_bbox, render_scale)   # words drawn in the plot
             candidates.append(FigureCandidate(
                 figure_id=f"Fig. {s}{number}", number=number, page=page_no + page_offset, caption=c["caption"],
                 supplement=supplement, page_label=f"S{page_no}" if supplement else "", prefix=s,
