@@ -268,6 +268,8 @@ def test_unattended_reading_keeps_plots_of_results():
     assert not_a_plot("Figure 1. Scheme of the flow reactor") == "Scheme" and not_a_plot("HPLC chromatograms of ...")
     assert not_a_plot("Fig. 3. ESI mass spectra") and not not_a_plot("Fig. 2 Yields vs. temperature (TEMp)")
     assert not not_a_plot("Figure 4. Plot of pH as a function of temperature")             # a plot (of no result)
+    # only the caption's title counts: its methods may mention an apparatus (Imai1999 Fig. 2, 2026-11-29)
+    assert not not_a_plot("Fig. 2. Time courses of the reaction yields. Samples were analyzed with an HPLC apparatus")
 
     def figure(column):
         panel = DigitizedPanel()
