@@ -173,7 +173,8 @@ class PaperQueue:
                 if paper.resume_from is not None:     # figures digitized in the earlier run: not offered again
                     from parameter_extractor.resume import saved_figures
                     paper.digitized, paper.skipped = saved_figures(
-                        paper.resume_from, paper.extraction.ctx.run_dir, [f.figure_id for f in paper.figures])
+                        paper.resume_from, paper.extraction.ctx.run_dir, [f.figure_id for f in paper.figures],
+                        paper.extraction.ctx.config.added_figures)
                     if self.rebuild:                 # no figure read again: the earlier run's reasons kept
                         from parameter_extractor.resume import saved_figure_notes
                         paper.extraction.auto_figure_notes = saved_figure_notes(paper.resume_from, paper.skipped)

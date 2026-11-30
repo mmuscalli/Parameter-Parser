@@ -33,7 +33,7 @@ from parameter_extractor.config.run_config import RunConfig
 CONFIG_FILE = "run_config.json"              # written when a run starts (pipeline.read_paper): settings + the paper
 # settings that stay the current session's own, not the old run's
 _NOT_COPIED = {"api_key", "output_dir", "registry_path", "pubchem_cache_path", "arxiv_cache_dir", "handoff_dir",
-               "ads_token", "resume_from", "rebuild"}
+               "ads_token", "resume_from", "rebuild", "added_figures"}
 _lock = threading.Lock()
 
 
@@ -180,11 +180,18 @@ def config_for(old: Path, base: RunConfig, rebuild: bool = False, turn_on: Seque
 
 # ---- figures and review decisions -------------------------------------------------------------------------------
 
-def saved_figures(old: Path, run_dir: Path, figure_ids: Sequence[str]) -> Tuple[list, List[str]]:
-    """(digitized figures saved in the old folder, ids of the paper's other figures -- skipped)."""
+def saved_figures(old: Path, run_dir: Path, figure_ids: Sequence[str], added: str = "") -> Tuple[list, List[str]]:
+    """(digitized figures saved in the old folder, ids of the paper's other figures -- skipped). `added`
+    (RunConfig.added_figures): figures digitized after the old run, in <added>/<old folder's name>/; one of the
+    same figure replaces the old run's."""
     from parameter_extractor.schemas.figures import DigitizedFigure
     digitized = []
-    for path in sorted((Path(old) / "figures").glob("fig-*.digitized.json")):
+    paths = sorted((Path(old) / "figures").glob("fig-*.digitized.json"))
+    if added:
+        later = sorted((Path(added) / Path(old).name).glob("fig-*.digitized.json"))
+        names = {p.name for p in later}
+        paths = [p for p in paths if p.name not in names] + later
+    for path in paths:
         try:
             fig = DigitizedFigure.model_validate_json(path.read_text())
         except ValueError:
@@ -249,7 +256,7 @@ def extract_again(old: Path, config: RunConfig, on_progress=None, cancel_event=N
         raise errors.PipelineError(f"{old} doesn't exist.")
     item = original_item(old)
     ex = read_paper(item, config, on_progress, cancel_event)
-    digitized, skipped = saved_figures(old, ex.ctx.run_dir, [f.figure_id for f in ex.figures])
+    digitized, skipped = saved_figures(old, ex.ctx.run_dir, [f.figure_id for f in ex.figures], config.added_figures)
     if config.rebuild:                               # no figure read again: the earlier run's reasons kept
         ex.auto_figure_notes = saved_figure_notes(old, skipped)
     # figures still to be read automatically can become rows: the steps run for them (pipeline._extract_unattended)
