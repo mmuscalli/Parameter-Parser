@@ -67,6 +67,17 @@
      "/Users/mickeymuscalli/Documents/Parameter Extractor/accuracy_20261120/P3_A/queue_20261120-235739"
     ]
    }
+  },
+  "G2": {
+   "label": "Standard, drafted from the whole batch, every variable kept (the fix, same surveys as G)",
+   "batches": {
+    "P2": [
+     "/Users/mickeymuscalli/Documents/Parameter Extractor/accuracy_20261130/P2_batchfix/queue_20261130-020506"
+    ],
+    "P3": [
+     "/Users/mickeymuscalli/Documents/Parameter Extractor/accuracy_20261130/P3_batchfix/queue_20261130-020505"
+    ]
+   }
   }
  },
  "model_standard": {

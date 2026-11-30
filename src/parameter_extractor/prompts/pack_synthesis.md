@@ -31,7 +31,7 @@ Design:
 - Merge variables that are the same quantity under different names into one parameter; keep different quantities
   apart (initial vs final temperature, yield vs conversion). Prefer general columns ('product_yield' with the product
   in another column) over one column per substance -- unless the field's papers always report the same few
-  substances. Leave out variables that only one paper has AND that are unlikely to recur in the field. Don't add
+  substances. {{SINGLE_PAPER_RULE}} Don't add
   parameters for bibliographic details, row identifiers, the set type or a sample's time point in a time series
   (duration_hr) -- the app records those.
 - `rules` per stage: 0-3 short extraction rules the descriptions don't cover. `other_hint`: what else the stage

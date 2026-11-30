@@ -331,6 +331,15 @@ def _survey_all(items, config, work_dir, area, description, cancel_event, passes
 # Up to DIGEST_PAPERS the design request reads every survey as it is; beyond, one line per quantity over all papers
 # (how many report it, names, units, examples), so the request stays a size the model reads well.
 DIGEST_PAPERS = 8
+# what the design does with a variable only one paper reports. Sample papers (up to DIGEST_PAPERS): a one-off that
+# won't recur is left out -- the request exactly as before. Many papers (merged): they are the papers the dataset is
+# built from, so every one of their variables gets a column; measured 2026-11-30 (REPORT.md: the merged design
+# otherwise kept 1 single-paper parameter of 19 on P2 against 15 of 19 from 5 papers, and found less).
+SINGLE_PAPER_RULE = "Leave out variables that only one paper has AND that are unlikely to recur in the field."
+SINGLE_PAPER_RULE_BATCH = ("These papers are the ones the dataset will be built from: give a parameter to every "
+                           "condition, material, composition and result variable they report, ALSO one that only "
+                           "one paper reports (`papers`: 1) -- only bibliographic details and remarks that are not "
+                           "values of the experiments stay out.")
 SURVEY_PASS_USD = 0.0035          # median of 351 survey passes (Claude Haiku 5.5), 2026-11-29
 DESIGN_USD = (0.07, 0.35)         # the design request (Claude Sonnet 5.5): 14 drafts, $0.07-0.32
 
@@ -427,7 +436,8 @@ def synthesize(papers: List[SurveyedPaper], config: RunConfig, work_dir: Path, a
     ctx = RunContext(config=config, run_dir=work_dir, total_steps=1, cancel_event=cancel_event)
     _handoff_folder(ctx, f"design_{_slug(area)}")
     prompt = _prompt("pack_synthesis", AREA=area, AREA_DESCRIPTION=description, N_PAPERS=len(papers),
-                     MODULES=modules_brief(modules))
+                     MODULES=modules_brief(modules),
+                     SINGLE_PAPER_RULE=SINGLE_PAPER_RULE if len(papers) <= DIGEST_PAPERS else SINGLE_PAPER_RULE_BATCH)
     # (up to DIGEST_PAPERS papers the request is exactly as before; beyond, the surveys come merged)
     header = "SURVEYS:" if len(papers) <= DIGEST_PAPERS else ("SURVEYS, merged over all papers (each variable once, "
                                                               "with how many papers report it):")

@@ -106,6 +106,27 @@
      "rows_paired": 0.796
     }
    },
+   "G2": {
+    "label": "Standard, drafted from the whole batch, every variable kept (the fix, same surveys as G)",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.8,
+    "rows": 264,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.756,
+     "recall_close": 0.756,
+     "recall_pack_quantities": 0.812,
+     "precision": 0.727,
+     "precision_close": 0.735,
+     "cells_right": 0.802,
+     "cells_elsewhere": 0.001,
+     "cells_wrong": 0.081,
+     "cells_missing": 0.115,
+     "rows_paired": 0.834
+    }
+   },
    "Gg": {
     "label": "G grown: quantities in 2+ papers remembered, rebuilt",
     "papers": 16,
@@ -232,6 +253,27 @@
      "cells_wrong": 0.17,
      "cells_missing": 0.202,
      "rows_paired": 0.952
+    }
+   },
+   "G2": {
+    "label": "Standard, drafted from the whole batch, every variable kept (the fix, same surveys as G)",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.42,
+    "rows": 92,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.312,
+     "recall_close": 0.312,
+     "recall_pack_quantities": 0.56,
+     "precision": 0.185,
+     "precision_close": 0.185,
+     "cells_right": 0.83,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.17,
+     "cells_missing": 0.0,
+     "rows_paired": 0.929
     }
    },
    "Gg": {
@@ -364,6 +406,27 @@
      "rows_paired": 0.779
     }
    },
+   "G2": {
+    "label": "Standard, drafted from the whole batch, every variable kept (the fix, same surveys as G)",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.8,
+    "rows": 264,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.768,
+     "recall_close": 0.768,
+     "recall_pack_quantities": 0.795,
+     "precision": 0.684,
+     "precision_close": 0.687,
+     "cells_right": 0.827,
+     "cells_elsewhere": 0.001,
+     "cells_wrong": 0.091,
+     "cells_missing": 0.081,
+     "rows_paired": 0.834
+    }
+   },
    "Gg": {
     "label": "G grown: quantities in 2+ papers remembered, rebuilt",
     "papers": 16,
@@ -489,6 +552,27 @@
      "cells_elsewhere": 0.0,
      "cells_wrong": 0.212,
      "cells_missing": 0.016,
+     "rows_paired": 0.81
+    }
+   },
+   "G2": {
+    "label": "Standard, drafted from the whole batch, every variable kept (the fix, same surveys as G)",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 1.42,
+    "rows": 92,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.301,
+     "recall_close": 0.301,
+     "recall_pack_quantities": 0.548,
+     "precision": 0.151,
+     "precision_close": 0.151,
+     "cells_right": 0.819,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.181,
+     "cells_missing": 0.0,
      "rows_paired": 0.81
     }
    },

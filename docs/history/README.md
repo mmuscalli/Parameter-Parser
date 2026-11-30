@@ -217,3 +217,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - E4 measured: shared batches for a queue are slower; reverted (2026-11-29, Mickey)
 - Packs that grow from their runs; drafting from the papers to run (2026-11-29, Mickey)
 - Measured: drafting from the whole batch, growing from the run (2026-11-30, Mickey)
+- The whole batch's design keeps every variable; re-measured (2026-11-30, Mickey)

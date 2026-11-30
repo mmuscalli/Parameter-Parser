@@ -202,3 +202,24 @@ quantities the run left out in 2+ papers remembered (Grow the data pack's defaul
   none. Mixed batches leave out mostly single papers' quantities. Accepting everything held back ("reviewed") doesn't
   raise MS recall either (P2 C6 0.714): what's missing is mostly not what was left out.
 - One run per arm; single runs of 12 papers vary by about +-0.03 (C5).
+
+### The fix: the whole batch's design keeps every variable (2026-11-30, arm G2)
+
+Above 8 papers the design request now says these are the papers the dataset is built from and to give every variable
+a column, also one only one paper reports (`pack_drafting.SINGLE_PAPER_RULE_BATCH`; up to 8 papers the request is
+unchanged). Drafted again from G's own surveys (only the design differs; $0.37), run as before ($4.22):
+
+| Batch | Parameters (one paper) | MS recall written (pack's own) | MS precision | reviewed recall |
+|---|---|---|---|---|
+| P2 G -> G2 | 19 (1) -> 31 (18) | 0.675 -> **0.768** (0.795) | 0.602 -> 0.684 | 0.663 -> 0.756 |
+| P3 G -> G2 | 27 (9) -> 111 (102) | 0.437 -> 0.301 (0.548) | 0.250 -> 0.151 | 0.512 -> 0.312 |
+
+- P2: the best of every arm (C6 0.746, the built-in 0.727) -- within a run's spread of C6, clearly above G.
+- P3 fell, for two reasons. Muchowska2019 (11 -> 2 values found): its row plan had no sets, and the conditions step
+  put every condition under `other` instead of on the paper's row (G and C6 wrote them on the summary row) -- a
+  model choice on a set-less plan, not the pack. McKay1997 (10 -> 4): the results step filled 16 rows into the pack's
+  own new columns ('molecules per joule of plasma energy'), which the scorer can't credit -- MS values are matched
+  by column family, and the standard has none for them; the same columns lower precision. A pack of 111 columns is
+  scored worst where it records most.
+- Taken together: the 5-paper draft is as good as the whole batch's on these batches; the window's advice is now 5-10
+  typical papers, with the batch's papers as an option for a larger pack.
