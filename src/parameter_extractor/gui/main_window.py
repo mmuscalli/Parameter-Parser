@@ -135,6 +135,7 @@ class MainWindow(QMainWindow):
         self._resume_old = None         # the run folder a running resume / rebuild reuses (resume.py)
         self._resumed_figures = None    # its digitized figures (digitized, skipped)
         self._unread_folder = None      # a finished queue with figures automatic reading left out (the status link)
+        self._grow_folder = None        # a finished queue with values found without a column (the status link)
         self._stopped_dir = None        # the folder of the last run that failed or was cancelled
         self._pending_resume = None     # Resume chosen in a failure message: started once the run has ended
         self._key_was_stored = False
@@ -278,11 +279,15 @@ class MainWindow(QMainWindow):
         self.export_pack_action = QAction("Export a data pack…", self, triggered=lambda: self.export_data_pack())
         self.export_pack_action.setToolTip("One file to send: the pack, its modules of your own, and (if you like) "
                                            "what your reviews remembered for it")
+        self.grow_pack_action = QAction("Grow a data pack from a run…", self, triggered=lambda: self.grow_pack())
+        self.grow_pack_action.setToolTip("What a finished run or queue found without a column: write it into that "
+                                         "dataset and add it to the pack (no requests)")
         self.import_pack_action = QAction("Import a data pack…", self, triggered=lambda: self.import_data_pack())
         self.import_pack_action.setToolTip("Install a data pack someone sent you (a .rummagedpack file; dropping it "
                                            "on the window or double-clicking it works too)")
         packs_menu.setToolTipsVisible(True)
-        for action in (self.new_pack_action, self.edit_pack_action, self.copy_pack_action, self.check_pack_action):
+        for action in (self.new_pack_action, self.edit_pack_action, self.copy_pack_action, self.check_pack_action,
+                       self.grow_pack_action):
             packs_menu.addAction(action)
         packs_menu.addSeparator()
         packs_menu.addAction(self.import_pack_action)
@@ -1391,6 +1396,15 @@ class MainWindow(QMainWindow):
                     self._unread_folder = queue.out_dir
                     self.status.setText(self.status.text() + f" <a href='unread'>Review the {n} figure(s) "
                                                              f"automatic reading couldn't read</a>")
+            if not queue.rebuild:                         # values without a column, in 2+ papers (pack_growth.py)
+                from parameter_extractor import pack_growth
+                common = [q for q in pack_growth.found_without_column(queue.out_dir, self.registry_path)
+                          if len(q.papers) >= pack_growth.MIN_PAPERS]
+                if common:
+                    self._grow_folder = queue.out_dir
+                    self.status.setText(self.status.text() + f" <a href='grow'>{len(common)} quantit"
+                                        f"{'y' if len(common) == 1 else 'ies'} found in several papers have no "
+                                        f"column: grow the data pack</a>")
         self._set_inputs_enabled(True)
 
     def _skip_figures(self) -> None:
@@ -1510,6 +1524,30 @@ class MainWindow(QMainWindow):
             self.resume_run(self._stopped_dir)
         elif link == "unread" and self._unread_folder is not None:
             self.review_unread_figures(self._unread_folder)
+        elif link == "grow" and self._grow_folder is not None:
+            self.grow_pack(self._grow_folder)
+
+    def grow_pack(self, folder=None) -> None:
+        """Data Packs > Grow a data pack from a run… (and the link after a queue): what a finished run or queue found
+        without a column, written into its dataset and added to the pack (gui/pack_growth.py), then a free rebuild."""
+        from parameter_extractor.gui import pack_growth
+        if self._busy:
+            return
+        if folder is None:
+            folder = QFileDialog.getExistingDirectory(self, "Grow a data pack: choose a run's or queue's folder",
+                                                      self.out_edit.text())
+            if not folder:
+                return
+        folder = Path(folder)
+        if not pack_growth.review(self, folder):
+            return
+        self._grow_folder = None
+        self.refresh_packs()
+        again = QMessageBox.question(self, "Grow the data pack", f"Rebuild {folder.name} now, so its dataset has "
+                                     f"these values? (Its saved answers are reused: no requests, no cost; a new "
+                                     f"folder next to it.)")
+        if again == QMessageBox.StandardButton.Yes:
+            self.resume_run(folder, rebuild=True)
 
     def review_unread_figures(self, folder=None) -> None:
         """File > Review a run's unread figures… (and the link after a queue that read its figures automatically):
@@ -1699,7 +1737,7 @@ class MainWindow(QMainWindow):
 
     def new_pack(self, source: Optional[str] = None) -> None:
         from parameter_extractor.gui.pack_windows import NewPackDialog
-        dlg = NewPackDialog(self, source=source, config=self.current_config)
+        dlg = NewPackDialog(self, source=source, config=self.current_config, papers_to_run=self.papers.items)
         if dlg.exec() and dlg.created is not None:
             if dlg.draft_result is not None:
                 r = dlg.draft_result
@@ -1802,6 +1840,7 @@ class MainWindow(QMainWindow):
         for w in (self.registry_action, self.categories_action, self.pack_combo, self.new_pack_action,
                   self.new_pack_btn, self.edit_pack_btn, self.packs_btn, self.packs_window_action,
                   self.edit_pack_action, self.copy_pack_action, self.remove_pack_action, self.import_pack_action,
+                  self.grow_pack_action,
                   self.unread_figures_action, self.params,
                   self.profile_combo, self.models_btn, self.model_profiles_action,
                   self.model_connections_action, self.passes_combo, self.words_edit, self.add_pdfs_action, self.add_list_action,
