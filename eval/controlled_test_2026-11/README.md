@@ -183,3 +183,35 @@ suggestions (no requests). On the 236 P1 figures (138 data plots) of November's 
   later on telling many coloured markers apart.
 - Left for the next round: coloured multi-series plots (kumar2012), panels without their own frame (Imai1999 Fig. 2B),
   tick numbers misread or missing (count mismatches, uneven spacing).
+
+## Figures that couldn't be read: second round (2026-11-29)
+
+On the free bench (`scripts/figure_bench.py`, the 236 P1 figures of November): **15 -> 24 of 138 data plots read, none
+lost**; uncalibrated axes 157 -> 121.
+
+1. **Tick numbers misread or missing** (`auto_axes.match_labels`): when the numbers found along an axis don't line up
+   one to one with the values it carries, they're matched by one straight line instead -- pieces of one number
+   merged, every placement on consecutive values tried, each within a fifth of a step, every value inside the axis'
+   span, and only when exactly one placement fits (never guessed); then snapped to tick marks. Axes no longer stopped
+   by a centre pulled in at the frame's edge (spacing 67, 75, 74, 75, 67).
+2. **Many coloured series** (`auto_detect._by_hue`): small markers with coloured lines through them read as circles of
+   loosely named colours ('brown' for red); a kind no description fits by shape now goes to the series whose hue is
+   clearly nearest -- against the colour the series is drawn in once known -- when the series' colours differ by 0.1
+   or more (purple and magenta don't); markers in the colour of a series left out as unfindable (crosses) go with it;
+   one or two stray marks among dozens (<= 5%) are said in the notes, not a reason to leave the figure. Also:
+   legend symbols (a word just right of the marker) left out; a marker found twice (body and error-bar cap) merged;
+   words drawn inside a plot image recognised and excluded (`figure_finder.recognized_words`: 'Gly', 'diketopiperazine'
+   -- their 'o's were taken for open circles; real words only, so a row of circles reading 'ooo' isn't).
+   kumar2012 Fig. 2 is now read; checked against the figure: right except one point given to the series of a close
+   colour (a shape misread) and one point found twice -- such figures are flagged for checking like every figure read
+   automatically, and coloured multi-series plots are where a check matters most.
+3. **Panels without their own frame**: a figure across both columns whose caption sits in one (Imai1999 Fig. 2) had
+   its area cut at the caption's column -- now grown to the whole embedded image it lies on (`_with_its_image`: a good
+   share of the image inside it; a scanned page left alone); numbers in a line of prose (a caption brought inside)
+   and numbers a column away aren't taken for tick numbers; frames inside another frame (legend boxes) aren't
+   panels unless numbers run along their own axes (an inset). Imai1999 Fig. 2: all three panels now calibrate; its
+   saved suggestions (made from the cut area) name no series, so the bench can't read it -- a new run would ask
+   with the whole figure.
+
+Not measured on the 39 papers yet: figures whose area changed need their suggestions asked again (about $1.7 for the
+86 figures, or less for only the changed ones).

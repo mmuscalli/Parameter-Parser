@@ -209,3 +209,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Controlled test, run 2; a condition after a compound's name in a row label (2026-11-29, Mickey)
 - The controlled test's remaining misses traced; figures read unattended only where they hold results (2026-11-29, Mickey)
 - The fixes measured with figures read automatically; first round on unreadable figures (2026-11-29, Mickey)
+- Figures that couldn't be read: second round (2026-11-29, Mickey)
