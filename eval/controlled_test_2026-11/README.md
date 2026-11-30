@@ -215,3 +215,16 @@ lost**; uncalibrated axes 157 -> 121.
 
 Not measured on the 39 papers yet: figures whose area changed need their suggestions asked again (about $1.7 for the
 86 figures, or less for only the changed ones).
+
+## Run 4: the second round on the 39 papers (2026-11-29), arm A4 in `run_20261129.json`
+
+Resume of run 3 with figures read by 0.6.26: **$0.00** -- every figure suggestion request matched a saved one and was
+reused, so this measures the new reading with run 3's suggestions (those for figures whose area grew, made from the
+cut area, stay as they were).
+
+- Figures read and added: 7 -> **8** (Steinman1966 Fig. 3 newly; +4 rows with a result: 96 -> 100 rows, 63 -> 67 with
+  a result). Hand recall unchanged (0.921): the new values are figure values the printed-only score doesn't count.
+- Eder1994 Fig. 3 is read now but not added: it plots rate constants, no product's yield (the results-only rule).
+- Most of the bench's gains are in papers outside these 39 (kumar2012, Imai1999, Naka2006, Yoshiaki2000, Bujdak2000).
+  A figure whose area grew (Imai1999 Fig. 2 type) needs its suggestion asked again with the whole figure: a resume
+  reuses the saved one, so a fresh run (or a fresh figure request) is needed to see that part.
