@@ -147,6 +147,7 @@ class DraftResult:
     modules: Dict[str, List[str]] = field(default_factory=dict)   # pack_modules added: {module: lines done}
     module_evidence: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)   # {module: {paper: why}}
     left_to_modules: List[str] = field(default_factory=list)    # proposed parameters / steps a linked module covers
+    by_column: Dict[str, ProposedParameter] = field(default_factory=dict)   # the pack's column -> what was proposed
 
 
 # ---- column names --------------------------------------------------------------------------------------------------
@@ -1278,13 +1279,39 @@ def apply_additions(folder: Path, suggestions: Sequence[Suggestion], pubchem=Non
     return done, check(PackDraft.load(folder))
 
 
+def survey_papers(items: Sequence, config: RunConfig, label: str, description: str = "", passes: int = 2,
+                  on_progress: Optional[Callable[[int, int, str], None]] = None,
+                  cancel_event: Optional[threading.Event] = None, workers: int = 8,
+                  work_dir: Optional[Path] = None) -> tuple:
+    """Survey the papers only (no design): ([SurveyedPaper] in the papers' order, the work folder). The guided
+    New data pack window shows what they report and where to start before designing (draft_pack(surveys=...))."""
+    from parameter_extractor.errors import ApiKeyMissingError
+    if config.needs_api_key and not config.api_key:
+        raise ApiKeyMissingError()
+    items = list(dict.fromkeys(items))
+    if not items:
+        raise PipelineError("Add at least one sample paper.")
+    config = _config(config)
+    work_dir = Path(work_dir or Path(config.output_dir) / f"pack_draft_{_slug(label) or 'new'}_"
+                                                        f"{datetime.now():%Y%m%d-%H%M%S}")
+    work_dir.mkdir(parents=True, exist_ok=True)
+    report = on_progress or (lambda *a: None)
+    report(0, len(items), f"Surveying {len(items)} paper(s) for what they report")
+    papers = _survey_all(items, config, work_dir, label.strip(), description, cancel_event, passes, workers, report,
+                         len(items))
+    order = {str(i): n for n, i in enumerate(items)}
+    papers.sort(key=lambda p: order.get(p.item, 0))
+    return papers, work_dir
+
+
 # ---- the whole thing ---------------------------------------------------------------------------------------------------
 
 def draft_pack(items: Sequence, pack_id: str, label: str, description: str, config: RunConfig,
                on_progress: Optional[Callable[[int, int, str], None]] = None,
                cancel_event: Optional[threading.Event] = None, workers: int = 8,
                base: Optional[Path] = None, passes: int = 1, tidy: bool = True, modules_on: bool = True,
-               compounds: Optional[bool] = None, pubchem=None) -> DraftResult:
+               compounds: Optional[bool] = None, pubchem=None, surveys: Optional[List[SurveyedPaper]] = None,
+               work_dir: Optional[Path] = None) -> DraftResult:
     """Survey the papers; choose the shared modules they call for (pack_modules.evidence_for) BEFORE the design, so
     it leaves what the modules record to them; design; write the pack linking the modules; when the pack has the
     chemistry step, set up its compound vocabulary from the surveys (compound_setup; `compounds` False: don't, True:
@@ -1300,12 +1327,15 @@ def draft_pack(items: Sequence, pack_id: str, label: str, description: str, conf
         raise PipelineError("Add at least one sample paper.")
     config = _config(config)
     report = on_progress or (lambda *a: None)
-    work_dir = Path(config.output_dir) / f"pack_draft_{pack_id}_{datetime.now():%Y%m%d-%H%M%S}"
+    work_dir = Path(work_dir or Path(config.output_dir) / f"pack_draft_{pack_id}_{datetime.now():%Y%m%d-%H%M%S}")
     work_dir.mkdir(parents=True, exist_ok=True)
     area = label.strip()
     total = len(items) + 2
-    report(0, total, f"Surveying {len(items)} paper(s) for their variables")
-    papers = _survey_all(items, config, work_dir, area, description, cancel_event, passes, workers, report, total)
+    if surveys is not None:                  # surveyed already (the guided window: survey_papers, then this)
+        papers = list(surveys)
+    else:
+        report(0, total, f"Surveying {len(items)} paper(s) for their variables")
+        papers = _survey_all(items, config, work_dir, area, description, cancel_event, passes, workers, report, total)
     order = {str(i): n for n, i in enumerate(items)}
     papers.sort(key=lambda p: order.get(p.item, 0))
     good = [p for p in papers if p.survey and p.survey.variables]
@@ -1339,6 +1369,7 @@ def draft_pack(items: Sequence, pack_id: str, label: str, description: str, conf
                          cost_usd=round(sum(p.cost_usd for p in papers) + merge_cost, 4), dropped=dropped,
                          tidied=tidied, modules=modules, module_evidence=evidence, left_to_modules=left,
                          compound_lines=compound_lines)
+    result.by_column = dict(by_column)
     text = write_report(result, by_column, area)
     (pack.folder / "drafted_from.md").write_text(text)
     (work_dir / "drafted_from.md").write_text(text)
