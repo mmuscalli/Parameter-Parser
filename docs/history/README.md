@@ -220,3 +220,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - The whole batch's design keeps every variable; re-measured (2026-11-30, Mickey)
 - Scoring facts, not cells: the same value under any column (2026-11-30, Mickey)
 - The guided New data pack window (2026-11-30, Mickey)
+- A MALDI paper's review: ranges without units, shorter names, buried message boxes; the guided window restyled (2026-11-30, Mickey)

@@ -1,0 +1,87 @@
+"""The new-variables review with a drafted pack (Mickey, 2026-11-30, a MALDI paper): a range with no unit becomes a
+range column; a value that doesn't fit its category's type opens as 'Any (as found)', not on an error; suggested
+column names stay short; a message box never comes back hidden under the window it blocks. No API calls."""
+import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
+import os
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+app = QApplication.instance() or QApplication([])
+
+from parameter_extractor.ingestion.new_variables import _categorised, group_new_variables, stored_value  # noqa: E402
+from parameter_extractor.registry import concise_column_name  # noqa: E402
+from parameter_extractor.schemas.variables import NewVariable  # noqa: E402
+
+
+def _param(name, text, category="spectrum_quality"):
+    return _categorised(NewVariable(kind="parameter", name=name, alias_name=name,
+                                    proposed_column=concise_column_name(name), value_text=text,
+                                    origin="methodology", row_ids=["001001001"]), category)
+
+
+def test_a_range_without_a_unit():
+    v = _param("signal resolution m/Δm", "220-280")
+    assert v.proposed_column == "signal_resolution_range"
+    assert stored_value(v, v.proposed_column, "number") == ("220:280", "")
+    with_unit = _param("reaction time", "10-200 s", "")
+    assert with_unit.proposed_column.endswith("_range_hr")                    # as before: converted to its unit
+    single = _param("mass", "343.2")
+    assert "range" not in single.proposed_column
+
+
+def test_concise_names():
+    assert concise_column_name("mass difference of modified nucleotide X (found)") == \
+        "mass_difference_modified_nucleotide_found"
+    assert concise_column_name("signal resolution m/Δm") == "signal_resolution"
+    assert concise_column_name("time of flight in the linear mode with delayed extraction").count("_") <= 4
+    assert concise_column_name("pH") == "ph" and concise_column_name("Δ") == concise_column_name("Δ")
+
+
+def test_the_review_opens_without_errors():
+    from parameter_extractor.gui.variable_review import VariableReviewDialog
+    from parameter_extractor.registry import VariableRegistry
+    groups = group_new_variables([_param("mass accuracy", "better than ±2 mass units (deviation <0.05%)"),
+                                  _param("signal resolution m/Δm", "220-280")])
+    d = VariableReviewDialog(groups, [], VariableRegistry(None))
+    rows = {g.name: r for r, g in enumerate(d.groups)}
+    assert d.value_type(rows["mass accuracy"]) == "any"                     # its text doesn't fit 'number'
+    assert d.problems() == [], d.problems()                                  # nothing refused by default
+
+
+def test_a_buried_message_box_comes_back_on_top():
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QDialog, QMessageBox
+    from parameter_extractor.gui.widgets import install_modal_raiser, raise_modal_window
+    install_modal_raiser(app)
+    install_modal_raiser(app)                                                 # once
+    seen = []
+    owner = QDialog()
+    owner.show()
+
+    def check():
+        box = QApplication.activeModalWidget()
+        seen.append(isinstance(box, QMessageBox))
+        owner.raise_()                                                       # as if restacked under it
+        raise_modal_window()
+        seen.append(QApplication.activeModalWidget() is box and box.isVisible())
+        box.accept()
+    QTimer.singleShot(50, check)
+    QMessageBox.warning(owner, "Check the columns", "a problem")
+    end = time.time() + 2
+    while time.time() < end and len(seen) < 2:
+        app.processEvents()
+    assert seen == [True, True]
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print(f"PASS: {name}")
+    print("All review-value tests passed.")

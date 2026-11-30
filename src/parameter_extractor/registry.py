@@ -140,6 +140,25 @@ def _alias_key(kind: str, name: str) -> str:
     return f"{kind}:{normalized}"
 
 
+_FILLER = {"of", "the", "a", "an", "for", "in", "on", "at", "by", "with", "to", "and", "from", "as", "its", "their",
+           "was", "were", "is", "are", "be", "been", "used", "using", "each", "per_cent"}
+CONCISE_WORDS = 5
+
+
+def concise_column_name(name: str, max_words: int = CONCISE_WORDS) -> str:
+    """A short column name for a suggested parameter (Mickey, 2026-11-30: 'mass difference of modified nucleotide X
+    (found)' made a 46-character column): its words in order, without filler words, single letters or symbols
+    ('m/Δm') and repeats, at most `max_words`. Falls back to the full name's slug."""
+    words, seen = [], set()
+    for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9+\-']*", name or ""):
+        lw = w.lower()
+        if lw in _FILLER or len(lw) < 2 or lw in seen:
+            continue
+        seen.add(lw)
+        words.append(lw)
+    return "_".join(words[:max_words]) or suggest_column_name("parameter", name)
+
+
 def suggest_column_name(kind: str, name: str, role: Optional[str] = None) -> str:
     """A column name for a new variable in the template's style."""
     slug = re.sub(r"[^A-Za-z0-9+\-']+", "_", name.strip()).strip("_")

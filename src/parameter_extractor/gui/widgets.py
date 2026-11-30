@@ -253,6 +253,29 @@ def install_wheel_guard(app: QApplication) -> WheelGuard:
     return guard
 
 
+def raise_modal_window() -> None:
+    """Bring the top modal window (a message box, a review) in front of the others and give it the keyboard."""
+    w = QApplication.activeModalWidget()
+    if w is not None and w.isVisible():
+        w.raise_()
+        w.activateWindow()
+
+
+def install_modal_raiser(app: QApplication) -> None:
+    """When the app comes back to the front, its top modal window comes too (Mickey, 2026-11-30: a message box left
+    open while switching to another desktop came back UNDER the review window, which it still blocked -- the app
+    looked frozen). Once per app."""
+    if getattr(app, "_modal_raiser", False):
+        return
+    from PySide6.QtCore import QTimer
+
+    def on_state(state) -> None:
+        if state == Qt.ApplicationState.ApplicationActive:
+            QTimer.singleShot(0, raise_modal_window)        # after the window system has restacked
+    app.applicationStateChanged.connect(on_state)
+    app._modal_raiser = True
+
+
 class _RefitOnShow(QObject):
     """Refits a styled table's rows when it becomes visible, if changes arrived while it was hidden."""
 

@@ -21,7 +21,7 @@ from typing import Dict, List, Literal, Optional, Tuple
 
 from parameter_extractor.ingestion.flatten_to_template import (
     DETECTED, _from_solute, _solute_value, column_for_solute, column_safe_name, proposed_column_for_solute, set_row_value, species_alias_name)
-from parameter_extractor.registry import VariableRegistry, suggest_column_name
+from parameter_extractor.registry import VariableRegistry, concise_column_name, suggest_column_name
 from parameter_extractor.schemas.chemistry import ChemistryExtraction
 from parameter_extractor.schemas.methodology import Methodology
 from parameter_extractor.schemas.row_schema import CellSource, ExtractedRow
@@ -150,7 +150,7 @@ def collect_new_variables(
     for p in methodology.other_parameters:
         found.append(_categorised(NewVariable(
             kind="parameter", name=p.name, alias_name=p.name,
-            proposed_column=suggest_column_name("parameter", p.name), value_text=p.value,
+            proposed_column=concise_column_name(p.name), value_text=p.value,
             set_label=p.set_label or None, sample_label=p.sample_label or None, quote=p.quote,
             source=p.source, confidence=p.confidence, origin="methodology",
             row_ids=rows_for(p.set_label or None, p.sample_label or None)), p.category))
@@ -187,17 +187,20 @@ def collect_new_variables(
         known = registry.is_known_column(f.column)
         found.append(_categorised(NewVariable(
             kind="parameter", name=name, alias_name=name,
-            proposed_column=f.column if known else suggest_column_name("parameter", name),
+            proposed_column=f.column if known else concise_column_name(name),
             value_text=f.value, set_label=f.set_label or None, quote=f.quote, source=f.source,
             confidence=f.confidence, origin=f"search: {f.term}", row_ids=rows_for(f.set_label or None, None)),
             "", keep_column=known))
     return found
 
 
-def _printed_range(text):
-    """(low, high, canonical unit) for a value printed as a range with a known unit, else None."""
+def _printed_range(text, unitless: bool = False):
+    """(low, high, canonical unit) for a value printed as a range with a known unit, else None. `unitless`: a range
+    with no unit at all ('220-280' for a resolution) too, its unit ''; one with an unknown unit never."""
     from parameter_extractor.units import canonical_unit, parse_range
     found = parse_range(text) if text else None
+    if found and unitless and not (found[2] or "").strip() and found[0] < found[1]:
+        return found[0], found[1], ""
     unit = canonical_unit(found[2]) if found and found[2] else None
     return (found[0], found[1], unit) if unit else None
 
@@ -210,7 +213,8 @@ def _categorised(v: NewVariable, category: str, keep_column: bool = False) -> Ne
     ids = {c.id for c in categories.assignable()}
     v.category = category if category in ids else categories.guess(v.value_text or "")
     number, unit, v.format_note = categories.check_format(categories.by_id(v.category), v.value_text)
-    rng = _printed_range(v.value_text) if number is None else None
+    # a range ('10-200 s'; also a unitless one, '220-280' for a resolution -- Mickey, 2026-11-30)
+    rng = _printed_range(v.value_text, unitless=True) if number is None else None
     if rng and categories.by_id(v.category) and categories.by_id(v.category).value_type in ("number", "any"):
         # a range ('10-200 s'): kept, as 'low:high' in '<name>_range_<unit>' (Mickey, 2026-10-31)
         from parameter_extractor.ingestion.flatten_to_template import with_range
@@ -355,11 +359,17 @@ def _in_column_unit(v: NewVariable, column: str):
     column_unit = unit_for_column(column)
     if not column_unit and v.value is not None and v.unit and v.value_text:
         return v.value_text, ""              # a column with no unit keeps the unit with the value
+    if not column_unit and v.value is None and re.search(r"(^|_)range(_|$)", column):
+        rng = _printed_range(v.value_text, unitless=True)   # a unitless range column: 'low:high' (2026-11-30)
+        if rng and not rng[2]:
+            from parameter_extractor.units import format_range
+            return format_range(rng[0], rng[1]), ""
     if raw in (None, "", DETECTED) or not column_unit or column_unit == "pH":
         return raw, ""                       # 'detected' is meant as text
     if isinstance(raw, (int, float)) and v.unit == column_unit:
         return raw, ""                       # already in the column's unit (the analysis step converts its own)
-    rng = _printed_range(v.value_text) if v.value is None else None
+    rng = _printed_range(v.value_text, unitless=bool(re.search(r"(^|_)range(_|$)", column))) \
+        if v.value is None else None
     formatted = re.fullmatch(r"([-\d.eE+]+):([-\d.eE+]+)", str(raw)) if v.value is None else None
     if formatted and not rng:            # already 'low:high' (the chemistry step's ranges: % / ratio as printed)
         rng = (float(formatted.group(1)), float(formatted.group(2)), v.unit or column_unit)

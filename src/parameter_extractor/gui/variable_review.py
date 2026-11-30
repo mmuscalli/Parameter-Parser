@@ -274,6 +274,11 @@ class VariableReviewDialog(QDialog):
         else:
             category = by_id(self.groups[row].category)
             kind = CATEGORY_TYPE.get(category.value_type if category else "", "any")
+            # the category's type only when every value fits it (Mickey, 2026-11-30: 'better than ±2 mass units'
+            # under a numbers category opened on an error); else as found, so nothing is refused by default
+            if kind != "any" and any(stored_value(v, column, kind)[1].startswith("not stored")
+                                     for v in self.groups[row].values if v.include):
+                kind = "any"
         box.blockSignals(True)
         box.setCurrentIndex(max(box.findData(kind), 0))
         box.blockSignals(False)
