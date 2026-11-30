@@ -286,12 +286,13 @@ class _PageTabs(QTabWidget):
 
 
 DRAFT = "__draft__"            # source_combo: drafted from sample papers (pack_drafting.py)
-DRAFT_HELP = ("The app reads a few typical papers of the field -- a cheap survey of what each reports (Claude Haiku, a "
-              "few cents a paper), then one request (Claude Sonnet) that designs the data pack: columns with "
-              "units, categories, extraction steps and rules for the rows. Nothing is extracted yet. The result opens "
-              "in the editor to fine-tune; drafted_from.md in its folder lists each parameter with the papers that "
-              "reported it. 3-5 papers that differ from each other work best. Uses the models set in Settings (a "
-              "local model server, if chosen there).")
+DRAFT_HELP = ("The app surveys the papers -- what each one reports (Claude Haiku, under a cent a paper) -- then one "
+              "request (Claude Sonnet) designs the data pack: columns with units, categories, extraction steps and "
+              "rules for the rows. Nothing is extracted yet. The more papers, the fewer values a run finds without a "
+              "column: survey the papers you're going to run (Add the papers to run), or 10-30 typical ones that "
+              "differ from each other. The result opens in the editor; drafted_from.md in its folder lists each "
+              "parameter with the papers that reported it. Uses the models set in Settings (a local model server, if "
+              "chosen there).")
 
 
 class _DraftSignals(QObject):
@@ -304,7 +305,7 @@ class NewPackDialog(QDialog):
     `config`: a callable giving the run configuration (API key, models) -- needed to draft from sample papers;
     without it that choice isn't offered."""
 
-    def __init__(self, parent=None, source: Optional[str] = None, config=None):
+    def __init__(self, parent=None, source: Optional[str] = None, config=None, papers_to_run=None):
         super().__init__(parent)
         self.setWindowTitle("New data pack")
         fit_to_screen(self, 620, 420)
@@ -355,6 +356,18 @@ class NewPackDialog(QDialog):
         self.papers.setMinimumHeight(170)
         self.papers.message.connect(lambda m: self.error.setText(m))
         dv.addWidget(self.papers)
+        # the papers about to be run (the main window's list): the pack then covers what they report (2026-11-29)
+        self._papers_to_run = papers_to_run or (lambda: [])
+        row = QHBoxLayout()
+        self.run_papers_btn = QPushButton("Add the papers to run", clicked=self._add_papers_to_run)
+        self.run_papers_btn.setToolTip("The papers in the main window's list: surveying the papers you'll extract "
+                                       "gives the pack a column for what they report.")
+        self.cost_label = QLabel()
+        self.cost_label.setStyleSheet("color: palette(placeholder-text);")
+        row.addWidget(self.run_papers_btn)
+        row.addWidget(self.cost_label, 1)
+        dv.addLayout(row)
+        self.papers.changed.connect(self._show_cost)
         options = QGroupBox("Options")
         of = QFormLayout(options)
         of.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -384,6 +397,7 @@ class NewPackDialog(QDialog):
         self.passes_combo.currentIndexChanged.connect(
             lambda _i: QSettings().setValue("draft/survey_passes", self.passes_combo.currentData()))
         of.addRow("Survey passes:", self.passes_combo)
+        self.passes_combo.currentIndexChanged.connect(lambda _i: self._show_cost())
         of.addRow(self.tidy_box)
         of.addRow(self.compounds_box)
         dv.addWidget(options)
@@ -404,6 +418,28 @@ class NewPackDialog(QDialog):
         self.label_edit.textChanged.connect(self._on_label)
         self.id_edit.textEdited.connect(lambda _t: setattr(self, "_id_edited", True))
         self.source_combo.currentIndexChanged.connect(self._on_source)
+        self._show_cost()
+
+    def _add_papers_to_run(self) -> None:
+        items = list(self._papers_to_run())
+        if not items:
+            self.error.setText("The main window's paper list is empty: add the papers you'll run there, or add "
+                               "papers here.")
+            return
+        self.error.setText("")
+        self.papers.add_items(items)
+        self._show_cost()
+
+    def _show_cost(self) -> None:
+        from parameter_extractor.pack_drafting import draft_cost
+        n = self.papers.count()
+        self.run_papers_btn.setEnabled(bool(list(self._papers_to_run())))
+        if not n:
+            self.cost_label.setText("")
+            return
+        low, high = draft_cost(n, self.passes_combo.currentData() or 1)
+        self.cost_label.setText(f"{n} paper(s): about ${low:.2f}-{high:.2f} with Claude"
+                                + ("" if n >= 10 else " -- 10 or more papers cover a field better"))
 
     def _on_label(self, text: str) -> None:
         if not self._id_edited:

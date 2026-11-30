@@ -215,3 +215,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Figures a run didn't read, reviewed afterwards (2026-11-29, Mickey)
 - Queues in batch mode share batches (E4); a notice when a long run ends (W5); sharing data packs (2026-11-29, Mickey)
 - E4 measured: shared batches for a queue are slower; reverted (2026-11-29, Mickey)
+- Packs that grow from their runs; drafting from the papers to run (2026-11-29, Mickey)

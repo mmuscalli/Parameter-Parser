@@ -1,0 +1,168 @@
+"""Growing a data pack from what a run found, and drafting from many papers (Mickey, 2026-11-29: drafted packs lose a
+third of the values by having no column for them). A queue's values without a column, one line per quantity over its
+papers; remembered (a rebuild then writes them) or added to the pack; the design request reading many surveys merged.
+No API calls."""
+import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from parameter_extractor import pack_growth, packs  # noqa: E402
+from parameter_extractor.pack_editing import PackDraft  # noqa: E402
+from parameter_extractor.registry import VariableRegistry, default_registry_path  # noqa: E402
+
+
+def _value(kind, name, alias, column, **kw):
+    return dict(kind=kind, name=name, alias_name=alias, proposed_column=column, origin=kw.pop("origin", "methodology"),
+                row_ids=kw.pop("rows", ["001001001"]), **kw)
+
+
+def _queue(root: Path, pack_id: str) -> Path:
+    """A finished queue of two papers that left values out."""
+    queue = root / "queue_20261129-120000"
+    queue.mkdir(parents=True)
+    papers = {"001": ("Smith2001", [
+        _value("parameter", "stirring rate", "stirring rate", "stirring_rate_rpm", value=300.0, unit="rpm",
+               rows=["001001001", "001001002"], quote="stirred at 300 rpm"),
+        _value("parameter", "quench temperature", "quench temperature", "quench_temperature_C", value_text="0 °C"),
+        _value("species", "Gly", "sampled Gly % recovered", "sampled_Gly_aq_%recovered", value=30.1, unit="%",
+               role="sampled", origin="chemistry"),
+        _value("parameter", "BET instrument", "BET instrument", "analysis_BET_instrument", value_text="Nova 2200e",
+               origin="analysis"),
+        _value("assumed_value", "pressure", "pressure", "initial_pressure_bar", value=1.0)]),
+        "002": ("Jones2005", [
+            _value("parameter", "stirring speed", "stirring speed", "stirring_rate_rpm", value=500.0, unit="rpm",
+                   quote="at 500 rpm"),
+            _value("species", "Gly", "sampled Gly % recovered", "sampled_Gly_aq_%recovered", value=77.0, unit="%",
+                   role="sampled", origin="chemistry"),
+            _value("parameter", "BET instrument", "BET instrument", "analysis_BET_instrument",
+                   value_text="ASAP 2010", origin="analysis")])}
+    (queue / "queue.json").write_text(json.dumps({"papers": [{"prefix": p, "item": f"{n}.pdf", "label": ""}
+                                                             for p, (n, _) in papers.items()]}))
+    for prefix, (name, left_out) in papers.items():
+        run = queue / f"{name}_20261129-120000"
+        run.mkdir()
+        (run / "run_config.json").write_text(json.dumps({"item": f"{name}.pdf",
+                                                         "config": {"paper_prefix": prefix, "pack": pack_id}}))
+        (run / "new_variables.json").write_text(json.dumps({"left_out": left_out, "decisions": []}))
+    return queue
+
+
+def _pack(pack_id="grow_test") -> packs.Pack:
+    if pack_id in packs.available():
+        return packs.available()[pack_id]
+    return packs.create_pack(pack_id, "Grow test", "A pack to grow", source=packs.available()["prebiotic_chemistry"])
+
+
+def test_what_a_queue_found_without_a_column():
+    pack = _pack()
+    with tempfile.TemporaryDirectory() as tmp:
+        queue = _queue(Path(tmp), pack.id)
+        assert pack_growth.pack_of(queue) == pack.id
+        found = pack_growth.found_without_column(queue)
+        by = {q.column: q for q in found}
+        assert "initial_pressure_bar" not in by                               # an assumed value: never offered
+        stir = by["stirring_rate_rpm"]
+        assert stir.papers == ["Smith2001", "Jones2005"] and stir.rows == 3 and len(stir.aliases) == 2
+        assert stir.examples() == ["300 rpm (Smith2001)", "500 rpm (Jones2005)"] and stir.numeric
+        assert by["quench_temperature_C"].examples() == ["0 °C (Smith2001)"]   # as printed: no doubled unit
+        assert found[0].column in ("stirring_rate_rpm", "sampled_Gly_aq_%recovered", "analysis_BET_instrument")
+        assert [len(q.papers) for q in found] == sorted((len(q.papers) for q in found), reverse=True)
+        assert not pack_growth.can_add(by["analysis_BET_instrument"]) and pack_growth.can_add(stir)
+
+
+def test_remembered_and_added_to_the_pack():
+    pack = _pack()
+    with tempfile.TemporaryDirectory() as tmp:
+        queue = _queue(Path(tmp), pack.id)
+        found = {q.column: q for q in pack_growth.found_without_column(queue)}
+        chosen = [found["stirring_rate_rpm"], found["sampled_Gly_aq_%recovered"], found["analysis_BET_instrument"]]
+        done, problems = pack_growth.add_to_pack(chosen, pack.folder)
+        assert not [p for p in problems if p.level == "error"], problems
+        draft = PackDraft.load(pack.folder)
+        params = {p["column"]: p for spec in draft.stages.values() for p in spec.get("parameters", [])}
+        assert "stirring_rate_rpm" in params and params["stirring_rate_rpm"].get("unit") == "rpm"
+        assert "300 rpm" in params["stirring_rate_rpm"]["description"]
+        assert "sampled_Gly_aq_%recovered" in draft.columns                   # a compound's own column
+        assert "analysis_BET_instrument" not in params                        # the analysis vocabulary keeps it
+        pack_growth.remember(chosen, pack.id)
+        reg = VariableRegistry(default_registry_path(), pack.id)
+        assert reg.alias_for("parameter", "stirring rate") == "stirring_rate_rpm"
+        assert reg.alias_for("parameter", "stirring speed") == "stirring_rate_rpm"      # every name it was found as
+        assert reg.alias_for("species", "sampled Gly % recovered") == "sampled_Gly_aq_%recovered"
+        left = {q.column for q in pack_growth.found_without_column(queue)}
+        assert left == {"quench_temperature_C"}                                # learnt: not offered again
+
+
+def test_drafting_from_many_papers_reads_them_merged():
+    from parameter_extractor import pack_drafting as d
+    from parameter_extractor.pack_drafting import PaperSurvey, SurveyVariable, SurveyedPaper
+
+    def paper(n, extra=()):
+        vs = [SurveyVariable(name="reaction temperature", column="reaction_temperature", unit="°C", kind="number",
+                             role="condition", description="Temperature of the reaction.", level="set",
+                             uncertainty=False, where="table", example=f"{60 + n} °C")]
+        vs += [SurveyVariable(name=x, column=x, unit="", kind="text", role="condition", description=x, level="row",
+                              uncertainty=False, where="text", example="yes") for x in extra]
+        return SurveyedPaper(item=f"P{n}.pdf", name=f"P{n}", survey=PaperSurvey(
+            field="peptides", row_unit="a time point", set_unit="a condition", variables=vs, compounds=[], notes=""))
+    few = [paper(n) for n in range(3)]
+    assert d._survey_digest(few).startswith("PAPER 1 (P0)")                   # as before (requests unchanged)
+    many = [paper(n, ["vessel_material"] if n < 4 else []) for n in range(12)]
+    digest = d._survey_digest(many)
+    assert digest.startswith("12 PAPERS") and digest.count('"column": "reaction_temperature"') == 1
+    line = next(l for l in digest.splitlines() if '"reaction_temperature"' in l)
+    assert json.loads(line)["papers"] == 12 and len(json.loads(line)["examples"]) == 3
+    assert json.loads(next(l for l in digest.splitlines() if '"vessel_material"' in l))["papers"] == 4
+    assert digest.index("reaction_temperature") < digest.index("vessel_material")      # most reported first
+    low, high = d.draft_cost(40, 2)
+    assert 0 < low < high < 1.5 and d.draft_cost(5, 1)[1] < high
+
+
+def test_the_windows():
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    from parameter_extractor.gui.pack_growth import ADD, WRITE, GrowDialog
+    from parameter_extractor.gui.pack_windows import NewPackDialog
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    with tempfile.TemporaryDirectory() as tmp:
+        pack = _pack("grow_window")
+        queue = _queue(Path(tmp), pack.id)
+        found = pack_growth.found_without_column(queue)
+        w = GrowDialog(queue, found, pack)
+        rows = {q.column: r for r, q in enumerate(found)}
+        stir, quench = rows["stirring_rate_rpm"], rows["quench_temperature_C"]
+        assert w.table.item(stir, WRITE).checkState() == Qt.CheckState.Checked             # 2 papers: ticked
+        assert w.table.item(stir, ADD).checkState() == Qt.CheckState.Checked
+        assert w.table.item(quench, WRITE).checkState() == Qt.CheckState.Unchecked and w.table.isRowHidden(quench)
+        w.singles_box.setChecked(True)
+        assert not w.table.isRowHidden(quench)
+        w.table.item(quench, ADD).setCheckState(Qt.CheckState.Checked)                     # adding writes too
+        assert w.table.item(quench, WRITE).checkState() == Qt.CheckState.Checked
+        assert not w.table.item(rows["analysis_BET_instrument"], ADD).flags() & Qt.ItemFlag.ItemIsEnabled
+        write, add = w.chosen()
+        assert {q.column for q in add} == {"stirring_rate_rpm", "sampled_Gly_aq_%recovered", "quench_temperature_C"}
+        builtin = GrowDialog(queue, found, packs.available()["prebiotic_chemistry"])         # the app's own: write only
+        assert not builtin.table.item(stir, ADD).flags() & Qt.ItemFlag.ItemIsEnabled
+        n = NewPackDialog(config=lambda: None, papers_to_run=lambda: [Path(tmp) / "a.pdf", Path(tmp) / "b.pdf"])
+        n._add_papers_to_run()
+        assert n.papers.count() == 2 and "2 paper(s)" in n.cost_label.text() and "10 or more" in n.cost_label.text()
+
+
+def test_menu_and_queue_link():
+    src = (ROOT / "src/parameter_extractor/gui/main_window.py").read_text()
+    assert "Grow a data pack from a run…" in src and "href='grow'" in src and "papers_to_run=self.papers.items" in src
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print(f"PASS: {name}")
+    print("All pack-growth tests passed.")

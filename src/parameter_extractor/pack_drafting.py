@@ -326,8 +326,26 @@ def _survey_all(items, config, work_dir, area, description, cancel_event, passes
     return papers
 
 
+# Drafting from many papers (2026-11-29, Mickey: a pack drafted from 3-5 papers has no column for a third of what the
+# rest of a batch reports -- survey the batch itself, or 10-30 typical papers; a survey pass is ~$0.0035 a paper).
+# Up to DIGEST_PAPERS the design request reads every survey as it is; beyond, one line per quantity over all papers
+# (how many report it, names, units, examples), so the request stays a size the model reads well.
+DIGEST_PAPERS = 8
+SURVEY_PASS_USD = 0.0035          # median of 351 survey passes (Claude Haiku 5.5), 2026-11-29
+DESIGN_USD = (0.07, 0.35)         # the design request (Claude Sonnet 5.5): 14 drafts, $0.07-0.32
+
+
+def draft_cost(n_papers: int, passes: int) -> tuple:
+    """(low, high) US dollars for drafting from `n_papers` with `passes` survey passes each (Claude models)."""
+    surveys = n_papers * max(1, passes) * SURVEY_PASS_USD
+    return round(surveys * 0.6 + DESIGN_USD[0], 2), round(surveys * 2.0 + DESIGN_USD[1], 2)
+
+
 def _survey_digest(papers: List[SurveyedPaper]) -> str:
-    """The surveys as compact JSON lines for the merge request."""
+    """The surveys for the merge request: every survey as compact JSON lines, or -- from more than DIGEST_PAPERS
+    papers -- each quantity once over all papers (_merged_digest)."""
+    if len(papers) > DIGEST_PAPERS:
+        return _merged_digest(papers)
     lines = []
     for i, p in enumerate(papers, 1):
         s = p.survey
@@ -341,6 +359,52 @@ def _survey_digest(papers: List[SurveyedPaper]) -> str:
                                             "role": v.role, "level": v.level, "unc": v.uncertainty,
                                             "where": v.where, "example": v.example, "what": v.description},
                                            ensure_ascii=False))
+    return "\n".join(lines)
+
+
+def _merged_digest(papers: List[SurveyedPaper]) -> str:
+    """Many surveys as one list: the papers in a line each (field, what a row is), then every variable once -- by its
+    column name -- with how many papers report it, the names and units they use, a few examples, and the most
+    frequent kind / role / level; then the compounds with their papers. Most reported first."""
+    lines = [f"{len(papers)} PAPERS (field; one row; rows grouped by):"]
+    for i, p in enumerate(papers, 1):
+        s = p.survey
+        lines.append(f"  {i}. {p.name}: {s.field}; {s.row_unit}; {s.set_unit}")
+    merged: Dict[str, dict] = {}
+    for p in papers:
+        for v in p.survey.variables:
+            m = merged.setdefault(_slug(v.column), {"column": _slug(v.column), "papers": set(), "names": {},
+                                                    "units": {}, "kind": {}, "role": {}, "level": {}, "where": {},
+                                                    "unc": False, "examples": [], "what": v.description})
+            m["papers"].add(p.name)
+            for key, value in (("names", v.name), ("units", v.unit), ("kind", v.kind), ("role", v.role),
+                               ("level", v.level), ("where", v.where)):
+                if value:
+                    m[key][value] = m[key].get(value, 0) + 1
+            m["unc"] = m["unc"] or v.uncertainty
+            if v.example and len(m["examples"]) < 3:
+                m["examples"].append(f"{v.example} ({p.name})")
+    top = lambda d, n=1: [k for k, _ in sorted(d.items(), key=lambda kv: -kv[1])][:n]
+    lines.append("VARIABLES over all papers (most reported first; `papers` = how many report it):")
+    for m in sorted(merged.values(), key=lambda m: (-len(m["papers"]), m["column"])):
+        lines.append("  " + json.dumps({"column": m["column"], "papers": len(m["papers"]), "names": top(m["names"], 3),
+                                        "units": top(m["units"], 3), "kind": (top(m["kind"]) or [""])[0],
+                                        "role": (top(m["role"]) or [""])[0], "level": (top(m["level"]) or [""])[0],
+                                        "where": (top(m["where"]) or [""])[0], "unc": m["unc"],
+                                        "examples": m["examples"], "what": m["what"]}, ensure_ascii=False))
+    compounds: Dict[str, dict] = {}
+    for p in papers:
+        for c in p.survey.compounds:
+            e = compounds.setdefault(c.name.strip().lower(), {"name": c.name, "full": c.full_name, "papers": set(),
+                                                              "roles": set()})
+            e["papers"].add(p.name)
+            e["roles"].add(c.role)
+            e["full"] = e["full"] or c.full_name
+    if compounds:
+        lines.append("COMPOUNDS over all papers: " + "; ".join(
+            f"{e['name']}" + (f" ({e['full']})" if e["full"] else "") + f" [{'/'.join(sorted(e['roles']))}; "
+            f"{len(e['papers'])} paper(s)]"
+            for e in sorted(compounds.values(), key=lambda e: (-len(e["papers"]), e["name"].lower()))))
     return "\n".join(lines)
 
 
@@ -364,8 +428,11 @@ def synthesize(papers: List[SurveyedPaper], config: RunConfig, work_dir: Path, a
     _handoff_folder(ctx, f"design_{_slug(area)}")
     prompt = _prompt("pack_synthesis", AREA=area, AREA_DESCRIPTION=description, N_PAPERS=len(papers),
                      MODULES=modules_brief(modules))
+    # (up to DIGEST_PAPERS papers the request is exactly as before; beyond, the surveys come merged)
+    header = "SURVEYS:" if len(papers) <= DIGEST_PAPERS else ("SURVEYS, merged over all papers (each variable once, "
+                                                              "with how many papers report it):")
     proposal = call_structured(ctx, stage="pack_synthesis", system_prompt="Design a dataset's extraction setup from "
-                               "surveys of sample papers.", user_content=f"{prompt}\n\nSURVEYS:\n{_survey_digest(papers)}",
+                               "surveys of sample papers.", user_content=f"{prompt}\n\n{header}\n{_survey_digest(papers)}",
                                response_model=PackProposal, max_tokens=SYNTHESIS_BUDGET)
     return proposal, total_cost(ctx.usage) or 0.0
 
@@ -1205,7 +1272,7 @@ def apply_additions(folder: Path, suggestions: Sequence[Suggestion], pubchem=Non
 
 def draft_pack(items: Sequence, pack_id: str, label: str, description: str, config: RunConfig,
                on_progress: Optional[Callable[[int, int, str], None]] = None,
-               cancel_event: Optional[threading.Event] = None, workers: int = 4,
+               cancel_event: Optional[threading.Event] = None, workers: int = 8,
                base: Optional[Path] = None, passes: int = 1, tidy: bool = True, modules_on: bool = True,
                compounds: Optional[bool] = None, pubchem=None) -> DraftResult:
     """Survey the papers; choose the shared modules they call for (pack_modules.evidence_for) BEFORE the design, so

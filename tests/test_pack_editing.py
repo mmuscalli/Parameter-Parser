@@ -376,7 +376,7 @@ def test_menu():
     menu = next(a.menu() for a in w.menuBar().actions() if a.text() == "Data Packs")
     assert [a.text() for a in menu.actions() if a.text()] == ["All data packs and modules…", "New data pack…", "Edit data pack…",
                                                              "Copy a data pack…", "Check data pack…",
-                                                             "Import a data pack…", "Export a data pack…",
+                                                             "Grow a data pack from a run…", "Import a data pack…", "Export a data pack…",
                                                              "Remembered from your reviews…", "Variable categories…",
                                                              "Remove data pack…", "Open data packs folder"]
     w._set_inputs_enabled(False)                                                     # locked during a run

@@ -150,6 +150,13 @@ extracted value beside it); right-click to revert it or add a note. Tick entries
 them; the tab shows how many are left. *Review flagged values…* there shows only the rows with a flagged value, the
 flagged values highlighted; selecting one shows its issues and the table or figure it came from.
 
+**Growing a data pack.** A run keeps every value it found that has no column (with its quote). *Data Packs › Grow a
+data pack from a run…* (or the link at the end of a queue) lists them, one line per quantity with the papers and rows
+that report it: tick *Write* to remember it, so the rebuild that follows writes the values into the dataset at no
+cost, and *Add to pack* to make it a column of your own data pack that later runs ask for. When drafting a pack,
+*Add the papers to run* surveys the papers you are about to extract (under a cent a paper), so the pack has columns
+for what they report.
+
 **Sharing data packs.** *Data Packs › Export a data pack…* (or *Export…* in the Data packs window) writes a pack
 as one `.rummagedpack` file: its columns, steps, rules and formulas, the modules of your own it links, and -- if you
 like -- what your reviews remembered for it and its "Must answer" columns. Nothing about your papers or runs, and no
