@@ -274,9 +274,19 @@ class MainWindow(QMainWindow):
         self.registry_action.setToolTip("Columns you accepted, synonyms, compound names and your changes to pack "
                                         "columns, by data pack")
         self.categories_action = QAction("Variable categories…", self, triggered=self.open_categories)
+        # sharing (pack_sharing.py, 2026-11-29): one .rummagedpack file each way
+        self.export_pack_action = QAction("Export a data pack…", self, triggered=lambda: self.export_data_pack())
+        self.export_pack_action.setToolTip("One file to send: the pack, its modules of your own, and (if you like) "
+                                           "what your reviews remembered for it")
+        self.import_pack_action = QAction("Import a data pack…", self, triggered=lambda: self.import_data_pack())
+        self.import_pack_action.setToolTip("Install a data pack someone sent you (a .rummagedpack file; dropping it "
+                                           "on the window or double-clicking it works too)")
         packs_menu.setToolTipsVisible(True)
         for action in (self.new_pack_action, self.edit_pack_action, self.copy_pack_action, self.check_pack_action):
             packs_menu.addAction(action)
+        packs_menu.addSeparator()
+        packs_menu.addAction(self.import_pack_action)
+        packs_menu.addAction(self.export_pack_action)
         packs_menu.addSeparator()
         packs_menu.addAction(self.registry_action)
         packs_menu.addAction(self.categories_action)
@@ -322,6 +332,9 @@ class MainWindow(QMainWindow):
         from parameter_extractor.gui.settings_dialog import SettingsDialog
         self.settings_dialog = SettingsDialog(self)
         self.settings_dialog.closed.connect(self._save_preferences)
+        # W5: a notice when a long run ends (or waits for a review) while the app is in the background
+        from parameter_extractor.gui.notify import Notifier
+        self.notifier = Notifier(self, enabled=lambda: self.settings_dialog.notify_box.isChecked())
         d = self.settings_dialog
         self.key_edit, self.show_key_box, self.remember_key_box = d.key_edit, d.show_key_box, d.remember_key_box
         self.ads_edit, self.remember_ads_box = d.ads_edit, d.remember_ads_box
@@ -941,6 +954,7 @@ class MainWindow(QMainWindow):
     def _load_preferences(self) -> None:
         self.out_edit.setText(self._settings.value("output_dir", str(DEFAULT_OUTPUT_DIR)))
         self.pubchem_box.setChecked(self._settings.value("use_pubchem", True, type=bool))
+        self.settings_dialog.notify_box.setChecked(self._settings.value("notify_when_done", True, type=bool))
         saved_pack = self._settings.value("pack", "prebiotic_chemistry")
         index = self.pack_combo.findData(saved_pack)
         self.pack_combo.setCurrentIndex(index if index >= 0 else self.pack_combo.findData("prebiotic_chemistry"))
@@ -1023,6 +1037,7 @@ class MainWindow(QMainWindow):
         if self.pack_combo.currentData():
             self._settings.setValue(f"focused/{self.pack_combo.currentData()}/plan_rows", self.plan_box.isChecked())
         self._settings.setValue("use_pubchem", self.pubchem_box.isChecked())
+        self._settings.setValue("notify_when_done", self.settings_dialog.notify_box.isChecked())
         self._settings.setValue("pack", self.pack_combo.currentData())
         self._settings.setValue("equations_to_latex", self.equations_box.isChecked())
         if self.profile_combo.currentData():
@@ -1074,13 +1089,44 @@ class MainWindow(QMainWindow):
             self.out_edit.setText(path)
 
     def dragEnterEvent(self, event) -> None:
-        if self._dropped_pdfs(event) and not self._busy:
+        if (self._dropped_pdfs(event) or self._dropped_packs(event)) and not self._busy:
             event.acceptProposedAction()
 
     def dropEvent(self, event) -> None:
         pdfs = self._dropped_pdfs(event)
         if pdfs:
             self.papers.add_items(pdfs)
+        for path in self._dropped_packs(event):              # a data pack someone sent (pack_share.py)
+            QTimer.singleShot(0, lambda p=path: self.import_data_pack(p))
+
+    @staticmethod
+    def _dropped_packs(event) -> List[Path]:
+        from parameter_extractor.pack_sharing import SUFFIX
+        return [Path(u.toLocalFile()) for u in event.mimeData().urls()
+                if u.isLocalFile() and u.toLocalFile().lower().endswith(SUFFIX)]
+
+    def export_data_pack(self, pack_id: Optional[str] = None) -> None:
+        """Data Packs > Export a data pack… (gui/pack_share.py)."""
+        from parameter_extractor.gui import pack_share
+        from parameter_extractor.gui.pack_windows import choose_pack
+        if pack_id is None:
+            pack = choose_pack(self, "Export a data pack")
+            if pack is None:
+                return
+            pack_id = pack.id
+        pack_share.export_pack(self, pack_id)
+
+    def import_data_pack(self, path=None) -> Optional[str]:
+        """Data Packs > Import a data pack…, a dropped .rummagedpack, or one opened from the Finder."""
+        from parameter_extractor.gui import pack_share
+        if self._busy:
+            QMessageBox.information(self, "Import a data pack", "A run is going: import the data pack once it has "
+                                                                "ended.")
+            return None
+        new = pack_share.import_pack(self, path)
+        if new:
+            self.refresh_packs()                      # listed in step 1; the current choice is kept
+        return new
 
     @staticmethod
     def _dropped_pdfs(event) -> List[Path]:
@@ -1217,12 +1263,14 @@ class MainWindow(QMainWindow):
             self.retry_btn.setHidden(True)
             if self.params.focused:
                 words = [w.strip() for w in self.words_edit.text().split(",") if w.strip()]
+                self.notifier.start()
                 self.focused_run.start(items, self.params.checked_columns(), config, words, self.whole_box.isChecked(),
                                        self.tables_box.isChecked(), self.plan_box.isChecked(),
                                        self.check_every_box.isChecked())
             else:
                 self.skip_figures_btn.setHidden(not self.review_figures_box.isChecked())
                 self.skip_figures_btn.setEnabled(True)
+                self.notifier.start()
                 self.queue_run.start(items, config, self.review_figures_box.isChecked(),
                                      self.review_variables_box.isChecked())
             self._set_inputs_enabled(False)          # after starting: it counts as running now
@@ -1301,6 +1349,7 @@ class MainWindow(QMainWindow):
         """One paper on the background worker (a new run, or a resumed / rebuilt one)."""
         self._extraction, self._extraction_ok, self._review = None, False, None
         self._resume_old, self._resumed_figures, self._stopped_dir = resume_from, None, None
+        self.notifier.start()
         self._worker = PipelineWorker(pdf, config)
         self._thread = QThread(self)
         self._worker.moveToThread(self._thread)
@@ -1320,6 +1369,9 @@ class MainWindow(QMainWindow):
 
     def _multi_done(self) -> None:
         """A run of several papers, or a focused search, has ended."""
+        QTimer.singleShot(0, lambda: self.notifier.notify(       # once the status line says how it went
+            "Queue finished" if self.queue_run.summary else "Search finished",
+            re.sub(r"<[^>]+>", "", self.status.text())[:200]))
         self.cancel_btn.setEnabled(False)
         self.skip_figures_btn.setHidden(True)
         failed = self.focused_run.failed_items() if self.focused_run.result is not None else []
@@ -1373,6 +1425,7 @@ class MainWindow(QMainWindow):
 
     def report_failure(self, title: str, message: str) -> None:
         self.status.setText(f"{title}.")
+        self.notifier.notify(title, message[:200])
         QMessageBox.critical(self, title, message)
 
     def _cancel_run(self) -> None:
@@ -1433,6 +1486,7 @@ class MainWindow(QMainWindow):
 
     def _on_failed(self, message: str) -> None:
         self.status.setText("The run stopped with an error.")
+        self.notifier.notify("The run stopped with an error", message[:200])
         self._stopped_dir = self._resumable()
         if self._stopped_dir is None:
             QMessageBox.critical(self, "Extraction failed", message)
@@ -1500,6 +1554,7 @@ class MainWindow(QMainWindow):
                 self.retry_btn.setHidden(True)
                 self.skip_figures_btn.setHidden(rebuild or not self.review_figures_box.isChecked())
                 self.skip_figures_btn.setEnabled(True)
+                self.notifier.start()
                 self.queue_run.start([], base, self.review_figures_box.isChecked() and not rebuild,
                                      self.review_variables_box.isChecked(), resume_from=folder, rebuild=rebuild)
                 self._set_inputs_enabled(False)
@@ -1538,6 +1593,8 @@ class MainWindow(QMainWindow):
                                                    "figures to build the dataset.")
                 self.status.setText("Text extraction finished — finish reviewing the figures to build "
                                     "the dataset.")
+                self.notifier.notify("Text extraction finished", "Finish reviewing the figures to build the "
+                                                                 "dataset.", ended=False)
                 return
             self._review.reject()     # run failed / cancelled / quitting: closes -> back here
             return
@@ -1571,6 +1628,8 @@ class MainWindow(QMainWindow):
     def _review_new_variables(self, groups, unfound_terms, registry):
         """Asked by pipeline.finish() before the CSV is written, if anything new was found."""
         self.status.setText("Review the new variables to finish building the dataset…")
+        self.notifier.notify("Waiting for your review", "Review the new variables to finish building the dataset.",
+                             ended=False)
         dialog = VariableReviewDialog(groups, unfound_terms, registry, parent=self)
         dialog.exec()
         return dialog.decisions()
@@ -1615,6 +1674,8 @@ class MainWindow(QMainWindow):
                             + (f" ({n_fig_rows} digitized from figures)" if n_fig_rows else "")
                             + f", {n_flags} item(s) flagged for review. Saved to {result.run_dir}")
         self.show_result(result)
+        self.notifier.notify(f"{result.run_dir.name.rsplit('_', 1)[0]}: run finished",
+                             f"{len(result.rows)} rows, {n_flags} item(s) to check.")
 
     @staticmethod
     def _keep_figures(extraction, digitized) -> int:
@@ -1740,7 +1801,8 @@ class MainWindow(QMainWindow):
         """Locked while anything runs (the pack is active during a run; one run at a time)."""
         for w in (self.registry_action, self.categories_action, self.pack_combo, self.new_pack_action,
                   self.new_pack_btn, self.edit_pack_btn, self.packs_btn, self.packs_window_action,
-                  self.edit_pack_action, self.copy_pack_action, self.remove_pack_action, self.params,
+                  self.edit_pack_action, self.copy_pack_action, self.remove_pack_action, self.import_pack_action,
+                  self.unread_figures_action, self.params,
                   self.profile_combo, self.models_btn, self.model_profiles_action,
                   self.model_connections_action, self.passes_combo, self.words_edit, self.add_pdfs_action, self.add_list_action,
                   self.open_results_action, self.resume_action, self.rebuild_action,

@@ -290,6 +290,8 @@ class QueueRun(QObject):
         self._review.set_background_status("The papers' text extraction runs in the background.")
         self.main.status.setText(f"Review the figures of {paper.label}…")
         self._review.show()
+        self.main.notifier.notify("Figures to review", f"The figures of {paper.label} are ready for review.",
+                                  ended=False)
 
     def _review_closed(self, _result: int) -> None:
         review, paper = self._review, self._review_paper
@@ -302,6 +304,8 @@ class QueueRun(QObject):
     def _review_variables(self, groups, unfound_terms, registry):
         from parameter_extractor.gui import main_window
         dialog = main_window.VariableReviewDialog(groups, unfound_terms, registry, parent=self.main)
+        self.main.notifier.notify("Waiting for your review", "Review a paper's new variables to finish the queue.",
+                                  ended=False)
         dialog.exec()
         return dialog.decisions()
 

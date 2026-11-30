@@ -150,6 +150,13 @@ extracted value beside it); right-click to revert it or add a note. Tick entries
 them; the tab shows how many are left. *Review flagged values…* there shows only the rows with a flagged value, the
 flagged values highlighted; selecting one shows its issues and the table or figure it came from.
 
+**Sharing data packs.** *Data Packs › Export a data pack…* (or *Export…* in the Data packs window) writes a pack
+as one `.rummagedpack` file: its columns, steps, rules and formulas, the modules of your own it links, and -- if you
+like -- what your reviews remembered for it and its "Must answer" columns. Nothing about your papers or runs, and no
+keys. The other person double-clicks the file, drops it on the window, or uses *Data Packs › Import a data pack…*: it
+is installed as a new pack (or as a copy, or in place of their own pack of that id, which is kept in
+`pack_backups/`). From the command line: `--export-pack PACK FILE` and `--import-pack FILE [--import-as ID]`.
+
 **Earlier runs.** *File › Open a results folder…* shows a finished run (or one paper of a queue) in the result tabs
 again. *File › Resume a stopped run…* runs a run or queue that stopped part-way (network, credits, Cancel) again:
 steps already answered are reused at no cost and only the missing ones are asked. *File › Rebuild a run's dataset…*

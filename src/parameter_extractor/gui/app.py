@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -32,10 +33,40 @@ def main() -> int:
     from parameter_extractor.gui import themes
     themes.apply(app, str(QSettings().value(themes.THEME_KEY, themes.DEFAULT)))   # Settings > Theme
 
+    # a data pack file opened from the Finder (double-click: the app's document type) or given on the command line
+    opened = PackFiles(app)
+    opened.paths += [Path(a) for a in sys.argv[1:] if a.lower().endswith(".rummagedpack")]
+
     from parameter_extractor.gui.main_window import MainWindow  # after QApplication exists
     window = MainWindow()
     window.show()
+    opened.window = window
+    opened.deliver()
     return app.exec()
+
+
+class PackFiles(QObject):
+    """macOS hands a double-clicked .rummagedpack to the running app as a FileOpen event (at launch, before the
+    window exists, too): kept until the window can import it (pack_share.py)."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.paths, self.window = [], None
+        app.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() == QEvent.Type.FileOpen and event.file().lower().endswith(".rummagedpack"):
+            self.paths.append(Path(event.file()))
+            self.deliver()
+            return True
+        return False
+
+    def deliver(self) -> None:
+        if self.window is None:
+            return
+        while self.paths:
+            path = self.paths.pop(0)
+            QTimer.singleShot(0, lambda p=path: self.window.import_data_pack(p))
 
 
 if __name__ == "__main__":

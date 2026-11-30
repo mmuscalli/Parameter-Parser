@@ -132,10 +132,17 @@ class DataPacksWindow(QDialog):
         self.check_btn = QPushButton("Check…", clicked=lambda: self._edit("Check"))
         self.remove_btn = QPushButton("Remove…", clicked=self._remove)
         self.folder_btn = QPushButton("Open folder", clicked=self._open_folder)
+        # sharing (pack_share.py, 2026-11-29)
+        self.export_btn = QPushButton("Export…", clicked=self._export)
+        self.export_btn.setToolTip("This data pack as one file to send to someone (with its modules of your own).")
+        self.import_btn = QPushButton("Import…", clicked=self._import)
+        self.import_btn.setToolTip("Install a data pack someone sent you (a .rummagedpack file).")
         for b in (self.use_btn, self.new_btn, self.copy_btn, self.edit_btn, self.check_btn, self.remove_btn,
                   self.folder_btn):
             row.addWidget(b)
         row.addStretch(1)
+        row.addWidget(self.import_btn)
+        row.addWidget(self.export_btn)
         v.addLayout(row)
         return w
 
@@ -216,6 +223,16 @@ class DataPacksWindow(QDialog):
         if pack is not None and remove_pack(self, pack):
             self.main.refresh_packs()
             self.refresh()
+
+    def _export(self) -> None:
+        pack_id = self.current_id()
+        if pack_id:
+            self._aside(lambda: self.main.export_data_pack(pack_id))
+
+    def _import(self) -> None:
+        added = []
+        self._aside(lambda: added.append(self.main.import_data_pack()))
+        self.refresh(select=added[0] if added and added[0] else self.current_id())
 
     def _open_folder(self) -> None:
         pack = self.current_pack()

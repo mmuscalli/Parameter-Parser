@@ -213,3 +213,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Fresh runs of the figure groups; pictures screened on the caption's title (2026-11-29, Mickey)
 - Visual pass: Columns, Steps, Rules, Formulas, results; figures read automatically keep their images (2026-11-29, Mickey)
 - Figures a run didn't read, reviewed afterwards (2026-11-29, Mickey)
+- Queues in batch mode share batches (E4); a notice when a long run ends (W5); sharing data packs (2026-11-29, Mickey)

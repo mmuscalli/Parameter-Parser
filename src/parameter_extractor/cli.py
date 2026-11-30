@@ -214,9 +214,37 @@ def main() -> int:
     parser.add_argument("--skip-stage", action="append", default=[], metavar="STAGE",
                         help="Don't run this optional extraction stage (repeatable; --list-packs shows each "
                              "pack's stages), e.g. --skip-stage fit_models")
+    # sharing data packs (pack_sharing.py; Mickey, 2026-11-29): one .rummagedpack file each way
+    parser.add_argument("--export-pack", nargs=2, metavar=("PACK", "FILE"), default=None,
+                        help="Write a data pack (by id; see --list-packs) to one .rummagedpack file to share, with "
+                             "what your reviews remembered for it and its 'Must answer' columns, and exit")
+    parser.add_argument("--import-pack", metavar="FILE", default=None,
+                        help="Install the data pack in a .rummagedpack file and exit (under a new id when its own is "
+                             "taken; --import-as ID chooses one)")
+    parser.add_argument("--import-as", metavar="ID", default=None, help="The id for --import-pack")
     args = parser.parse_args()
     from parameter_extractor import packs
     from parameter_extractor.stages.optional import toggleable_stages
+    if args.export_pack or args.import_pack:
+        from parameter_extractor import pack_sharing
+        try:
+            if args.export_pack:
+                out = pack_sharing.export_pack(args.export_pack[0], Path(args.export_pack[1]))
+                print(f"Data pack '{args.export_pack[0]}' written to {out}")
+            else:
+                info = pack_sharing.read_package(Path(args.import_pack))
+                result = pack_sharing.import_pack(Path(args.import_pack),
+                                                  new_id=args.import_as or pack_sharing.free_id(info.pack_id))
+                print(f"Data pack '{result.label}' installed as '{result.pack_id}' in {result.folder}"
+                      + (f"; modules added: {', '.join(result.modules_added)}" if result.modules_added else "")
+                      + (f"; {result.remembered_added} remembered entries added" if result.remembered_added else ""))
+                for problem in result.problems:
+                    print(f"  check -- {problem}")
+                print("  Its prompts and rules go with your papers' requests: look them over (Data Packs > Edit).")
+        except pack_sharing.PackShareError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
+        return 0
     if args.list_packs:
         for pack_id, pack in sorted(packs.available().items()):
             print(f"{pack_id:24} {pack.label} -- {pack.manifest.description}")
