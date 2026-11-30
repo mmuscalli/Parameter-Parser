@@ -221,3 +221,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Scoring facts, not cells: the same value under any column (2026-11-30, Mickey)
 - The guided New data pack window (2026-11-30, Mickey)
 - A MALDI paper's review: ranges without units, shorter names, buried message boxes; the guided window restyled (2026-11-30, Mickey)
+- Poster figures (2026-11-30, Mickey)
