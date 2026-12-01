@@ -259,7 +259,10 @@ def test_reported_misses_and_conventions():
     for other in ("ph_drop_upon_rehydration_cycles", "water_addition_between_cycles", "pcr_cycles",
                   "ph_after_cycles", "yield_cycles"):                              # ...and nothing else (2026-12-01)
         assert canonical(other, "", "number") is None, other
-    assert canonical("cycle_length", "h", "number").column == "cycle_duration_hr"
+    for whole in ("cycle_length", "evaporation_cycle_duration", "hydration_dehydration_cycle_length"):
+        assert canonical(whole, "h", "number").column == "cycle_duration_hr", whole
+    for phase in ("dehydration_time_per_cycle", "hydration_time_per_cycle", "rehydration_cycle_duration"):
+        assert canonical(phase, "h", "number") is None, phase
     assert canonical("warm_side_temperature_C", "°C") is None and canonical("initial_pH", "") is None
     with tempfile.TemporaryDirectory() as tmp, patch.object(packs, "user_packs_dir", lambda: Path(tmp)):
         pack = packs.create_pack("sam_check", "Sam check", base=Path(tmp))
