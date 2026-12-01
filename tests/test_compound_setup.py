@@ -253,6 +253,13 @@ def test_reported_misses_and_conventions():
     assert canonical("reaction_temperature_C", "°C").column == "initial_temperature_C"
     assert canonical("reaction_time_hr", "h").column == ""                         # duration_hr: the row column
     assert canonical("wet_dry_cycles", "", "number").column == "cycle_number"
+    for count in ("number_of_wet-dry_cycles", "wetting_drying_cycles", "cycles", "evaporation_cycle_number",
+                  "wet_dry_cycle_count", "number_of_cycles"):                      # a count of wet-dry cycles...
+        assert canonical(count, "", "number").column == "cycle_number", count
+    for other in ("ph_drop_upon_rehydration_cycles", "water_addition_between_cycles", "pcr_cycles",
+                  "ph_after_cycles", "yield_cycles"):                              # ...and nothing else (2026-12-01)
+        assert canonical(other, "", "number") is None, other
+    assert canonical("cycle_length", "h", "number").column == "cycle_duration_hr"
     assert canonical("warm_side_temperature_C", "°C") is None and canonical("initial_pH", "") is None
     with tempfile.TemporaryDirectory() as tmp, patch.object(packs, "user_packs_dir", lambda: Path(tmp)):
         pack = packs.create_pack("sam_check", "Sam check", base=Path(tmp))

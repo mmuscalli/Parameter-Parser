@@ -226,3 +226,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Poster set in the poster's style; the first poster figures' errors (2026-12-01, Mickey; 2026-12.md)
 - The built-in pack re-run; the drafted-pack claim taken out (2026-12-01, Mickey; 2026-12.md)
 - Grow a data pack: a line per name; the growth test's leftovers removed (2026-12-01, Mickey; 2026-12.md)
+- cycle_number only for a count of wet-dry cycles (2026-12-01, Mickey; 2026-12.md)

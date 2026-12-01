@@ -24,6 +24,20 @@ GENERIC_QUALIFIERS = {"reaction", "incubation", "initial", "starting", "start", 
                       "heating", "set", "solution", "mixture", "sample", "nominal", "applied", "condition", "oven",
                       "treatment", "process", "operating", "system"}
 
+# what a count of (wet-dry) cycles is called: the count, and which cycles. Any other word makes it something else that
+# happens over cycles ('pH drop upon rehydration cycles', 'water addition between cycles') or another process's count
+# ('PCR cycles'), which keeps its own name (2026-12-01; any name with 'cycles' and a digit in its value was cycle_number)
+_CYCLE_COUNT = {"number", "count", "cycles", "n"}
+_CYCLE_WORDS = _CYCLE_COUNT | GENERIC_QUALIFIERS | {
+    "cycle", "cycling", "total", "of", "num", "no", "completed", "performed", "wet", "dry", "wetting", "drying",
+    "hydration", "dehydration", "rehydration", "evaporation", "freeze", "thaw", "freezing", "thawing", "cooling",
+    "thermal"}
+
+
+def _counts_cycles(tokens: List[str]) -> bool:
+    words = {w for t in tokens for w in re.split(r"[^a-z0-9]+", t) if w}     # 'number_of_wet-dry_cycles'
+    return bool(words & _CYCLE_COUNT) and words <= _CYCLE_WORDS
+
 
 @dataclass
 class Convention:
@@ -80,7 +94,7 @@ def canonical(column: str, unit: str = "", kind: str = "number", description: st
                                                                                   "reaction", "incubation"}:
         out = Convention("", "", "a sample's time is the row column duration_hr, filled when the rows are planned")
     elif "cycle" in words or "cycles" in words:
-        if not text and (dim == "" or unit == "") and (words & {"number", "count", "cycles", "n"}):
+        if not text and (dim == "" or unit == "") and _counts_cycles(toks):
             out = Convention("cycle_number", "", "the app's wet-dry cycle count", integer=True)
         elif not text and dim == "time" and words & {"duration", "length", "time", "period"} and \
                 not words & {"dry", "wet", "drying", "wetting", "phase"}:
