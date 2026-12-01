@@ -25,7 +25,7 @@ all three (2.4% of right numbers not found in their row; teng 196 s, faisal 100 
   Chosen on failing pages: not an accuracy estimate. Full-page prompt: no better, up to 2.4x slower.
 - **Nothing to catch**: in the saved runs' (Sonnet, Haiku; 121 distinct answers) chemistry values named from those ten
   papers' table cells (no captions, conditions, footnotes, initial values), 9,496 of 9,496 are numbers of the table. Limits:
-  compared with the table's numbers, not the row (a wrong-row value isn't seen); the reference for nine papers was read by
+  compared with the table's numbers, not the row (a wrong-row value isn't seen; checked since: ../table_rows_2026-12); the reference for nine papers was read by
   Claude too; teng2023 isn't in it (its reference run had 0 real differences from the archive).
 
 Verdict: not built. For Claude it checks readings that are already right, with as many false flags as finds possible. It could
