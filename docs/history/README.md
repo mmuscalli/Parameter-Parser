@@ -231,3 +231,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - An allowlist for cycle_duration_hr (2026-12-01, Mickey; 2026-12.md)
 - Granite Docling V2 evaluated (2026-12-01, Mickey; 2026-12.md)
 - Row-level check of Claude's table values (2026-12-01, Mickey; 2026-12.md)
+- Impossible concentrations flagged; the reference re-scored; Granite for local models (2026-12-01, Mickey; 2026-12.md)

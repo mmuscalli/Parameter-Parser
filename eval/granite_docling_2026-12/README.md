@@ -33,3 +33,22 @@ still help local models on dense tables (docs/local_model_notes.md issue 12: 58 
 The 3090 wouldn't change accuracy. Not tested: text of scans on Windows, positions of figures / tables on scanned pages.
 
 Documentation read: model cards (2B, 500M), report arXiv 2611.37727, Docling docs, part of the DocLang spec (0.10).
+
+## For local models (2026-12-01, `local_check.py`)
+
+Second reading for the four saved qwen3.8:27b runs of teng2023 that have archive truth (2,411 table values, 67 known wrong):
+
+| second reading | row found | known wrong flagged | right values flagged |
+|---|---|---|---|
+| PDF text layer (free, already used) | 2411 | 56 / 67 | 28 / 1004 (2.8%) |
+| arXiv text (already used) | 2117 | 54 / 58 | 15 / 770 (1.9%) |
+| Granite 2B, whole page | 2411 | 56 / 67 | 76 / 1004 (7.6%) |
+| Granite 2B, Table 3 cropped (220 dpi) | 2411 | 56 / 67 | 28 / 1004 (2.8%) |
+| text layer and Granite page both disagree | 2411 | 56 / 67 | 20 / 1004 (2.0%) |
+
+Cells with uncertainties read wrong, against the LaTeX: Granite page 3.3% (Table 1) and 6.4% (Table 3), cropped Table 3 1.0%; PDF
+text layer 1.6% and 1.4%. qwen's own answers: 96 of 1,644 located values disagree with the LaTeX's uncertainties (5.8%).
+(Rows matched differ a little between sources. The crop was chosen on this page; not an accuracy estimate.)
+The PDF text layer now reads teng2023 (an older note said it was unusable), so Granite adds nothing there. qwen read all
+66 placed values of eder1994 right in each of five runs (a scan), so a simple scanned table isn't where it needs help.
+Left to test, if wanted: a dense table on a scan, and a model without vision.

@@ -295,3 +295,11 @@ Same papers and settings as A (Standard, batch, figures off). Written mode; mean
   sign is the other way (-0.102, 0.165). Paired over the 8 of the 10 papers with reference values in both arms.
 - One run an arm. The growth test of 2026-11-30 had left a Standard column in the registry
   (analysis_enzymatic-digestion_measured); A2 wrote it for one paper (Costanzo2012).
+
+### The model standard's FerrisErtem1993 corrected (2026-12-01)
+
+Table I's p3A row was labelled '9:1 ImpA, p2A (second)' (the PDF's text layer prints p2A twice; the page shows p3A), its ImpA
+at 14.5 mM instead of 13.05 and its ATP missing. Corrected in a copy (`correct_ms_ferris.py`; ms_P2/runs_corrected), P2
+re-scored; the unpatched reference reproduces the published numbers first. No recall or precision changes at three decimals;
+only cell / row-pairing figures move: by 0.001-0.006, D reviewed cells_right 0.698 -> 0.690 and cells_missing 0.170 -> 0.181.
+`results/` now also has the any-column figures (score.py computed them since 2026-11-30; they weren't in `results/`).

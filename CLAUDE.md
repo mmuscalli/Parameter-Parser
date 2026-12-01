@@ -18,7 +18,7 @@ screening tool, never a gate in the pipeline.
 
 Front ends: a PySide6 window (`parameter-extractor-gui`), a command line (`parameter-extract`), and PyInstaller
 builds for macOS (`dist/RUMMAGED.app`, `dist/RUMMAGED Dev.app`; unsigned; signing, notarization and the Windows build are deferred by Mickey; don't start them).
-Version: `parameter_extractor.__version__` (0.6.41, tag `v0.6.41`, on `main`), the one place it is set.
+Version: `parameter_extractor.__version__` (0.6.42, tag `v0.6.42`, on `main`), the one place it is set.
 
 ## Map of the code (`src/parameter_extractor/`, ~36K lines)
 
@@ -255,7 +255,7 @@ Search `docs/history/` for the details and the measurements behind each.
 | Trigger thresholds beyond `min_hits` | a false trigger ~$0.01, a miss loses values | `eval/organics_heldout_2026-11-09.md` |
 | pix2tex / pix2text for equations | inaccurate, or 1.8 GB of dependencies | history 2026-10-15 |
 | compact text for prebiotic; caching the plan as 2nd breakpoint | 1–3% / < 2% | history 2026-10-27 |
-| Granite Docling V2 as a second reading of tables | 97.6% of numbers, up to 196 s a page on the M2; no Claude misreads found to catch | `eval/granite_docling_2026-12/README.md` |
+| Granite Docling V2 as a second reading of tables | 97.6% of numbers, up to 196 s a page on the M2; no Claude misreads found to catch; local models on teng2023: no better than the PDF text layer | `eval/granite_docling_2026-12/README.md` |
 | TypeSafe's Jev for extraction | text-only, no free-form strings | history 2026-10-22 |
 
 Accuracy evaluation of 0.6.0 (2026-11-20/21; Standard vs Economy x3, built-in vs drafted packs, plots, local model):
@@ -279,6 +279,6 @@ estimates, local-model speed-ups, ...) and their status: `docs/improvement_sugge
 - Branches: `main` (on GitHub since 2026-11-11) is the working branch. `levels-and-facets` was merged into it on
   2026-11-29 (a fast-forward, 0.6.22) and is kept at the same commit; `flexible-variables` was retired the same day
   (it was at `v0.5.0`, nothing lost). Commit to `main`; move `levels-and-facets` along with it until Mickey retires it. Tags: `v0.2-figure-digitizer`,
-  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`, `v0.6.22`, `v0.6.23`, `v0.6.24`, `v0.6.25`, `v0.6.26`, `v0.6.27`, `v0.6.28`, `v0.6.29`, `v0.6.30`, `v0.6.31`, `v0.6.32`, `v0.6.33`, `v0.6.34`, `v0.6.35`, `v0.6.36`, `v0.6.37`, `v0.6.38`, `v0.6.39`, `v0.6.40`, `v0.6.41`. Tag a state whenever both apps are built for use.
+  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`, `v0.6.22`, `v0.6.23`, `v0.6.24`, `v0.6.25`, `v0.6.26`, `v0.6.27`, `v0.6.28`, `v0.6.29`, `v0.6.30`, `v0.6.31`, `v0.6.32`, `v0.6.33`, `v0.6.34`, `v0.6.35`, `v0.6.36`, `v0.6.37`, `v0.6.38`, `v0.6.39`, `v0.6.40`, `v0.6.41`, `v0.6.42`. Tag a state whenever both apps are built for use.
 - Backups: full project archive `../Backups/EORE_Data_Project_FULL_BACKUP_20261012_030042.tar` (before this
   pipeline); dated `runs/` archives from `scripts/backup_runs.py` in `../Backups/`.

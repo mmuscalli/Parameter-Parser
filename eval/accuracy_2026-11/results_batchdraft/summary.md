@@ -4,14 +4,14 @@
 
 | Arm | Papers (with rows) | Cost | Hand recall, papers with rows (close) | Hand recall, all hand papers | Archive recall (pack's own quantities) | MS recall (pack's own quantities) | MS precision | Cells right | Figure rows waiting |
 |---|---|---|---|---|---|---|---|---|---|
-| A Standard, built-in prebiotic pack (2026-11-20) | 16 (15) | $2.29 | – (–) | – | – (–) | 0.727 (0.745) | 0.804 | 0.906 | 0 |
+| A Standard, built-in prebiotic pack (2026-11-20) | 16 (15) | $2.29 | – (–) | – | – (–) | 0.727 (0.745) | 0.804 | 0.907 | 0 |
 | A2 Standard, built-in prebiotic pack (0.6.36, 2026-12-01) | 16 (16) | $2.48 | – (–) | – | – (–) | 0.777 (0.781) | 0.822 | 0.902 | 0 |
-| C Standard, drafted from 5 papers (0.6.0, 2026-11-20) | 16 (15) | $2.64 | – (–) | – | – (–) | 0.35 (0.537) | 0.599 | 0.805 | 0 |
+| C Standard, drafted from 5 papers (0.6.0, 2026-11-20) | 16 (15) | $2.64 | – (–) | – | – (–) | 0.35 (0.537) | 0.599 | 0.806 | 0 |
 | C6 Standard, drafted from the same 5 papers (0.6.32) | 16 (16) | $2.86 | – (–) | – | – (–) | 0.746 (0.77) | 0.732 | 0.831 | 0 |
 | C6g C6 grown: quantities in 2+ papers remembered, rebuilt | 16 (16) | $2.86 | – (–) | – | – (–) | 0.753 (0.778) | 0.731 | 0.831 | 0 |
-| G Standard, drafted from the whole batch (0.6.32) | 16 (16) | $2.83 | – (–) | – | – (–) | 0.675 (0.7) | 0.602 | 0.86 | 0 |
+| G Standard, drafted from the whole batch (0.6.32) | 16 (16) | $2.83 | – (–) | – | – (–) | 0.675 (0.7) | 0.602 | 0.861 | 0 |
 | G2 Standard, drafted from the whole batch, every variable kept (the fix, same surveys as G) | 16 (16) | $2.8 | – (–) | – | – (–) | 0.768 (0.795) | 0.684 | 0.827 | 0 |
-| Gg G grown: quantities in 2+ papers remembered, rebuilt | 16 (16) | $2.83 | – (–) | – | – (–) | 0.675 (0.7) | 0.593 | 0.86 | 0 |
+| Gg G grown: quantities in 2+ papers remembered, rebuilt | 16 (16) | $2.83 | – (–) | – | – (–) | 0.675 (0.7) | 0.593 | 0.861 | 0 |
 
 ### P2 (written): the same fact under any column
 
@@ -58,10 +58,10 @@
 |---|---|---|---|---|---|---|---|---|---|
 | A Standard, built-in prebiotic pack (2026-11-20) | 16 (15) | $2.29 | – (–) | – | – (–) | 0.699 (0.746) | 0.78 | 0.888 | 0 |
 | A2 Standard, built-in prebiotic pack (0.6.36, 2026-12-01) | 16 (16) | $2.48 | – (–) | – | – (–) | 0.742 (0.786) | 0.79 | 0.89 | 0 |
-| C Standard, drafted from 5 papers (0.6.0, 2026-11-20) | 16 (15) | $2.64 | – (–) | – | – (–) | 0.403 (0.595) | 0.595 | 0.79 | 0 |
+| C Standard, drafted from 5 papers (0.6.0, 2026-11-20) | 16 (15) | $2.64 | – (–) | – | – (–) | 0.403 (0.595) | 0.595 | 0.791 | 0 |
 | C6 Standard, drafted from the same 5 papers (0.6.32) | 16 (16) | $2.86 | – (–) | – | – (–) | 0.714 (0.772) | 0.737 | 0.807 | 0 |
 | C6g C6 grown: quantities in 2+ papers remembered, rebuilt | 16 (16) | $2.86 | – (–) | – | – (–) | 0.714 (0.772) | 0.737 | 0.807 | 0 |
-| G Standard, drafted from the whole batch (0.6.32) | 16 (16) | $2.83 | – (–) | – | – (–) | 0.663 (0.708) | 0.634 | 0.828 | 0 |
+| G Standard, drafted from the whole batch (0.6.32) | 16 (16) | $2.83 | – (–) | – | – (–) | 0.663 (0.708) | 0.634 | 0.829 | 0 |
 | G2 Standard, drafted from the whole batch, every variable kept (the fix, same surveys as G) | 16 (16) | $2.8 | – (–) | – | – (–) | 0.756 (0.812) | 0.727 | 0.802 | 0 |
 | Gg G grown: quantities in 2+ papers remembered, rebuilt | 16 (16) | $2.83 | – (–) | – | – (–) | 0.657 (0.702) | 0.625 | 0.828 | 0 |
 
