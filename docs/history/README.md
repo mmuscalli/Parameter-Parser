@@ -228,3 +228,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Grow a data pack: a line per name; the growth test's leftovers removed (2026-12-01, Mickey; 2026-12.md)
 - cycle_number only for a count of wet-dry cycles (2026-12-01, Mickey; 2026-12.md)
 - cycle_duration_hr not for one phase's time (2026-12-01, Mickey; 2026-12.md)
+- An allowlist for cycle_duration_hr (2026-12-01, Mickey; 2026-12.md)

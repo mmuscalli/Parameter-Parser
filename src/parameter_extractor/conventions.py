@@ -34,8 +34,27 @@ _CYCLE_WORDS = _CYCLE_COUNT | GENERIC_QUALIFIERS | {
     "thermal"}
 
 
+# a cycle's length: likewise, so 'doubling time (78 s cycle)' and a flow circuit's 'cycle time of reactants' keep their
+# own names; one phase's time ('dehydration time per cycle') isn't the cycle's, both phases' is
+_CYCLE_LENGTH = {"duration", "length", "time", "period"}
+_CYCLE_PHASES = (({"wet", "wetting", "hydration", "rehydration"}, {"dry", "drying", "dehydration"}),
+                 ({"freeze", "freezing"}, {"thaw", "thawing"}), ({"heating"}, {"cooling"}))
+_LENGTH_WORDS = _CYCLE_LENGTH | (_CYCLE_WORDS - _CYCLE_COUNT) | {"cycles", "per", "each", "one", "single", "full",
+                                                                 "whole", "complete", "average", "mean"}
+
+
+def _split_words(tokens: List[str]) -> set:
+    return {w for t in tokens for w in re.split(r"[^a-z0-9]+", t) if w}      # 'number_of_wet-dry_cycles'
+
+
+def _cycle_length(tokens: List[str]) -> bool:
+    words = _split_words(tokens)
+    return bool(words & _CYCLE_LENGTH) and words <= _LENGTH_WORDS and \
+        all(bool(words & a) == bool(words & b) for a, b in _CYCLE_PHASES)
+
+
 def _counts_cycles(tokens: List[str]) -> bool:
-    words = {w for t in tokens for w in re.split(r"[^a-z0-9]+", t) if w}     # 'number_of_wet-dry_cycles'
+    words = _split_words(tokens)
     return bool(words & _CYCLE_COUNT) and words <= _CYCLE_WORDS
 
 
@@ -96,9 +115,8 @@ def canonical(column: str, unit: str = "", kind: str = "number", description: st
     elif "cycle" in words or "cycles" in words:
         if not text and (dim == "" or unit == "") and _counts_cycles(toks):
             out = Convention("cycle_number", "", "the app's wet-dry cycle count", integer=True)
-        elif not text and dim == "time" and words & {"duration", "length", "time", "period"} and \
-                not words & {"dry", "wet", "drying", "wetting", "phase"} and \
-                ("dehydration" in words) == bool(words & {"hydration", "rehydration"}):      # one phase's, not both's
+        elif not text and dim == "time" and _cycle_length(toks) and \
+                not words & {"dry", "wet", "drying", "wetting"}:
             out = Convention("cycle_duration_hr", "h", "the app's cycle length column")
     elif text and words & {"analysis", "analytical", "detection", "quantification"} and \
             words & {"method", "methods", "technique", "techniques", "instrument"}:
