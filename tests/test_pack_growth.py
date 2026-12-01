@@ -68,9 +68,12 @@ def test_what_a_queue_found_without_a_column():
         found = pack_growth.found_without_column(queue)
         by = {q.column: q for q in found}
         assert "initial_pressure_bar" not in by                               # an assumed value: never offered
-        stir = by["stirring_rate_rpm"]
-        assert stir.papers == ["Smith2001", "Jones2005"] and stir.rows == 3 and len(stir.aliases) == 2
-        assert stir.examples() == ["300 rpm (Smith2001)", "500 rpm (Jones2005)"] and stir.numeric
+        stir, speed = [q for q in found if q.column == "stirring_rate_rpm"]     # a line a name
+        assert {stir.name, speed.name} == {"stirring rate", "stirring speed"}
+        stir, speed = sorted((stir, speed), key=lambda q: q.name)
+        assert stir.papers == ["Smith2001"] and stir.rows == 2 and stir.same_column == ["stirring speed"]
+        assert speed.papers == ["Jones2005"] and speed.column_papers == stir.column_papers == 2
+        assert stir.examples() == ["300 rpm (Smith2001)"] and stir.numeric
         assert by["quench_temperature_C"].examples() == ["0 °C (Smith2001)"]   # as printed: no doubled unit
         assert found[0].column in ("stirring_rate_rpm", "sampled_Gly_aq_%recovered", "analysis_BET_instrument")
         assert [len(q.papers) for q in found] == sorted((len(q.papers) for q in found), reverse=True)
@@ -81,8 +84,9 @@ def test_remembered_and_added_to_the_pack():
     pack = _pack()
     with tempfile.TemporaryDirectory() as tmp:
         queue = _queue(Path(tmp), pack.id)
-        found = {q.column: q for q in pack_growth.found_without_column(queue)}
-        chosen = [found["stirring_rate_rpm"], found["sampled_Gly_aq_%recovered"], found["analysis_BET_instrument"]]
+        found = {q.name: q for q in pack_growth.found_without_column(queue)}
+        chosen = [found["stirring rate"], found["stirring speed"], found["Gly"], found["BET instrument"]]
+        assert len(pack_growth.suggestions(chosen[:2], pack.folder)) == 1     # one column for two names
         done, problems = pack_growth.add_to_pack(chosen, pack.folder)
         assert not [p for p in problems if p.level == "error"], problems
         draft = PackDraft.load(pack.folder)
@@ -94,10 +98,35 @@ def test_remembered_and_added_to_the_pack():
         pack_growth.remember(chosen, pack.id)
         reg = VariableRegistry(default_registry_path(), pack.id)
         assert reg.alias_for("parameter", "stirring rate") == "stirring_rate_rpm"
-        assert reg.alias_for("parameter", "stirring speed") == "stirring_rate_rpm"      # every name it was found as
+        assert reg.alias_for("parameter", "stirring speed") == "stirring_rate_rpm"      # both were ticked
         assert reg.alias_for("species", "sampled Gly % recovered") == "sampled_Gly_aq_%recovered"
         left = {q.column for q in pack_growth.found_without_column(queue)}
         assert left == {"quench_temperature_C"}                                # learnt: not offered again
+
+
+def test_a_name_not_ticked_is_not_remembered():
+    """Two quantities proposed for one column (2026-12-01: 'pH drop upon rehydration cycles' -> cycle_number)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        queue = _queue(Path(tmp), "prebiotic_chemistry")
+        for name, v in (("Smith2001", _value("parameter", "pH drop upon  cycles", "pH drop upon  cycles",
+                                             "cycle_number_x", value_text="2 pH units")),
+                        ("Jones2005", _value("parameter", "number of cycles", "number of cycles", "cycle_number_x",
+                                             value_text="2")),
+                        ("Jones2005", _value("parameter", "Number of cycles", "Number of cycles", "cycle_number_x",
+                                             value_text="3"))):
+            path = next(queue.glob(name + "_*")) / "new_variables.json"
+            saved = json.loads(path.read_text())
+            saved["left_out"].append(v)
+            path.write_text(json.dumps(saved))
+        same = {q.name: q for q in pack_growth.found_without_column(queue) if q.column == "cycle_number_x"}
+        assert len(same) == 2 and same["number of cycles"].rows == 2          # upper / lower case: one name
+        registry_path = Path(tmp) / "registry.json"
+        pack_growth.remember([same["number of cycles"]], "prebiotic_chemistry", registry_path)
+        reg = VariableRegistry(registry_path, "prebiotic_chemistry")
+        assert reg.alias_for("parameter", "number of cycles") == "cycle_number_x"
+        assert reg.alias_for("parameter", "pH drop upon cycles") is None
+        left = {q.name for q in pack_growth.found_without_column(queue, registry_path)}
+        assert "pH drop upon  cycles" in left and "number of cycles" not in left
 
 
 def test_drafting_from_many_papers_reads_them_merged():
@@ -154,9 +183,14 @@ def test_the_windows():
         found = pack_growth.found_without_column(queue)
         w = GrowDialog(queue, found, pack)
         rows = {q.column: r for r, q in enumerate(found)}
-        stir, quench = rows["stirring_rate_rpm"], rows["quench_temperature_C"]
-        assert w.table.item(stir, WRITE).checkState() == Qt.CheckState.Checked             # 2 papers: ticked
-        assert w.table.item(stir, ADD).checkState() == Qt.CheckState.Checked
+        names = {q.name: r for r, q in enumerate(found)}
+        gly, stir, quench = rows["sampled_Gly_aq_%recovered"], names["stirring rate"], rows["quench_temperature_C"]
+        assert w.table.item(gly, WRITE).checkState() == Qt.CheckState.Checked              # 2 papers: ticked
+        assert w.table.item(gly, ADD).checkState() == Qt.CheckState.Checked
+        for r in (stir, names["stirring speed"]):                # one column under two names: shown, not ticked
+            assert not w.table.isRowHidden(r) and w.table.item(r, WRITE).checkState() == Qt.CheckState.Unchecked
+        assert "stirring speed" in w.table.item(stir, 2).toolTip()
+        w.table.item(stir, ADD).setCheckState(Qt.CheckState.Checked)
         assert w.table.item(quench, WRITE).checkState() == Qt.CheckState.Unchecked and w.table.isRowHidden(quench)
         w.singles_box.setChecked(True)
         assert not w.table.isRowHidden(quench)

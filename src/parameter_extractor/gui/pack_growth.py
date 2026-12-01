@@ -58,7 +58,7 @@ class GrowDialog(QDialog):
             "of the chemistry step, so later runs ask for it -- "
             + ("for your own data packs." if self.editable else "not for the app's own data packs (copy it first: "
                                                                 "Data Packs > Copy a data pack).")
-            + " The column names can be edited."))
+            + " The column names can be edited. Each name is a line of its own, also when several share a column."))
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(["Write", "Add to pack", "Quantity", "Column", "Papers", "Rows",
                                               "Examples"])
@@ -82,9 +82,10 @@ class GrowDialog(QDialog):
                    else "a figure's axis column: this dataset only" if q.kind == "figure_axis" else
                    "" if self.editable else "the app's own data packs can't be changed")
             self.table.setItem(r, ADD, _tick(common and addable, addable, why))
-            name = QTableWidgetItem(q.name + (f"  (+{len(q.aliases) - 1} other name(s))" if len(q.aliases) > 1
-                                              else ""))
-            name.setToolTip("\n".join(f"{k}: {a}" for k, a in q.aliases) + f"\nfound by: {q.origin}")
+            name = QTableWidgetItem(q.name)
+            name.setToolTip(f"{q.kind}: {q.alias_name}\nfound by: {q.origin}"
+                            + (f"\nAlso proposed for this column, each on its own line: {'; '.join(q.same_column)}. "
+                               f"Tick only the ones that are the same quantity." if q.same_column else ""))
             column = QTableWidgetItem(q.column)
             column.setToolTip("Edit the name if you like (the app's formats: <role>_<compound>_<phase>_<measure> for "
                               "compounds, a unit suffix for numbers).")
@@ -112,7 +113,8 @@ class GrowDialog(QDialog):
 
     def _filter(self, singles: bool) -> None:
         for r, q in enumerate(self.found):
-            self.table.setRowHidden(r, not singles and len(q.papers) < pack_growth.MIN_PAPERS)
+            # a column several papers report under different names: each name is shown, unticked
+            self.table.setRowHidden(r, not singles and max(len(q.papers), q.column_papers) < pack_growth.MIN_PAPERS)
 
     def _ticked(self, item: QTableWidgetItem) -> None:
         """Adding to the pack writes into this dataset too (the run's values are in the new column)."""
@@ -157,6 +159,7 @@ def review(main, folder: Path) -> bool:
         return False
     lines, problems = [], []
     if add:
+        named = {id(q): q.column for q in add}
         try:
             pubchem = None
             if getattr(main, "pubchem_box", None) is not None and main.pubchem_box.isChecked():
@@ -165,6 +168,9 @@ def review(main, folder: Path) -> bool:
                 pubchem = PubChem(default_pubchem_cache_path())
             done, problems = pack_growth.add_to_pack(add, pack.folder, pubchem=pubchem)
             lines.append(f"Added to '{pack.label}': {len(done)} change(s).")
+            final = {named[id(q)]: q.column for q in add}      # a name only written follows its column's final name
+            for q in write:
+                q.column = final.get(q.column, q.column)
         except Exception as e:                       # the pack stays as it was; writing still goes ahead
             QMessageBox.warning(main, title, f"The data pack couldn't be changed ({type(e).__name__}: {e}).")
     pack_growth.remember(write, pack.id, main.registry_path)
