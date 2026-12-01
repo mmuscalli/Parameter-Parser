@@ -1,4 +1,6 @@
-"""Poster figures (Mickey, 2026-11-30: a conference poster section on the data parser -- the accuracy results in an
+"""SUPERSEDED (2026-12-01): figures 1-5 carry wrong labels -- see README.md. Use make_poster_set.py.
+
+Poster figures (Mickey, 2026-11-30: a conference poster section on the data parser -- the accuracy results in an
 approachable form, and diagrams of how RUMMAGED is built and works). One poster column (44 x 44 in, 3-4 columns):
 every figure is 10.5 in wide, text 16-30 pt at that size; written as 300 dpi PNG and vector PDF to figures/.
 

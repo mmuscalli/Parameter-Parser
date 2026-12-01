@@ -258,3 +258,15 @@ prebiotic pack's field -- every drafted pack finds more than the built-in, and G
 loss there was its column names. Precision against the MS stays lower for drafted packs; against the paper, 62-86 %
 of every arm's values are supported (the rest: calculated values, values without a quote, steps whose quotes aren't
 checked).
+
+### Corrections (2026-12-01)
+
+- "Every drafted pack finds more than the built-in" on P3 is wrong: C (0.415) is below A (0.433).
+- A and C were run with 0.6.0, C6 / G / G2 with 0.6.32. The built-in pack was never re-run with the later version
+  (which, e.g., gives a paper without rows a summary row; A has rows for 6 of 10 P3 papers), so "drafted packs match /
+  beat the built-in" isn't established. It needs A re-run with the current version ($3.14 for P2 and P3 last time).
+- G2 vs C6 on P3 (0.571 / 0.550) is within a run's spread. McKay1997's lower score was not checked value by value
+  against the paper; "the scorer can't credit it" is an explanation, not a measurement.
+- The any-column rules were tightened on one sample of 40 and read once on a second; "2-3 of 40 wrong" is Claude's
+  own quick reading (a stricter one gives about 5), and the rules were tuned on these same runs.
+- The "MS" was checked by Claude, not by a person.

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="885.6pt" height="198pt" viewBox="0 0 885.6 198" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-01T01:23:52.084999</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 198 
+L 885.6 198 
+L 885.6 0 
+L 0 0 
+L 0 198 
+z
+" style="fill: none"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 15.84 193.68 
+L 269.28 193.68 
+Q 282.24 193.68 282.24 180.72 
+L 282.24 17.28 
+Q 282.24 4.32 269.28 4.32 
+L 15.84 4.32 
+Q 2.88 4.32 2.88 17.28 
+L 2.88 180.72 
+Q 2.88 193.68 15.84 193.68 
+z
+" clip-path="url(#p17944fde68)" style="fill: #ffffff; stroke: #4f71be; stroke-width: 4; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 313.2 193.68 
+L 566.64 193.68 
+Q 579.6 193.68 579.6 180.72 
+L 579.6 17.28 
+Q 579.6 4.32 566.64 4.32 
+L 313.2 4.32 
+Q 300.24 4.32 300.24 17.28 
+L 300.24 180.72 
+Q 300.24 193.68 313.2 193.68 
+z
+" clip-path="url(#p17944fde68)" style="fill: #ffffff; stroke: #4f71be; stroke-width: 4; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 610.56 193.68 
+L 864 193.68 
+Q 876.96 193.68 876.96 180.72 
+L 876.96 17.28 
+Q 876.96 4.32 864 4.32 
+L 610.56 4.32 
+Q 597.6 4.32 597.6 17.28 
+L 597.6 180.72 
+Q 597.6 193.68 610.56 193.68 
+z
+" clip-path="url(#p17944fde68)" style="fill: #ffffff; stroke: #4f71be; stroke-width: 4; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 54px; font-family: 'Arial'; text-anchor: middle" x="142.56" y="70.134609" transform="rotate(-0 142.56 70.134609)">92%</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 26px; font-family: 'Arial'" transform="translate(47.893594 139.009619)">of printed, hand-</text>
+    <text style="font-size: 26px; font-family: 'Arial'" transform="translate(21.875312 169.501475)">curated values found</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 54px; font-family: 'Arial'; text-anchor: middle" x="439.92" y="70.134609" transform="rotate(-0 439.92 70.134609)">118</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 26px; font-family: 'Arial'" transform="translate(361.152187 138.851182)">papers tested</text>
+    <text style="font-size: 26px; font-family: 'Arial'" transform="translate(369.83375 169.501475)">in four fields</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 54px; font-family: 'Arial'; text-anchor: middle" x="737.28" y="71.360684" transform="rotate(-0 737.28 71.360684)">~$0.18</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 26px; font-family: 'Arial'" transform="translate(652.012187 138.851182)">per paper, with</text>
+    <text style="font-size: 26px; font-family: 'Arial'" transform="translate(680.19375 166.911631)">plots read</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p17944fde68">
+   <rect x="0" y="0" width="885.6" height="198"/>
+  </clipPath>
+ </defs>
+</svg>

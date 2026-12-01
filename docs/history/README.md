@@ -223,3 +223,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - A MALDI paper's review: ranges without units, shorter names, buried message boxes; the guided window restyled (2026-11-30, Mickey)
 - Poster figures (2026-11-30, Mickey)
 - The app icon on a rounded tile (2026-11-30, Mickey)
+- Poster set in the poster's style; the first poster figures' errors (2026-12-01, Mickey; 2026-12.md)
