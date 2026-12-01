@@ -232,3 +232,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Granite Docling V2 evaluated (2026-12-01, Mickey; 2026-12.md)
 - Row-level check of Claude's table values (2026-12-01, Mickey; 2026-12.md)
 - Impossible concentrations flagged; the reference re-scored; Granite for local models (2026-12-01, Mickey; 2026-12.md)
+- Row-plan rule for blank cells tested on Haiku; plan for table grids with local models (2026-12-01, Mickey; 2026-12.md)
