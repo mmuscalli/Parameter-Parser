@@ -136,6 +136,32 @@ def test_totals_split_in_their_ratio():
     assert any(n.kind == "derived" and n.message.startswith("Total 1 mmol split in the ratio Ala 1, Phe 1")
                for n in notes)
 
+def test_impossible_concentrations():
+    """Bujdak1994 (2026-12-01): 'c(gly)/mmol' read as an amount -> glycine up to 1,000 M; flagged with the values the
+    same reading made, and only those."""
+    from parameter_extractor.schemas.row_schema import CellSource, ExtractedRow
+    from parameter_extractor.validation.plausibility_checks import check_concentrations
+
+    def row(i, species, extra=None, source="Table 1 header"):
+        r = ExtractedRow(full_id=f"00200100{i}", set_id="002001", sample_id=f"00{i}", set_type="Independent",
+                         entry_number=i, paper_title="t", authors=[], year_published=1994, journal_published="j",
+                         experiment_type="Batch", solution_type="Wet", species_mM=species, extra=extra or {})
+        r.provenance = {c: CellSource(origin="calculated", source=source) for c in species}
+        return r
+    made = "Table 1 header [calculated: 10 mmol in 1 mL reaction volume (Methods)]"
+    rows = [row(1, {"initial_Gly_aq_mM": 1e6}, source=made), row(2, {"initial_Gly_aq_mM": 10000.0}, source=made),
+            row(3, {"initial_Gly_aq_mM": 10.0}, source="Table 4 title")]
+    flags = check_concentrations(rows)
+    assert len(flags) == 1 and flags[0].kind == "out_of_range"
+    assert "002001001" in flags[0].message and "002001002" in flags[0].message and "002001003" not in flags[0].message
+    stated = [row(1, {"initial_Gly_aq_mM": 60000.0}), row(2, {"initial_Gly_aq_mM": 10000.0}, source=made)]
+    assert "002001002" not in check_concentrations(stated)[0].message          # not read the same way
+    fine = [row(1, {"initial_H2O_aq_mM": 55500.0 * 2, "initial_NaCl_aq_mM": 5000.0, "initial_CO2_gas_mM": 90000.0},
+                {"sampled_Gly_aq_log10_mM": 99999.0, "sampled_Ala_aq_mM": "detected", "initial_KCl_aq_range_mM": "1:5"})]
+    assert check_concentrations(fine) == []
+    assert check_concentrations([row(1, {}, {"initial_KCl_aq_range_mM": "1:60000"})])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

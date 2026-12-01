@@ -98,7 +98,7 @@ from parameter_extractor.calculators import exoplanet_fits
 from parameter_extractor.calculators.water import normalize_water
 from parameter_extractor.voting import MAX_PASSES, disagreements, vote_chemistry, vote_stage
 from parameter_extractor.stages.triage import run_triage
-from parameter_extractor.validation.plausibility_checks import Flag, check_extraction, check_row, flags_to_json
+from parameter_extractor.validation.plausibility_checks import Flag, check_concentrations, check_extraction, check_row, flags_to_json
 
 
 @dataclass
@@ -1600,6 +1600,7 @@ def finish(
     for fid, flags in summary_mixed_flags(rows, SUMMARY_SET).items():
         row_flags.setdefault(fid, []).extend(flags)
     paper_flags += _range_flags(rows)
+    paper_flags += check_concentrations(rows)                # more concentrated than pure water (2026-12-01)
     paper_flags += starting_composition_flags(rows)          # products but no starting compounds (2026-11-12)
     from parameter_extractor.parameter_checks import finish as check_answers
     paper_flags += check_answers(ctx, ex, Path(ctx.run_dir))   # answers for every parameter (when asked for)

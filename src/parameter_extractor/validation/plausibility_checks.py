@@ -118,6 +118,48 @@ def check_row(
     return flags
 
 
+# Pure water is 55.5 M: no compound dissolved in water is more concentrated (2026-12-01, Bujdak1994: a header's
+# 'c(gly)/mmol' read as an amount gave 10 mmol / 1 mL = 10,000 mM up to 1,000,000 mM, for glycine printed as 0.01-1 M).
+# Over 1,436 saved datasets only that paper's wrong values exceed even 20 M.
+MAX_AQUEOUS_MM = 55_500.0
+_AQUEOUS = re.compile(r"^(?:initial|stock|sampled|calculated)_(.+?)_aq_(?:(?:range|avg)_)*mM$")
+_WATER_NAMES = {"H2O", "D2O", "water"}
+_FROM_AMOUNT = "reaction volume"          # how calculators/amounts.py names a value it calculated, in its provenance
+
+
+def check_concentrations(rows: List[ExtractedRow]) -> List[Flag]:
+    """One flag per column holding a concentration in water that can't exist. Values of the column calculated the same
+    way (from an amount and the reaction volume) are named with it: the same reading made them, so they are probably
+    off by the same factor even where they are possible by themselves. Values are never changed."""
+    cells: Dict[str, List[tuple]] = {}                       # column -> [(row id, highest mM, from an amount)]
+    for row in rows:
+        for column, value in {**row.extra, **row.species_mM}.items():
+            m = _AQUEOUS.match(column)
+            if not m or m.group(1) in _WATER_NAMES:
+                continue
+            try:
+                highest = max(float(x) for x in str(value).split(":"))
+            except ValueError:                               # 'detected', ''
+                continue
+            src = row.provenance.get(column)
+            cells.setdefault(column, []).append((row.full_id, highest, bool(src) and _FROM_AMOUNT in src.source))
+    flags = []
+    for column, found in cells.items():
+        over = [c for c in found if c[1] > MAX_AQUEOUS_MM]
+        if not over:
+            continue
+        also = [c for c in found if c not in over and c[2]] if any(c[2] for c in over) else []
+        message = (f"{column}: {len(over)} value(s) up to {max(c[1] for c in over):g} mM -- more than pure water's "
+                   f"55.5 M, so not possible in solution. A unit or an amount was probably misread: check it against "
+                   f"the paper.")
+        if also:
+            message += (f" {len(also)} more value(s) of this column were calculated from amounts the same way "
+                        f"({min(c[1] for c in also):g} to {max(c[1] for c in also):g} mM) and may be off by the same "
+                        f"factor.")
+        flags.append(Flag("out_of_range", f"{message} Rows: {', '.join(c[0] for c in over + also)}"))
+    return flags
+
+
 def check_extraction(
     methodology: Methodology,
     chemistry: ChemistryExtraction,
