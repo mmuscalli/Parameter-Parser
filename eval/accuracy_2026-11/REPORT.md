@@ -292,6 +292,6 @@ Same papers and settings as A (Standard, batch, figures off). Written mode; mean
 - P2: the built-in pack is ahead on recall and precision. C6 - A2 recall on the held-out papers: family -0.040 (s.e.
   0.015), any column -0.023 (0.030). "Drafted packs match the hand-built one" doesn't hold up; recall is close, precision lower.
 - P3: no conclusion. C6 - A2 any column +0.115 (s.e. 0.108) over all, +0.055 (0.135) held out; by family the held-out
-  sign is the other way (-0.102, 0.165). Every pack's precision is low there.
+  sign is the other way (-0.102, 0.165). Paired over the 8 of the 10 papers with reference values in both arms.
 - One run an arm. The growth test of 2026-11-30 had left a Standard column in the registry
   (analysis_enzymatic-digestion_measured); A2 wrote it for one paper (Costanzo2012).
