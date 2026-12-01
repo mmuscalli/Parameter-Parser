@@ -255,6 +255,7 @@ Search `docs/history/` for the details and the measurements behind each.
 | Trigger thresholds beyond `min_hits` | a false trigger ~$0.01, a miss loses values | `eval/organics_heldout_2026-11-09.md` |
 | pix2tex / pix2text for equations | inaccurate, or 1.8 GB of dependencies | history 2026-10-15 |
 | compact text for prebiotic; caching the plan as 2nd breakpoint | 1–3% / < 2% | history 2026-10-27 |
+| Granite Docling V2 as a second reading of tables | 97.6% of numbers, up to 196 s a page on the M2; no Claude misreads found to catch | `eval/granite_docling_2026-12/README.md` |
 | TypeSafe's Jev for extraction | text-only, no free-form strings | history 2026-10-22 |
 
 Accuracy evaluation of 0.6.0 (2026-11-20/21; Standard vs Economy x3, built-in vs drafted packs, plots, local model):

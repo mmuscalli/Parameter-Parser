@@ -229,3 +229,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - cycle_number only for a count of wet-dry cycles (2026-12-01, Mickey; 2026-12.md)
 - cycle_duration_hr not for one phase's time (2026-12-01, Mickey; 2026-12.md)
 - An allowlist for cycle_duration_hr (2026-12-01, Mickey; 2026-12.md)
+- Granite Docling V2 evaluated (2026-12-01, Mickey; 2026-12.md)
