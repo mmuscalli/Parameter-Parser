@@ -33,13 +33,13 @@ SOURCE = ICONS / "source" / "logo.png"
 SMALL_SOURCE = ICONS / "source" / "logo_small.png"
 WINDOW_ICON = ROOT / "src" / "parameter_extractor" / "gui" / "resources" / "app.png"
 ABOUT_LOGO = WINDOW_ICON.with_name("logo.png")
-MARGIN = 0.05                    # of the square, on each side: the logo fills the icon without touching its edge
+MARGIN = 0.035                    # of the square, on each side: the logo fills the icon without touching its edge
 
 # the icon's tile -- change these and run the script again
-BACKGROUND = "#DCEFF4"           # the tile's colour (a light teal, from the logo's blocks); None: no tile
-BACKGROUND_BOTTOM = None         # a second colour for a top-to-bottom gradient, e.g. "#BFE3EC"; None: flat
+BACKGROUND = "#00feff"           # the tile's colour (a light teal, from the logo's blocks); None: no tile; White: #DCEFF4
+BACKGROUND_BOTTOM = "#00e5e8"         # a second colour for a top-to-bottom gradient, e.g. "#BFE3EC"; None: flat
 TILE = 824 / 1024                # Apple's icon grid: the tile's size in the canvas
-LOGO_IN_TILE = 0.82              # the logo's size in the tile
+LOGO_IN_TILE = 1              # the logo's size in the tile
 SHADOW = True                    # the soft shadow under the tile, as Apple's template has
 
 

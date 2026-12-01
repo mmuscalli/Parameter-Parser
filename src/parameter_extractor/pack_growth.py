@@ -31,8 +31,9 @@ class FoundQuantity:
     kind: str                       # species / parameter / figure_axis
     name: str                       # as extracted ('Na2CO3', 'volume added: water'), the most frequent
     alias_name: str                 # what the registry remembers it by (the most frequent)
-    column: str                     # the proposed column (editable in the window): one line per column
-    aliases: List[tuple] = field(default_factory=list)   # every (kind, name) it was found under
+    column: str                     # the proposed column (editable in the window), the most frequent
+    same_column: List[str] = field(default_factory=list)   # other names the run proposed this column for
+    column_papers: int = 0          # papers that report the column under any name (this one's and the others')
     category: str = ""
     origin: str = ""                # the step that found it, most often
     role: str = ""                  # species: initial / sampled
@@ -94,7 +95,7 @@ def found_without_column(folder: Path, registry_path: Optional[Path] = None,
                          pack_id: Optional[str] = None) -> List[FoundQuantity]:
     """Every quantity the run (or the queue's papers) left out for want of a column, most papers first -- without
     the ones the registry has learnt since (a later review, an earlier growth)."""
-    from parameter_extractor.registry import VariableRegistry, default_registry_path
+    from parameter_extractor.registry import VariableRegistry, _alias_key, default_registry_path
     pack_id = pack_id or pack_of(folder)
     registry = None
     try:
@@ -116,12 +117,12 @@ def found_without_column(folder: Path, registry_path: Optional[Path] = None,
             alias = v.get("alias_name") or v.get("name", "")
             if registry is not None and registry.alias_for(kind, alias):
                 continue                                   # learnt since: a rebuild writes it already
-            # one line per proposed column: the same quantity under different names in different papers
-            q = found.setdefault(v["proposed_column"], FoundQuantity(
+            # one line per name, as in the review: a name sharing the proposed column may be another quantity ('pH
+            # drop upon rehydration cycles' and 'number of wet-dry cycles', both cycle_number), so each is accepted
+            # on its own (2026-12-01; it was one line per column, remembering every name found under it)
+            q = found.setdefault(_alias_key(kind, alias), FoundQuantity(
                 kind=kind, name=v.get("name", alias), alias_name=alias, column=v["proposed_column"],
                 category=v.get("category", ""), role=v.get("role") or ""))
-            if (kind, alias) not in q.aliases:
-                q.aliases.append((kind, alias))
             if paper not in q.papers:
                 q.papers.append(paper)
             q.rows += max(1, len(v.get("row_ids") or []))
@@ -130,9 +131,15 @@ def found_without_column(folder: Path, registry_path: Optional[Path] = None,
             q.pubchem_synonyms = q.pubchem_synonyms or list(v.get("pubchem_synonyms") or [])
     for q in found.values():
         q.origin = Counter(v.get("origin", "") for v in q.values).most_common(1)[0][0]
-        q.kind, q.alias_name = Counter((v["kind"], v.get("alias_name") or v.get("name", ""))
-                                       for v in q.values).most_common(1)[0][0]
         q.name = Counter(v.get("name", q.alias_name) for v in q.values).most_common(1)[0][0]
+        q.column = Counter(v["proposed_column"] for v in q.values).most_common(1)[0][0]
+    by_column: Dict[str, List[FoundQuantity]] = {}
+    for q in found.values():
+        by_column.setdefault(q.column, []).append(q)
+    for same in by_column.values():
+        for q in same:
+            q.same_column = [o.name for o in same if o is not q]
+            q.column_papers = len({p for o in same for p in o.papers})
     return sorted(found.values(), key=lambda q: (-len(q.papers), -q.rows, q.name.lower()))
 
 
@@ -147,8 +154,7 @@ def remember(quantities: Sequence[FoundQuantity], pack_id: str, registry_path: O
     for q in quantities:
         registry.add_column(q.column, q.kind, note=f"accepted for '{q.name}' (found in {len(q.papers)} paper(s) "
                                                    f"of a run)", category=q.category)
-        for kind, alias in q.aliases or [(q.kind, q.alias_name)]:
-            registry.add_alias(kind, alias, q.column)
+        registry.add_alias(q.kind, q.alias_name, q.column)
         if q.kind == "species" and q.pubchem_cid:
             registry.remember_species_id(q.pubchem_cid, q.name)
         if q.kind == "species" and action_is_species_column(q.column):
@@ -188,6 +194,7 @@ def suggestions(quantities: Sequence[FoundQuantity], pack_folder: Path) -> list:
     for q in quantities:
         if not can_add(q) or q.column in have:
             continue
+        have.add(q.column)                            # two names ticked for one column: one column
         reason = f"found in {len(q.papers)} paper(s), {q.rows} row(s): {', '.join(q.examples())}"
         if q.kind == "species" and chemistry and action_is_species_column(q.column):
             compound = SuggestedCompound(name=q.name, role="sampled" if q.role == "sampled" else "initial",
@@ -232,7 +239,8 @@ def add_to_pack(quantities: Sequence[FoundQuantity], pack_folder: Path, pubchem=
     # joins the pack's columns, so the pack writes it directly from now on
     draft = PackDraft.load(pack_folder)
     have = set(draft.all_columns()) | set(draft.module_columns())
-    extra = [q.column for q in quantities if q.kind == "species" and can_add(q) and q.column not in have]
+    extra = list(dict.fromkeys(q.column for q in quantities
+                               if q.kind == "species" and can_add(q) and q.column not in have))
     if extra:
         draft.columns = list(draft.columns) + extra
         draft.save()

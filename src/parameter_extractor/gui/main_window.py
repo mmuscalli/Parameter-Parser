@@ -1399,7 +1399,8 @@ class MainWindow(QMainWindow):
             if not queue.rebuild:                         # values without a column, in 2+ papers (pack_growth.py)
                 from parameter_extractor import pack_growth
                 common = [q for q in pack_growth.found_without_column(queue.out_dir, self.registry_path)
-                          if len(q.papers) >= pack_growth.MIN_PAPERS]
+                          if max(len(q.papers), q.column_papers) >= pack_growth.MIN_PAPERS]
+                common = {q.column for q in common}           # several names may share a column
                 if common:
                     self._grow_folder = queue.out_dir
                     self.status.setText(self.status.text() + f" <a href='grow'>{len(common)} quantit"
