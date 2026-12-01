@@ -5,6 +5,7 @@
 | Arm | Papers (with rows) | Cost | Hand recall, papers with rows (close) | Hand recall, all hand papers | Archive recall (pack's own quantities) | MS recall (pack's own quantities) | MS precision | Cells right | Figure rows waiting |
 |---|---|---|---|---|---|---|---|---|---|
 | A Standard, built-in prebiotic pack (2026-11-20) | 16 (15) | $2.29 | – (–) | – | – (–) | 0.727 (0.745) | 0.804 | 0.906 | 0 |
+| A2 Standard, built-in prebiotic pack (0.6.36, 2026-12-01) | 16 (16) | $2.48 | – (–) | – | – (–) | 0.777 (0.781) | 0.822 | 0.902 | 0 |
 | C Standard, drafted from 5 papers (0.6.0, 2026-11-20) | 16 (15) | $2.64 | – (–) | – | – (–) | 0.35 (0.537) | 0.599 | 0.805 | 0 |
 | C6 Standard, drafted from the same 5 papers (0.6.32) | 16 (16) | $2.86 | – (–) | – | – (–) | 0.746 (0.77) | 0.732 | 0.831 | 0 |
 | C6g C6 grown: quantities in 2+ papers remembered, rebuilt | 16 (16) | $2.86 | – (–) | – | – (–) | 0.753 (0.778) | 0.731 | 0.831 | 0 |
@@ -17,6 +18,7 @@
 | Arm | MS recall by column family | MS recall, any column | MS precision by column family | MS precision, any column | supported by the MS or the paper |
 |---|---|---|---|---|---|
 | A | 0.727 | 0.701 | 0.804 | 0.681 | 0.86 |
+| A2 | 0.777 | 0.747 | 0.822 | 0.666 | 0.854 |
 | C | 0.35 | 0.427 | 0.599 | 0.516 | 0.782 |
 | C6 | 0.746 | 0.725 | 0.732 | 0.588 | 0.808 |
 | C6g | 0.753 | 0.731 | 0.731 | 0.587 | 0.807 |
@@ -29,6 +31,7 @@
 | Arm | Papers (with rows) | Cost | Hand recall, papers with rows (close) | Hand recall, all hand papers | Archive recall (pack's own quantities) | MS recall (pack's own quantities) | MS precision | Cells right | Figure rows waiting |
 |---|---|---|---|---|---|---|---|---|---|
 | A Standard, built-in prebiotic pack (2026-11-20) | 10 (6) | $0.85 | – (–) | – | – (–) | 0.476 (0.505) | 0.59 | 0.612 | 0 |
+| A2 Standard, built-in prebiotic pack (0.6.36, 2026-12-01) | 10 (10) | $0.89 | – (–) | – | – (–) | 0.456 (0.541) | 0.424 | 0.873 | 0 |
 | C Standard, drafted from 5 papers (0.6.0, 2026-11-20) | 10 (8) | $1.12 | – (–) | – | – (–) | 0.22 (0.595) | 0.278 | 0.827 | 0 |
 | C6 Standard, drafted from the same 5 papers (0.6.32) | 10 (10) | $1.28 | – (–) | – | – (–) | 0.499 (0.57) | 0.316 | 0.782 | 0 |
 | C6g C6 grown: quantities in 2+ papers remembered, rebuilt | 10 (10) | $1.28 | – (–) | – | – (–) | 0.499 (0.57) | 0.316 | 0.782 | 0 |
@@ -41,6 +44,7 @@
 | Arm | MS recall by column family | MS recall, any column | MS precision by column family | MS precision, any column | supported by the MS or the paper |
 |---|---|---|---|---|---|
 | A | 0.476 | 0.433 | 0.59 | 0.483 | 0.74 |
+| A2 | 0.456 | 0.435 | 0.424 | 0.365 | 0.619 |
 | C | 0.22 | 0.415 | 0.278 | 0.312 | 0.656 |
 | C6 | 0.499 | 0.55 | 0.316 | 0.308 | 0.67 |
 | C6g | 0.499 | 0.55 | 0.316 | 0.308 | 0.67 |
@@ -53,6 +57,7 @@
 | Arm | Papers (with rows) | Cost | Hand recall, papers with rows (close) | Hand recall, all hand papers | Archive recall (pack's own quantities) | MS recall (pack's own quantities) | MS precision | Cells right | Figure rows waiting |
 |---|---|---|---|---|---|---|---|---|---|
 | A Standard, built-in prebiotic pack (2026-11-20) | 16 (15) | $2.29 | – (–) | – | – (–) | 0.699 (0.746) | 0.78 | 0.888 | 0 |
+| A2 Standard, built-in prebiotic pack (0.6.36, 2026-12-01) | 16 (16) | $2.48 | – (–) | – | – (–) | 0.742 (0.786) | 0.79 | 0.89 | 0 |
 | C Standard, drafted from 5 papers (0.6.0, 2026-11-20) | 16 (15) | $2.64 | – (–) | – | – (–) | 0.403 (0.595) | 0.595 | 0.79 | 0 |
 | C6 Standard, drafted from the same 5 papers (0.6.32) | 16 (16) | $2.86 | – (–) | – | – (–) | 0.714 (0.772) | 0.737 | 0.807 | 0 |
 | C6g C6 grown: quantities in 2+ papers remembered, rebuilt | 16 (16) | $2.86 | – (–) | – | – (–) | 0.714 (0.772) | 0.737 | 0.807 | 0 |
@@ -65,6 +70,7 @@
 | Arm | MS recall by column family | MS recall, any column | MS precision by column family | MS precision, any column | supported by the MS or the paper |
 |---|---|---|---|---|---|
 | A | 0.699 | 0.693 | 0.78 | 0.699 | 0.814 |
+| A2 | 0.742 | 0.741 | 0.79 | 0.675 | 0.794 |
 | C | 0.403 | 0.534 | 0.595 | 0.594 | 0.742 |
 | C6 | 0.714 | 0.692 | 0.737 | 0.629 | 0.78 |
 | C6g | 0.714 | 0.692 | 0.737 | 0.628 | 0.781 |
@@ -77,6 +83,7 @@
 | Arm | Papers (with rows) | Cost | Hand recall, papers with rows (close) | Hand recall, all hand papers | Archive recall (pack's own quantities) | MS recall (pack's own quantities) | MS precision | Cells right | Figure rows waiting |
 |---|---|---|---|---|---|---|---|---|---|
 | A Standard, built-in prebiotic pack (2026-11-20) | 10 (6) | $0.85 | – (–) | – | – (–) | 0.41 (0.505) | 0.416 | 0.611 | 0 |
+| A2 Standard, built-in prebiotic pack (0.6.36, 2026-12-01) | 10 (10) | $0.89 | – (–) | – | – (–) | 0.458 (0.556) | 0.355 | 0.883 | 0 |
 | C Standard, drafted from 5 papers (0.6.0, 2026-11-20) | 10 (8) | $1.12 | – (–) | – | – (–) | 0.285 (0.595) | 0.291 | 0.544 | 0 |
 | C6 Standard, drafted from the same 5 papers (0.6.32) | 10 (10) | $1.28 | – (–) | – | – (–) | 0.531 (0.57) | 0.309 | 0.806 | 0 |
 | C6g C6 grown: quantities in 2+ papers remembered, rebuilt | 10 (10) | $1.28 | – (–) | – | – (–) | 0.531 (0.57) | 0.309 | 0.806 | 0 |
@@ -89,6 +96,7 @@
 | Arm | MS recall by column family | MS recall, any column | MS precision by column family | MS precision, any column | supported by the MS or the paper |
 |---|---|---|---|---|---|
 | A | 0.41 | 0.484 | 0.416 | 0.506 | 0.598 |
+| A2 | 0.458 | 0.599 | 0.355 | 0.471 | 0.581 |
 | C | 0.285 | 0.465 | 0.291 | 0.343 | 0.509 |
 | C6 | 0.531 | 0.649 | 0.309 | 0.411 | 0.603 |
 | C6g | 0.531 | 0.649 | 0.309 | 0.411 | 0.603 |

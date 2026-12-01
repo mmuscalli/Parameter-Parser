@@ -25,7 +25,8 @@ inside its frame), text 22-30 pt at that size, transparent. PNG, SVG and PDF. SV
   other fixes. "$0.12" left out the $2.40 for plots.
 - 2, 4: "60 / 32 papers" -- the reference covers 12 / 10. "Expert-checked" -- it was checked by Claude.
 - 3, 4: drafted (0.6.32) vs built-in (0.6.0) packs also compares two app versions, recall only (drafted precision is
-  lower), and some or all papers were the ones drafted from. Doesn't support "match".
+  lower), and some or all papers were the ones drafted from. Doesn't support "match". Re-run 2026-12-01 (REPORT.md, A2): the built-in is
+  ahead on nucleotides (recall 0.777 vs 0.746, precision 0.822 vs 0.732); impact organics undecided.
 - 4: "73 / 73" plot values left out Yoshiaki2000 (202/246); with it and Bujdak2000 (24/24), 299 of 343 were within 5 %
   of a hand value. 5: showed plot reading as local; its suggestions are model requests.
 

@@ -288,8 +288,8 @@ class _PageTabs(QTabWidget):
 DRAFT = "__draft__"            # source_combo: drafted from sample papers (pack_drafting.py)
 DRAFT_HELP = ("The app surveys the papers -- what each one reports (Claude Haiku, under a cent a paper) -- then one "
               "request (Claude Sonnet) designs the data pack: columns with units, categories, extraction steps and "
-              "rules for the rows. Nothing is extracted yet. 5-10 typical papers that differ from each other work well "
-              "(measured: as good as the app's own data pack). Surveying the papers you're going to run (Add the "
+              "rules for the rows. Nothing is extracted yet. 5-10 typical papers that differ from each other work well. "
+              "Surveying the papers you're going to run (Add the "
               "papers to run) gives more of what they report a column, and a larger pack. The result opens in the "
               "editor; drafted_from.md in its folder lists each "
               "parameter with the papers that reported it. Uses the models set in Settings (a local model server, if "

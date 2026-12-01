@@ -13,8 +13,7 @@ covers 0.71-0.78 of P1's and P2's, the exoplanet pack 0.86 of E1's, the prebioti
 over every variable those were 0.35-0.48 against 0.08-0.14. With a single paper, every variable (COVERS_WELL_ONE).
 
 The advice: use a built-in pack as it is when it covers COVERS_WELL of what the papers report; else draft one from the
-papers (on the shared modules the papers call for -- the accuracy tests: a pack drafted from 5 papers matched the
-built-in on its own batch and beat it outside its field). Copying a built-in pack or the empty template are always
+papers (on the shared modules the papers call for; how drafted and built-in packs compare: eval/accuracy_2026-11/REPORT.md, Corrections). Copying a built-in pack or the empty template are always
 offered too.
 """
 from __future__ import annotations
@@ -98,7 +97,7 @@ def advise(papers: Sequence) -> StartAdvice:
     if advice.pack_id and advice.best >= threshold:
         advice.choice = "use"
         advice.reason = (f"'{label}' already records {advice.best:.0%} of what these papers commonly report: use it "
-                         f"as it is (its rules are tested). A pack drafted from them would do about as well.")
+                         f"as it is (its rules are tested), or draft one from the papers.")
     else:
         advice.reason = ((f"The app's own data packs record at most {advice.best:.0%} of what these papers commonly "
                           f"report ('{label}'). " if advice.best >= WORTH_NAMING else

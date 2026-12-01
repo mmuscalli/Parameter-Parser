@@ -78,6 +78,17 @@
      "/Users/mickeymuscalli/Documents/Parameter Extractor/accuracy_20261130/P3_batchfix/queue_20261130-020505"
     ]
    }
+  },
+  "A2": {
+   "label": "Standard, built-in prebiotic pack (0.6.36, 2026-12-01)",
+   "batches": {
+    "P2": [
+     "/Users/mickeymuscalli/Documents/Parameter Extractor/accuracy_20261201/P2_A2/queue_20261201-021007"
+    ],
+    "P3": [
+     "/Users/mickeymuscalli/Documents/Parameter Extractor/accuracy_20261201/P3_A2/queue_20261201-021006"
+    ]
+   }
   }
  },
  "model_standard": {

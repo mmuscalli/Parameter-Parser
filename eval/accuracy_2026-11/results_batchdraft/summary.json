@@ -25,6 +25,30 @@
      "supported_by_ms_or_paper": 0.814
     }
    },
+   "A2": {
+    "label": "Standard, built-in prebiotic pack (0.6.36, 2026-12-01)",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.48,
+    "rows": 187,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.742,
+     "recall_close": 0.743,
+     "recall_pack_quantities": 0.786,
+     "precision": 0.79,
+     "precision_close": 0.791,
+     "cells_right": 0.89,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.065,
+     "cells_missing": 0.045,
+     "rows_paired": 0.934,
+     "recall_any_column": 0.741,
+     "precision_any_column": 0.675,
+     "supported_by_ms_or_paper": 0.794
+    }
+   },
    "C": {
     "label": "Standard, drafted from 5 papers (0.6.0, 2026-11-20)",
     "papers": 16,
@@ -193,6 +217,30 @@
      "recall_any_column": 0.484,
      "precision_any_column": 0.506,
      "supported_by_ms_or_paper": 0.598
+    }
+   },
+   "A2": {
+    "label": "Standard, built-in prebiotic pack (0.6.36, 2026-12-01)",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 0.89,
+    "rows": 61,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.458,
+     "recall_close": 0.458,
+     "recall_pack_quantities": 0.556,
+     "precision": 0.355,
+     "precision_close": 0.355,
+     "cells_right": 0.883,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.117,
+     "cells_missing": 0.0,
+     "rows_paired": 0.357,
+     "recall_any_column": 0.599,
+     "precision_any_column": 0.471,
+     "supported_by_ms_or_paper": 0.581
     }
    },
    "C": {
@@ -367,6 +415,30 @@
      "supported_by_ms_or_paper": 0.86
     }
    },
+   "A2": {
+    "label": "Standard, built-in prebiotic pack (0.6.36, 2026-12-01)",
+    "papers": 16,
+    "papers_with_rows": 16,
+    "cost_usd": 2.48,
+    "rows": 187,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 16,
+     "recall": 0.777,
+     "recall_close": 0.779,
+     "recall_pack_quantities": 0.781,
+     "precision": 0.822,
+     "precision_close": 0.824,
+     "cells_right": 0.902,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.07,
+     "cells_missing": 0.029,
+     "rows_paired": 0.917,
+     "recall_any_column": 0.747,
+     "precision_any_column": 0.666,
+     "supported_by_ms_or_paper": 0.854
+    }
+   },
    "C": {
     "label": "Standard, drafted from 5 papers (0.6.0, 2026-11-20)",
     "papers": 16,
@@ -535,6 +607,30 @@
      "recall_any_column": 0.433,
      "precision_any_column": 0.483,
      "supported_by_ms_or_paper": 0.74
+    }
+   },
+   "A2": {
+    "label": "Standard, built-in prebiotic pack (0.6.36, 2026-12-01)",
+    "papers": 10,
+    "papers_with_rows": 10,
+    "cost_usd": 0.89,
+    "rows": 61,
+    "figure_rows_waiting": 0,
+    "model_standard": {
+     "papers": 10,
+     "recall": 0.456,
+     "recall_close": 0.456,
+     "recall_pack_quantities": 0.541,
+     "precision": 0.424,
+     "precision_close": 0.424,
+     "cells_right": 0.873,
+     "cells_elsewhere": 0.0,
+     "cells_wrong": 0.127,
+     "cells_missing": 0.0,
+     "rows_paired": 0.262,
+     "recall_any_column": 0.435,
+     "precision_any_column": 0.365,
+     "supported_by_ms_or_paper": 0.619
     }
    },
    "C": {

@@ -18,7 +18,7 @@ screening tool, never a gate in the pipeline.
 
 Front ends: a PySide6 window (`parameter-extractor-gui`), a command line (`parameter-extract`), and PyInstaller
 builds for macOS (`dist/RUMMAGED.app`, `dist/RUMMAGED Dev.app`; unsigned; signing, notarization and the Windows build are deferred by Mickey; don't start them).
-Version: `parameter_extractor.__version__` (0.6.36, tag `v0.6.36`, on `main`), the one place it is set.
+Version: `parameter_extractor.__version__` (0.6.37, not tagged until both apps are built, on `main`), the one place it is set.
 
 ## Map of the code (`src/parameter_extractor/`, ~36K lines)
 

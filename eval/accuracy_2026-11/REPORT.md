@@ -270,3 +270,28 @@ checked).
 - The any-column rules were tightened on one sample of 40 and read once on a second; "2-3 of 40 wrong" is Claude's
   own quick reading (a stricter one gives about 5), and the rules were tuned on these same runs.
 - The "MS" was checked by Claude, not by a person.
+
+### The built-in pack re-run on the current version (2026-12-01, arm A2, 0.6.36, $3.37)
+
+Same papers and settings as A (Standard, batch, figures off). Written mode; mean per paper; "held out" leaves out the
+5 papers C6 was drafted from (P3: 5 left, 10 papers in all have a standard). Recall / precision:
+
+| | A (0.6.0) | A2 built-in | C6 drafted, 5 papers | G2 drafted, batch |
+|---|---|---|---|---|
+| P2, column family | 0.727 / 0.804 | 0.777 / 0.822 | 0.746 / 0.732 | 0.768 / 0.684 |
+| P2, any column | 0.701 / 0.681 | 0.747 / 0.666 | 0.725 / 0.588 | 0.704 / 0.569 |
+| P2 held out (11), family | 0.735 / 0.841 | 0.783 / 0.850 | 0.743 / 0.781 | 0.775 / 0.714 * |
+| P2 held out (11), any column | 0.687 / 0.686 | 0.734 / 0.657 | 0.711 / 0.615 | 0.713 / 0.599 * |
+| P3, column family | 0.476 / 0.590 | 0.456 / 0.424 | 0.499 / 0.316 | 0.301 / 0.151 |
+| P3, any column | 0.433 / 0.483 | 0.435 / 0.365 | 0.550 / 0.308 | 0.571 / 0.200 |
+| P3 held out (5), family | 0.632 / 0.706 | 0.566 / 0.563 | 0.464 / 0.451 | 0.189 / 0.142 * |
+| P3 held out (5), any column | 0.552 / 0.565 | 0.487 / 0.473 | 0.542 / 0.431 | 0.526 / 0.222 * |
+
+\* G2 was drafted from every paper of the batch: none is held out for it.
+
+- P2: the built-in pack is ahead on recall and precision. C6 - A2 recall on the held-out papers: family -0.040 (s.e.
+  0.015), any column -0.023 (0.030). "Drafted packs match the hand-built one" doesn't hold up; recall is close, precision lower.
+- P3: no conclusion. C6 - A2 any column +0.115 (s.e. 0.108) over all, +0.055 (0.135) held out; by family the held-out
+  sign is the other way (-0.102, 0.165). Every pack's precision is low there.
+- One run an arm. The growth test of 2026-11-30 had left a Standard column in the registry
+  (analysis_enzymatic-digestion_measured); A2 wrote it for one paper (Costanzo2012).

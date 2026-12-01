@@ -41,8 +41,8 @@ SUBTITLES = [
 HELP = [
     "A data pack decides your dataset's columns and how a paper's results become rows. The app surveys the papers "
     "(what each one reports -- under a cent a paper), suggests where to start, and shows you the columns before "
-    "anything is extracted.\n\nPapers: 5-10 typical ones that differ from each other work well (measured: as good "
-    "as the app's own data pack); the papers you're going to run give more of what they report a column.",
+    "anything is extracted.\n\nPapers: 5-10 typical ones that differ from each other work well; "
+    "the papers you're going to run give more of what they report a column.",
     "The advice compares what several of the papers report with what each of the app's own data packs records. "
     "Using one as it is keeps its tested rules; a pack drafted from the papers gets its columns from them, on the "
     "shared parts (modules) they call for. A copy, or the empty template, is for changing a pack by hand.",
