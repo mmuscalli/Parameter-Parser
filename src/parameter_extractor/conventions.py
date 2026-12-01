@@ -97,7 +97,8 @@ def canonical(column: str, unit: str = "", kind: str = "number", description: st
         if not text and (dim == "" or unit == "") and _counts_cycles(toks):
             out = Convention("cycle_number", "", "the app's wet-dry cycle count", integer=True)
         elif not text and dim == "time" and words & {"duration", "length", "time", "period"} and \
-                not words & {"dry", "wet", "drying", "wetting", "phase"}:
+                not words & {"dry", "wet", "drying", "wetting", "phase"} and \
+                ("dehydration" in words) == bool(words & {"hydration", "rehydration"}):      # one phase's, not both's
             out = Convention("cycle_duration_hr", "h", "the app's cycle length column")
     elif text and words & {"analysis", "analytical", "detection", "quantification"} and \
             words & {"method", "methods", "technique", "techniques", "instrument"}:
