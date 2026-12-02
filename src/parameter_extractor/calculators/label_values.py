@@ -231,7 +231,7 @@ def _named_otherwise(q: LabelQuantity, target: str, described: str, record: dict
         return "pH" if unit == "pH" else (dimension_of(unit) if unit else "")
     candidates = [c for c in dict.fromkeys(list(record) + _vocabulary())
                   if c != target and not c.startswith("analysis_") and kind_of(c) == q.kind]
-    for phrase in re.split(r"[;,()]", described or ""):
+    for phrase in re.split(r"[;,()/]", described or ""):
         words = set(re.findall(r"[a-z]+", phrase.lower()))
         if not words & kind_words:
             continue
@@ -249,7 +249,11 @@ def replace_uniform_values(rows, structure, label_columns: Optional[dict], pairs
     2026-12-02: a step gave 'heated at 50, 90 and 120 °C' once as 50 for the whole paper, and the rows 'Gly 50 C',
     'Gly 90 C', 'Gly 120 C' all got 50): one value can't hold for rows whose labels differ, so each row whose label
     disagrees gets its label's value. A conflicting_values flag a set says what was replaced. Values that differ
-    between the rows (read row by row) are never touched; rows without a label quantity of the kind are left out."""
+    between the rows (read row by row) are never touched; rows without a label quantity of the kind are left out.
+    Only a value that IS one of the labels' values (a set's first row copied to the rest: 50 of 50 / 90 / 120 C) --
+    a value none of the labels gives is a condition the rows share (synthetic S3, 2026-12-02: capsules at 25 C and
+    1 bar, shots labelled with their peak 640 K and 12 GPa), and neither is a quantity the row plan's description
+    names as another column ('peak pressure' -> peak_shock_pressure_bar)."""
     if not label_columns:
         return []
     conditions = _condition_columns(label_columns, pairs)
@@ -270,10 +274,16 @@ def replace_uniform_values(rows, structure, label_columns: Optional[dict], pairs
                       if _in_column_unit(q, target) is not None}
             if len(labelled) < 2 or len(stated) < 2:
                 continue
+            if any(_named_otherwise(q, target, _set_description(r, structure), row_to_template_dict(r))
+                   for r, q, _l in labelled):
+                continue
             for column in sorted(conditions.get(kind, {target})):
                 values = [_number(row_to_template_dict(r).get(column)) for r, _q, _l in labelled]
                 if None in values or len({round(v, 6) for v in values}) != 1:
                     continue                      # not one value on every labelled row: read row by row
+                if not any(_agrees(values[0], _in_column_unit(q, column)) for _r, q, _l in labelled
+                           if _in_column_unit(q, column) is not None):
+                    continue                      # none of the labels gives it: a condition the rows share
                 done = []
                 for r, q, label in labelled:
                     want = _in_column_unit(q, column)
