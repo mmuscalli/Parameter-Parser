@@ -350,3 +350,50 @@ def report_text(report: Report, most: int = 12) -> str:
         counts = {k: sum(p.outcome == k for p in report.planted) for k in ("repaired", "flagged", "silent", "failed")}
         lines.append("   " + ", ".join(f"{n} {k}" for k, n in counts.items() if n))
     return "\n".join(lines)
+
+
+# ---- the runs a window offers ----------------------------------------------------------------------------------------
+
+@dataclass
+class RunInfo:
+    folder: Path
+    name: str                    # the paper's, or the queue's folder name
+    pack: str                    # the data pack id it was made with
+    made: float                  # when (the folder's time)
+    papers: int = 1              # a queue: its papers
+    corrections: int = 0         # values corrected in review
+    queue: bool = False
+
+
+def _settings(run: Path) -> dict:
+    try:
+        data = json.loads((run / "run_config.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return data.get("config", data) if isinstance(data, dict) else {}
+
+
+def list_runs(results: Path, limit: int = 300) -> List[RunInfo]:
+    """The runs and queues in a results folder (newest first): what the window lists to check."""
+    from parameter_extractor import corrections as corr
+    from parameter_extractor import resume
+    results = Path(results)
+    out: List[RunInfo] = []
+    if not results.is_dir():
+        return out
+    for d in sorted((p for p in results.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:                                     # a folder of an older version, or not a run: left out
+            if (d / resume.CONFIG_FILE).is_file():
+                out.append(RunInfo(d, _paper(d), _settings(d).get("pack", ""), d.stat().st_mtime,
+                                   corrections=len(corr.load(d))))
+            elif resume.is_queue_folder(d):
+                papers = run_folders([d])
+                if papers:
+                    out.append(RunInfo(d, d.name, _settings(papers[0]).get("pack", ""), d.stat().st_mtime,
+                                       papers=len(papers), corrections=sum(len(corr.load(p)) for p in papers),
+                                       queue=True))
+        except Exception:                        # noqa: BLE001
+            continue
+        if len(out) >= limit:
+            break
+    return out

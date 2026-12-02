@@ -269,6 +269,11 @@ class MainWindow(QMainWindow):
                                          "rules, formulas")
         self.copy_pack_action = QAction("Copy a data pack…", self, triggered=lambda: self.copy_pack())
         self.check_pack_action = QAction("Check data pack…", self, triggered=lambda: self.check_pack())
+        self.check_runs_action = QAction("Check a data pack on past runs…", self,
+                                         triggered=lambda: self.check_pack_on_runs())
+        self.check_runs_action.setToolTip("After changing a data pack: your runs rebuilt with it (free) -- what "
+                                          "changed, which of your corrections it now finds, and which values it "
+                                          "repairs, flags or misses when a step leaves them out")
         self.remove_pack_action = QAction("Remove data pack…", self, triggered=lambda: self.remove_pack())
         self.packs_folder_action = QAction("Open data packs folder", self, triggered=self.open_packs_folder)
         self.registry_action = QAction("Remembered from your reviews…", self, triggered=lambda: self.open_registry())
@@ -287,7 +292,7 @@ class MainWindow(QMainWindow):
                                            "on the window or double-clicking it works too)")
         packs_menu.setToolTipsVisible(True)
         for action in (self.new_pack_action, self.edit_pack_action, self.copy_pack_action, self.check_pack_action,
-                       self.grow_pack_action):
+                       self.check_runs_action, self.grow_pack_action):
             packs_menu.addAction(action)
         packs_menu.addSeparator()
         packs_menu.addAction(self.import_pack_action)
@@ -1798,6 +1803,15 @@ class MainWindow(QMainWindow):
 
     def check_pack(self) -> None:
         self.edit_pack(tab="Check")
+
+    def check_pack_on_runs(self) -> None:
+        """Data Packs > Check a data pack on past runs… (gui/pack_check.py): the runs in the results folder rebuilt
+        with the selected data pack as it is now."""
+        from parameter_extractor.gui.pack_check import PackCheckWindow
+        if self._busy:
+            return
+        results = Path(self.out_edit.text().strip() or ".").expanduser()
+        PackCheckWindow(results, self.pack_combo.currentData() or "", self).exec()
 
     def _open_pack_editor(self, folder, tab=0, parent=None) -> None:
         """The editor on a pack folder, opened at a tab (its index or name)."""
