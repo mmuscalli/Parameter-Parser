@@ -675,6 +675,13 @@ def test_a_label_quantity_recorded_elsewhere_isnt_written_again():
                      m.column_pairs)
     got = row_to_template_dict(r[0])
     assert abs(got["initial_pressure_bar"] - 165.47) < 0.01 and got["initial_temperature_C"] == 150.0
+    # matreux2024: a Soret measurement's mass-centre temperature (heat_flow_chamber's column), not a starting one; the
+    # 'C' of '°C' doesn't name initial_temperature_C
+    from parameter_extractor.calculators.label_values import LabelQuantity, _named_otherwise
+    t = LabelQuantity("temperature", "51 °C", 51.0, "°C")
+    assert _named_otherwise(t, "initial_temperature_C", "2-aminoazoles; mass-centre temperature 51 °C", {}) == \
+        "mass_centre_temperature_C"
+    assert _named_otherwise(t, "initial_temperature_C", "reaction temperature 51 °C", {}) == ""
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

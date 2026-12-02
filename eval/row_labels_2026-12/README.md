@@ -41,3 +41,9 @@ each group of molecules" (51, 40, 34, 31 °C): the mean temperature of each spec
 gradient, at which its Soret coefficient applies -- not a starting temperature (the chamber: 25 °C cold, 40 °C warm
 side). The row plan says so ('mass-centre temperature 51 °C'); no column of the app's names it, so rule (2) doesn't
 apply. A column for it in the heat_flow_chamber module would route it there.
+
+## 0.6.46: heat_flow_chamber's mass_centre_temperature_C; initial_temperature_C described more tightly
+
+`mass_centre_temperature_C` added to heat_flow_chamber (its step and its columns). `check_rules.py` again: matreux2024's
+52 label temperatures now go there instead of initial_temperature_C (the rule ignored single letters first: the 'C' of
+'°C' had matched initial_temperature_C's '_C'); tingle1991's 6 as before; the other 409 unchanged.

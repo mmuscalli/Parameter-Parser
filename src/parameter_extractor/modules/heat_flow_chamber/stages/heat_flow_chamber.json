@@ -67,6 +67,11 @@
       "uncertainties": true
     },
     {
+      "column": "mass_centre_temperature_C",
+      "description": "Temperature at the centre of mass of a solute's distribution in the thermal gradient (the mean temperature its Soret coefficient applies to), when the paper gives it.",
+      "unit": "°C"
+    },
+    {
       "column": "soret_coefficient",
       "description": "Thermophoretic Soret coefficient of a solute.",
       "unit": "10^-3 1/K",
