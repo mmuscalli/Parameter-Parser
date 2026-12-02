@@ -52,3 +52,37 @@ text layer 1.6% and 1.4%. qwen's own answers: 96 of 1,644 located values disagre
 The PDF text layer now reads teng2023 (an older note said it was unusable), so Granite adds nothing there. qwen read all
 66 placed values of eder1994 right in each of five runs (a scan), so a simple scanned table isn't where it needs help.
 Left to test, if wanted: a dense table on a scan, and a model without vision.
+
+## Claude and the app's text recognition on the same pages (2026-12-01, written before the run)
+
+Asked by Mickey for comparison numbers. `claude_read.py`: each of the 13 page images Granite read (same files) sent alone to Sonnet
+5.5 and Haiku 5.5 in batch, with a short request to write out the page's tables (one line a row, cells split by ' | ', numbers as
+printed, uncertainties as v^{+a}_{-b}); no paper text, no app prompt. Approved about $0.08-0.16. `ocr_read.py`: the app's text
+recognition (`ingestion/table_ocr.words`, macOS Vision, free) on the same images, its words grouped into rows by height.
+Scored with `score_fixed.py` unchanged. **Claude is scored only on the three pages whose trusted values don't come from Claude**
+(teng2023 Tables 1 and 3 from the arXiv LaTeX, faisal2005 from its text layer); its other ten pages are written but not scored.
+Granite and the text recognition are reported on those three and on all 13. No fixes to the scorer after seeing Claude's output;
+any parsing problem is reported as found.
+
+### Result ($0.234 -- over the $0.08-0.16 approved; 26 requests, 170 s)
+
+Over because the four teng2023 requests (two a model) stopped at the 8,000-token output cap I set: a number with its uncertainties
+written as `^{+a}_{-b}` costs about as many tokens as characters, and a 37-row table needs about 20K. So **Claude's teng2023 scores
+measure the cap, not the reading**. Haiku also repeated rows on Table 3 before the cap. The other 22 requests ended normally.
+
+Numbers in the right row and order (`score_fixed.py`, unchanged):
+
+| page (trusted values) | numbers | Sonnet 5.5 | Haiku 5.5 | Granite 2B | Granite 500M | text recognition |
+|---|---|---|---|---|---|---|
+| faisal2005 (text layer) | 385 | 100% | 100% | 100% | 99.5% | 99.0% |
+| teng2023 Table 1 (LaTeX) | 659 | 64.8% (cut off) | 62.1% (cut off) | 98.9% | 79.8% | 69.2% |
+| teng2023 Table 3 (LaTeX) | 791 | 37.3% (cut off) | 14.8% (cut off) | 98.1% | 84.1% | 30.8% |
+| all 13 pages (10 read by Claude) | 2,635 | not scored | not scored | 97.6% of 12 + Table 1 | 90.1% of 12 + Table 1 | 65.9% |
+
+Of the teng2023 rows Claude wrote before the cap (`score_written.py`, written after seeing the cut; the last, cut-off row included):
+Sonnet 427/442 (96.6%, 21 of 32 rows) and 295/297 (99.3%, 14 of 37); Haiku 409/420 (97.4%, 20 rows) and 117/129 (90.7%, 6 rows).
+
+Text recognition: words grouped into rows by height on the whole page. It reads the digits well but loses rows where uncertainties
+are stacked above and below a value (teng2023 Table 3) or where two blocks sit side by side (Eder1994): a limit of the grouping, as
+the app uses it only to box single values. Seconds a page: 0.2-0.8 (Granite 2B 16-196, 500M 4-52; Claude in batch).
+Outputs in `../granite_docling_pilot/out/claude_sonnet`, `claude_haiku`, `vision_ocr`.
