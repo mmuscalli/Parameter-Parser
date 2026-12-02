@@ -238,3 +238,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Values from row labels across the saved runs (2026-12-02, Mickey; 2026-12.md)
 - 0.6.45 -- a row label's quantity isn't written when recorded elsewhere or named as another column (2026-12-02, Mickey; 2026-12.md)
 - 0.6.46 -- heat_flow_chamber's mass-centre temperature; initial_temperature_C described more tightly (2026-12-02, Mickey; 2026-12.md)
+- initial_temperature_C's new description checked on Sonnet: kept (2026-12-02, Mickey; 2026-12.md)
