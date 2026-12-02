@@ -44,3 +44,19 @@ Not about the wording, in both arms: shanker2012 gave the per-sample temperature
 (1 a side). The others skip them ("omitted for brevity"); one old answer gives 50 C once for the whole paper (right for
 12 of 36 rows only), one new answer a 0 with no quote. The rows' labels ('Gly 50 C') fill the gaps (label_values), but a
 paper-wide 50 would be written on every row first. Six papers, three answers a side: a small difference wouldn't show.
+
+## shanker2012 looked into (2026-12-02, Mickey; free)
+
+Not the output cap (every answer ended normally, 1.4K-9K tokens), and the prompt already asks for "one value per row --
+never a set-wide range, a set-wide value or 'see sample' in its place". What each answer does to the dataset, rebuilt
+from a saved run with the answer swapped in (scratch folders, no requests): all 36 given -> right; a sample or none
+given -> the rows' labels ('Gly 50 C') fill the rest, right; a 0 with no quote -> dropped, labels fill, right; **50 once
+for the whole paper -> 50 on all 36 rows, 24 wrong** (flagged only).
+
+Fix (0.6.47, `label_values.replace_uniform_values`, run first in fill_from_labels): one value on every row of a set
+whose own labels give different values of its kind -> each row whose label disagrees gets its label's value, with a
+conflicting_values flag a set. The swapped-in answer now gives 50 / 90 / 120 (12 rows each), the saved run unchanged.
+`eval/row_labels_2026-12/check_uniform.py` over 1,962 saved runs: it acts in 4 papers, each the same mistake (a set's
+first value on every row) and each replacement right -- cleaves2008 (an older run: 100 C on the 100-250 C series),
+rode1990 (2 runs: 80 C on Table II's 75-86 C rows), sakata2014 (each set's first pH on every metal ion's row),
+shanker2012 (2 more runs).

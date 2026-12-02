@@ -683,6 +683,38 @@ def test_a_label_quantity_recorded_elsewhere_isnt_written_again():
         "mass_centre_temperature_C"
     assert _named_otherwise(t, "initial_temperature_C", "reaction temperature 51 °C", {}) == ""
 
+
+def test_one_value_for_rows_whose_labels_differ_is_replaced():
+    """shanker2012 (2026-12-02): 'heated at 50, 90 and 120 °C' given once as 50 for the whole paper put 50 on rows
+    labelled 'Gly 90 C' and 'Gly 120 C'. One value on every row of a set whose labels give different values: each row
+    whose label disagrees gets its label's value, flagged; values that already differ between rows stay."""
+    from parameter_extractor.calculators.label_values import fill_from_labels
+    from parameter_extractor.ingestion.flatten_to_template import row_to_template_dict, set_row_value
+    from parameter_extractor.schemas.row_schema import ExtractedRow
+    from parameter_extractor.schemas.structure_plan import StructurePlan
+    packs.activate("prebiotic_chemistry")
+    m = packs.current().manifest
+    plan = StructurePlan.model_validate({"paper_id": "p", "n_rows": 3, "experiment_sets": [{
+        "set_label": "No catalyst", "set_type": "Independent", "varies": "temperature", "src": "Table 1",
+        "samples": [{"sample_label": f"Gly {t} C"} for t in (50, 90, 120)]}]})
+    base = dict(set_type="Independent", paper_title="t", authors=[], year_published=2012, journal_published="j",
+                experiment_type="Batch", solution_type="Wet")
+
+    def rows(values):
+        out = [ExtractedRow(full_id=f"00100100{k}", set_id="001001", sample_id=f"00{k}", entry_number=k, **base)
+               for k in (1, 2, 3)]
+        for r, v in zip(out, values):
+            set_row_value(r, "initial_temperature_C", v)
+        return out
+    r = rows([50.0, 50.0, 50.0])
+    flags = fill_from_labels(r, plan, m.label_columns, m.column_pairs)
+    assert [row_to_template_dict(x)["initial_temperature_C"] for x in r] == [50.0, 90.0, 120.0]
+    assert r[1].provenance["initial_temperature_C"].origin == "row label"
+    assert [f.kind for f in flags] == ["conflicting_values"] and "001001002 'Gly 90 C' -> 90" in flags[0].message
+    r = rows([50.0, 95.0, 120.0])                    # read row by row (one disagrees): left for the mismatch flag
+    assert fill_from_labels(r, plan, m.label_columns, m.column_pairs) == []
+    assert row_to_template_dict(r[1])["initial_temperature_C"] == 95.0
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

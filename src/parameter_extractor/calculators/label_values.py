@@ -244,10 +244,60 @@ def _named_otherwise(q: LabelQuantity, target: str, described: str, record: dict
     return ""
 
 
+def replace_uniform_values(rows, structure, label_columns: Optional[dict], pairs=()) -> List[Flag]:
+    """A value the same on every row of a set whose own labels give different values of its kind (shanker2012,
+    2026-12-02: a step gave 'heated at 50, 90 and 120 °C' once as 50 for the whole paper, and the rows 'Gly 50 C',
+    'Gly 90 C', 'Gly 120 C' all got 50): one value can't hold for rows whose labels differ, so each row whose label
+    disagrees gets its label's value. A conflicting_values flag a set says what was replaced. Values that differ
+    between the rows (read row by row) are never touched; rows without a label quantity of the kind are left out."""
+    if not label_columns:
+        return []
+    conditions = _condition_columns(label_columns, pairs)
+    by_set: Dict[str, list] = {}
+    for r in rows:
+        by_set.setdefault(r.set_id, []).append(r)
+    flags = []
+    for sid, members in by_set.items():
+        for kind, target in label_columns.items():
+            if kind == "concentration":
+                continue
+            labelled = []
+            for r in members:
+                q = next(((q, label) for q, label in _row_quantities(r, structure) if q.kind == kind), None)
+                if q is not None:
+                    labelled.append((r, q[0], q[1]))
+            stated = {round(_in_column_unit(q, target), 6) for _r, q, _l in labelled
+                      if _in_column_unit(q, target) is not None}
+            if len(labelled) < 2 or len(stated) < 2:
+                continue
+            for column in sorted(conditions.get(kind, {target})):
+                values = [_number(row_to_template_dict(r).get(column)) for r, _q, _l in labelled]
+                if None in values or len({round(v, 6) for v in values}) != 1:
+                    continue                      # not one value on every labelled row: read row by row
+                done = []
+                for r, q, label in labelled:
+                    want = _in_column_unit(q, column)
+                    if want is None or _agrees(values[0], want):
+                        continue
+                    set_row_value(r, column, round(want, 6), CellSource(
+                        origin="row label", source=f"the row plan's label '{label}'", confidence="medium"))
+                    done.append(f"{r.full_id} '{label}' -> {want:g}")
+                if done:
+                    flags.append(Flag(
+                        "conflicting_values",
+                        f"{column} was {values[0]:g} on every row of set {sid}, but the rows' own labels in the row "
+                        f"plan give different values ({', '.join(f'{v:g}' for v in sorted(stated))} in the "
+                        f"column's unit): one value can't hold for all of them, so each row whose label disagrees "
+                        f"now has its label's value: " + "; ".join(done[:8]) + (" ..." if len(done) > 8 else "")
+                        + ". Check the paper."))
+    return flags
+
+
 def fill_from_labels(rows, structure, label_columns: Optional[dict], pairs=()) -> List[Flag]:
     """Write each label quantity no column of its row holds into the pack's column for its kind (module text)."""
     if not label_columns:
         return []
+    flags = replace_uniform_values(rows, structure, label_columns, pairs)
     conditions = _condition_columns(label_columns, pairs)
     filled: Dict[str, list] = {}
     for r in rows:
@@ -270,7 +320,7 @@ def fill_from_labels(rows, structure, label_columns: Optional[dict], pairs=()) -
                 origin="row label", source=f"the row plan's label '{label}'", confidence="medium"))
             record[target] = value
             filled.setdefault(r.set_id, []).append((r.full_id, target, q.text))
-    return [Flag("derived_value",
+    return flags + [Flag("derived_value",
                  f"{len(items)} value(s) taken from the rows' own labels in the row plan (set {sid}): "
                  + "; ".join(f"{fid} {col} = {text}" for fid, col, text in items[:8])
                  + (" ..." if len(items) > 8 else "") + ".")
