@@ -187,6 +187,63 @@ def _number(v) -> Optional[float]:
         return None
 
 
+_KIND_WORDS = {"temperature": {"temperature", "temperatures", "temp"}, "pressure": {"pressure", "pressures"},
+               "time": {"time", "times", "duration"}, "pH": {"ph"}}
+_FILLER = {"of", "the", "a", "an", "in", "at", "and", "or", "series", "varied", "varies", "different", "each", "per"}
+
+
+def _vocabulary() -> List[str]:
+    """The columns the app's own modules name (built-in only: a run doesn't depend on a user's modules)."""
+    global _VOCAB
+    if _VOCAB is None:
+        from parameter_extractor import modules
+        _VOCAB = sorted({c for m in modules.available().values() if m.builtin
+                         for e in m.manifest.category_columns.values()
+                         for c in (e.get("columns", []) if isinstance(e, dict) else e)})
+    return _VOCAB
+
+
+_VOCAB: Optional[List[str]] = None
+
+
+def _set_description(row, structure) -> str:
+    plan = structure.experiment_sets if structure is not None else []
+    n = row.set_id[-3:]
+    if not n.isdigit() or not 0 < int(n) <= len(plan):
+        return ""
+    s = plan[int(n) - 1]
+    return f"{s.set_label or ''}; {getattr(s, 'varying_condition_summary', '') or ''}"
+
+
+def _named_otherwise(q: LabelQuantity, target: str, described: str, record: dict) -> str:
+    """The column of the same kind the row plan's description of the set names this quantity as, when it isn't the
+    label column (tingle1991: 'shock pressure' -- a shot's peak pressure, not its starting pressure; 2026-12-02).
+    A phrase of the description holding the kind's word ('shock pressure', 'heating time') is matched by its other
+    words against the columns of that kind the row and the app's modules have; '' when it names the label column,
+    names nothing, or no other column fits."""
+    from parameter_extractor.ingestion.observations import unit_for_column
+    from parameter_extractor.units import dimension_of
+    kind_words = _KIND_WORDS.get(q.kind)
+    if not kind_words:
+        return ""
+    def kind_of(column):
+        unit = unit_for_column(column)
+        return "pH" if unit == "pH" else (dimension_of(unit) if unit else "")
+    candidates = [c for c in dict.fromkeys(list(record) + _vocabulary())
+                  if c != target and not c.startswith("analysis_") and kind_of(c) == q.kind]
+    for phrase in re.split(r"[;,()]", described or ""):
+        words = set(re.findall(r"[a-z]+", phrase.lower()))
+        if not words & kind_words:
+            continue
+        qualifiers = words - kind_words - _FILLER
+        if not qualifiers or qualifiers & set(target.lower().split("_")):
+            continue
+        best = max(candidates, key=lambda c: len(qualifiers & set(c.lower().split("_"))), default="")
+        if best and qualifiers & set(best.lower().split("_")):
+            return best
+    return ""
+
+
 def fill_from_labels(rows, structure, label_columns: Optional[dict], pairs=()) -> List[Flag]:
     """Write each label quantity no column of its row holds into the pack's column for its kind (module text)."""
     if not label_columns:
@@ -201,6 +258,13 @@ def fill_from_labels(rows, structure, label_columns: Optional[dict], pairs=()) -
                 continue
             value = _in_column_unit(q, target)
             if value is None:
+                continue
+            # already recorded under another column of its kind (an accepted new variable, a module's column the
+            # condition columns don't include): not written twice (tingle1991's peak pressure, 2026-12-02)
+            if any(_agrees(v, w) for c in _columns_of(record, q) if c != target
+                   for v, w in [(_number(record.get(c)), _in_column_unit(q, c))] if v is not None and w is not None):
+                continue
+            if _named_otherwise(q, target, _set_description(r, structure), record):
                 continue
             set_row_value(r, target, round(value, 6), CellSource(
                 origin="row label", source=f"the row plan's label '{label}'", confidence="medium"))

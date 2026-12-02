@@ -24,3 +24,20 @@ states it, except
   already in peak_shock_pressure_bar (a new variable the comparison columns don't include). Wrong.
 - **matreux2024** (drafted pack): '2AO (51 °C)' -> initial_temperature_C 51 beside temperature_gradient_C 15 (a heat-flow
   chamber); whether 51 °C is the chamber's warm side or a mean wasn't checked against the paper.
+
+## The fix (0.6.45) and matreux2024
+
+`fill_from_labels` no longer writes a label's quantity into the label column when (1) another column of its kind in the
+row already holds it (in that column's unit), or (2) the row plan's description of the set names it as another column
+of that kind in the row or the app's built-in modules (`_named_otherwise`: 'shock pressure' -> peak_shock_pressure_bar).
+`check_rules.py` on the saved runs: of 467 label values in initial_ columns, only tingle1991's 6 change; 461 kept.
+tingle1991 rebuilt from its answers with an empty registry: no initial_pressure_bar from the labels.
+
+Not built: a stricter rule (skip any quantity the description qualifies) would drop correct values -- faisal2005's
+'reaction temperature' (125), sakata2014's 'acidic / basic' pH (57), chung1971's 'counter cation' pH (6).
+
+matreux2024: wrong column. Extended Data Table 1 gives Soret coefficients and "Temperature of the mass centre ... for
+each group of molecules" (51, 40, 34, 31 °C): the mean temperature of each species' distribution in the chamber's
+gradient, at which its Soret coefficient applies -- not a starting temperature (the chamber: 25 °C cold, 40 °C warm
+side). The row plan says so ('mass-centre temperature 51 °C'); no column of the app's names it, so rule (2) doesn't
+apply. A column for it in the heat_flow_chamber module would route it there.

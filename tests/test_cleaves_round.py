@@ -636,6 +636,46 @@ def test_row_labels_checked_and_filled_for_every_kind_of_quantity():
     assert fill_from_labels([other], plan, m.label_columns) == [] and label_mismatches([other], plan) == []
 
 
+
+def test_a_label_quantity_recorded_elsewhere_isnt_written_again():
+    """tingle1991 (2026-12-02): 'Shot 40-818, 20.0 GPa' is the shot's PEAK pressure, not its starting pressure. A label's
+    quantity isn't written into the label column when another column of its kind already holds it, or when the row
+    plan's description of the set names it as another column of that kind ('shock pressure' -> peak_shock_pressure_bar,
+    from the app's modules); a description naming the label column itself, or naming nothing, still fills."""
+    from parameter_extractor.calculators.label_values import fill_from_labels
+    from parameter_extractor.ingestion.flatten_to_template import row_to_template_dict, set_row_value
+    from parameter_extractor.schemas.row_schema import ExtractedRow
+    from parameter_extractor.schemas.structure_plan import StructurePlan
+    packs.activate("prebiotic_chemistry")
+    m = packs.current().manifest
+
+    def plan(varies, labels):
+        return StructurePlan.model_validate({"paper_id": "p", "n_rows": len(labels), "experiment_sets": [{
+            "set_label": "Murchison I", "set_type": "Independent", "varies": varies, "src": "Table 1",
+            "samples": [{"sample_label": x} for x in labels]}]})
+    base = dict(set_type="Independent", paper_title="t", authors=[], year_published=1991, journal_published="j",
+                experiment_type="Impact", solution_type="Dry")
+
+    def rows(n):
+        return [ExtractedRow(full_id=f"00100100{k}", set_id="001001", sample_id=f"00{k}", entry_number=k, **base)
+                for k in range(1, n + 1)]
+    shots = ["Shot 40-818, 20.0 GPa", "Shot 20-1044, 19.0 GPa"]
+    r = rows(2)
+    assert fill_from_labels(r, plan("shock pressure; starting material I", shots), m.label_columns,
+                            m.column_pairs) == []
+    assert all("initial_pressure_bar" not in row_to_template_dict(x) or row_to_template_dict(x)["initial_pressure_bar"]
+               in (None, "") for x in r)
+    r = rows(2)
+    set_row_value(r[0], "peak_shock_pressure_bar", 200000.0)       # already recorded (an accepted new variable)
+    fill_from_labels(r, plan("starting material I", shots), m.label_columns, m.column_pairs)
+    assert row_to_template_dict(r[0]).get("initial_pressure_bar") in (None, "")
+    assert row_to_template_dict(r[1])["initial_pressure_bar"] == 190000.0     # nothing says otherwise: filled
+    r = rows(1)
+    fill_from_labels(r, plan("initial pressure; reaction temperature", ["2400 psi, 150 C"]), m.label_columns,
+                     m.column_pairs)
+    got = row_to_template_dict(r[0])
+    assert abs(got["initial_pressure_bar"] - 165.47) < 0.01 and got["initial_temperature_C"] == 150.0
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
