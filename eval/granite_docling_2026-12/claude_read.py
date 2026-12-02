@@ -9,9 +9,10 @@ PROMPT = ("Write out every table on this page image, and nothing else. Start eac
           "caption. Then one line per table row, header rows included, cells separated by ' | ', an empty cell left "
           "empty. Write every number exactly as printed: signs, decimals, powers of ten as 3x10^-4, an uncertainty "
           "printed above and below a value as 1.23^{+0.04}_{-0.05}, a +/- uncertainty as 1.23 ± 0.04. No other text.")
+CAP = 8000
 def request(page, model):
     img = base64.b64encode((PILOT / "pages" / f"{page}.png").read_bytes()).decode()
-    return {"custom_id": f"{model}__{page}", "params": {"model": MODELS[model], "max_tokens": 8000, "messages": [
+    return {"custom_id": f"{model}__{page}", "params": {"model": MODELS[model], "max_tokens": CAP, "messages": [
         {"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": img}},
                                      {"type": "text", "text": PROMPT}]}]}}
 def to_dclg(text):
@@ -26,6 +27,13 @@ def to_dclg(text):
     return "<doclang>" + "".join(out) + "</doclang>"
 PRICE = {"sonnet": (2.0, 10.0), "haiku": (0.5, 2.5)}       # $ per M tokens; batch is half
 if __name__ == "__main__":
+    if "--teng" in sys.argv:          # second try of the four teng2023 requests cut at 8,000 (README): a larger cap only
+        PAGES, CAP = ["Teng2023_p5_up", "Teng2023_p9_up"], 32000
+        for m in MODELS:
+            d, keep = PILOT / "out" / f"claude_{m}", PILOT / "out" / f"claude_{m}_cut8000"; keep.mkdir(exist_ok=True)
+            for p in PAGES:
+                for ext in (".txt", ".dclg", ".json"):
+                    if (d / (p + ext)).exists(): (d / (p + ext)).rename(keep / (p + ext))
     reqs = [request(p, m) for m in MODELS for p in PAGES]
     if "--dry" in sys.argv:
         print(len(reqs), "requests", sum(len(json.dumps(r)) for r in reqs) // 1000, "KB"); sys.exit()

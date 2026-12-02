@@ -86,3 +86,25 @@ Text recognition: words grouped into rows by height on the whole page. It reads 
 are stacked above and below a value (teng2023 Table 3) or where two blocks sit side by side (Eder1994): a limit of the grouping, as
 the app uses it only to box single values. Seconds a page: 0.2-0.8 (Granite 2B 16-196, 500M 4-52; Claude in batch).
 Outputs in `../granite_docling_pilot/out/claude_sonnet`, `claude_haiku`, `vision_ocr`.
+
+### teng2023 again, cap 32,000 (Mickey approved, about $0.20, at most $0.40)
+
+`claude_read.py --teng`: the same four requests, only the output cap raised; the cut outputs kept in `claude_*_cut8000`. Scored the
+same way; the table above updated with the new numbers.
+
+Result ($0.117, 164 s; all four ended normally, 5,151-11,956 output tokens). Numbers in the right row and order, the three pages
+whose trusted values don't come from Claude (1,835 numbers):
+
+| page | numbers | Sonnet 5.5 | Haiku 5.5 | Granite 2B | Granite 500M | text recognition |
+|---|---|---|---|---|---|---|
+| faisal2005 | 385 | 385 | 385 | 385 | 383 | 381 |
+| teng2023 Table 1 | 659 | 657 | 656 | 652 | 526 | 456 |
+| teng2023 Table 3 | 791 | 790 | 784 | 776 | 665 | 244 |
+| **total** | 1,835 | **1,832 (99.8%)** | **1,825 (99.5%)** | **1,813 (98.8%)** | 1,574 (85.8%) | 1,081 (58.9%) |
+| seconds a page | | batch | batch | 99-196 | 27-52 | 0.4 |
+| cost a page | | about $0.03 | about $0.01 | free (local) | free | free |
+
+Sonnet's three misses are single digits of an uncertainty (0.25 -> 0.35, 0.10 -> 0.09, 0.018 -> 0.010); Haiku's ten likewise, one
+a value (1.57 -> 1.7). Every reader here got the whole page and nothing else -- not how the app reads tables (paper text plus
+table images, then checked against the text layer / arXiv). Three pages, one run each. Claude's whole cost for this comparison
+$0.351 ($0.234 + $0.117).
