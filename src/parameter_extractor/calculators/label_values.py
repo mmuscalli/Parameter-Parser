@@ -235,7 +235,7 @@ def _named_otherwise(q: LabelQuantity, target: str, described: str, record: dict
         words = set(re.findall(r"[a-z]+", phrase.lower()))
         if not words & kind_words:
             continue
-        qualifiers = words - kind_words - _FILLER
+        qualifiers = {w for w in words - kind_words - _FILLER if len(w) > 1}     # not a unit's letter ('°C')
         if not qualifiers or qualifiers & set(target.lower().split("_")):
             continue
         best = max(candidates, key=lambda c: len(qualifiers & set(c.lower().split("_"))), default="")

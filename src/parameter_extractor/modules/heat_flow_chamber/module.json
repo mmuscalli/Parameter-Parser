@@ -2,7 +2,7 @@
   "id": "heat_flow_chamber",
   "label": "Thermal gradient and gas-water interface chambers",
   "description": "Records the geometry, gradient and flow settings of microfluidic chambers with a thermal gradient or gas-water interface, and their accumulation results. Applies to thermophoresis, heat-flow and evaporation-interface studies of prebiotic accumulation.",
-  "covers": "Warm and cold side temperatures, temperature difference, chamber thickness, liquid and gas flow rates, flow velocity, accumulation factor and Soret coefficient.",
+  "covers": "Warm and cold side temperatures, temperature difference, chamber thickness, liquid and gas flow rates, flow velocity, accumulation factor, Soret coefficient and the mass-centre temperature it applies to.",
   "version": 1,
   "evidence": {
     "words": [
@@ -36,6 +36,7 @@
         "gas_flow_rate_mL_min",
         "flow_velocity",
         "accumulation_factor_fold",
+        "mass_centre_temperature_C",
         "soret_coefficient"
       ]
     }

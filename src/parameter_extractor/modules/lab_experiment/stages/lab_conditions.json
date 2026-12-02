@@ -92,7 +92,7 @@
       "column": "initial_temperature_C",
       "unit": "°C",
       "uncertainties": true,
-      "description": "reaction temperature (at the start)."
+      "description": "reaction temperature (at the start): the temperature the experiment is run or heated at. Not another temperature the paper reports -- a quench, cooling-bath or storage temperature, an analysis or column temperature, a shock, melting or homogenization temperature, or the temperature at one place in a gradient (a warm or cold side, a mass-centre temperature): those go in their own column, else in `other`."
     },
     {
       "column": "sampled_temperature_C",
