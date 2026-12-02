@@ -44,3 +44,33 @@ older cleaves2008 run, R3 on none (the Sonnet check: 0 wrong-kind values either 
 
 A: about $0.07-0.21 a paper run (`--estimate-only`), 9 runs = $0.63-1.89. R3: 9 conditions requests on short cached
 papers, about $0.01-0.02 each. **About $0.80-2.05, most likely about $1.20.** R1 / R2 are free.
+
+## Result ($0.777: A $0.52, R3 $0.257)
+
+| | S1 (3 runs) | S2 (3 runs) | S3 (3 runs) |
+|---|---|---|---|
+| A, as run (0.6.47) | 68/68 found, 0 wrong-kind, every run | 72/72, 0, every run | 2 runs 15/15, 0; **1 run 12/15 with 9 wrong-kind values** |
+| A rebuilt with 0.6.48 (below) | same | same | 15/15 in all 3; that run keeps 3 wrong-kind (sampled_temperature_C = peak shock temperature, the step's own answer) |
+| R1 off (0.6.45) | no change | no change | no change |
+| R2 off (0.6.47) | no change | no change | no change |
+| R3 old description | 68/68, 0 | 72/72, 0 | 15/15, 0 in all 3 |
+
+(S3's one "extra" value in every run is the unshocked control's 'n.d.' written as 0 -- the app's convention; the truth left
+it out.)
+
+**By the criterion set beforehand, the synthetic set caught 0 of 3 fixes** -- not because the papers lack the traps, but
+because the model didn't make the mistakes the fixes guard against: S2's 18 temperatures were given every time, S3's
+starting pressure was given (1 bar), so neither label rule had anything to do; and the old and new descriptions both
+kept quench, column and storage temperatures out on these papers (as on the real ones).
+
+**What it did catch: a bug in 0.6.47 itself.** In S3's third run the row plan labelled the shots 'Shot 801 (12.0 GPa,
+640 K)'; the conditions step correctly gave 25 C and 1 bar for every row; 0.6.47's rule saw one value on every row while
+the labels differed and replaced the right values with the peak temperature and pressure. The saved real runs hadn't
+shown it (check_uniform.py found only correct cases). Fixed in 0.6.48: the value must BE one of the labels' values (a
+set's first row copied down -- every real case), and a quantity the plan's description names as another column is left
+alone ('/' now separates the description's phrases). The four real cases are still corrected; tests extended.
+
+Reading: synthetic papers exercise the app's rules together in ways the saved runs don't, and caught a real regression
+on the first try. As a check of model-facing changes they are as limited as real papers: the model's slips are rare,
+so 3 runs show little. Their stronger use is the other half: we can also write the ANSWERS (a step's typical mistakes:
+one value for the paper, a peak pressure as the starting one) and replay them -- deterministic, free, ours to ship.

@@ -714,6 +714,20 @@ def test_one_value_for_rows_whose_labels_differ_is_replaced():
     r = rows([50.0, 95.0, 120.0])                    # read row by row (one disagrees): left for the mismatch flag
     assert fill_from_labels(r, plan, m.label_columns, m.column_pairs) == []
     assert row_to_template_dict(r[1])["initial_temperature_C"] == 95.0
+    # synthetic S3 (2026-12-02): a value no label gives is a condition the rows share (capsules at 25 C; the shots
+    # labelled with their PEAK temperature) -- not replaced
+    r = rows([25.0, 25.0, 25.0])
+    assert fill_from_labels(r, plan, m.label_columns, m.column_pairs) == []
+    assert [row_to_template_dict(x)["initial_temperature_C"] for x in r] == [25.0, 25.0, 25.0]
+    shots = StructurePlan.model_validate({"paper_id": "p", "n_rows": 2, "experiment_sets": [{
+        "set_label": "Shock experiments", "set_type": "Independent", "src": "Table 1",
+        "varies": "shot velocity / peak pressure / peak temperature",
+        "samples": [{"sample_label": "Shot 801 (12.0 GPa, 640 K)"}, {"sample_label": "Shot 802 (19.5 GPa, 910 K)"}]}]})
+    r = rows([25.0, 25.0, 25.0])[:2]
+    for x in r:
+        set_row_value(x, "initial_pressure_bar", 1.0)
+    fill_from_labels(r, shots, m.label_columns, m.column_pairs)
+    assert [row_to_template_dict(x)["initial_pressure_bar"] for x in r] == [1.0, 1.0]
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
