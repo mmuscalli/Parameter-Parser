@@ -2403,7 +2403,9 @@ class MainWindow(QMainWindow):
             quote += f"<p><b>Model's note</b><br>{html.escape(flag.model_note)}</p>"
         where = ", ".join(x for x in (flag.source or "", f"page {flag.page}" if flag.page else "") if x)
         source = f"<p><b>Where</b><br>{html.escape(where)}</p>" if where else ""
-        self.flag_details.setHtml(f"<p>{html.escape(flag.message)}</p>{quote}{source}")
+        from parameter_extractor.gui.flagged_values import details_style, flag_message_html
+        muted = self.palette().color(self.palette().ColorRole.PlaceholderText).name()
+        self.flag_details.setHtml(details_style(muted) + flag_message_html(flag.message) + quote + source)
 
     @staticmethod
     def _image_html(path: str, max_width: int = 900) -> str:
