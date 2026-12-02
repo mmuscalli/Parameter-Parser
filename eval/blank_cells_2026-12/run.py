@@ -67,6 +67,15 @@ if __name__ == "__main__":
     key = "x" if DRY else subprocess.run(["security", "find-generic-password", "-s", "parameter-extractor", "-a",
                                           "anthropic-api-key", "-w"], capture_output=True, text=True).stdout.strip()
     assert key, "no key (the keychain prompt wasn't allowed)"
+    if "--eder30" in sys.argv:                                     # the larger Eder1994 test (README, second part)
+        # base_10 was made by the first try (its guard priced every request like the first, which writes the cache;
+        # the rest read it, about 0.4 of the price): the other 59 here
+        go({"Eder1994": [("base_11", False)]}, key)
+        if not DRY:
+            print("first request $%.4f; 58 more about $%.2f" % (COSTS[0], COSTS[0] * 0.4 * 58), flush=True)
+            if COSTS[0] * (1 + 0.4 * 58) > 0.20: sys.exit("over the approved amount at this price: stopped")
+        go({"Eder1994": [(f"base_{i}", False) for i in range(12, 40)] + [(f"rule_{i}", True) for i in range(10, 40)]}, key)
+        print("total $%.4f over %d requests" % (sum(COSTS), len(COSTS))); sys.exit()
     go({"Eder1994": [("base_0", False)]}, key)                    # one request first, to see the cost
     n = 19 + 2 * len(OTHERS)
     if not DRY:

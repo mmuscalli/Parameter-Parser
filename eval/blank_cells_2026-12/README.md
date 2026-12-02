@@ -30,3 +30,23 @@ Other papers, one plan each way: 8 of 15 have the same sets and rows; 7 differ. 
 
 The plan differences weren't each read through, because one plan a side can't separate the rule from Haiku's variation; none of them is
 evidence for or against it. A larger test of Eder1994 (30 plans a side, about $0.11) would settle that part.
+
+## Second part: Eder1994, 30 more plans a side (2026-12-01, written before the run)
+
+Approved: about $0.11 (Mickey, 2026-12-01). `run.py --eder30`: 30 new plans with and 30 without the rule, same set-up; stops if the
+first request priced the 60 over $0.20. Judged on the 30 new a side (the first 10 a side reported beside them): the rule is worth
+trying on Sonnet if the plain prompt leaves at least 6 of 30 plans wrong, the rule at most 1 of 30, and Fisher's two-sided p < 0.05.
+
+### Result ($0.076, 60 requests)
+
+The first try's cost guard priced every request like the first, which writes the paper to the cache ($0.0037; the others read it,
+about $0.0013): it stopped after one plan (`base_10`, kept). The guard was corrected and the other 59 run.
+
+| Eder1994 plans with a wrong set | without the rule | with the rule |
+|---|---|---|
+| 30 new a side | 7 of 30 | 6 of 30 |
+| all 40 a side | 9 of 40 | 6 of 40 |
+
+Fisher two-sided p = 1.0 (30 new), 0.57 (40). Every wrong plan is the same set: Ca2+ 2.50 M / 87 C read as Ba2+ (five rule plans), or
+left without a cation ("cation unlabelled in right block", rule_21). All 80 plans have 42 rows. **The rule doesn't stop the mistake
+on Haiku: not adopted, not tried on Sonnet.** The first 10 a side (2 vs 0) were chance. Haiku makes it in about a fifth of plans.
