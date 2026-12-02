@@ -154,6 +154,33 @@ def test_flag_text_is_laid_out():
     assert printed_form(["range"]) == (None, ["range"])
 
 
+def test_values_the_app_wrote_say_how():
+    """A value the app wrote shows how (Mickey, 2026-12-02): a row label's quantity, a formula and its inputs, a sum and
+    its parts; source_notes as fields; a derived_value flag titled by what it did; a formula's flag on the column it
+    calculates, not its inputs."""
+    from types import SimpleNamespace as NS
+    from parameter_extractor import flag_targets as ft
+    from parameter_extractor.gui.flagged_values import flag_title, how_made, source_note_rows
+    label = how_made("row label", "the row plan's label '100 C, 20 min'")
+    assert label[0] == "taken from the row's label by the app" and "100 C, 20 min" in label[1][0][1]
+    formula = how_made("calculated", "formula is_last = d == series_max(d) with d = 0.3333, e = 2")
+    assert formula[1] == [("Formula", "is_last = d == series_max(d)"), ("Inputs", "d = 0.3333<br>e = 2")]
+    total = how_made("calculated", "sum of the reported peptide yields: Gly-Gly 0.5 + (Gly)3 0.1 (also detected "
+                                   "without an amount, not counted: (Gly)4)")
+    assert total[1][0] == ("Added", "Gly-Gly 0.5<br>(Gly)3 0.1") and total[1][1][0] == "Not counted"
+    assert how_made("chemistry", "Table 1") is None
+    assert source_note_rows("set: glycine 3e-4 M or 1e-9 M; temperature 25 C or 300 C; sample source: ") == \
+        [("Set", "glycine 3e-4 M or 1e-9 M<br>temperature 25 C or 300 C")]
+    assert source_note_rows("digitized from Fig. 2, point 2; Log % yield")[0][0] == "Source"
+    assert flag_title(NS(kind="derived_value", message="4 value(s) taken from the rows' own labels in the row plan "
+                                                       "(set 001): ...")) == "Taken from the row's label"
+    assert flag_title(NS(kind="derived_value", message="something else")) == "Calculated by the app"
+    index = ft.Index([], ["full_id", "is_last_sample", "duration_hr"])
+    flag = NS(message="is_last_sample calculated for 29 row(s) by the research area's formula is_last_sample = "
+                      "duration_hr == series_max(duration_hr) (1 for the last time point).")
+    assert ft._columns(flag, index) == ["is_last_sample"]
+
+
 def test_values_are_located_on_table_images():
     """table_locate (Mickey, 2026-11-12): a cell's value boxed on its table image, from the PDF's text layer -- the
     value itself ('5.6' printed '5.60'), else the numbers of its quote where they occur together (eder1994 Table 2:

@@ -105,6 +105,25 @@ def kind_label(kind: str) -> str:
     return KIND_LABELS.get(kind, (kind or "flag").replace("_", " ").capitalize())
 
 
+# "Calculated by the app" covers several things the app does to values (Mickey, 2026-12-02: a temperature from a row's
+# label read as calculated); the flag's own words say which -- its title in this window
+_DERIVED_TITLES = [("taken from the rows' own labels", "Taken from the row's label"),
+                   ("by the research area's formula", "Calculated by a formula"),
+                   ("as the sum of", "Calculated as a sum"),
+                   ("moved to calculated_ columns", "Moved to a calculated_ column"),
+                   ("reports as not detected", "Not detected, written as 0"),
+                   ("detected without an amount", "Detected, no amount given")]
+
+
+def flag_title(flag) -> str:
+    if getattr(flag, "kind", "") == "derived_value":
+        message = (flag.message or "").split("\n")[0]
+        for words, title in _DERIVED_TITLES:
+            if words in message:
+                return title
+    return kind_label(getattr(flag, "kind", ""))
+
+
 def _table(rows) -> str:
     return "<table>" + "".join(f"<tr><td class='k'>{k}</td><td>{v}</td></tr>" for k, v in rows) + "</table>"
 
@@ -269,6 +288,63 @@ def source_parts(source: str) -> Tuple[str, List[str]]:
     return _NOTE.sub("", source or "").strip(), _NOTE.findall(source or "")
 
 
+def _lines(items) -> str:
+    return "<br>".join(escape(i.strip()) for i in items if i.strip())
+
+
+def how_made(origin: str, where: str):
+    """(what the app did, [(label, html)]) for a value the app wrote rather than read from the paper -- a row label's
+    quantity, the row plan's, a calculation (formula, sum); None for a value a step read (Mickey, 2026-12-02: these
+    showed only 'Value' and a 'Where' that was really a recipe)."""
+    origin = (origin or "").split(" -- ")[0].strip()
+    if origin == "row label":
+        label = re.search(r"label '(.*)'$", where)
+        return ("taken from the row's label by the app",
+                [("From", "the row's label in the row plan" + (f": <i>{escape(label.group(1))}</i>" if label else "")),
+                 ("Why", "No step gave this value for the row, so the app read it from the row's label (the row "
+                         "plan writes each row's label from the paper). Check that the label's value is the one "
+                         "this column means.")])
+    if origin in ("structure", "set structure"):
+        return ("from the row plan",
+                [("From", "the row plan, which divides the paper's data into sets and rows"
+                  + (f": {escape(where)}" if where else ""))])
+    if origin != "calculated":
+        return None
+    m = re.match(r"formula (.+?)(?: with (.+))?$", where)
+    if m:
+        inputs = re.split(r", (?=[\w%()\-.+]+ = )", m.group(2) or "")
+        return "calculated by the app", [("Formula", escape(m.group(1)))] + \
+            ([("Inputs", _lines(inputs))] if m.group(2) else [])
+    m = re.match(r"(sum of [^:]+): (.+?)(?: \(also detected without an amount, not counted: (.+)\))?$", where)
+    if m:
+        return f"calculated by the app: the {m.group(1)}", [("Added", _lines(m.group(2).split(" + ")))] + \
+            ([("Not counted", escape(m.group(3)) + " (detected, no amount given)")] if m.group(3) else [])
+    return "calculated by the app", ([("How", escape(where))] if where else [])
+
+
+def _yes_no(column: str, value: str) -> str:
+    """A 0 / 1 column's value in words beside it."""
+    if column.startswith(("is_", "has_")) and value in ("1", "1.0", "0", "0.0"):
+        return f" <span class='how'>({'yes' if value.startswith('1') else 'no'})</span>"
+    return ""
+
+
+def source_note_rows(text: str) -> List[Tuple[str, str]]:
+    """A row's source_notes as fields ('set: ...; sample source: ...; digitized from Fig. 2 ...'), empty ones left
+    out (Mickey, 2026-12-02: one block of text)."""
+    fields: List[List[str]] = []
+    for item in _top_level_items(text):
+        m = re.match(r"^([A-Za-z][A-Za-z ]{0,24}):\s*(.*)$", item)
+        if m:
+            fields.append([m.group(1).capitalize(), m.group(2).strip()])
+        elif fields:                                  # no label of its own: the field before it goes on
+            fields[-1][1] += ("\n" if fields[-1][1] else "") + item.strip()
+        else:
+            fields.append(["Source", item.strip()])
+    rows = [(escape(k), escape(v).replace("\n", "<br>")) for k, v in fields if v.strip()]
+    return rows or [("Value", escape(text))]
+
+
 def _sci(text: str) -> str:
     """Escaped, '7e-14' as 7×10⁻¹⁴ (as the paper prints it)."""
     return re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)e([-+]?)0*(\d+)\b",
@@ -365,6 +441,8 @@ def _one_value(flag, cells, values) -> bool:
     every set): checked once, not on every row. Flags that question each value on its own stay on their cells."""
     if flag.kind in ft.PER_VALUE or len({col for _fid, col in cells}) != 1:
         return False
+    if " calculated for " in (flag.message or "").split("\n")[0]:
+        return False                    # worked out row by row: equal results are still each row's own value
     rows = {fid for fid, _col in cells}
     found = {values.get(cell, "") for cell in cells}
     return len(rows) >= 2 and len(found) == 1 and "" not in found
@@ -674,7 +752,7 @@ class FlaggedValuesWindow(QDialog):
         self.flag_list.clear()
         for flag, key in (self.cell_flags.get(cell, []) if cell else []):
             merged = _split_merged(flag.message or "")[1]
-            item = QListWidgetItem(kind_label(flag.kind) + (f"  (also: {', '.join(kind_label(k) for k, _m in merged)})"
+            item = QListWidgetItem(flag_title(flag) + (f"  (also: {', '.join(kind_label(k) for k, _m in merged)})"
                                                             if merged else ""))
             item.setToolTip(flag.message.splitlines()[0][:400])
             item.setData(Qt.ItemDataRole.UserRole, (flag, key))
@@ -743,7 +821,9 @@ class FlaggedValuesWindow(QDialog):
         parts, hidden = [], 0
         text, left = (main, 0) if self._whole_flag or not cell else _about(main, *hints)
         hidden = max(hidden, left)
-        parts.append(f"<h3>{escape(kind_label(flag.kind))}</h3>{flag_body_html(text)}")
+        # the inputs are shown with the value here: the main table's 'Hover a value ...' doesn't apply
+        text = re.sub(r"\s*Hover a value to see [^.]*\.", "", text)
+        parts.append(f"<h3>{escape(flag_title(flag))}</h3>{flag_body_html(text)}")
         # the flag's quote and location: shown when they add something -- not when they are this value's own (shown
         # above), and another value's only with the whole flag
         quote = flag.quote or flag.table_image_quote or flag.unverified_quote or ""
@@ -802,13 +882,23 @@ class FlaggedValuesWindow(QDialog):
         place = escape(cell[0]) + (f" &nbsp;·&nbsp; set {escape(row.get('set_id', '')[-3:])}, sample "
                                    f"{escape(row.get('sample_id', '')[-3:])}" if row.get("set_id") else "")
         html = (f"<h3>This value</h3><p><b>{escape(cell[1])}</b><br><span class='how'>row {place}</span></p>")
-        if printed and value:
+        made = how_made(o.get("origin", ""), where_text)
+        if cell[1] == LAST_COLUMN and value:
+            return html + _table(source_note_rows(value))
+        if made and value:
             card = self._card()
             html += (f"<table width='100%' cellspacing='0' cellpadding='8' style='margin: 4px 0 8px 0'><tr>"
-                     f"<td width='50%' bgcolor='{card}'><span class='lab'>IN THE PAPER</span><br>"
+                     f"<td bgcolor='{card}' style='padding: 8px 10px'><span class='lab'>IN THE DATASET</span><br>{shown}"
+                     f"{_yes_no(cell[1], value)}<br><span class='how'>{escape(made[0])}</span></td></tr></table>")
+            rows = made[1]
+            where_text = ""
+        elif printed and value:
+            card = self._card()
+            html += (f"<table width='100%' cellspacing='0' cellpadding='8' style='margin: 4px 0 8px 0'><tr>"
+                     f"<td width='50%' bgcolor='{card}' style='padding: 8px 10px'><span class='lab'>IN THE PAPER</span><br>"
                      f"<span class='big'>{_sci(printed[0])}</span><br><span class='how'>as printed</span></td>"
                      f"<td width='10' style='padding: 0'></td>"
-                     f"<td width='50%' bgcolor='{card}'><span class='lab'>IN THE DATASET</span><br>{shown}<br>"
+                     f"<td width='50%' bgcolor='{card}' style='padding: 8px 10px'><span class='lab'>IN THE DATASET</span><br>{shown}<br>"
                      f"<span class='how'>{escape(printed[1])} by the app</span></td></tr></table>")
             rows = []
         else:

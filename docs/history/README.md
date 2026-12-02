@@ -234,3 +234,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Impossible concentrations flagged; the reference re-scored; Granite for local models (2026-12-01, Mickey; 2026-12.md)
 - Row-plan rule for blank cells tested on Haiku; plan for table grids with local models (2026-12-01, Mickey; 2026-12.md)
 - 0.6.43 -- the Flagged values window: flag text laid out, the paper's value beside the dataset's, a lighter layout (2026-12-02, Mickey; 2026-12.md)
+- 0.6.44 -- Flagged values: what the app wrote says how; formula flags on their own column; source notes as fields (2026-12-02, Mickey; 2026-12.md)

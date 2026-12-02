@@ -119,8 +119,18 @@ class Index:
         return [fid for (fid, col), v in self.values.items() if col == column and v != ""]
 
 
+# a message that opens with the columns it is about ('is_last_sample calculated for 29 row(s) by the formula
+# is_last_sample = duration_hr == ...', 'a, b filled into 22 row(s)'): those columns only, not the inputs it names
+# after them (Mickey, 2026-12-02: duration_hr carried is_last_sample's flag)
+_SUBJECT = re.compile(r"^([\w%()\-.+]+(?:, [\w%()\-.+]+)*) (?:calculated for|filled into) ")
+
+
 def _columns(flag, index: Index) -> List[str]:
     text = flag.message or ""
+    m = _SUBJECT.match(text)
+    subject = [c for c in m.group(1).split(", ") if c in index.columns] if m else []
+    if subject:
+        return subject
     named = [c for c in index.columns if re.search(rf"(?<![A-Za-z0-9_]){re.escape(c)}(?![A-Za-z0-9_])", text)]
     if named:
         return named
