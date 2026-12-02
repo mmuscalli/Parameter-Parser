@@ -11,6 +11,7 @@ interface can't drift apart in behaviour.
     parameter-extract --self-check [--pdf paper.pdf]             # check the installation (free)
     parameter-extract --resume RUN_OR_QUEUE_FOLDER               # a stopped run: only the missing steps asked
     parameter-extract --rebuild RUN_OR_QUEUE_FOLDER              # the dataset again from saved answers (free)
+    parameter-extract --check-pack RUN_OR_QUEUE_FOLDER [...]     # a data pack change checked on your runs (free)
 
 New variables (no column yet) are left out of the CSV from the command line --
 the desktop app's review screen is where they're accepted. Variables accepted
@@ -222,7 +223,22 @@ def main() -> int:
                         help="Install the data pack in a .rummagedpack file and exit (under a new id when its own is "
                              "taken; --import-as ID chooses one)")
     parser.add_argument("--import-as", metavar="ID", default=None, help="The id for --import-pack")
+    # checking a data pack's rules on the user's own runs (pack_check.py; Mickey, 2026-12-02)
+    parser.add_argument("--check-pack", nargs="+", type=Path, metavar="FOLDER", default=None,
+                        help="Rebuild these runs (or queues) from their saved answers with the data pack as it is now: "
+                             "what changed, which of your corrections the app now finds, and which values are "
+                             "repaired, flagged or missed when a step leaves them out or gives one value for every "
+                             "row. Free; nothing is written into the runs. Then exit")
+    parser.add_argument("--no-planted", action="store_true", help="With --check-pack: only what the change did")
+    parser.add_argument("--plant-limit", type=int, default=8, metavar="N",
+                        help="With --check-pack: columns a run's planted mistakes are tried in (default 8)")
     args = parser.parse_args()
+    if args.check_pack:
+        from parameter_extractor import pack_check
+        report = pack_check.check_runs(args.check_pack, plant=not args.no_planted, limit=args.plant_limit,
+                                       progress=lambda m: print(m, file=sys.stderr))
+        print(pack_check.report_text(report))
+        return 0 if all(not c.error for c in report.changes) else 1
     from parameter_extractor import packs
     from parameter_extractor.stages.optional import toggleable_stages
     if args.export_pack or args.import_pack:

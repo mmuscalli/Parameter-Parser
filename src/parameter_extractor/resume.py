@@ -175,6 +175,10 @@ def config_for(old: Path, base: RunConfig, rebuild: bool = False, turn_on: Seque
             setattr(config, name, True)
     if rebuild:
         config.batch_mode = False                      # nothing is sent: no batches to wait for
+        # the paper from the source the earlier run read: one read from its PDF isn't looked up on arXiv again
+        # (2026-12-02: a Cleaves2008 rebuild spent 290 of 299 s on a DOI lookup it had already found wanting)
+        if not (_read(Path(old) / "source.json").get("arxiv") or {}):
+            config.prefer_arxiv = False
     return config
 
 

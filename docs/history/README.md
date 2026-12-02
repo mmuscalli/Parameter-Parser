@@ -242,3 +242,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - 0.6.47 -- one value on every row of a set whose labels differ is replaced by the labels' (2026-12-02, Mickey; 2026-12.md)
 - Synthetic trap papers tested; 0.6.48 -- 0.6.47's rule narrowed (2026-12-02, Mickey; 2026-12.md)
 - 0.6.49 -- synthetic answers: planted step mistakes replayed as tests (2026-12-02, Mickey; 2026-12.md)
+- 0.6.50 -- checking a data pack on the user's own runs, part 1: engine and command line (2026-12-02, Mickey; 2026-12.md)
