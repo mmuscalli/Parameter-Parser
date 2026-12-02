@@ -1,0 +1,27 @@
+{
+  "methods": [
+    {
+      "technique": "HPLC",
+      "name": "HPLC",
+      "set_label": "",
+      "sample_label": "",
+      "settings": [
+        {
+          "setting": "measured",
+          "value": 0.0,
+          "high": 0.0,
+          "unit": "",
+          "text": "diglycine and cyclo(Gly-Gly) yields in recovered solutions",
+          "quote": "The recovered solutions were analysed by HPLC",
+          "source": "Methods, paragraph 1",
+          "confidence": "medium",
+          "note": ""
+        }
+      ],
+      "quote": "The recovered solutions were analysed by HPLC",
+      "source": "Methods, paragraph 1",
+      "confidence": "high"
+    }
+  ],
+  "notes": "Only HPLC is mentioned; no instrument settings are given."
+}

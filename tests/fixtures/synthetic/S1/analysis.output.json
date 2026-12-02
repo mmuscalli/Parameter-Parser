@@ -1,0 +1,71 @@
+{
+  "methods": [
+    {
+      "technique": "RP-HPLC",
+      "name": "reversed-phase HPLC",
+      "set_label": "",
+      "sample_label": "",
+      "settings": [
+        {
+          "setting": "measured",
+          "value": 0.0,
+          "high": 0.0,
+          "unit": "",
+          "text": "glycine recovery and yields of Gly-Gly, Gly-Gly-Gly and cyclo(Gly-Gly)",
+          "quote": "measured the recovery of glycine and the yields of its oligomers",
+          "source": "Abstract; Materials and methods",
+          "confidence": "medium",
+          "note": ""
+        },
+        {
+          "setting": "column",
+          "value": 0.0,
+          "high": 0.0,
+          "unit": "",
+          "text": "C18",
+          "quote": "reversed-phase HPLC on a C18 column held at 40 °C",
+          "source": "1. Materials and methods",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "setting": "column-temperature",
+          "value": 40.0,
+          "high": 0.0,
+          "unit": "°C",
+          "text": "",
+          "quote": "C18 column held at 40 °C",
+          "source": "1. Materials and methods",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "setting": "detector",
+          "value": 0.0,
+          "high": 0.0,
+          "unit": "",
+          "text": "UV",
+          "quote": "with UV detection at 210 nm",
+          "source": "1. Materials and methods",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "setting": "detection-wavelength",
+          "value": 210.0,
+          "high": 0.0,
+          "unit": "nm",
+          "text": "",
+          "quote": "UV detection at 210 nm",
+          "source": "1. Materials and methods",
+          "confidence": "high",
+          "note": ""
+        }
+      ],
+      "quote": "Samples were analysed by reversed-phase HPLC on a C18 column held at 40 °C, with UV detection at 210 nm.",
+      "source": "1. Materials and methods",
+      "confidence": "high"
+    }
+  ],
+  "notes": ""
+}

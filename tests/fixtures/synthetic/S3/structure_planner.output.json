@@ -1,0 +1,47 @@
+{
+  "paper_id": "",
+  "paper_kind": "experimental",
+  "experiment_sets": [
+    {
+      "set_label": "Shock experiments, 0.10 M glycine, 25 C start",
+      "set_type": "Independent",
+      "varying_condition_summary": "shot velocity / peak pressure / peak temperature; control unshocked",
+      "source_table_or_section": "Table 1",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "Shot 801 (12.0 GPa, 640 K)",
+          "duration_hr": null,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Shot 802 (19.5 GPa, 910 K)",
+          "duration_hr": null,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Shot 803 (31.0 GPa, 1260 K)",
+          "duration_hr": null,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Control (unshocked)",
+          "duration_hr": null,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    }
+  ],
+  "total_planned_rows": 4,
+  "excluded_data": [],
+  "notes": "No reaction duration stated, so hr left empty. Shots are independent conditions, not a time series."
+}

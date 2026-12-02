@@ -1,0 +1,16 @@
+{
+ "cache_write_tokens": 0,
+ "cache_read_tokens": 50550,
+ "stage": "flow_reactor",
+ "model": "claude-sonnet-5-5",
+ "elapsed_sec": 86.6,
+ "input_tokens": 981,
+ "output_tokens": 365,
+ "estimated_cost_usd": 0.0053335,
+ "images_attached": [
+  "page-1-table1.jpg",
+  "page-2-table2.jpg"
+ ],
+ "stop_reason": "end_turn",
+ "request_fingerprint": "09010e44e9a2a79f5b0e386a6c9a78d4b2fd2b5e8d279a3616f7b3e8d4e28c26"
+}
