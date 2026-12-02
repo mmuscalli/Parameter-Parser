@@ -1,0 +1,15 @@
+{
+ "cache_write_tokens": 0,
+ "cache_read_tokens": 50539,
+ "stage": "structure_planner",
+ "model": "claude-sonnet-5-5",
+ "elapsed_sec": 73.02,
+ "input_tokens": 99,
+ "output_tokens": 681,
+ "estimated_cost_usd": 0.006030950000000001,
+ "images_attached": [
+  "page-1-table1.jpg"
+ ],
+ "stop_reason": "end_turn",
+ "request_fingerprint": "4b7ab428bd5d098292bd11fd6a36ebb1593200bbdde7ab63f1d7fe01313a160e"
+}

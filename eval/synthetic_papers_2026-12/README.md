@@ -74,3 +74,23 @@ Reading: synthetic papers exercise the app's rules together in ways the saved ru
 on the first try. As a check of model-facing changes they are as limited as real papers: the model's slips are rare,
 so 3 runs show little. Their stronger use is the other half: we can also write the ANSWERS (a step's typical mistakes:
 one value for the paper, a peak pressure as the starting one) and replay them -- deterministic, free, ours to ship.
+
+## Synthetic answers (0.6.49; Mickey: build them)
+
+`tests/test_synthetic_answers.py` with `tests/fixtures/synthetic/` (202 KB, `make_fixtures.py`): one recorded run's
+answers per paper, a mistake planted per case, rebuilt and checked. Cases and the defence each checks: one temperature
+for the whole paper (replace_uniform_values), temperatures left out (fill_from_labels), a quench temperature as the
+reaction temperature (flagged against the labels), starting conditions left out with peak values in the labels
+(the plan's 'peak pressure / peak temperature' naming impact_shock's columns), a peak temperature as the sampled
+temperature (flagged), and S1-S3 as answered against their truth. Checked by turning each defence off: each has a case
+that then fails (0.6.47's first, wider rule fails three).
+
+Built on the way (0.6.49): `_named_otherwise` also matches a built-in module column by the words its step's description
+names it with (before the kind word: 'Peak temperature reached ...' -> shock_temperature_C), never the label column's
+own condition at another time (sampled_ for initial_: faisal2005's 'reaction temperature' had matched sampled_
+temperature_C's description), and generic words (estimated, measured, nominal ...) name nothing. Saved runs: still 409
+of 467 label values kept, the four real uniform cases still corrected (scans updated to 0.6.48's rule).
+
+Open gap (`--gaps`): a salt read from the neighbouring block (CaCl2 rows answered as KCl) isn't noticed -- labels like
+'CaCl2 0.50 M, 225 C' put the compound before its concentration, which label_quantities doesn't read (truman2024).
+S3's truth now counts the control's 'n.d.' written as 0 (the app's convention), changed after the paid run.

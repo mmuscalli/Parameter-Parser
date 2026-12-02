@@ -1,0 +1,38 @@
+{
+  "methods": [
+    {
+      "technique": "HPLC",
+      "name": "HPLC",
+      "set_label": "",
+      "sample_label": "",
+      "settings": [
+        {
+          "setting": "measured",
+          "value": 0.0,
+          "high": 0.0,
+          "unit": "",
+          "text": "linear and cyclic dimer yields (Gly-Gly, Ala-Ala, cyclo(Gly-Gly), cyclo(Ala-Ala))",
+          "quote": "the products were extracted with 1 mL of distilled water and stored at -20 °C until analysis by HPLC",
+          "source": "1. Experimental",
+          "confidence": "medium",
+          "note": ""
+        },
+        {
+          "setting": "sample-preparation",
+          "value": 0.0,
+          "high": 0.0,
+          "unit": "",
+          "text": "products extracted with 1 mL distilled water, stored at -20 °C until analysis",
+          "quote": "the products were extracted with 1 mL of distilled water and stored at -20 °C until analysis by HPLC",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ],
+      "quote": "analysis by HPLC",
+      "source": "1. Experimental",
+      "confidence": "high"
+    }
+  ],
+  "notes": "Paper only states HPLC; no column or instrument details given."
+}

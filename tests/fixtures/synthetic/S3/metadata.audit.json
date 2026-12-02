@@ -1,0 +1,13 @@
+{
+ "cache_write_tokens": 0,
+ "cache_read_tokens": 0,
+ "stage": "metadata",
+ "model": "claude-haiku-5-5",
+ "elapsed_sec": 86.97,
+ "input_tokens": 1788,
+ "output_tokens": 484,
+ "estimated_cost_usd": 0.00021040000000000002,
+ "images_attached": [],
+ "stop_reason": "end_turn",
+ "request_fingerprint": "b20c1470addc1321a0394b449cfedd66ffc1ecf72fe220d37a8f7803987282a2"
+}

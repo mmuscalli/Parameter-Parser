@@ -1,0 +1,143 @@
+{
+  "paper_id": "",
+  "paper_kind": "experimental",
+  "experiment_sets": [
+    {
+      "set_label": "Glycine 0.10 M, temperature series, 24.0 MPa",
+      "set_type": "Independent",
+      "varying_condition_summary": "reactor temperature = 150, 175, 200, 225 C; no added salt",
+      "source_table_or_section": "Table 1",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "T = 150 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "T = 175 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "T = 200 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "T = 225 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    },
+    {
+      "set_label": "NaCl 1.0 M added",
+      "set_type": "Independent",
+      "varying_condition_summary": "salt = NaCl 1.0 M, T = 200 and 225 C",
+      "source_table_or_section": "Table 2",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "NaCl 1.0 M, 200 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "NaCl 1.0 M, 225 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    },
+    {
+      "set_label": "KCl 1.0 M added",
+      "set_type": "Independent",
+      "varying_condition_summary": "salt = KCl 1.0 M, T = 200 and 225 C",
+      "source_table_or_section": "Table 2",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "KCl 1.0 M, 200 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "KCl 1.0 M, 225 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    },
+    {
+      "set_label": "CaCl2 0.50 M added",
+      "set_type": "Independent",
+      "varying_condition_summary": "salt = CaCl2 0.50 M, T = 200 and 225 C",
+      "source_table_or_section": "Table 2",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "CaCl2 0.50 M, 200 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "CaCl2 0.50 M, 225 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    },
+    {
+      "set_label": "MgCl2 0.50 M added",
+      "set_type": "Independent",
+      "varying_condition_summary": "salt = MgCl2 0.50 M, T = 200 and 225 C",
+      "source_table_or_section": "Table 2",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "MgCl2 0.50 M, 200 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "MgCl2 0.50 M, 225 C",
+          "duration_hr": 0.3333,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    }
+  ],
+  "total_planned_rows": 12,
+  "excluded_data": [],
+  "notes": "Table 2 blank salt cells for CaCl2 and MgCl2 second rows are continuation of the salt named in the row above."
+}

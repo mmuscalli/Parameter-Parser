@@ -178,7 +178,8 @@ def s3(path: Path) -> dict:
     _foot(p1, 1)
     write(path, [p1], "Synthetic test paper S3")
     return {
-        "values": {"sampled_Gly-Gly_aq_%yield": {0.012: 1, 0.031: 1, 0.058: 1},
+        # the control's 'n.d.' is written as 0 (the app's convention for not detected; added 2026-12-02 after the run)
+        "values": {"sampled_Gly-Gly_aq_%yield": {0.012: 1, 0.031: 1, 0.058: 1, 0.0: 1},
                    "initial_Gly_aq_mM": {100.0: 4}, "initial_pH": {7.0: 4}, "initial_temperature_C": {25.0: 4}},
         "never": {"initial_pressure_bar": [120000, 195000, 310000],
                   "initial_temperature_C": [366.85, 636.85, 986.85, 640, 910, 1260],

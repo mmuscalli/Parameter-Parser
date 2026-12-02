@@ -1,0 +1,165 @@
+{
+  "paper_id": "",
+  "paper_kind": "experimental",
+  "experiment_sets": [
+    {
+      "set_label": "No mineral",
+      "set_type": "Independent",
+      "varying_condition_summary": "mineral = none (empty glass vial); amino acid and temperature vary per row",
+      "source_table_or_section": "Table 1",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "Gly 50 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Gly 90 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Gly 120 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 50 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 90 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 120 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Goethite",
+      "set_type": "Independent",
+      "varying_condition_summary": "mineral = goethite; amino acid and temperature vary per row",
+      "source_table_or_section": "Table 1",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "Gly 50 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Gly 90 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Gly 120 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 50 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 90 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 120 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Hematite",
+      "set_type": "Independent",
+      "varying_condition_summary": "mineral = hematite; amino acid and temperature vary per row",
+      "source_table_or_section": "Table 1",
+      "data_source": "",
+      "result_kind": "experiment",
+      "samples": [
+        {
+          "sample_label": "Gly 50 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Gly 90 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Gly 120 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 50 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 90 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        },
+        {
+          "sample_label": "Ala 120 °C",
+          "duration_hr": 840.0,
+          "duration_hr_high": null,
+          "source": "",
+          "run": ""
+        }
+      ]
+    }
+  ],
+  "total_planned_rows": 18,
+  "excluded_data": [],
+  "notes": "Each mineral is its own set; 35 days = 840 h for all rows."
+}

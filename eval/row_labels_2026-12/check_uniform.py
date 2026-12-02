@@ -1,4 +1,4 @@
-"""Where 'replace_uniform_values' (2026-12-02) would act in the saved runs: a set whose rows carry one value in a label
+"""Where 'replace_uniform_values' (2026-12-02; narrowed as in 0.6.48) would act in the saved runs: a set whose rows carry one value in a label
 column while their own labels give different values. From the saved observations and row plans (values as written,
 so after any label filling). Free, local."""
 import csv, json, sys, collections
@@ -37,6 +37,14 @@ for root in (Path("runs"), Path.home() / "Documents/Parameter Extractor"):
                     continue
                 got = [lv._number(vals[fid].get(col)) for fid, _v in lab]
                 if None in got or len({round(g, 6) for g in got}) != 1:
+                    continue
+                # 0.6.48: only a value one of the labels gives, and not a quantity the plan names otherwise
+                if not any(lv._agrees(got[0], v) for _f, v in lab):
+                    continue
+                described = lv._set_description(NS(set_id=sid), plan)
+                qs = [next((q for q, _l in lv._row_quantities(NS(set_id=sid, sample_id=fid[6:9]), plan)
+                            if q.kind == kind), None) for fid, _v in lab]
+                if any(q is not None and lv._named_otherwise(q, col, described, vals[fid]) for q, (fid, _v) in zip(qs, lab)):
                     continue
                 wrong = sum(not lv._agrees(got[0], v) for _f, v in lab)
                 key = (f.name.removesuffix("_observations.csv").lower(), col)

@@ -1,0 +1,768 @@
+{
+  "other": [
+    {
+      "name": "amino acid solution volume",
+      "category": "solution_prep",
+      "value": "0.1 mL",
+      "set_label": "",
+      "sample_label": "",
+      "quote": "A 0.1 mL aliquot of 1.0 × 10-2 M amino acid solution",
+      "source": "1. Experimental",
+      "confidence": "high"
+    },
+    {
+      "name": "extraction volume",
+      "category": "analysis",
+      "value": "1 mL distilled water",
+      "set_label": "",
+      "sample_label": "",
+      "quote": "extracted with 1 mL of distilled water",
+      "source": "1. Experimental",
+      "confidence": "high"
+    },
+    {
+      "name": "sample storage",
+      "category": "analysis",
+      "value": "-20 °C until analysis",
+      "set_label": "",
+      "sample_label": "",
+      "quote": "stored at -20 °C until analysis by HPLC",
+      "source": "1. Experimental",
+      "confidence": "high"
+    }
+  ],
+  "rows": [
+    {
+      "set_label": "",
+      "sample_label": "",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "experiment_type",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "Batch",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "derived",
+          "quote": "The vials were sealed and heated at three different temperatures",
+          "source": "1. Experimental",
+          "confidence": "medium",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "solution_type",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "Drydown",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "derived",
+          "quote": "Thin films of glycine or alanine solution were dried onto goethite and hematite powders and heated for 35 days.",
+          "source": "Abstract",
+          "confidence": "medium",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "vessel_sealed",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "sealed",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "The vials were sealed and heated",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "vessel_material",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "glass",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "derived",
+          "quote": "or to an empty glass vial (no mineral)",
+          "source": "1. Experimental",
+          "confidence": "medium",
+          "note": "Glass vial stated for no-mineral control; assumed same for all."
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "solvent_name",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "distilled water",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "extracted with 1 mL of distilled water",
+          "source": "1. Experimental",
+          "confidence": "medium",
+          "note": "Stated for extraction; amino acid solution solvent not specified."
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "analysis_method",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "HPLC",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "stored at -20 °C until analysis by HPLC",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_pH",
+          "value": 6.5,
+          "unit": "",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "(glycine or alanine, pH 6.5)",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "No mineral",
+      "sample_label": "Gly 50 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 50.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "No mineral",
+      "sample_label": "Gly 90 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 90.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "No mineral",
+      "sample_label": "Gly 120 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 120.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "No mineral",
+      "sample_label": "Ala 50 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 50.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "No mineral",
+      "sample_label": "Ala 90 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 90.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "No mineral",
+      "sample_label": "Ala 120 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 120.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Goethite",
+      "sample_label": "Gly 50 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 50.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Goethite",
+      "sample_label": "Gly 90 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 90.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Goethite",
+      "sample_label": "Gly 120 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 120.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Goethite",
+      "sample_label": "Ala 50 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 50.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Goethite",
+      "sample_label": "Ala 90 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 90.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Goethite",
+      "sample_label": "Ala 120 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 120.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Hematite",
+      "sample_label": "Gly 50 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 50.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Hematite",
+      "sample_label": "Gly 90 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 90.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Hematite",
+      "sample_label": "Gly 120 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 120.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Hematite",
+      "sample_label": "Ala 50 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 50.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Hematite",
+      "sample_label": "Ala 90 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 90.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Hematite",
+      "sample_label": "Ala 120 °C",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "initial_temperature_C",
+          "value": 120.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "heated at three different temperatures of 50, 90 and 120 °C",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Goethite",
+      "sample_label": "",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "solid_material_name",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "goethite",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "0.1 g of mineral powder (goethite or hematite)",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "solid_material_type",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "iron oxide mineral powder",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "Iron oxides promote dimerization",
+          "source": "3. Conclusions",
+          "confidence": "medium",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "solid_material_mass_g",
+          "value": 0.1,
+          "unit": "g",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "0.1 g of mineral powder",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "Hematite",
+      "sample_label": "",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "solid_material_name",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "hematite",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "0.1 g of mineral powder (goethite or hematite)",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "solid_material_type",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "iron oxide mineral powder",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "Iron oxides promote dimerization",
+          "source": "3. Conclusions",
+          "confidence": "medium",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "solid_material_mass_g",
+          "value": 0.1,
+          "unit": "g",
+          "high": 0.0,
+          "text": "",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "0.1 g of mineral powder",
+          "source": "1. Experimental",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "set_label": "No mineral",
+      "sample_label": "",
+      "for_solution": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "negative_control",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "No mineral, empty glass vial",
+          "method": "",
+          "err_plus": 0.0,
+          "err_minus": 0.0,
+          "limit": "",
+          "basis": "stated",
+          "quote": "or to an empty glass vial (no mineral)",
+          "source": "1. Experimental",
+          "confidence": "medium",
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "notes": "Heating 35 days at the listed temperature; sampled temperature assumed equal to reaction temperature (not added).",
+  "legacy_parameters": []
+}

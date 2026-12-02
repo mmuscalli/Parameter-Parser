@@ -1,0 +1,17 @@
+{
+  "paper_id": "synthetic_test_paper",
+  "paper_doi": null,
+  "doi_source": "not_found",
+  "doi_confidence": null,
+  "doi_match_title": null,
+  "doi_note": "CrossRef request failed: HTTPError('429 Client Error: Too Many Requests for url: https://api.crossref.org/works?query.bibliographic=Glycine+oligomerization+in+a+hydrothermal+flow+reactor%3A+effects+of+temperature+and+added+salts&query.author=A.+Example+B.+Placeholder+C.+Fictitious&rows=3')",
+  "paper_title": "Glycine oligomerization in a hydrothermal flow reactor: effects of temperature and added salts",
+  "authors": [
+    "A. Example",
+    "B. Placeholder",
+    "C. Fictitious"
+  ],
+  "year_published": 2026,
+  "journal_published": "Journal of Synthetic Test Chemistry",
+  "source": "title page / header"
+}

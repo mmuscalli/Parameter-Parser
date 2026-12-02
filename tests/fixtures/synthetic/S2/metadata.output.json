@@ -1,0 +1,16 @@
+{
+  "paper_id": "synthetic_test_dipeptide_iron_oxide",
+  "paper_doi": null,
+  "doi_source": "not_found",
+  "doi_confidence": null,
+  "doi_match_title": null,
+  "doi_note": "CrossRef request failed: HTTPError('429 Client Error: Too Many Requests for url: https://api.crossref.org/works?query.bibliographic=Dipeptide+formation+from+glycine+and+alanine+on+iron+oxide+minerals+at+three+temperatures&query.author=D.+Imaginary+E.+Invented&rows=3')",
+  "paper_title": "Dipeptide formation from glycine and alanine on iron oxide minerals at three temperatures",
+  "authors": [
+    "D. Imaginary",
+    "E. Invented"
+  ],
+  "year_published": 2026,
+  "journal_published": "Journal of Synthetic Test Chemistry",
+  "source": "title page / header"
+}

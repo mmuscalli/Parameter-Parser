@@ -1,0 +1,16 @@
+{
+ "cache_write_tokens": 0,
+ "cache_read_tokens": 50550,
+ "stage": "chemistry",
+ "model": "claude-sonnet-5-5",
+ "elapsed_sec": 86.67,
+ "input_tokens": 1005,
+ "output_tokens": 1482,
+ "estimated_cost_usd": 0.0109425,
+ "images_attached": [
+  "page-1-table1.jpg",
+  "page-2-table2.jpg"
+ ],
+ "stop_reason": "end_turn",
+ "request_fingerprint": "9f276162ab958e87936670657a11f6d111b7c85656d2bc98025c105470ede95e"
+}

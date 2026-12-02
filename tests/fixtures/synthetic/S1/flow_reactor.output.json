@@ -1,0 +1,54 @@
+{
+  "rows": [
+    {
+      "set_label": "",
+      "sample_label": "",
+      "values": [
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "residence_time_hr",
+          "value": 20.0,
+          "unit": "min",
+          "high": 0.0,
+          "text": "",
+          "basis": "stated",
+          "quote": "with a residence time of 20 min",
+          "source": "Section 1, Materials and methods",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "quench_temperature_C",
+          "value": 5.0,
+          "unit": "°C",
+          "high": 0.0,
+          "text": "",
+          "basis": "stated",
+          "quote": "cooling coil immersed in a 5 °C water bath",
+          "source": "Section 1, Materials and methods",
+          "confidence": "high",
+          "note": ""
+        },
+        {
+          "set_label": "",
+          "sample_label": "",
+          "parameter": "reactor_description",
+          "value": 0.0,
+          "unit": "",
+          "high": 0.0,
+          "text": "15 mL Hastelloy C-22 flow reactor, solution pumped through at 24.0 MPa; effluent passed through a cooling coil",
+          "basis": "stated",
+          "quote": "pumped through a 15 mL Hastelloy C-22 flow reactor at a pressure of 24.0 MPa",
+          "source": "Section 1, Materials and methods",
+          "confidence": "high",
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "notes": "Residence time stated once for all experiments; no injection volume given.",
+  "legacy_parameters": []
+}

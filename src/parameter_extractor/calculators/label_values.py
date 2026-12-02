@@ -189,7 +189,8 @@ def _number(v) -> Optional[float]:
 
 _KIND_WORDS = {"temperature": {"temperature", "temperatures", "temp"}, "pressure": {"pressure", "pressures"},
                "time": {"time", "times", "duration"}, "pH": {"ph"}}
-_FILLER = {"of", "the", "a", "an", "in", "at", "and", "or", "series", "varied", "varies", "different", "each", "per"}
+_FILLER = {"of", "the", "a", "an", "in", "at", "and", "or", "series", "varied", "varies", "different", "each", "per",
+           "estimated", "measured", "calculated", "nominal", "set", "stated", "reported", "approximate"}
 
 
 def _vocabulary() -> List[str]:
@@ -204,6 +205,33 @@ def _vocabulary() -> List[str]:
 
 
 _VOCAB: Optional[List[str]] = None
+_DESCRIBED: Optional[Dict[str, set]] = None
+
+
+def _description_words(column: str) -> set:
+    """The words a built-in module column's description names its quantity with, before the kind word ('Peak
+    temperature reached in the material during shock compression' -> peak, for shock_temperature_C)."""
+    global _DESCRIBED
+    if _DESCRIBED is None:
+        import json
+        from parameter_extractor import modules
+        _DESCRIBED = {}
+        for m in modules.available().values():
+            if not m.builtin:
+                continue
+            for f in m.stage_files():
+                try:
+                    spec = json.loads(f.read_text())
+                except (OSError, ValueError):
+                    continue
+                kinds = set().union(*_KIND_WORDS.values())
+                for p in spec.get("parameters", []):
+                    # only the words naming the quantity: those before its kind word ('Peak temperature reached
+                    # ...' -> peak), not the rest ('... after the reactor' would name every reactor temperature)
+                    words = re.findall(r"[a-z]+", (p.get("description") or "").lower())
+                    head = next((words[:i] for i, w in enumerate(words) if w in kinds), [])
+                    _DESCRIBED.setdefault(p.get("column", ""), set()).update(set(head) - _FILLER)
+    return _DESCRIBED.get(column, set())
 
 
 def _set_description(row, structure) -> str:
@@ -229,8 +257,10 @@ def _named_otherwise(q: LabelQuantity, target: str, described: str, record: dict
     def kind_of(column):
         unit = unit_for_column(column)
         return "pH" if unit == "pH" else (dimension_of(unit) if unit else "")
+    same = re.sub(r"^(?:initial|sampled|stock)_", "", target)        # the same condition at another time
     candidates = [c for c in dict.fromkeys(list(record) + _vocabulary())
-                  if c != target and not c.startswith("analysis_") and kind_of(c) == q.kind]
+                  if c != target and not c.startswith("analysis_") and kind_of(c) == q.kind
+                  and re.sub(r"^(?:initial|sampled|stock)_", "", c) != same]
     for phrase in re.split(r"[;,()/]", described or ""):
         words = set(re.findall(r"[a-z]+", phrase.lower()))
         if not words & kind_words:
@@ -238,8 +268,11 @@ def _named_otherwise(q: LabelQuantity, target: str, described: str, record: dict
         qualifiers = {w for w in words - kind_words - _FILLER if len(w) > 1}     # not a unit's letter ('°C')
         if not qualifiers or qualifiers & set(target.lower().split("_")):
             continue
-        best = max(candidates, key=lambda c: len(qualifiers & set(c.lower().split("_"))), default="")
-        if best and qualifiers & set(best.lower().split("_")):
+        def words(c):
+            return set(c.lower().split("_")) | _description_words(c)
+        best = max(candidates, key=lambda c: (len(qualifiers & set(c.lower().split("_"))), len(qualifiers & words(c))),
+                   default="")
+        if best and qualifiers & words(best):
             return best
     return ""
 
