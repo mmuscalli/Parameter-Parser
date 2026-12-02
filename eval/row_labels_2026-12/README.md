@@ -18,7 +18,8 @@ eder1992 2/23, shanker2012 2/21, tingle1991 2/7 (pressure), cleaves2008 1/12, ro
 1 each. The same paper's other runs got the value from a step: the steps leave a row's condition out now and then, not
 for particular papers.
 
-Every distinct label value was read (102): the reaction's temperature or pH as the label states it, except
+Up to six distinct label values a paper were read (68 of 151): the reaction's temperature, pH or pressure as the label
+states it, except
 - **tingle1991**: 'Shot 40-818, 20.0 GPa' wrote 200,000 bar into initial_pressure_bar. It is the shot's PEAK pressure,
   already in peak_shock_pressure_bar (a new variable the comparison columns don't include). Wrong.
 - **matreux2024** (drafted pack): '2AO (51 °C)' -> initial_temperature_C 51 beside temperature_gradient_C 15 (a heat-flow
