@@ -58,11 +58,19 @@ LAST_COLUMN = "source_notes"               # always shown, last: a short descrip
 ZOOM_STEPS = (0.25, 0.33, 0.5, 0.67, 0.8, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0)
 
 
-DETAILS_STYLE = """<style>
-h3 { margin: 6px 0 4px 0; font-size: 13pt; } h4 { margin: 10px 0 2px 0; font-size: 12pt; }
-p { margin: 2px 0 6px 0; } td { padding: 2px 10px 2px 0; vertical-align: top; } td.k { color: gray; }
-p.more { color: gray; margin-top: 8px; } div.value { background: rgba(120,120,120,0.12); }
+def details_style(muted: str = "gray") -> str:
+    """The details panel's style; `muted` is the theme's secondary text colour (labels, row lists, hints)."""
+    return f"""<style>
+h3 {{ margin: 14px 0 4px 0; font-size: 13pt; }} h4 {{ margin: 12px 0 2px 0; font-size: 12pt; }}
+p {{ margin: 2px 0 6px 0; }} td {{ padding: 2px 10px 2px 0; vertical-align: top; }} td.k {{ color: {muted}; }}
+p.more {{ color: {muted}; margin-top: 10px; }} p.tail {{ color: {muted}; margin: 4px 0 2px 0; }}
+ul {{ margin: 2px 0 6px 0; -qt-list-indent: 1; }} li {{ margin: 0 0 3px 0; }}
+.lab {{ color: {muted}; font-size: 10pt; }} .big {{ font-size: 14pt; font-weight: bold; }}
+.how {{ color: {muted}; font-size: 10pt; }}
 </style>"""
+
+
+DETAILS_STYLE = details_style()
 # flag kinds in plain words (the Things to check groups say the same)
 KIND_LABELS = {
     "identity_not_quoted": "Which compound it is was inferred",
@@ -118,16 +126,153 @@ def _split_merged(message: str) -> Tuple[str, List[Tuple[str, str]]]:
     return head, merged
 
 
-def _top_level_items(text: str) -> List[str]:
-    """Split on '; ' outside brackets ('Ba2+ 2.50 ... (Set labelled Ba2+ in plan; printed table row ...)' is one)."""
-    items, depth, start = [], 0, 0
+def _outside(text: str):
+    """The positions of `text` outside brackets and 'quoted values' (an apostrophe inside a word -- don't, paper's --
+    opens nothing)."""
+    depth, quoted = 0, False
     for i, ch in enumerate(text):
-        depth += ch in "([" and 1 or (ch in ")]" and -1 or 0)
-        if depth == 0 and text.startswith("; ", i):
+        if ch == "'":
+            before = text[i - 1] if i else " "
+            after = text[i + 1] if i + 1 < len(text) else " "
+            if not quoted and not before.isalnum() and after != " ":
+                quoted = True
+            elif quoted and not after.isalnum():
+                quoted = False
+            continue
+        if not quoted:
+            depth += ch in "([" and 1 or (ch in ")]" and -1 or 0)
+        if depth == 0 and not quoted:
+            yield i
+
+
+def _top_level_items(text: str) -> List[str]:
+    """Split on '; ' outside brackets and quoted values ('Ba2+ 2.50 ... (Set labelled Ba2+ in plan; printed table
+    row ...)' is one, so is "'Phenomenex C-18(2); Phenomenex C18(2)'")."""
+    items, start = [], 0
+    for i in _outside(text):
+        if text.startswith("; ", i) and i >= start:
             items.append(text[start:i])
             start = i + 2
     items.append(text[start:])
     return [i for i in (x.strip() for x in items) if i]
+
+
+# closing sentences of a flag's message, shown on their own lines under it (Rows: ..., Check the paper.)
+_TAIL = re.compile(r"(?<=[.)\]'\d])\s+(?=Rows?: |Check |Hover |Correct it|Digitized |Resume )")
+
+
+def _last_outside(text: str, sub: str) -> int:
+    """The last place `sub` starts outside brackets and quoted values; -1 if nowhere."""
+    found = -1
+    for i in _outside(text):
+        if text.startswith(sub, i):
+            found = i
+    return found
+
+
+def _split_tail(text: str) -> Tuple[str, List[str]]:
+    """(the text, [closing sentences]): 'a; b. Rows: 1, 2. Check the paper.' -> ('a; b', ['Rows: 1, 2.',
+    'Check the paper.'])."""
+    starts = set(_outside(text))
+    for m in _TAIL.finditer(text):
+        if m.start() in starts:
+            rest = text[m.end():].strip()
+            tails = [p.strip() for p in re.split(r"(?<=\.)\s+(?=[A-Z])", rest) if p.strip()]
+            return text[:m.start()].rstrip(), tails
+    return text, []
+
+
+def _pretty(text: str) -> str:
+    """Escaped, '->' as an arrow."""
+    return escape(text).replace(" -&gt; ", " → ")
+
+
+def flag_body_html(text: str) -> str:
+    """A flag's message laid out: its lead-in, the values it lists one per line, its closing sentences on their own
+    (Mickey, 2026-12-02: a grouped flag read as one block of text). Messages with no list stay a paragraph."""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    if "\n" in text:
+        return "".join(flag_body_html(part) for part in text.split("\n") if part.strip())
+    body, tails = _split_tail(text)
+    closing = "".join(f"<p class='tail'>{_pretty(t)}</p>" for t in tails)
+    items = _top_level_items(body)
+    lead, after = "", ""
+    if len(items) >= 2:
+        # a list follows a lead-in ending in ': ' or ' -- '; without one, the '; ' joins sentences: a paragraph
+        first = items[0]
+        cut = max(_last_outside(first, ": "), _last_outside(first, " -- "))
+        if cut <= 0:
+            return f"<p>{_pretty(body)}</p>" + closing
+        sep = 2 if first[cut:cut + 2] == ": " else 4
+        lead, items[0] = first[:cut].rstrip() + (":" if sep == 2 else ""), first[cut + sep:]
+        # the lead-in's last sentence may run into the first item: '... -- check they hold. a = 1; b = 2'
+        stop = max((i for i in _outside(items[0]) if items[0].startswith(". ", i)), default=-1)
+        if stop > 0:
+            lead, items[0] = f"{lead}{' --' if sep == 4 else ''} {items[0][:stop + 1]}", items[0][stop + 2:]
+    else:
+        # the list inside brackets: 'name: 38 value(s) ... (001001001 = 50:300; 001001002 = 50:300 ...).'
+        m = re.search(r"\(([^()]*;[^()]*)\)", body)
+        inner = _top_level_items(m.group(1)) if m else []
+        if len(inner) < 2:
+            return f"<p>{_pretty(body)}</p>" + closing
+        lead, items, after = body[:m.start()].rstrip(), inner, body[m.end():].strip(" .")
+    if not items[-1].rstrip().endswith(".."):
+        items[-1] = items[-1].rstrip().removesuffix(".")
+    html = (f"<p>{_pretty(lead)}</p>" if lead else "") + \
+        "<ul>" + "".join(f"<li>{_pretty(i.strip())}</li>" for i in items) + "</ul>"
+    if after:
+        html += f"<p class='tail'>{_pretty(after)}</p>"
+    return html + closing
+
+
+def flag_message_html(message: str) -> str:
+    """A whole flag message (the Things to check tab): its own text and the flags merged into it."""
+    main, merged = _split_merged(message or "")
+    return flag_body_html(main) + "".join(f"<h4>Also flagged: {escape(kind_label(k))}</h4>{flag_body_html(m)}"
+                                          for k, m in merged)
+
+
+# how a value was printed, from its notes ('mM computed by the pipeline from 7e-14 M', "converted from '45 min'",
+# "read from '4 °C'"): (printed, what the app did)
+_PRINTED = [(re.compile(r"^(\S+) computed by the pipeline from (.+)$"), lambda m: (m[2], f"converted to {m[1]}")),
+            (re.compile(r"^range, converted from '(.+)'$"), lambda m: (m[1], "a range, converted")),
+            (re.compile(r"^converted from '?(.+?)'?$"), lambda m: (m[1], "converted to the column's unit")),
+            (re.compile(r"^read from '(.+)'$"), lambda m: (m[1], "read as a number"))]
+
+
+def printed_form(notes: List[str]) -> Tuple[Optional[Tuple[str, str]], List[str]]:
+    """((as printed, what the app did) or None, the other notes) -- a value's notes split."""
+    found, rest = None, []
+    for note in [p.strip() for n in notes for p in n.split("; ") if p.strip()]:
+        if found is None:
+            for rx, out in _PRINTED:
+                m = rx.match(note)
+                if m:
+                    found = out(m)
+                    break
+            else:
+                rest.append(note)
+        else:
+            rest.append(note)
+    return found, rest
+
+
+# a value's notes are bracketed at the END of its source ('Table 1, ..., column [Gly]0 [mM computed by the pipeline
+# from 0.0003 M]'); brackets inside the location ('[Gly]0', a label's '[Gly]0 = 3x10-4 M') belong to it
+_NOTE = re.compile(r"\s*\[([^\[\]]*)\](?=\s*(?:\[|$))")
+
+
+def source_parts(source: str) -> Tuple[str, List[str]]:
+    """(the location, [notes]) of an observation's source."""
+    return _NOTE.sub("", source or "").strip(), _NOTE.findall(source or "")
+
+
+def _sci(text: str) -> str:
+    """Escaped, '7e-14' as 7×10⁻¹⁴ (as the paper prints it)."""
+    return re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)e([-+]?)0*(\d+)\b",
+                  lambda m: f"{m[1]}×10<sup>{'−' if m[2] == '-' else ''}{m[3]}</sup>", escape(text))
 
 
 def _about(message: str, labels: List[str], numbers: List[str]) -> Tuple[str, int]:
@@ -238,10 +383,22 @@ class FlaggedValuesWindow(QDialog):
         QShortcut(QKeySequence(QKeySequence.StandardKey.Undo), self, activated=self.undo)
 
         v = QVBoxLayout(self)
-        self.summary = QLabel(wordWrap=True)
-        v.addWidget(self.summary)
-        self.note_label = QLabel(wordWrap=True)      # what the last change / undo did
+        v.setContentsMargins(16, 14, 16, 12)
+        v.setSpacing(8)
+        head = QHBoxLayout()
+        self.summary = QLabel(wordWrap=True)           # the counts
+        self.summary.setStyleSheet("font-size: 15pt;")
+        self.legend = QLabel()                         # the colour key
+        head.addWidget(self.summary, 1)
+        head.addWidget(self.legend, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        v.addLayout(head)
+        self.howto = QLabel("Select a value for its flags and the table or figure it came from. Double-click a value "
+                            "to correct it, or select several and change them together.", wordWrap=True)
+        self.howto.setStyleSheet("color: palette(placeholder-text);")
+        v.addWidget(self.howto)
+        self.note_label = QLabel(wordWrap=True)      # what the last change / undo did (hidden while empty)
         self.note_label.setStyleSheet("color: palette(link);")
+        self.note_label.setVisible(False)
         v.addWidget(self.note_label)
         top = QHBoxLayout()
         self.all_columns_box = QCheckBox("Show all columns")
@@ -322,9 +479,12 @@ class FlaggedValuesWindow(QDialog):
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
-        lv.addWidget(QLabel("<b>Flags on this value</b> (tick once dealt with)"))
-        self.flag_list.setMaximumHeight(110)            # a short line per flag; the details get the room
+        lv.setSpacing(4)
+        lv.addWidget(QLabel("<b>Flags on this value</b> &nbsp;<span style='color: palette(placeholder-text)'>tick "
+                            "each once dealt with</span>"))
+        self.flag_list.setMaximumHeight(110)            # sized to its flags (_fit_flag_list); the details get the room
         lv.addWidget(self.flag_list)
+        self._fit_flag_list()
         lv.addWidget(self.details, 1)
         self.image_caption = QLabel(wordWrap=True)
         self.image = QLabel(alignment=Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
@@ -487,11 +647,18 @@ class FlaggedValuesWindow(QDialog):
             t.setColumnWidth(c, min(t.columnWidth(c), 420 if cols[c] == LAST_COLUMN else 260))
         self._selection_changed()
         n_open = sum(self._open(c) for c in self.cell_flags)
+        n_rows = len({fid for fid, _ in self.cell_flags})
+        muted = self.palette().color(self.palette().ColorRole.PlaceholderText).name()
         self.summary.setText(
-            f"<b>{len(self.cell_flags)}</b> flagged value(s) in <b>{len({fid for fid, _ in self.cell_flags})}</b> "
-            f"row(s); <b>{n_open}</b> with flags not checked yet. Orange: flagged; grey: its flags are checked; blue: "
-            f"corrected. Select a value for its issues and the table or figure it came from; double-click to "
-            f"correct it, or select several and use Change selected values…")
+            f"<b>{n_open}</b> of {len(self.cell_flags)} flagged value{'s' if len(self.cell_flags) != 1 else ''} to "
+            f"check <span style='color:{muted}; font-size: 12pt'>&nbsp;in {n_rows} row{'s' if n_rows != 1 else ''}"
+            f"</span>")
+
+        def key(color, text):
+            return (f"<span style='background:{color.name()}'>&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;"
+                    f"<span style='color:{muted}'>{text}</span>")
+        self.legend.setText("&nbsp;&nbsp;&nbsp;".join((key(FLAG_COLOR, "flagged"), key(CHECKED_COLOR, "checked"),
+                                                       key(CORRECTED_COLOR, "corrected"))))
 
     # ---- a cell ----------------------------------------------------------------------------------------------------
     def _cell_of(self, r: int, c: int):
@@ -515,14 +682,33 @@ class FlaggedValuesWindow(QDialog):
             item.setCheckState(Qt.CheckState.Checked if key in self.checked else Qt.CheckState.Unchecked)
             self.flag_list.addItem(item)
         self.flag_list.blockSignals(False)
+        self._fit_flag_list()
         if self.flag_list.count():
             self._shown_flag = None
             self.flag_list.setCurrentRow(0)
         else:
             self._shown_flag = None
-            self.details.setHtml(DETAILS_STYLE + self._cell_html
+            self.details.setHtml(self._style() + self._cell_html
                                  + ("<p class='more'>No flags on this value.</p>" if cell else ""))
             self._show_place(None)
+
+    def _fit_flag_list(self) -> None:
+        """The flag list as tall as its flags (up to four lines; it scrolls beyond), so the details get the room."""
+        n = max(1, min(4, self.flag_list.count()))
+        row = self.flag_list.sizeHintForRow(0) if self.flag_list.count() else 0
+        row = max(row, self.fontMetrics().height() + 8)
+        self.flag_list.setFixedHeight(n * row + 2 * self.flag_list.frameWidth() + 2)
+
+    def _style(self) -> str:
+        muted = self.palette().color(self.palette().ColorRole.PlaceholderText).name()
+        return details_style(muted)
+
+    def _card(self) -> str:
+        """A card's background in the details: the base colour a little toward the text colour (either theme)."""
+        pal = self.details.palette()
+        a, b = pal.color(pal.ColorRole.Base), pal.color(pal.ColorRole.Text)
+        mix = lambda x, y: int(x + (y - x) * 0.09)
+        return QColor(mix(a.red(), b.red()), mix(a.green(), b.green()), mix(a.blue(), b.blue())).name()
 
     def _show_flag(self, item) -> None:
         data = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
@@ -545,7 +731,8 @@ class FlaggedValuesWindow(QDialog):
             return
         cell = self._cell if self._cell in self.cell_flags and any(
             f is flag for f, _k in self.cell_flags.get(self._cell, [])) else None
-        self.details.setHtml(DETAILS_STYLE + self._flag_html(flag, cell) + (self._cell_html if cell else ""))
+        # this value first (what is selected, as the paper prints it and as the dataset has it), then its flags
+        self.details.setHtml(self._style() + (self._cell_html + "<hr>" if cell else "") + self._flag_html(flag, cell))
 
     def _flag_html(self, flag, cell) -> str:
         """A flag in plain words: the part about this value (a grouped flag lists several), the other flags merged
@@ -556,7 +743,7 @@ class FlaggedValuesWindow(QDialog):
         parts, hidden = [], 0
         text, left = (main, 0) if self._whole_flag or not cell else _about(main, *hints)
         hidden = max(hidden, left)
-        parts.append(f"<h3>{escape(kind_label(flag.kind))}</h3><p>{_html_text(text)}</p>")
+        parts.append(f"<h3>{escape(kind_label(flag.kind))}</h3>{flag_body_html(text)}")
         # the flag's quote and location: shown when they add something -- not when they are this value's own (shown
         # above), and another value's only with the whole flag
         quote = flag.quote or flag.table_image_quote or flag.unverified_quote or ""
@@ -564,7 +751,7 @@ class FlaggedValuesWindow(QDialog):
         cell_quote = ft._norm_text(o.get("quote", ""))
         same_quote = bool(cell_quote) and ft._norm_text(quote) == cell_quote
         own = not cell or not cell_quote or ft._quote_matches(cell_quote, ft._norm_text(quote))
-        cell_where = ", ".join(x for x in (re.sub(r"\s*\[[^\]]*\]", "", o.get("source", "")),
+        cell_where = ", ".join(x for x in (source_parts(o.get("source", ""))[0],
                                            f"p. {o['page']}" if o.get("page") else "") if x)
         rows = []
         if quote and not same_quote and (own or self._whole_flag):
@@ -578,7 +765,7 @@ class FlaggedValuesWindow(QDialog):
         for kind, msg in merged:
             text, left = (msg, 0) if self._whole_flag or not cell else _about(msg, *hints)
             hidden = max(hidden, left)
-            parts.append(f"<h4>Also flagged: {escape(kind_label(kind))}</h4><p>{_html_text(text)}</p>")
+            parts.append(f"<h4>Also flagged: {escape(kind_label(kind))}</h4>{flag_body_html(text)}")
         if hidden or self._whole_flag:
             parts.append("<p class='more'>" + (f"This flag also lists {hidden} other value(s). "
                                                "<a href='#whole'>Show the whole flag</a>" if not self._whole_flag
@@ -598,27 +785,44 @@ class FlaggedValuesWindow(QDialog):
         return labels, [f"{x:g}" for x in numbers_in(quote)]
 
     def _this_value(self, cell) -> str:
-        """The selected cell's own value, quote and location (from the observations file)."""
+        """The selected cell's own value, quote and location (from the observations file). A value the app converted
+        or calculated from what the paper prints shows both side by side (Mickey, 2026-12-02: the image boxes the
+        paper's value, which was only in a note)."""
         o = self.cell_info.get(cell) or {}
         row = next((r for r in self.rows if r.get("full_id") == cell[0]), {})
         value = row.get(cell[1], "")
-        rows = [("Column", f"<b>{escape(cell[1])}</b>"),
-                ("Row", escape(cell[0]) + (f" -- set {escape(row.get('set_id', ''))}, sample "
-                                           f"{escape(row.get('sample_id', ''))}" if row.get("set_id") else "")),
-                ("Value", (f"<b>{escape(value)}</b>" if value else "<i>empty</i>")
-                 + (f" (corrected; extracted as {escape(o['extracted_value'])})" if o.get("extracted_value") else ""))]
+        source = o.get("source", "")
+        where_text, found = source_parts(source)
+        printed, notes = printed_form(found)
+        unit = o.get("unit", "")
+        shown = (f"<span class='big'>{escape(value)}</span>" + (f" {escape(unit)}" if unit else "")
+                 if value else "<i>empty</i>")
+        if o.get("extracted_value"):
+            shown += f"<br><span class='how'>corrected; extracted as {escape(o['extracted_value'])}</span>"
+        place = escape(cell[0]) + (f" &nbsp;·&nbsp; set {escape(row.get('set_id', '')[-3:])}, sample "
+                                   f"{escape(row.get('sample_id', '')[-3:])}" if row.get("set_id") else "")
+        html = (f"<h3>This value</h3><p><b>{escape(cell[1])}</b><br><span class='how'>row {place}</span></p>")
+        if printed and value:
+            card = self._card()
+            html += (f"<table width='100%' cellspacing='0' cellpadding='8' style='margin: 4px 0 8px 0'><tr>"
+                     f"<td width='50%' bgcolor='{card}'><span class='lab'>IN THE PAPER</span><br>"
+                     f"<span class='big'>{_sci(printed[0])}</span><br><span class='how'>as printed</span></td>"
+                     f"<td width='10' style='padding: 0'></td>"
+                     f"<td width='50%' bgcolor='{card}'><span class='lab'>IN THE DATASET</span><br>{shown}<br>"
+                     f"<span class='how'>{escape(printed[1])} by the app</span></td></tr></table>")
+            rows = []
+        else:
+            rows = [("Value", shown)]
         if o.get("quote"):
             check = {"no": " -- not found word for word in the paper", "table image": " -- read from the table image"}
             rows.append(("Quote", f"<i>“{escape(o['quote'])}”</i>{check.get(o.get('quote_in_paper', ''), '')}"))
-        source = o.get("source", "")
-        notes = re.findall(r"\[([^\]]*)\]", source)
-        where = ", ".join(x for x in (re.sub(r"\s*\[[^\]]*\]", "", source), f"p. {o['page']}" if o.get("page") else "")
+        where = ", ".join(x for x in (where_text, f"p. {o['page']}" if o.get("page") else "")
                           if x)
         if where:
             rows.append(("Where", escape(where)))
         for note in notes:
             rows.append(("Note", escape(note)))
-        return "<div class='value'><h4>This value</h4>" + _table(rows) + "</div>"
+        return html + _table(rows)
 
     def _saved_table(self, text: str):
         """The tables.json entry of the first saved table `text` names."""
@@ -916,6 +1120,7 @@ class FlaggedValuesWindow(QDialog):
 
     def summary_note(self, text: str) -> None:
         self.note_label.setText(text)
+        self.note_label.setVisible(bool(text))
 
     def replace_column(self, column: str, value: str) -> int:
         """Give every row of the dataset this value in `column` (a value that holds for the whole paper); undo with

@@ -133,6 +133,27 @@ def test_the_details_show_the_part_about_this_value():
     assert head == "A." and merged == [("low_confidence", "B."), ("derived_value", "C.")]
 
 
+def test_flag_text_is_laid_out():
+    """A grouped flag's message as a lead-in, one value per line and its closing sentences (Mickey, 2026-12-02: one
+    block of text); quoted values and sentences joined by '; ' stay whole; a value's printed form from its notes."""
+    from parameter_extractor.gui.flagged_values import flag_body_html, printed_form
+    html = flag_body_html("CaCl2: the quotes for 3 value(s) don't name it -- inferred: Ca2+ 1.67 mol dm-3, 85 C (a; b); "
+                          "Ba2+ 2.50 mol dm-3, 87 C (layout). Check the paper.")
+    assert html.count("<li>") == 2 and "(a; b)</li>" in html and html.endswith("<p class='tail'>Check the paper.</p>")
+    assert html.startswith("<p>CaCl2: the quotes for 3 value(s) don&#x27;t name it -- inferred:</p>")
+    moved = flag_body_html("2 value(s) moved to calculated_ columns: set described as calculated -- a_mM -> b_mM; "
+                           "c_mM -> d_mM. Rows: 001, 002.")
+    assert "<li>a_mM → b_mM</li><li>c_mM → d_mM</li>" in moved and "<p class='tail'>Rows: 001, 002.</p>" in moved
+    assert "<li>" not in flag_body_html("col has several values for the same rows: 'C-18(2); C18(2)' (kept together).")
+    assert "<li>" not in flag_body_html("x = 1 is NOT stated in the paper (assumed); included because you chose to.")
+    ranged = flag_body_html("t_C: 3 value(s) printed as a range (001 = 50:300; 002 = 50:300; 003 = 50:300 ...).")
+    assert ranged.count("<li>") == 3 and "50:300 ...</li>" in ranged
+    assert flag_body_html("One plain sentence.") == "<p>One plain sentence.</p>"
+    assert printed_form(["mM computed by the pipeline from 7e-14 M"]) == (("7e-14 M", "converted to mM"), [])
+    assert printed_form(["read from '4 °C'", "unbuffered"]) == (("4 °C", "read as a number"), ["unbuffered"])
+    assert printed_form(["range"]) == (None, ["range"])
+
+
 def test_values_are_located_on_table_images():
     """table_locate (Mickey, 2026-11-12): a cell's value boxed on its table image, from the PDF's text layer -- the
     value itself ('5.6' printed '5.60'), else the numbers of its quote where they occur together (eder1994 Table 2:
@@ -201,7 +222,8 @@ def test_the_flagged_values_window():
         assert w.flag_list.count() >= 1 and "This value" in text
         flag0 = w.flag_list.item(0).data(Qt.ItemDataRole.UserRole)[0]
         from parameter_extractor.gui.flagged_values import kind_label
-        assert w.flag_list.item(0).text().startswith(kind_label(flag0.kind)) and text.startswith(kind_label(flag0.kind))
+        assert w.flag_list.item(0).text().startswith(kind_label(flag0.kind))
+        assert text.startswith("This value") and kind_label(flag0.kind) in text      # the value first, then its flags
         if w.image_caption.text():                                 # a table, figure or page image where there is one
             assert "Table" in w.image_caption.text() or "page" in w.image_caption.text()
         item = w.flag_list.item(0)
