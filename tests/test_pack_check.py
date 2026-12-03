@@ -30,7 +30,8 @@ def _full_run(paper: str, tmp: Path, patch=None, before=None) -> Path:
         patch(old)
     undo = before() if before else None
     try:
-        return Path(resume.resume_run(old, RunConfig(api_key="", output_dir=tmp / "runs"), rebuild=True).run_dir)
+        return Path(resume.resume_run(old, RunConfig(api_key="", output_dir=tmp / "runs", rebuild_missing_empty=True),
+                                      rebuild=True).run_dir)
     finally:
         if undo:
             undo()

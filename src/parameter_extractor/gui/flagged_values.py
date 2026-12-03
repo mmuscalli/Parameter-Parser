@@ -98,6 +98,11 @@ KIND_LABELS = {
     "plan_mismatch": "Rows lack what their row plan says varies",
     "paper_summary": "One row for the whole paper",
     "summary_mixed": "Probably from different experiments",
+    "label_compound": "The row's label names a compound it lacks",
+    "repeated_result": "The same result on every row of a set",
+    "table_compound": "A compound in the table has no values",
+    "figure_axis": "A figure's axis disagrees with its tick labels",
+    "figure_series": "A figure series under another compound",
 }
 
 

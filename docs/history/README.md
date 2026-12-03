@@ -245,3 +245,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - 0.6.50 -- checking a data pack on the user's own runs, part 1: engine and command line (2026-12-02, Mickey; 2026-12.md)
 - 0.6.51 -- checking a data pack on past runs, part 2: the window (2026-12-02, Mickey; 2026-12.md)
 - 0.6.52 -- checking a data pack on past runs: mistakes planted in chemistry answers and digitized figures (2026-12-03, Mickey; 2026-12.md)
+- 0.6.53 -- value checks against labels, tables and figures, for any chemistry data pack (2026-12-03, Mickey; 2026-12.md)

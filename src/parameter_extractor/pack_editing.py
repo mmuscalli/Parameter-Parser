@@ -43,6 +43,12 @@ CALCULATIONS = {
     "ambient_conditions": ("'Ambient' temperature / pressure -> 25 °C / 1 bar.", ""),
     "atmospheric_start": ("A sealed batch experiment starts at 1 bar unless stated.", ""),
     "results_check": ("Flags a paper with no measured results (columns starting 'sampled_').", ""),
+    "label_compounds": ("Flags rows whose label names a starting compound and its concentration ('CaCl2 0.50 M') that "
+                        "the row lacks or has another value for.", "chemistry"),
+    "repeated_results": ("Flags a result the same on every row of a set of 3+ rows (one value given for the paper?).",
+                         "chemistry"),
+    "table_compounds": ("Flags a compound printed in a table that no row from that table has a value for (a column "
+                        "left out?).", "chemistry"),
     "row_labels": ("Planet name and fit label from the row labels (exoplanets).", ""),
     "exoplanet_masses": ("Planet masses in Earth and Jupiter masses (exoplanets).", ""),
     "reference_names": ("Reference names like 'Teng et al. 2023' (exoplanets).", ""),
@@ -54,7 +60,8 @@ CALCULATIONS = {
 # the rest under "Other calculations" (2026-11-05)
 CALCULATION_STEP = {**{n: "chemistry" for n in ("normalize_species", "mixing", "molar_ratios", "amounts",
                                                 "peptide_totals", "oligomer_totals", "water_type", "result_basis", "ambient_conditions",
-                                                "atmospheric_start", "results_check")},
+                                                "atmospheric_start", "results_check", "label_compounds",
+                                                "repeated_results", "table_compounds")},
                     **{n: "fit_models" for n in ("row_labels", "exoplanet_masses", "reference_names",
                                                  "archive_validation", "archive_values")}}
 # what each calculation needs to do anything: shown in the editor's Requirements column (2026-11-06)
@@ -70,6 +77,9 @@ CALCULATION_NEEDS = {
     "ambient_conditions": "initial_temperature_C / sampled_temperature_C / initial_pressure_bar columns in a step.",
     "atmospheric_start": "experiment_type, vessel_sealed and initial_pressure_bar columns.",
     "results_check": "Result columns starting 'sampled_' or 'total_sampled_'.",
+    "label_compounds": "Row labels in the row plan; starting-compound columns (initial_ / stock_ ..._mM).",
+    "repeated_results": "Result columns (sampled_ / calculated_ compound columns).",
+    "table_compounds": "Saved tables and the paper's PDF (its text layer, else text recognition).",
     "row_labels": "Row labels 'planet [solution]'; pl_name / pl_fitlabel columns.",
     "exoplanet_masses": "pl_bmassj / pl_masse / pl_msinij-style mass columns.",
     "reference_names": "pl_refname / st_refname / disc_refname columns; the paper's authors and year.",

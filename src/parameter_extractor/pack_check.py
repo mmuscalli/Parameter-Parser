@@ -138,6 +138,7 @@ class _Rebuilder:
         self.base = base or RunConfig(api_key="", output_dir=self.tmp / "out")
         self.base.registry_path = copy
         self.base.output_dir = self.tmp / "out"
+        self.base.rebuild_missing_empty = True         # a step the pack gained since: answered with nothing
 
     def rebuild(self, old: Path) -> Path:
         from parameter_extractor import resume
@@ -186,8 +187,11 @@ def check_changes(run_dir: Path, rebuilder: Optional[_Rebuilder] = None) -> Chan
             elif not _same(a, b):
                 out.changed.append(Change(*cell, b, a))
         for audit in new.glob("*.audit.json"):
-            if json.loads(audit.read_text()).get("request_changed"):
-                out.request_changed.append(audit.name.removesuffix(".audit.json"))
+            data = json.loads(audit.read_text())
+            if data.get("request_changed"):
+                name = audit.name.removesuffix(".audit.json")
+                out.request_changed.append(name + (" (new: not in the run)" if data.get("missing_from_saved_run")
+                                                   else ""))
     except Exception as e:                       # noqa: BLE001 -- one run's problem doesn't stop the others
         out.error = f"{type(e).__name__}: {e}"
     finally:

@@ -13,7 +13,10 @@
     "molar_ratios",
     "amounts",
     "water_type",
-    "result_basis"
+    "result_basis",
+    "label_compounds",
+    "repeated_results",
+    "table_compounds"
   ],
   "pack_parameters": [
     {

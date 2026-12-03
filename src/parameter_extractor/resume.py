@@ -33,6 +33,7 @@ from parameter_extractor.config.run_config import RunConfig
 CONFIG_FILE = "run_config.json"              # written when a run starts (pipeline.read_paper): settings + the paper
 # settings that stay the current session's own, not the old run's
 _NOT_COPIED = {"api_key", "output_dir", "registry_path", "pubchem_cache_path", "arxiv_cache_dir", "handoff_dir",
+               "rebuild_missing_empty",
                "ads_token", "resume_from", "rebuild", "added_figures"}
 _lock = threading.Lock()
 
@@ -71,6 +72,17 @@ def saved_answer(ctx, stage: str, name: str, model: str, fingerprint: str, syste
     if audit is not None and "voted_from" in audit:          # a vote's result, not one request's answer
         audit = None
     if audit is None:
+        if config.rebuild and getattr(config, "rebuild_missing_empty", False):
+            # a step the data pack gained since (checks only): it answers nothing, noted as not checked
+            run_dir = Path(ctx.run_dir)
+            run_dir.mkdir(parents=True, exist_ok=True)
+            empty = response_model()
+            (run_dir / f"{name}.audit.json").write_text(json.dumps(
+                {"stage": stage, "model": model, "missing_from_saved_run": True, "request_changed": True,
+                 "request_fingerprint": fingerprint}, indent=2))
+            (run_dir / f"{name}.output.json").write_text(empty.model_dump_json())
+            _note(ctx, stage, f"{stage}: not in the earlier run -- answered with nothing (a check's rebuild)")
+            return empty
         if config.rebuild:
             raise errors.PipelineError(
                 f"Rebuilding needs the '{stage}' step's saved answer ({name}.output.json), which the folder "
