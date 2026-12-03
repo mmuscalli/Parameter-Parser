@@ -58,9 +58,11 @@ def test_the_window_checks_the_ticked_runs():
         whats = [w.changes.item(i, 6).text() for i in range(w.changes.rowCount())]
         assert "Your correction now found" in whats and "Changed" in whats
         planted = {(w.planted.item(i, 2).text(), w.planted.item(i, 4).text()) for i in range(w.planted.rowCount())}
-        # this run's answer gives the temperature once for the paper (as planted), so only the per-set mineral name
-        # differs between rows: the one column tried, both mistakes unnoticed
-        assert planted == {("solid_material_name", "Not noticed")}, planted
+        # this run's conditions answer gives the temperature once for the paper (as planted), so of its columns only the
+        # per-set mineral name differs between rows (both mistakes unnoticed); the chemistry step's compounds are tried
+        assert ("solid_material_name", "Not noticed") in planted, planted
+        assert any(where.startswith(("Gly", "Ala")) for where, _r in planted), planted
+        assert w.planted.horizontalHeaderItem(1).text() == "Step or figure"
         # nothing ticked: nothing starts
         w.table.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
         w.start()

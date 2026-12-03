@@ -97,16 +97,22 @@ class PackCheckWindow(QDialog):
 
         opts = QHBoxLayout()
         self.plant_box = QCheckBox("Also plant step mistakes", checked=True)
-        self.plant_box.setToolTip("Per column whose values differ between rows: a value left out on every row, and "
-                                  "one value given for the whole paper -- does the data pack repair, flag or miss it?")
+        self.plant_box.setToolTip("The mistakes steps really make, one at a time: a column's or compound's values left "
+                                  "out or given once for the whole paper, a compound named as another, a figure's y "
+                                  "axis read wrong or two of its series swapped -- does the data pack repair, flag or "
+                                  "miss it?")
         opts.addWidget(self.plant_box)
         opts.addWidget(QLabel("in up to"))
         self.limit = QSpinBox(minimum=1, maximum=50, value=8)
         opts.addWidget(self.limit)
-        opts.addWidget(QLabel("columns a run"))
+        opts.addWidget(QLabel("columns, compounds and figure panels each, a run"))
         opts.addStretch(1)
         self.status = QLabel()
         self.status.setStyleSheet("color: palette(placeholder-text);")
+        # a long progress line ('... named as another compound in one set') must not widen the window
+        from PySide6.QtWidgets import QSizePolicy
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         opts.addWidget(self.status)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -125,7 +131,8 @@ class PackCheckWindow(QDialog):
         v.addWidget(self.summary)
         self.tabs = QTabWidget()
         self.changes = self._results_table(["Paper", "Row", "Column", "Before", "Now", "Your value", "What"])
-        self.planted = self._results_table(["Paper", "Step", "Column", "Mistake planted", "Result", "Details"])
+        self.planted = self._results_table(["Paper", "Step or figure", "Where", "Mistake planted", "Result",
+                                            "Details"])
         self.notes = QLabel(wordWrap=True)
         self.notes.setTextFormat(Qt.TextFormat.RichText)
         changes_page = QWidget()
@@ -155,6 +162,15 @@ class PackCheckWindow(QDialog):
         t.horizontalHeader().setSectionResizeMode(len(headers) - 1, QHeaderView.ResizeMode.Stretch)
         style_rows(t)
         return t
+
+    @staticmethod
+    def _fit_columns(t: QTableWidget, caps) -> None:
+        """Columns sized to their contents but no wider than their cap (they wrap); the last one takes the rest."""
+        t.resizeColumnsToContents()
+        for c, cap in enumerate(caps):
+            t.setColumnWidth(c, min(t.columnWidth(c), cap))
+        t.horizontalHeader().setSectionResizeMode(t.columnCount() - 1, QHeaderView.ResizeMode.Stretch)
+        t.resizeRowsToContents()
 
     def _fill_runs(self) -> None:
         pid = self.pack_filter.currentData() or ""
@@ -227,7 +243,8 @@ class PackCheckWindow(QDialog):
         self.stop_btn.setVisible(on)
 
     def _show_progress(self, message: str) -> None:
-        self.status.setText(message)
+        self.status.setText(message if len(message) <= 70 else message[:67] + "…")
+        self.status.setToolTip(message)
 
     def _finished(self, result) -> None:
         stopped = self._cancel is not None and self._cancel.is_set()
@@ -269,8 +286,7 @@ class PackCheckWindow(QDialog):
                              f"(needs new runs): {html.escape(', '.join(c.request_changed))}")
         if report.nothing_to_plant:
             notes.append("No mistakes planted in " + html.escape(", ".join(report.nothing_to_plant)) + ": no "
-                         "configurable step gives a column different values on different rows (the chemistry "
-                         "step's and digitized figures' values aren't planted yet).")
+                         "column or compound has different values on different rows, and no figure was digitized.")
         self.notes.setText("<br>".join(notes))
         self.notes.setVisible(bool(notes))
 
@@ -287,7 +303,7 @@ class PackCheckWindow(QDialog):
                 good = what.endswith("now found")
                 cell = t.item(i, 6)
                 cell.setForeground(QBrush(themes.MARKS["note" if good else "error"]))
-        t.resizeColumnsToContents()
+        self._fit_columns(t, (180, 110, 280, 200, 200, 140))
 
         t = self.planted
         t.setRowCount(len(report.planted))
@@ -298,8 +314,7 @@ class PackCheckWindow(QDialog):
                 t.setItem(i, col, _item(text, p.detail if col == 5 else ""))
             if p.outcome in colour:
                 t.item(i, 4).setForeground(QBrush(themes.MARKS[colour[p.outcome]]))
-        t.resizeColumnsToContents()
-        t.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        self._fit_columns(t, (150, 180, 300, 230, 130))
         if not rows and report.planted:
             self.tabs.setCurrentIndex(1)
 

@@ -9,12 +9,13 @@ Two checks per run:
   For a change to the pack's rules, units, formulas, fill settings or label columns. A change to what a step ASKS
   (a column's description, a rule) can't be seen this way: the saved answers are reused (the rebuild notes that the
   request changed); that needs new runs.
-- **Which values are protected** (`plant_mistakes`): the mistakes steps really make, planted one column at a time in
-  a copy of the saved answers of a configurable step (rows of `values` with a `parameter`): a value LEFT OUT on every
-  row, and ONE VALUE (the first row's) given for the whole paper. Each is rebuilt and compared with the unplanted
-  rebuild: repaired (every value back), flagged (a new flag names the column), or silent. Only columns whose values
-  differ between rows are tried (for others both mistakes change nothing). Built-in steps' own answer formats
-  (chemistry, analysis) aren't planted yet.
+- **Which values are protected** (`plant_mistakes`): the mistakes steps really make, planted one at a time in a copy
+  of the saved answers -- a configurable step's column, or the chemistry step's compound (per role and measure): a
+  value LEFT OUT on every row, ONE VALUE (the first row's) given for the whole paper, and (chemistry) a compound NAMED
+  AS ANOTHER in one set; a digitized figure's panel: the y AXIS READ WRONG, two SERIES SWAPPED. Each is rebuilt and
+  compared cell by cell with the unplanted rebuild: repaired (no cell differs), flagged (a new flag names a column that
+  differs, or what was planted), or silent. Only values that differ between rows are left out or made one (for others
+  those mistakes change nothing). The analysis step's own format isn't planted.
 
 The user's registry is copied for the rebuilds, so a check never changes what the app remembers."""
 from __future__ import annotations
@@ -28,7 +29,9 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 Cell = Tuple[str, str]
-KINDS = {"left_out": "left out on every row", "one_value": "one value for the whole paper"}
+KINDS = {"left_out": "left out on every row", "one_value": "one value for the whole paper",
+         "other_compound": "named as another compound in one set", "axis_misread": "y axis read wrong",
+         "series_swapped": "two series swapped"}
 
 
 @dataclass
@@ -102,7 +105,13 @@ def _flags(run_dir: Path) -> List[dict]:
         return []
     data = json.loads(path.read_text())
     flags = list(data.get("paper_level", [])) + [f for fs in (data.get("rows") or {}).values() for f in fs]
-    return [f for f in flags if f.get("kind") not in NOT_ABOUT_VALUES and f.get("kind") != "reused_answer"]
+    return [f for f in flags if f.get("kind") not in NOT_ABOUT_VALUES and f.get("kind") not in NOTES]
+
+
+# flags that say what the app did (calculated, filled, written as 0 / 'detected') rather than question a value: their
+# wording changes with any change to the values, so they don't count as a planted mistake being caught
+NOTES = {"reused_answer", "derived_value", "assumed_shared", "assumed_default", "value_range", "duplicate_removed",
+         "for_solution", "analysis", "fit_model", "paper_summary"}
 
 
 def _same(a: str, b: str) -> bool:
@@ -188,6 +197,19 @@ def check_changes(run_dir: Path, rebuilder: Optional[_Rebuilder] = None) -> Chan
 
 
 # ---- which values are protected --------------------------------------------------------------------------------------
+# A mistake is planted in a copy of a run's saved answers (a configurable step's rows of values, the chemistry step's
+# solutes, a digitized figure), the copy rebuilt and compared cell by cell with the unplanted rebuild: repaired (no cell
+# differs), flagged (a new flag names a column that differs, or what was planted), or silent.
+
+@dataclass
+class Mistake:
+    step: str                    # the step or figure it is planted in ('experimental_conditions', 'chemistry', 'Fig. 2')
+    target: str                  # what in it: a column, a compound, a figure's panel or series
+    kind: str                    # a KINDS key
+    rows: int                    # entries / points it touches
+    plant: Callable[[Path], None]                 # edits a copy of the run folder
+    words: List[str] = field(default_factory=list)   # a flag naming any of these is about it
+
 
 def _step_answers(run_dir: Path) -> Dict[str, dict]:
     """The configurable steps' saved answers: {step: answer} for those with rows of values."""
@@ -207,13 +229,18 @@ def _key(v: dict) -> str:
     return v.get("text") or str(v.get("value"))
 
 
+def _labelled(entry: dict) -> bool:
+    return bool(entry.get("set_label") or entry.get("sample_label"))
+
+
 def candidates(run_dir: Path) -> List[Tuple[str, str, int]]:
-    """(step, column, rows) a mistake can be planted in: values given per set or row that differ between them."""
+    """(step, column, rows) of the configurable steps a mistake can be planted in: values given per set or row that
+    differ between them."""
     out = []
     for step, data in sorted(_step_answers(run_dir).items()):
         per: Dict[str, List[dict]] = {}
         for row in data["rows"]:
-            if not (row.get("set_label") or row.get("sample_label")):
+            if not _labelled(row):
                 continue                      # paper-wide: nothing to leave out row by row
             for v in row["values"]:
                 per.setdefault(v.get("parameter", ""), []).append(v)
@@ -223,28 +250,136 @@ def candidates(run_dir: Path) -> List[Tuple[str, str, int]]:
     return out
 
 
-def _plant(folder: Path, step: str, column: str, kind: str) -> None:
-    path = folder / f"{step}.output.json"
+def _edit_json(path: Path, fn) -> None:
     data = json.loads(path.read_text())
-    first = None
-    for row in data["rows"]:
-        if not (row.get("set_label") or row.get("sample_label")):
-            continue
-        keep = []
-        for v in row["values"]:
-            if v.get("parameter") == column:
-                first = first or dict(v)
-            else:
-                keep.append(v)
-        row["values"] = keep
-    if kind == "one_value" and first is not None:
-        first.update(set_label="", sample_label="")
-        paper = next((r for r in data["rows"] if not (r.get("set_label") or r.get("sample_label"))), None)
-        if paper is None:
-            paper = {"set_label": "", "sample_label": "", "values": []}
-            data["rows"].insert(0, paper)
-        paper["values"].append(first)
+    fn(data)
     path.write_text(json.dumps(data))
+
+
+def _configurable_mistakes(run_dir: Path) -> List[Mistake]:
+    def plant(step, column, kind):
+        def fn(data):
+            first = None
+            for row in data["rows"]:
+                if not _labelled(row):
+                    continue
+                keep = []
+                for v in row["values"]:
+                    if v.get("parameter") == column:
+                        first = first or dict(v)
+                    else:
+                        keep.append(v)
+                row["values"] = keep
+            if kind == "one_value" and first is not None:
+                first.update(set_label="", sample_label="")
+                paper = next((r for r in data["rows"] if not _labelled(r)), None)
+                if paper is None:
+                    paper = {"set_label": "", "sample_label": "", "values": []}
+                    data["rows"].insert(0, paper)
+                paper["values"].append(first)
+        return lambda folder: _edit_json(folder / f"{step}.output.json", fn)
+    return [Mistake(step, column, kind, n, plant(step, column, kind), [column])
+            for step, column, n in candidates(run_dir) for kind in ("left_out", "one_value")]
+
+
+def _chemistry_mistakes(run_dir: Path) -> List[Mistake]:
+    """The chemistry step's solutes, per compound, role and measure: left out on every row; one value for the whole
+    paper; named as another compound of the same role in one set (a salt read from the neighbouring block)."""
+    path = Path(run_dir) / "chemistry.output.json"
+    try:
+        solutes = json.loads(path.read_text()).get("solutes") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    groups: Dict[Tuple[str, str, str], List[dict]] = {}
+    for s in solutes:
+        if isinstance(s, dict) and s.get("name") and _labelled(s):
+            groups.setdefault((s["name"], s.get("role", ""), s.get("measure", "")), []).append(s)
+    out: List[Mistake] = []
+
+    def same(g):
+        return lambda s: (s.get("name"), s.get("role", ""), s.get("measure", "")) == g
+
+    for g, entries in sorted(groups.items()):
+        name, role, measure = g
+        # a starting compound's 'measure' is the answer format's default ('yield'): not part of its name here
+        target = f"{name} ({role}{', ' + measure if measure and role != 'initial' else ''})"
+        if len(entries) >= 2 and len({(e.get("concentration_value"), e.get("concentration_high")) for e in entries}) >= 2:
+            def left_out(data, g=g):
+                data["solutes"] = [s for s in data["solutes"] if not (same(g)(s) and _labelled(s))]
+
+            def one_value(data, g=g):
+                first = next(s for s in data["solutes"] if same(g)(s) and _labelled(s))
+                left_out(data, g)
+                data["solutes"].append(dict(first, set_label="", sample_label=None))
+            for kind, fn in (("left_out", left_out), ("one_value", one_value)):
+                out.append(Mistake("chemistry", target, kind, len(entries),
+                                   lambda folder, fn=fn: _edit_json(folder / "chemistry.output.json", fn), [name]))
+        others = sorted({k[0] for k in groups if k[1] == role and k[0] != name})
+        if others:
+            first_set = entries[0].get("set_label")
+            other = others[0]
+
+            def renamed(data, g=g, first_set=first_set, other=other):
+                for s in data["solutes"]:
+                    if same(g)(s) and s.get("set_label") == first_set:
+                        s["name"] = other
+            n = sum(e.get("set_label") == first_set for e in entries)
+            out.append(Mistake("chemistry", f"{target} in set '{first_set}' as {other}", "other_compound", n,
+                               lambda folder, fn=renamed: _edit_json(folder / "chemistry.output.json", fn),
+                               [name, other]))
+    return out
+
+
+def _figure_mistakes(run_dir: Path) -> List[Mistake]:
+    """Digitized figures, per panel: the y axis read wrong (a tick label misread: the calibration's second value off,
+    so every value of the panel is), and two series swapped (the legend's markers mixed up: their columns exchanged)."""
+    out: List[Mistake] = []
+    for path in sorted((Path(run_dir) / "figures").glob("fig-*.digitized.json")):
+        try:
+            fig = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        name = path.name
+        for i, panel in enumerate(fig.get("panels") or []):
+            series = [(j, s) for j, s in enumerate(fig.get("series") or [])
+                      if s.get("panel", 0) == i and s.get("points")]
+            if not series:
+                continue
+            fid = fig.get("figure_id", name)
+            where = f"panel {panel.get('name') or i + 1}"
+            points = sum(len(s["points"]) for _j, s in series)
+            cal = (panel.get("y_cal") or {})
+            if (cal.get("p1") or {}).get("value") is not None and (cal.get("p2") or {}).get("value") is not None:
+                def misread(data, i=i):
+                    c = data["panels"][i]["y_cal"]
+                    a, b = c["p1"]["value"], c["p2"]["value"]
+                    c["p2"]["value"] = b * 10 if c.get("log") else a + (b - a) * 2
+                out.append(Mistake(fid, where, "axis_misread", points,
+                                   lambda folder, fn=misread, p=name: _edit_json(folder / "figures" / p, fn), [fid]))
+            pair = next(((a, b) for a in series for b in series
+                         if a[0] < b[0] and a[1].get("y_column") != b[1].get("y_column")), None)
+            if pair:
+                (ja, sa), (jb, sb) = pair
+
+                def swapped(data, ja=ja, jb=jb):
+                    x, y = data["series"][ja], data["series"][jb]
+                    x["y_column"], y["y_column"] = y.get("y_column"), x.get("y_column")
+                out.append(Mistake(fid, f"{where}: '{sa.get('label', '')[:30]}' and '{sb.get('label', '')[:30]}'",
+                                   "series_swapped", len(sa["points"]) + len(sb["points"]),
+                                   lambda folder, fn=swapped, p=name: _edit_json(folder / "figures" / p, fn),
+                                   [fid, sa.get("y_column") or "", sb.get("y_column") or ""]))
+    return out
+
+
+def mistakes(run_dir: Path, limit: int = 8) -> List[Mistake]:
+    """What can be planted in a run: up to `limit` of each source's (configurable steps' columns, the chemistry step's
+    compounds, digitized figures' panels) -- a source's mistakes per target kept together."""
+    out: List[Mistake] = []
+    for source in (_configurable_mistakes, _chemistry_mistakes, _figure_mistakes):
+        found = source(run_dir)
+        targets = list(dict.fromkeys((m.step, m.target.split(" in set ")[0]) for m in found))[:limit]
+        out += [m for m in found if (m.step, m.target.split(" in set ")[0]) in targets]
+    return out
 
 
 def plant_mistakes(run_dir: Path, rebuilder: Optional[_Rebuilder] = None, limit: int = 8,
@@ -254,39 +389,42 @@ def plant_mistakes(run_dir: Path, rebuilder: Optional[_Rebuilder] = None, limit:
     own = rebuilder or _Rebuilder()
     out: List[Planted] = []
     try:
+        planned = mistakes(run_dir, limit)
+        if not planned:
+            return out
         base_copy = own.copy(run_dir, f"{paper}_0")
         baseline_dir = own.rebuild(base_copy)
         baseline, base_flags = _cells(baseline_dir), _flags(baseline_dir)
         seen = {json.dumps(f, sort_keys=True) for f in base_flags}
-        n = 0
-        for step, column, rows in candidates(run_dir)[:limit]:
-            for kind in KINDS:
-                n += 1
-                if cancel is not None and cancel.is_set():
-                    return out
-                p = Planted(str(run_dir), paper, step, column, kind, rows)
-                if progress:
-                    progress(f"{paper}: {column} {KINDS[kind]}")
-                try:
-                    folder = own.copy(run_dir, f"{paper}_{n}")
-                    _plant(folder, step, column, kind)
-                    new = own.rebuild(folder)
-                    got = _cells(new)
-                    want = {c: v for c, v in baseline.items() if c[1] == column and v != ""}
-                    wrong = [c for c, v in want.items() if not _same(got.get(c, ""), v)]
-                    fresh = [f for f in _flags(new) if json.dumps(f, sort_keys=True) not in seen
-                             and column in (f.get("message") or "")]
-                    if not wrong:
-                        p.outcome, p.detail = "repaired", f"all {len(want)} value(s) back"
-                    elif fresh:
-                        p.outcome = "flagged"
-                        p.detail = f"{len(wrong)} of {len(want)} value(s) wrong; flagged: {fresh[0]['message'][:160]}"
-                    else:
-                        p.outcome = "silent"
-                        p.detail = f"{len(wrong)} of {len(want)} value(s) wrong or missing, no flag names {column}"
-                except Exception as e:           # noqa: BLE001
-                    p.outcome, p.detail = "failed", f"{type(e).__name__}: {e}"
-                out.append(p)
+        for n, m in enumerate(planned, 1):
+            if cancel is not None and cancel.is_set():
+                return out
+            p = Planted(str(run_dir), paper, m.step, m.target, m.kind, m.rows)
+            if progress:
+                progress(f"{paper}: {m.target} -- {KINDS[m.kind]}")
+            try:
+                folder = own.copy(run_dir, f"{paper}_{n}")
+                m.plant(folder)
+                new = own.rebuild(folder)
+                got = _cells(new)
+                wrong = sorted(c for c in set(baseline) | set(got) if not _same(got.get(c, ""), baseline.get(c, "")))
+                # the columns the mistake is about first, then the knock-on ones (totals, confidence, ...)
+                columns = sorted({c[1] for c in wrong}, key=lambda c: (not any(w and w in c for w in m.words), c))
+                words = [w for w in m.words + columns if w]
+                fresh = [f for f in _flags(new) if json.dumps(f, sort_keys=True) not in seen
+                         and any(w in (f.get("message") or "") for w in words)]
+                shown = ", ".join(columns[:3]) + (" ..." if len(columns) > 3 else "")
+                if not wrong:
+                    p.outcome, p.detail = "repaired", "every value as before"
+                elif fresh:
+                    p.outcome = "flagged"
+                    p.detail = f"{len(wrong)} value(s) differ ({shown}); flagged: {fresh[0]['message'][:160]}"
+                else:
+                    p.outcome = "silent"
+                    p.detail = f"{len(wrong)} value(s) differ ({shown}), and no flag names them"
+            except Exception as e:           # noqa: BLE001
+                p.outcome, p.detail = "failed", f"{type(e).__name__}: {e}"
+            out.append(p)
     finally:
         if rebuilder is None:
             own.close()
@@ -340,9 +478,8 @@ def report_text(report: Report, most: int = 12) -> str:
             if len(items) > most:
                 lines.append(f"     ... {len(items) - most} more {label}")
     if report.nothing_to_plant:
-        lines.append(f"== No mistakes planted in {', '.join(report.nothing_to_plant)}: no configurable step's answer "
-                     f"gives a column different values on different rows (the chemistry step's and digitized "
-                     f"figures' values aren't planted yet)")
+        lines.append(f"== No mistakes planted in {', '.join(report.nothing_to_plant)}: no column or compound has "
+                     f"different values on different rows, and no figure was digitized")
     if report.planted:
         lines.append("== Planted mistakes (repaired / flagged / silent)")
         for p in report.planted:
