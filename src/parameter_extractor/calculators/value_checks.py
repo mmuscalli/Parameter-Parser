@@ -179,17 +179,37 @@ def table_compounds(rows, tables, pdf) -> List[Flag]:
         words = _table_words(pdf, entry)
         if words is None or not words.words:
             continue
-        named = {}
+        named, joined = {}, defaultdict(dict)
         texts = [w.text.strip(" ,;:()[]") for w in words.words]
         for k, text in enumerate(texts):
             if len(text) < 2 or re.fullmatch(r"[-+.\d×x/%*°]+", text):
                 continue
+            prev = texts[k - 1] if k else ""
+            if re.fullmatch(r"[A-Z][a-z]?", prev) and re.fullmatch(r"[A-Z][A-Z\d]+", text):
+                continue                         # a formula split by its subscripts ('Na' 'CO' of Na2CO3)
             nxt = texts[k + 1] if k + 1 < len(texts) else ""
-            # a subscript read as its own word ('Gly' '4' in a recognised table): tried joined first
-            forms = ([text + nxt] if re.fullmatch(r"\d{1,2}", nxt) else []) + [text]
-            compound = next((c for c in (_match(f) for f in forms) if c), "")
+            # a subscript read as its own word ('Gly' '4' in a recognised table): joined, but kept only as part of a
+            # ladder (two oligomers n and n+1 of the same name) -- 'Gly (10 mM)', 'Gly 40 [%]' are a name and a number
+            if re.fullmatch(r"\d{1,2}", nxt):
+                c = _match(text + nxt)
+                if c:
+                    joined[text][int(nxt)] = (c, text + nxt)
+                    continue
+            compound = _match(text)
             if compound:
-                named.setdefault(compound, forms[0] if _match(forms[0]) == compound else text)
+                named.setdefault(compound, text)
+        for head, by_n in joined.items():
+            # a ladder: 3+ joined names each within 2 of the next (Cleaves2008's recognised 'Gly 3', 'Gly 4', 'Gly 6' --
+            # its '5' read as 's'); 'Ala (10 mM)' and 'Ala 12' in a summary table are no ladder
+            ns, chain, ladder = sorted(by_n), [], []
+            for n in ns:
+                if chain and n - chain[-1] > 2:
+                    ladder += chain if len(chain) >= 3 else []
+                    chain = []
+                chain.append(n)
+            ladder += chain if len(chain) >= 3 else []
+            for n in ladder:
+                named.setdefault(*by_n[n])
         have = {_compound_of(c) for rec in from_table for c, v in rec.items() if _compound_of(c) and v not in (None, "")}
         # an ion printed, its salt recorded (eder1994: 'NH4+' in the table, NH4Cl in the rows): not lacking
         cores = {c: re.sub(r"(?:\d*[+-])$", "", c) for c in named}
