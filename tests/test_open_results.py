@@ -140,7 +140,14 @@ def test_the_window_shows_an_opened_run():
         # the way a user opens it: the File menu item (its `checked` flag must not reach the method as the folder --
         # 2026-11-12, 'argument should be a str ... not bool')
         from unittest.mock import patch
-        with patch.object(main_window.QFileDialog, "getExistingDirectory", lambda *a, **k: str(result.run_dir)):
+        # File > Open a results folder…: the list window (gui/open_results.py); here its 'Choose another folder…'
+        from parameter_extractor.gui import open_results
+
+        def choose(dialog):
+            with patch.object(open_results.QFileDialog, "getExistingDirectory", lambda *a, **k: str(result.run_dir)):
+                dialog.choose_other()
+            return dialog.result()
+        with patch.object(open_results.OpenResultsDialog, "exec", choose):
             w.open_results_action.trigger()
         app.processEvents()
         n_flags = len(result.paper_flags) + sum(len(f) for f in result.row_flags.values())
@@ -159,6 +166,43 @@ def test_the_window_shows_an_opened_run():
         assert not w.open_results_action.isEnabled()
         w.close()
         time.sleep(0.05)
+
+
+def test_the_results_window_groups_runs_by_data_pack():
+    """File > Open a results folder… (2026-12-03): the results folder's runs and queues, one group a data pack (the
+    group with the newest run first), newest first within it; a queue's papers under it; choosing records the folder
+    (and the queue's paper) and closes."""
+    import json
+    from parameter_extractor.gui.open_results import CREATED, NAME, OpenResultsDialog
+    with tempfile.TemporaryDirectory() as tmp:
+        results = Path(tmp) / "results"
+        result = _fresh_run(Path(tmp) / "runs")
+        made = {"eder1994_20261101-100000": "prebiotic_chemistry", "eder1994_20261201-090000": "prebiotic_chemistry",
+                "teng2023_20261115-120000": "exoplanets"}
+        for name, pack in made.items():
+            shutil.copytree(result.run_dir, results / name)
+            config = json.loads((results / name / "run_config.json").read_text())
+            (config.get("config", config))["pack"] = pack
+            (results / name / "run_config.json").write_text(json.dumps(config))
+        queue = results / "queue_20261120-080000"
+        shutil.copytree(result.run_dir, queue / "001_eder1994_a")
+        shutil.copytree(result.run_dir, queue / "002_eder1994_b")
+        d = OpenResultsDialog(results)
+        tops = [d.tree.topLevelItem(i) for i in range(d.tree.topLevelItemCount())]
+        assert [t.text(NAME).split("  (")[0] for t in tops] == ["Prebiotic chemistry", "Exoplanets"]
+        first = [tops[0].child(j) for j in range(tops[0].childCount())]
+        assert [c.text(CREATED) for c in first] == sorted((c.text(CREATED) for c in first), reverse=True)
+        assert first[0].text(CREATED) == "2026-12-01 09:00" and first[1].text(NAME).startswith("queue_20261120")
+        assert first[1].childCount() == 2                                      # the queue's papers
+        assert not d.open_btn.isEnabled()                                      # nothing chosen yet
+        d.filter.setText("teng")
+        assert tops[0].isHidden() and not tops[1].isHidden()
+        d.filter.setText("")
+        assert d.select(queue, "002_eder1994_b") and d.open_btn.isEnabled()
+        d.open_btn.click()
+        assert d.chosen == queue and d.pick == "002_eder1994_b" and d.result() == 1
+        d2 = OpenResultsDialog(Path(tmp) / "nowhere")
+        assert d2.tree.topLevelItemCount() == 0 and "No runs" in d2.empty.text()
 
 
 if __name__ == "__main__":

@@ -528,6 +528,21 @@ def _settings(run: Path) -> dict:
     return data.get("config", data) if isinstance(data, dict) else {}
 
 
+def created(folder: Path) -> float:
+    """When a run or queue was made: the time in its folder's name (paper_YYYYMMDD-HHMMSS, queue_...), else the
+    folder's creation time -- not when it was last changed (a review's corrections change it)."""
+    import re
+    import time as _time
+    m = re.search(r"(\d{8}-\d{6})$", Path(folder).name)
+    if m:
+        try:
+            return _time.mktime(_time.strptime(m.group(1), "%Y%m%d-%H%M%S"))
+        except ValueError:
+            pass
+    st = Path(folder).stat()
+    return getattr(st, "st_birthtime", st.st_mtime)
+
+
 def list_runs(results: Path, limit: int = 300) -> List[RunInfo]:
     """The runs and queues in a results folder (newest first): what the window lists to check."""
     from parameter_extractor import corrections as corr
@@ -539,16 +554,16 @@ def list_runs(results: Path, limit: int = 300) -> List[RunInfo]:
     for d in sorted((p for p in results.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True):
         try:                                     # a folder of an older version, or not a run: left out
             if (d / resume.CONFIG_FILE).is_file():
-                out.append(RunInfo(d, _paper(d), _settings(d).get("pack", ""), d.stat().st_mtime,
+                out.append(RunInfo(d, _paper(d), _settings(d).get("pack", ""), created(d),
                                    corrections=len(corr.load(d))))
             elif resume.is_queue_folder(d):
                 papers = run_folders([d])
                 if papers:
-                    out.append(RunInfo(d, d.name, _settings(papers[0]).get("pack", ""), d.stat().st_mtime,
+                    out.append(RunInfo(d, d.name, _settings(papers[0]).get("pack", ""), created(d),
                                        papers=len(papers), corrections=sum(len(corr.load(p)) for p in papers),
                                        queue=True))
         except Exception:                        # noqa: BLE001
             continue
         if len(out) >= limit:
             break
-    return out
+    return sorted(out, key=lambda r: r.made, reverse=True)

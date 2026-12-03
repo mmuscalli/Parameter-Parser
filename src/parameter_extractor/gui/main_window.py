@@ -1900,9 +1900,14 @@ class MainWindow(QMainWindow):
         if self._busy:
             return
         if folder is None:
-            folder = QFileDialog.getExistingDirectory(self, "Open a results folder", self.out_edit.text())
-            if not folder:
+            # the results folder's runs, grouped by data pack (gui/open_results.py, 2026-12-03); it records the
+            # choice and closes, and this opens it
+            from PySide6.QtWidgets import QDialog
+            from parameter_extractor.gui.open_results import OpenResultsDialog
+            dialog = OpenResultsDialog(Path(self.out_edit.text().strip() or ".").expanduser(), self)
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.chosen is None:
                 return
+            folder, pick = dialog.chosen, dialog.pick or pick
         found = run_folder.runs_in(Path(folder))
         if not found:
             QMessageBox.information(self, "Open a results folder",
