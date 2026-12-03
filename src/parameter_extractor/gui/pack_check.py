@@ -131,6 +131,12 @@ class PackCheckWindow(QDialog):
         v.addWidget(self.summary)
         self.tabs = QTabWidget()
         self.changes = self._results_table(["Paper", "Row", "Column", "Before", "Now", "Your value", "What"])
+        self.changes.setToolTip("Double-click a value to see it now, in the rebuilt run, with its table or figure; "
+                                "right-click to see it in your saved run instead")
+        self.changes.cellDoubleClicked.connect(lambda r, _c: self.open_value(r))
+        self.changes.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.changes.customContextMenuRequested.connect(self._changes_menu)
+        self._change_rows: list = []                  # (ChangeCheck, Change) of each row of the changes table
         self.planted = self._results_table(["Paper", "Step or figure", "Where", "Mistake planted", "Result",
                                             "Details"])
         self.notes = QLabel(wordWrap=True)
@@ -218,6 +224,8 @@ class PackCheckWindow(QDialog):
         if not folders:
             self.status.setText("Tick the runs to check")
             return
+        if self.report is not None:
+            self.report.close()                       # the last check's rebuilt runs
         self._cancel = threading.Event()
         self._busy(True)
         plant, limit, cancel = self.plant_box.isChecked(), self.limit.value(), self._cancel
@@ -225,7 +233,7 @@ class PackCheckWindow(QDialog):
         def work():
             try:
                 result = pack_check.check_runs(folders, plant=plant, limit=limit, cancel=cancel,
-                                               progress=self._signals.progress.emit)
+                                               progress=self._signals.progress.emit, keep=True)
             except BaseException as e:            # shown in the window
                 result = e
             self._signals.done.emit(result)
@@ -254,6 +262,9 @@ class PackCheckWindow(QDialog):
             self.status.setText(f"The check stopped: {result}")
             return
         self.status.setText("Stopped -- the runs checked so far are shown" if stopped else "Done")
+        if not self.isVisible():                     # closed while it ran: nothing will open its rebuilt runs
+            result.close()
+            return
         self._show_report(result)
 
     def done_running(self) -> bool:
@@ -290,6 +301,8 @@ class PackCheckWindow(QDialog):
         self.notes.setText("<br>".join(notes))
         self.notes.setVisible(bool(notes))
 
+        self._change_rows = [(c, ch) for c in report.changes
+                             for items in (c.fixed, c.lost, c.changed) for ch in items]
         rows = [(c.paper, ch, what) for c in report.changes
                 for what, items in (("Your correction now found", c.fixed), ("Your correction no longer found", c.lost),
                                     ("Changed", c.changed)) for ch in items]
@@ -318,6 +331,47 @@ class PackCheckWindow(QDialog):
         if not rows and report.planted:
             self.tabs.setCurrentIndex(1)
 
+    # ---- a changed value, in the Flagged values view ------------------------------------------------------------------
+    def _changes_menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+        row = self.changes.rowAt(pos.y())
+        if row < 0:
+            return
+        menu = QMenu(self)
+        menu.addAction("See it now (the rebuilt run)", lambda: self.open_value(row))
+        menu.addAction("See it in your saved run", lambda: self.open_value(row, saved=True))
+        menu.exec(self.changes.viewport().mapToGlobal(pos))
+
+    def open_value(self, row: int, saved: bool = False):
+        """The Flagged values view at this changed value: in the rebuilt run (read-only: it is a scratch copy), or in
+        the saved run (corrections there are kept, as when it is opened from the main window). Returns the window
+        (shown modal over this one; None when the run can't be opened)."""
+        from parameter_extractor import run_folder
+        from parameter_extractor.gui.flagged_values import FlaggedValuesWindow
+        if not 0 <= row < len(self._change_rows):
+            return None
+        check, change = self._change_rows[row]
+        folder = check.run if saved else check.rebuilt
+        if not folder or not Path(folder).is_dir():
+            self.status.setText("That rebuild is gone -- check again to open it")
+            return None
+        try:
+            result = run_folder.load_result(Path(folder))
+        except Exception as e:                       # noqa: BLE001 -- shown, never in the way
+            self.status.setText(f"Couldn't open {Path(folder).name}: {e}")
+            return None
+        note = ("Your saved run: the value as it was" if saved else
+                f"The rebuilt run (a check's scratch copy: nothing here is kept). {change.column} of row "
+                f"{change.full_id} was {change.before or 'empty'} and is now {change.after or 'empty'}.")
+        window = FlaggedValuesWindow(result, parent=self, focus=(change.full_id, change.column), read_only=not saved,
+                                     note=note)
+        self._open_window = window
+        if getattr(self, "_open_modal", True):
+            window.exec()
+        return window
+
     def reject(self) -> None:
         self.stop()
+        if self.report is not None:
+            self.report.close()
         super().reject()
