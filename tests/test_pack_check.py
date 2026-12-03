@@ -88,6 +88,53 @@ def test_planted_mistakes_are_repaired_flagged_or_silent():
         assert all(p.outcome in ("repaired", "flagged", "silent") for p in planted)
 
 
+
+def test_chemistry_mistakes_are_planted():
+    """The chemistry step's answers (synthetic S1: four salts, one a set; Gly-Gly yields on every row): a compound's
+    values left out / given once, and a salt named as another (eder1994's blank cell) -- each rebuilt and judged."""
+    from parameter_extractor import pack_check
+    with tempfile.TemporaryDirectory() as tmp:
+        run = _full_run("S1", Path(tmp))
+        found = pack_check._chemistry_mistakes(run)
+        kinds = {(m.target.split(" (")[0], m.kind) for m in found}
+        assert ("Gly-Gly", "left_out") in kinds and ("Gly-Gly", "one_value") in kinds
+        assert any(m.kind == "other_compound" and m.target.startswith("CaCl2") for m in found), kinds
+        planted = pack_check.plant_mistakes(run, limit=8)
+        swap = next(p for p in planted if p.kind == "other_compound" and p.column.startswith("CaCl2"))
+        assert swap.outcome in ("flagged", "silent") and "CaCl2" in swap.detail or "KCl" in swap.detail, swap
+        left = next(p for p in planted if p.kind == "left_out" and p.column.startswith("Gly-Gly ("))
+        assert left.outcome != "repaired" and "sampled_Gly-Gly_aq_%yield" in left.detail, left
+        assert all(p.outcome in ("repaired", "flagged", "silent") for p in planted), \
+            [p for p in planted if p.outcome == "failed"]
+
+
+def test_figure_mistakes_edit_the_saved_figure():
+    """A digitized figure's panel: the y axis read wrong (the calibration's second value off) and two series swapped
+    (their columns exchanged) -- planted in a copy of the saved figure."""
+    from parameter_extractor import pack_check
+    with tempfile.TemporaryDirectory() as tmp:
+        run = Path(tmp) / "run"
+        (run / "figures").mkdir(parents=True)
+        fig = {"figure_id": "Fig. 3", "panels": [{"name": "(A)", "y_cal": {"p1": {"px": 0, "py": 100, "value": 0.0},
+                                                                          "p2": {"px": 0, "py": 0, "value": 50.0},
+                                                                          "log": False}}],
+               "series": [{"label": "Gly-Gly", "panel": 0, "y_column": "sampled_Gly-Gly_aq_%yield",
+                           "points": [{"px": 1, "py": 50}]},
+                          {"label": "DKP", "panel": 0, "y_column": "sampled_cyclo_Gly-Gly_aq_%yield",
+                           "points": [{"px": 2, "py": 60}, {"px": 3, "py": 70}]}]}
+        (run / "figures" / "fig-3.digitized.json").write_text(json.dumps(fig))
+        found = {m.kind: m for m in pack_check._figure_mistakes(run)}
+        assert set(found) == {"axis_misread", "series_swapped"} and found["series_swapped"].rows == 3
+        copy = Path(tmp) / "copy"
+        import shutil
+        shutil.copytree(run, copy)
+        found["axis_misread"].plant(copy)
+        found["series_swapped"].plant(copy)
+        planted = json.loads((copy / "figures" / "fig-3.digitized.json").read_text())
+        assert planted["panels"][0]["y_cal"]["p2"]["value"] == 100.0               # the span doubled
+        assert [s["y_column"] for s in planted["series"]] == ["sampled_cyclo_Gly-Gly_aq_%yield",
+                                                              "sampled_Gly-Gly_aq_%yield"]
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
