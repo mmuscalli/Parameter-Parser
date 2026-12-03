@@ -52,6 +52,7 @@ class ChangeCheck:
     lost: List[Change] = field(default_factory=list)        # corrected cells it got right before and now doesn't
     request_changed: List[str] = field(default_factory=list)   # steps whose request differs from the saved answer's
     error: str = ""
+    rebuilt: str = ""            # the rebuilt run's folder, while the check keeps them (check_runs(keep=True))
 
 
 @dataclass
@@ -174,6 +175,7 @@ def check_changes(run_dir: Path, rebuilder: Optional[_Rebuilder] = None) -> Chan
         for name in (corr.CORRECTIONS_FILE, corr.CHECKED_FILE):
             (copy / name).unlink(missing_ok=True)
         new = own.rebuild(copy)
+        out.rebuilt = str(new)
         before, after = _cells(run_dir), _cells(new)
         corrected = {k: c.value for k, c in corr.load(run_dir).items()}
         for cell in sorted(set(before) | set(after)):
@@ -442,9 +444,18 @@ class Report:
     changes: List[ChangeCheck] = field(default_factory=list)
     planted: List[Planted] = field(default_factory=list)
     nothing_to_plant: List[str] = field(default_factory=list)     # papers with no column that differs between rows
+    _rebuilder: Optional["_Rebuilder"] = None                     # kept: its rebuilt runs can be opened (keep=True)
+
+    def close(self) -> None:
+        """Remove the kept rebuilt runs (the window does this when it closes or checks again)."""
+        if self._rebuilder is not None:
+            self._rebuilder.close()
+            self._rebuilder = None
 
 
-def check_runs(folders, plant: bool = True, limit: int = 8, progress: ProgressFn = None, cancel=None) -> Report:
+def check_runs(folders, plant: bool = True, limit: int = 8, progress: ProgressFn = None, cancel=None,
+               keep: bool = False) -> Report:
+    """`keep`: the rebuilt runs stay (ChangeCheck.rebuilt) until report.close() -- for opening a changed value."""
     report = Report()
     rebuilder = _Rebuilder()
     try:
@@ -460,7 +471,10 @@ def check_runs(folders, plant: bool = True, limit: int = 8, progress: ProgressFn
                 if not found:
                     report.nothing_to_plant.append(_paper(run))
     finally:
-        rebuilder.close()
+        if keep:
+            report._rebuilder = rebuilder
+        else:
+            rebuilder.close()
     return report
 
 

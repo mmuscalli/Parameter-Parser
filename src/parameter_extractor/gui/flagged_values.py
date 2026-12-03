@@ -454,11 +454,16 @@ def _one_value(flag, cells, values) -> bool:
 
 
 class FlaggedValuesWindow(QDialog):
-    def __init__(self, result, registry=None, parent=None, on_changed=None):
+    def __init__(self, result, registry=None, parent=None, on_changed=None, focus=None, read_only: bool = False,
+                 note: str = ""):
+        """`focus` (row, column): the value to open at -- shown even when it has no flag (Data Packs > Check a data
+        pack on past runs: a changed value, 2026-12-03). `read_only`: no corrections or ticks (a check's rebuild, in
+        a scratch folder: they wouldn't be kept); `note` says why, above the table."""
         super().__init__(parent)
-        self.setWindowTitle(f"Flagged values — {result.paper_id}")
+        self.setWindowTitle(f"Flagged values — {result.paper_id}" + (" (a check's rebuild)" if read_only else ""))
         fit_to_screen(self, 1300, 860)
         self.result, self.registry, self.on_changed = result, registry, on_changed or (lambda: None)
+        self.focus, self.read_only = (tuple(focus) if focus else None), read_only
         self.changed = False
         self._filling = False
         self._undo: list = []                        # [(what, [(row, column, correction before)])]: Ctrl+Z
@@ -617,7 +622,27 @@ class FlaggedValuesWindow(QDialog):
         buttons.rejected.connect(self.reject)
         buttons.accepted.connect(self.accept)
         v.addWidget(buttons)
+        if read_only:
+            self.howto.setText("Select a value for its flags and the table or figure it came from. This is a check's "
+                               "rebuild: values can't be corrected and flags can't be ticked here.")
+            self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            for w in (self.change_btn, self.mark_all_btn, self.review_all_btn):
+                w.setVisible(False)
         self._load()
+        if note:
+            self.summary_note(note)
+        if self.focus:
+            self.show_value(*self.focus)
+
+    def show_value(self, full_id: str, column: str) -> bool:
+        """Select this value in the table (and so its details and table image). False when it isn't in the table."""
+        for r in range(self.table.rowCount()):
+            for c in range(self.table.columnCount()):
+                if self._cell_of(r, c) == (full_id, column):
+                    self.table.setCurrentCell(r, c)
+                    self.table.scrollToItem(self.table.item(r, c))
+                    return True
+        return False
 
     # ---- data ------------------------------------------------------------------------------------------------------
     def _load(self) -> None:
@@ -659,7 +684,8 @@ class FlaggedValuesWindow(QDialog):
         for flag, key, cols, _cells in self.everywhere:
             item = QListWidgetItem(f"{', '.join(cols)}: {flag.message.splitlines()[0][:150]}")
             item.setData(Qt.ItemDataRole.UserRole, (flag, key))
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            if not getattr(self, "read_only", False):
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if key in self.checked else Qt.CheckState.Unchecked)
             self.everywhere_list.addItem(item)
         self.everywhere_list.blockSignals(False)
@@ -688,14 +714,18 @@ class FlaggedValuesWindow(QDialog):
     def _fill_table_now(self) -> None:
         open_only = self.open_only_box.isChecked()
         cells = [c for c in self.cell_flags if not open_only or self._open(c)]
+        focus = getattr(self, "focus", None)
         rows = [row for row in self.rows if any((row.get("full_id"), col) in self.cell_flags and
                                                 (not open_only or self._open((row.get("full_id"), col)))
-                                                for col in self.header)]
+                                                for col in self.header) or (focus and row.get("full_id") == focus[0])]
         flagged_cols = {col for _fid, col in cells}
         if self.all_columns_box.isChecked():
             cols = [c for c in self.header if any(r.get(c) for r in rows) or c in flagged_cols]
         else:
             cols = [c for c in ROW_ID_COLUMNS if c in self.header] + [c for c in self.header if c in flagged_cols]
+        if focus and focus[1] in self.header and focus[1] not in cols:
+            cols.append(focus[1])
+            cols = [c for c in self.header if c in cols]               # in the dataset's order
         if LAST_COLUMN in self.header:
             cols = [c for c in cols if c != LAST_COLUMN] + [LAST_COLUMN]
         t = self.table
@@ -761,7 +791,8 @@ class FlaggedValuesWindow(QDialog):
                                                             if merged else ""))
             item.setToolTip(flag.message.splitlines()[0][:400])
             item.setData(Qt.ItemDataRole.UserRole, (flag, key))
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            if not getattr(self, "read_only", False):
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if key in self.checked else Qt.CheckState.Unchecked)
             self.flag_list.addItem(item)
         self.flag_list.blockSignals(False)
@@ -1172,6 +1203,8 @@ class FlaggedValuesWindow(QDialog):
         self.change_btn.setText(f"Change {n} selected values…" if n > 1 else "Change selected values…")
 
     def _table_menu(self, pos) -> None:
+        if self.read_only:
+            return
         cells = self.selected_cells()
         if not cells:
             return
@@ -1322,6 +1355,8 @@ class FlaggedValuesWindow(QDialog):
 
     # ---- correcting ------------------------------------------------------------------------------------------------
     def _edited(self, item) -> None:
+        if self.read_only:
+            return
         if self._filling:
             return
         data = item.data(Qt.ItemDataRole.UserRole)

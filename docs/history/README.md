@@ -247,3 +247,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - 0.6.52 -- checking a data pack on past runs: mistakes planted in chemistry answers and digitized figures (2026-12-03, Mickey; 2026-12.md)
 - 0.6.53 -- value checks against labels, tables and figures, for any chemistry data pack (2026-12-03, Mickey; 2026-12.md)
 - 0.6.54 -- the value checks' remaining flags read one by one; two artefacts fixed (2026-12-03, Mickey; 2026-12.md)
+- 0.6.55 -- a changed value opens in the Flagged values view (2026-12-03, Mickey; 2026-12.md)
