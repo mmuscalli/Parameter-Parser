@@ -207,7 +207,8 @@ def test_the_core_modules():
     flow = {s.name: s.source for s in pack_overview.paper_flow(packs.available()["exoplanets"])}
     assert flow["metadata"] == pack_overview.CORE_DETAILS
     assert flow["set_variables"] == "the Rows module (core)"              # its calculation (2026-11-25)
-    assert core["rows"].manifest.postprocess == ["set_variables"]
+    assert core["rows"].manifest.postprocess == ["set_variables", "figure_checks"]      # figure_checks: 2026-12-03
+    assert flow["figure_checks"] == "the Rows module (core)"
     from parameter_extractor.gui.pack_windows import PackEditor
     with tempfile.TemporaryDirectory() as tmp, patch.object(packs, "user_packs_dir", lambda: Path(tmp) / "packs"):
         pack = _new_pack(Path(tmp))

@@ -55,6 +55,8 @@ CORRECTED_COLOR = themes.MARKS["corrected"]       # light blue: a value you corr
 MARK_TEXT = themes.MARKS["mark_text"]             # text on those
 SHOWN_ROLE = Qt.ItemDataRole.UserRole + 2   # a cell's value as shown (what a correction changes)
 FLAG_KEY_ROLE = Qt.ItemDataRole.UserRole + 1  # an entry of Things to check: its key (corrections.flag_key)
+# the value checks against labels, tables and figures (calculators/value_checks.py): one group in Things to check
+VALUE_CHECK_KINDS = ("label_compound", "repeated_result", "table_compound", "figure_axis", "figure_series")
 GROUP_TINT = themes.MARKS["group_tint"]      # every other block of columns (category), faint in either theme
 MAX_COLUMN_WIDTH = 260
 # Rows tab column order: identify the row, then the measured data, then the
@@ -2194,6 +2196,7 @@ class MainWindow(QMainWindow):
         table_flags = [f for f in result.paper_flags if f.kind == "table_check"]
         not_found_flags = [f for f in result.paper_flags if f.kind == "table_not_found"]
         unrelated_flags = [f for f in result.paper_flags if f.kind == "quote_unrelated"]
+        structure_flags = [f for f in result.paper_flags if f.kind in VALUE_CHECK_KINDS]
         other_paper_flags = [f for f in result.paper_flags
                              if f.kind not in ("new_variable", "cited_data", "derived_value", "duplicate_removed",
                                                "archive_check", "archive_match", "fit_model",
@@ -2201,7 +2204,8 @@ class MainWindow(QMainWindow):
                                                "paper_source", "pass_disagreement", "auto_digitized",
                                                "analysis", "scope", "reused_answer", "table_check",
                                                "table_not_found", "quote_unrelated", "no_starting_composition",
-                                               "assumed_shared", "method_differs", "set_gap", "for_solution", "plan_mismatch", "paper_summary")]
+                                               "assumed_shared", "method_differs", "set_gap", "for_solution", "plan_mismatch", "paper_summary",
+                                               *VALUE_CHECK_KINDS)]
         if reuse_flags:
             add_group("Reused from an earlier run", reuse_flags)
         if table_flags:
@@ -2232,6 +2236,8 @@ class MainWindow(QMainWindow):
             add_group("Conditions given for a starting solution", for_solution_flags)
         if plan_flags:
             add_group("Tables probably read incompletely", plan_flags)
+        if structure_flags:
+            add_group("Values that don't fit the paper's labels, tables or figures", structure_flags)
         if summary_flags:
             add_group("One row for the whole paper (no table or figure rows)", summary_flags)
         if archive_flags:

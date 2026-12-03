@@ -935,6 +935,25 @@ def _convert_equations(ctx: RunContext, equations: List[EquationCandidate]) -> N
     _write_equations(ctx, equations)
 
 
+def _value_checks(pack, rows, ex: "Extraction", digitized, ctx) -> List[Flag]:
+    """The value checks a pack's modules declare (calculators/value_checks.py): solution_chemistry's label_compounds,
+    repeated_results, table_compounds; the core Rows module's figure_checks. Checks only: never in the way of a run."""
+    from parameter_extractor.calculators import value_checks as vc
+    core = {c for m in pack.core_modules for c in m.manifest.postprocess}
+    out: List[Flag] = []
+    checks = [("label_compounds", lambda: vc.label_compounds(rows, ex.structure)),
+              ("repeated_results", lambda: vc.repeated_results(rows)),
+              ("table_compounds", lambda: vc.table_compounds(rows, ex.tables, ex.pdf_path)),
+              ("figure_checks", lambda: vc.figure_checks(digitized))]
+    for name, check in checks:
+        if pack.uses(name) or name in core:
+            try:
+                out += check()
+            except Exception as e:                   # noqa: BLE001
+                ctx.note("assemble", f"the {name} check was skipped ({type(e).__name__}: {e})")
+    return out
+
+
 def _pack_postprocess(pack, rows, ex: "Extraction", config: RunConfig) -> List[Flag]:
     """The pack's row-level calculators (exoplanets: names, masses, references); returns
     flags from the optional stages: unconvertible units, parameters given twice."""
@@ -1608,6 +1627,7 @@ def finish(
     paper_flags += label_mismatches(rows, ex.structure, pack.manifest.label_columns,   # against the rows' own labels
                                     pack.manifest.column_pairs)
     paper_flags += label_gaps(rows, ex.structure, ex.chemistry)    # a label's concentration no row has
+    paper_flags += _value_checks(pack, rows, ex, digitized, ctx)   # against labels, tables, figures (value_checks.py)
     image_tables = image_table_numbers(ex.parsed.table_pages) if config.rasterize_table_pages else set()
     table_pages = table_page_numbers(ex.parsed.table_pages)
     paper_flags += _source_flags(ex.source)

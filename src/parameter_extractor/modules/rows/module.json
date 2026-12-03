@@ -72,9 +72,11 @@
     "set_independent_value": "the app writes it by this name"
   },
   "postprocess": [
-    "set_variables"
+    "set_variables",
+    "figure_checks"
   ],
   "calculations": {
-    "set_variables": "what each set varies: set_independent_variable / set_independent_value from the rows themselves, and a flag for a starting compound missing on a few rows of a set"
+    "set_variables": "what each set varies: set_independent_variable / set_independent_value from the rows themselves, and a flag for a starting compound missing on a few rows of a set",
+    "figure_checks": "a digitized figure's y-axis calibration against the tick labels read on it, and a series stored under another compound than its legend names (flags only)"
   }
 }

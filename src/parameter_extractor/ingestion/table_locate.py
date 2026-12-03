@@ -127,7 +127,7 @@ def joined_words(words: List["Word"]) -> List["Word"]:
 class TableWords:
     """The words of one saved table crop, positioned on the crop image."""
 
-    def __init__(self, pdf, entry: dict):
+    def __init__(self, pdf, entry: dict, recognise: bool = True):
         self.words: List[Word] = []
         self.problem = ""
         self.how = "the PDF's text"
@@ -142,7 +142,7 @@ class TableWords:
                 self._read(Path(pdf), entry)
             except Exception as e:                   # never stops the window: just no highlights
                 self.problem = f"the PDF couldn't be read here ({type(e).__name__})"
-        if self.problem and entry.get("image") and Path(entry["image"]).is_file():
+        if recognise and self.problem and entry.get("image") and Path(entry["image"]).is_file():
             self._recognise(Path(entry["image"]))
 
     def _recognise(self, image: Path) -> None:

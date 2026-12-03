@@ -154,6 +154,9 @@ class RunConfig:
     # rebuild: nothing is asked -- every step's saved answer is used (flagged where its request changed)
     resume_from: Optional[Path] = None
     rebuild: bool = False
+    # a rebuild that meets a step the earlier run has no saved answer for (the data pack gained it since) answers it
+    # with nothing, as replays do, instead of stopping -- for checks (pack_check.py, tests); never saved or copied
+    rebuild_missing_empty: bool = False
     # model profiles (model_profiles.py, Models window): set by model_profiles.apply. profile_roles: the model per
     # role of a changed or user-made Claude profile ({} = the built-in profile's own choice, model_profile);
     # temperature None = not sent (the model's default); prices: $ per million tokens for Claude models the price
@@ -220,6 +223,7 @@ class RunConfig:
         """For run_summary.json -- everything except the key."""
         d = asdict(self)
         d.pop("api_key")
+        d.pop("rebuild_missing_empty", None)          # a check's setting: not part of what a run was made with
         if isinstance(d.get("local"), dict):
             d["local"] = {k: v for k, v in d["local"].items() if k != "api_key"}
         d["ads_token"] = "(set)" if self.ads_token else ""

@@ -85,7 +85,10 @@ def run_case(paper: str, patch=None) -> Result:
             (old / name).write_text(json.dumps(data))
         if patch:
             patch(old)
-        result = resume.resume_run(old, RunConfig(api_key="", output_dir=tmp / "out"), rebuild=True)
+        # a step the pack gained since the fixtures were recorded (check_test_robustness's probe module, a module
+        # linked later) answers nothing, as the reference replays do
+        result = resume.resume_run(old, RunConfig(api_key="", output_dir=tmp / "out", rebuild_missing_empty=True),
+                                   rebuild=True)
         return Result(Path(result.run_dir))
 
 
@@ -190,22 +193,44 @@ def test_a_peak_temperature_as_the_sampled_temperature():
                                                        for f in sampled if f["kind"] == "out_of_range"}
 
 
-# ---- known gaps: mistakes the app doesn't catch yet. Not run by the suite; `python tests/test_synthetic_answers.py
-# --gaps` says whether each is still open. When one is fixed, make it a test_ case above. ------------------------------
-
-def gap_a_salt_read_from_the_neighbouring_block() -> bool:
-    """eder1994: a blank cell filled from the block beside it -- the CaCl2 rows answered as KCl. Nothing notices: the
-    rows' labels ('CaCl2 0.50 M, 225 C') name the compound BEFORE its concentration, which label_quantities doesn't
-    read (on purpose since truman2024's 'Gly 0.0875 M'). Open while no flag names CaCl2."""
+def test_a_salt_read_from_the_neighbouring_block():
+    """eder1994: a blank cell filled from the block beside it -- the CaCl2 rows answered as KCl. Defence (2026-12-03):
+    the rows' labels ('CaCl2 0.50 M, 225 C') name the compound first; value_checks.label_compounds reads that form
+    and flags rows that lack it."""
     def fn(data):
         for s in data["solutes"]:
             if s["name"] == "CaCl2":
                 s["name"] = "KCl"
     r = run_case("S1", lambda d: _edit(d, "chemistry", fn))
-    return not any("CaCl2" in f["message"] for f in r.flags)
+    assert r.flagged("label_compound", "names CaCl2"), [f["message"][:100] for f in r.flags if "CaCl2" in f["message"]]
 
 
-GAPS = [gap_a_salt_read_from_the_neighbouring_block]
+def test_a_product_left_out_of_a_table():
+    """A product's column left out on every row (Cleaves2008's (Gly)4 planted). Defence (2026-12-03):
+    value_checks.table_compounds -- S1's Table 1 prints Gly-Gly-Gly, no row from it has a value."""
+    def fn(data):
+        data["solutes"] = [s for s in data["solutes"] if s["name"] != "Gly-Gly-Gly"]
+    r = run_case("S1", lambda d: _edit(d, "chemistry", fn))
+    assert r.flagged("table_compound", "Gly-Gly-Gly"), [f["message"][:120] for f in r.flags if f["kind"] == "table_compound"]
+
+
+def test_one_result_for_every_row():
+    """A product's yield given once for the paper (planted): the same value on every row of S2's 6-row sets.
+    Defence (2026-12-03): value_checks.repeated_results."""
+    def fn(data):
+        first = next(s for s in data["solutes"] if s["name"] == "Gly-Gly" and s.get("role") == "sampled")
+        data["solutes"] = [s for s in data["solutes"] if not (s["name"] == "Gly-Gly" and s.get("role") == "sampled")]
+        data["solutes"].append(dict(first, set_label="", sample_label=None))
+    r = run_case("S2", lambda d: _edit(d, "chemistry", fn))
+    if r.values("sampled_Gly-Gly_aq_%yield"):          # where the one value reached the rows, it is flagged
+        assert r.flagged("repeated_result", "sampled_Gly-Gly_aq_%yield") or \
+            r.flagged("table_compound", "Gly-Gly"), [f["kind"] for f in r.flags]
+
+
+# ---- known gaps: mistakes the app doesn't catch yet. Not run by the suite; `python tests/test_synthetic_answers.py
+# --gaps` says whether each is still open. When one is fixed, make it a test_ case above. ------------------------------
+
+GAPS = []
 
 
 if __name__ == "__main__":
