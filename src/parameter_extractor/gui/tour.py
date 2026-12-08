@@ -1,24 +1,33 @@
 """The guided tour (Mickey, 2026-12-08): a one-time walkthrough for a new user -- choosing a data pack (a built-in one,
 or drafting one with New…), adding papers, and running them, with each step explained -- that restricts input to the
-highlighted controls. Shown once, the first time the app opens (QSettings TOUR_DONE); Help > Guided tour… replays it;
-Skip tour ends it at any step.
+highlighted controls. Shown once, on a first launch (QSettings TOUR_DONE); Help > Guided tour… replays it; Skip ends
+it at any step.
 
-How input is restricted: an overlay over the main window dims everything and takes the clicks, except holes cut
-around the step's highlighted controls (its mask leaves them out, so clicks there reach the controls beneath); key
-presses meant for the main window outside them are dropped (an application event filter); the menus are disabled
-while it runs. Other windows the highlighted controls open (the file chooser, the guided New data pack window,
-Settings) work as usual. Steps can wait: for a paper to be added, for the run to start, then for it to finish."""
+A tour runs on one window (GuidedTour(window, steps)); the main window's (main_steps) branches into the windows its
+highlighted controls open, each with a tour of its own in the same form -- the guided New data pack window
+(assistant_steps) and Settings (settings_steps) -- and picks up again when that window closes (2026-12-08, Mickey's
+live run: "branches ... smoothly transition back into the main tour").
+
+How input is restricted: an overlay over the window paints the dimming, leaving the highlighted controls unpainted, and
+lets every event through (it is transparent for the mouse); an application event filter drops mouse presses, wheel
+and key presses meant for that window outside the highlighted controls and the bubble. (A first version cut the holes
+with a mask: on macOS a changed mask left stale drawing -- controls dimmed until hovered, the last step's bubble and
+highlights behind -- Mickey, 2026-12-08.) Highlights that touch are drawn as one."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, List, Optional
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSettings, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-TOUR_DONE = "guided_tour_done"           # QSettings: the tour was finished or skipped
+TOUR_DONE = "guided_tour_done"           # QSettings: the main tour was finished or skipped
 MARGIN = 6                               # around a highlighted control
+MERGE = 10                               # highlights closer than this are drawn as one
+BLOCKED = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick,
+           QEvent.Type.Wheel, QEvent.Type.ContextMenu, QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride,
+           QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop)
 
 
 @dataclass
@@ -28,28 +37,45 @@ class Step:
     targets: Callable[[], List[QWidget]] = lambda: []        # none: the bubble in the middle of the window
     ready: Optional[Callable[[], bool]] = None               # Next waits for it
     waiting: str = ""                                        # said while it isn't
+    note: Optional[Callable[[], str]] = None                 # a line under the text, kept up to date
     advance: Optional[Callable[[], bool]] = None             # moves on by itself when it holds
     next_label: str = "Next"
-    extra: Optional[tuple] = None                            # (label, action): another button in the bubble
+    extra: Optional[tuple] = None                            # (label, action): a button of its own, above the others
     hide_next: bool = False
+    drops: bool = False                                      # files may be dropped on the window in this step
+
+
+def merge(rects: List[QRect]) -> List[QRect]:
+    """Rectangles that touch or nearly touch, as one (Extract data beside Cancel: one highlight, not two overlapping)."""
+    out = [QRect(r) for r in rects]
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(out)):
+            for j in range(i + 1, len(out)):
+                if out[i].adjusted(-MERGE, -MERGE, MERGE, MERGE).intersects(out[j]):
+                    out[i] = out[i].united(out.pop(j))
+                    changed = True
+                    break
+            if changed:
+                break
+    return out
 
 
 class _Overlay(QWidget):
-    """Dims the window except the holes; the holes aren't part of it, so clicks there reach the controls."""
+    """Paints the dimming around the holes; every mouse event goes through it (the tour's filter decides)."""
 
     def __init__(self, window: QWidget):
         super().__init__(window)
         self.holes: List[QRect] = []
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setGeometry(window.rect())
 
     def set_holes(self, holes: List[QRect]) -> None:
-        self.holes = holes
-        region = QRegion(self.rect())
-        for h in holes:
-            region = region.subtracted(QRegion(h))
-        self.setMask(region)
-        self.update()
+        if holes != self.holes:
+            self.holes = holes
+            self.update()
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
@@ -61,164 +87,97 @@ class _Overlay(QWidget):
             hole.addRoundedRect(h, 8, 8)
             shade = shade.subtracted(hole)
         p.fillPath(shade, QColor(0, 0, 0, 150))
-        accent = self.palette().color(self.palette().ColorRole.Highlight)
-        p.setPen(QPen(accent, 3))
-        for h in self.holes:                   # just outside the hole: the hole itself isn't drawn on (the mask)
+        p.setPen(QPen(self.palette().color(self.palette().ColorRole.Highlight), 3))
+        for h in self.holes:
             p.drawRoundedRect(h.adjusted(-2, -2, 2, 2), 9, 9)
-
-    def mousePressEvent(self, event) -> None:      # outside the holes and the bubble: nothing happens
-        event.accept()
 
 
 class _Bubble(QFrame):
-    def __init__(self, parent: QWidget):
+    def __init__(self, parent: QWidget, skip_label: str):
         super().__init__(parent)
         self.setObjectName("tourBubble")
         self.setStyleSheet("QFrame#tourBubble { background: palette(window); border: 2px solid palette(highlight); "
-                           "border-radius: 10px; }")
-        self.setFixedWidth(380)
+                           "border-radius: 10px; } QFrame#tourBubble QLabel { border: none; }")
+        self.setFixedWidth(430)
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 14, 16, 12)
         v.setSpacing(8)
         self.counter = QLabel()
-        self.counter.setStyleSheet("color: palette(placeholder-text); border: none;")
-        self.title = QLabel()
-        self.title.setStyleSheet("font-size: 14pt; font-weight: 700; border: none;")
-        self.title.setWordWrap(True)
+        self.counter.setStyleSheet("color: palette(placeholder-text);")
+        self.title = QLabel(wordWrap=True)
+        self.title.setStyleSheet("font-size: 14pt; font-weight: 700;")
         self.text = QLabel(wordWrap=True)
         self.text.setTextFormat(Qt.TextFormat.RichText)
-        self.text.setStyleSheet("border: none;")
         self.waiting = QLabel(wordWrap=True)
-        self.waiting.setStyleSheet("color: palette(link); border: none;")
-        v.addWidget(self.counter)
-        v.addWidget(self.title)
-        v.addWidget(self.text)
-        v.addWidget(self.waiting)
+        self.waiting.setStyleSheet("color: palette(link);")
+        for w in (self.counter, self.title, self.text, self.waiting):
+            v.addWidget(w)
+        self.extra = QPushButton()
+        extra_row = QHBoxLayout()
+        extra_row.addWidget(self.extra)
+        extra_row.addStretch(1)
+        v.addLayout(extra_row)
         row = QHBoxLayout()
-        self.skip = QPushButton("Skip tour")
+        self.skip = QPushButton(skip_label)
         self.skip.setFlat(True)
         self.back = QPushButton("Back")
-        self.extra = QPushButton()
         self.next = QPushButton("Next")
         self.next.setDefault(True)
         row.addWidget(self.skip)
         row.addStretch(1)
         row.addWidget(self.back)
-        row.addWidget(self.extra)
         row.addWidget(self.next)
         v.addLayout(row)
 
 
 class GuidedTour(QObject):
-    def __init__(self, window):
+    """A tour of one window. `persistent`: the main tour (its end is remembered: not shown again on start); a branch
+    isn't, and ends when its window closes. `on_end(finished)` runs when it ends."""
+
+    def __init__(self, window: QWidget, steps: Optional[List[Step]] = None, persistent: bool = True,
+                 on_end: Optional[Callable[[bool], None]] = None, skip_label: str = "Skip tour"):
         super().__init__(window)
         self.w = window
+        self.persistent, self.on_end, self.skip_label = persistent, on_end, skip_label
         self.index = -1
         self.active = False
-        self.steps = self._steps()
+        self.steps = steps if steps is not None else main_steps(window, self)
         self.overlay: Optional[_Overlay] = None
         self.bubble: Optional[_Bubble] = None
         self._menus: list = []
-        self._timer = QTimer(self, interval=250)
+        self._timer = QTimer(self, interval=200)
         self._timer.timeout.connect(self._refresh)
         self._run_seen = False
         self._last_run = None
-
-    # ---- the steps -----------------------------------------------------------------------------------------------------
-    def _steps(self) -> List[Step]:
-        w = self.w
-
-        def has_key() -> bool:
-            return bool(w.key_edit.text().strip())
-
-        def has_papers() -> bool:
-            return bool(w.papers.items() or w.pdf_edit.text().strip())
-
-        def running() -> bool:
-            return bool(w._busy)
-
-        def finished() -> bool:
-            last = getattr(w, "_last_run_dir", None)
-            return not w._busy and self._run_seen and last is not None and last != self._last_run
-
-        return [
-            Step("Welcome to RUMMAGED",
-                 "RUMMAGED reads the scientific papers you choose and fills a dataset with the experimental values "
-                 "they report, for you to review.<br><br>This tour walks you through a first run: choosing (or "
-                 "drafting) a <b>data pack</b>, adding <b>papers</b>, and <b>running</b> them. It takes a few minutes. "
-                 "Skip it if you know your way around -- <i>Help › Guided tour</i> replays it.",
-                 next_label="Start the tour"),
-            Step("Your Anthropic API key",
-                 "The app reads papers with Anthropic's Claude models, so a run needs your API key. It is kept in "
-                 "the system keychain, never in files.<br><br>Add it in <i>Settings</i> (also where results are "
-                 "saved). You can continue without it and add it before you run.",
-                 waiting="", extra=("Open Settings…", w.open_settings),
-                 ready=None),
-            Step("1 · Choose a data pack",
-                 "A <b>data pack</b> decides what is extracted: the dataset's columns, the compounds and methods it "
-                 "knows, and the steps that read each paper.<br><br>Pick a built-in pack for your field from the "
-                 "list (hover over one for its description), or press <b>New…</b> to make your own: the guided "
-                 "window drafts one from a few of your papers (a few cents of requests) and lets you review its "
-                 "columns.",
-                 targets=lambda: [w.pack_combo, w.new_pack_btn, w.pack_description]),
-            Step("2 · Add papers",
-                 "Add the papers to read: <b>Add PDFs…</b> (or drop PDFs on the window), or type an arXiv ID, DOI or "
-                 "link and press Enter. A supplement saved next to a paper, named like it plus <code>_SI</code>, is "
-                 "read with it. Several papers run one after another.",
-                 targets=lambda: [w.papers_box], ready=has_papers, waiting="Add a paper to continue."),
-            Step("3 · What to extract",
-                 "The data pack's steps and the values each reads. Everything ticked gives the full dataset. Untick "
-                 "a whole step you don't need; untick single values to search only for those across your papers -- "
-                 "quicker and cheaper.",
-                 targets=lambda: [w.params_box]),
-            Step("4 · Options",
-                 "How the papers are read. The <b>model profile</b> trades cost against accuracy (Standard is the "
-                 "default; Economy is cheapest). <b>Batch mode</b> halves the price for a slower answer. Hover over "
-                 "any option for what it does.",
-                 targets=lambda: [w.options_box]),
-            Step("5 · Run",
-                 "The line under the button estimates the cost and time before anything is spent. Press <b>Extract "
-                 "data</b> to read your papers: the tour follows the run.",
-                 targets=lambda: [w.run_btn, w.estimate_line, w.mode_label],
-                 advance=running, hide_next=True, extra=("Finish the tour without running", self.finish)),
-            Step("The run",
-                 "Each paper is read step by step: a plan of its rows first, then the values, then the app's own "
-                 "checks. If a window asks about figures, follow it: plots can be digitized into rows. You can "
-                 "cancel at any time and resume later from the saved answers.",
-                 targets=lambda: [w.run_btn, w.cancel_btn, w.progress, w.status],
-                 advance=finished, hide_next=True, waiting="Waiting for the run to finish…"),
-            Step("Your results",
-                 "<b>Extracted data</b> is the dataset: hover over a value for where in the paper it came from; "
-                 "double-click to correct it. <b>Things to check</b> lists what deserves a second look, and "
-                 "<i>Review flagged values…</i> there shows each flagged value beside its table or figure. Every run "
-                 "is saved in the results folder; <i>File › Open a results folder…</i> brings one back.",
-                 targets=lambda: [w.tabs], next_label="Finish"),
-        ]
+        self._message = ""                    # a line said once on the next step shown (after a branch)
+        self.branch: Optional["GuidedTour"] = None
 
     # ---- running it ----------------------------------------------------------------------------------------------------
-    def start(self) -> None:
+    def start(self, at: int = 0) -> None:
         if self.active:
             return
         self.active = True
         self.overlay = _Overlay(self.w)
-        self.bubble = _Bubble(self.overlay)
+        self.bubble = _Bubble(self.w, self.skip_label)
         self.bubble.next.clicked.connect(self.next)
         self.bubble.back.clicked.connect(self.back)
         self.bubble.skip.clicked.connect(self.skip)
         self.bubble.extra.clicked.connect(self._extra)
-        self._menus = [(a, a.isEnabled()) for a in self.w.menuBar().actions()]
-        for a, _on in self._menus:
-            a.setEnabled(False)
-        self.w.installEventFilter(self)
+        menu_bar = getattr(self.w, "menuBar", None)
+        if self.persistent and callable(menu_bar):
+            self._menus = [(a, a.isEnabled()) for a in menu_bar().actions()]
+            for a, _on in self._menus:
+                a.setEnabled(False)
         QApplication.instance().installEventFilter(self)
         self.overlay.show()
-        self.overlay.raise_()
+        self.bubble.show()
         self._last_run = getattr(self.w, "_last_run_dir", None)
-        self.show_step(0)
+        self.show_step(at)
         self._timer.start()
 
-    def show_step(self, i: int) -> None:
+    def show_step(self, i: int, message: str = "") -> None:
         self.index = max(0, min(i, len(self.steps) - 1))
+        self._message = message
         s = self.steps[self.index]
         b = self.bubble
         b.counter.setText(f"Step {self.index + 1} of {len(self.steps)}")
@@ -233,60 +192,68 @@ class GuidedTour(QObject):
         self._refresh()
 
     def _targets(self) -> List[QWidget]:
+        if not self.active:
+            return []
         return [t for t in self.steps[self.index].targets() if t is not None and t.isVisible()]
 
     def _refresh(self) -> None:
         if not self.active or self.overlay is None:
             return
+        if not self.persistent and not self.w.isVisible():   # a branch's window closed: the branch ends with it
+            self.close(finished=True)
+            return
         s = self.steps[self.index]
-        self.overlay.setGeometry(self.w.rect())
-        holes = []
-        for t in self._targets():
-            top_left = t.mapTo(self.w, QPoint(0, 0))
-            holes.append(QRect(top_left, t.size()).adjusted(-MARGIN, -MARGIN, MARGIN, MARGIN))
+        if self.overlay.geometry() != self.w.rect():
+            self.overlay.setGeometry(self.w.rect())
+        holes = merge([QRect(t.mapTo(self.w, QPoint(0, 0)), t.size()).adjusted(-MARGIN, -MARGIN, MARGIN, MARGIN)
+                       for t in self._targets()])
         self.overlay.set_holes(holes)
-        self.overlay.raise_()
         ready = s.ready() if s.ready else True
         self.bubble.next.setEnabled(ready)
-        self.bubble.waiting.setText("" if ready else s.waiting)
-        self.bubble.waiting.setVisible(bool(self.bubble.waiting.text()))
-        if s.title == "5 · Run" and not self.w.run_btn.isEnabled() and not self.w._busy:
-            why = ("Extract data is off until your API key is added (Settings)." if not self.w.key_edit.text().strip()
-                   else "Extract data is off: add a paper (step 2), or check the status line below the button.")
-            self.bubble.waiting.setText(why)
-            self.bubble.waiting.setVisible(True)
-        if s is self.steps[1]:                      # the key: what Settings now holds
-            has = bool(self.w.key_edit.text().strip())
-            self.bubble.waiting.setText("Key added." if has else "No key yet: add it now, or later before running.")
-            self.bubble.waiting.setVisible(True)
-        if self.steps[self.index].advance and self.w._busy:
+        lines = [self._message] if self._message else []
+        if s.note:
+            lines.append(s.note())
+        if not ready and s.waiting:
+            lines.append(s.waiting)
+        text = "<br>".join(x for x in lines if x)
+        if self.bubble.waiting.text() != text:
+            self.bubble.waiting.setText(text)
+        self.bubble.waiting.setVisible(bool(text))
+        if self.persistent and s.advance and getattr(self.w, "_busy", False):
             self._run_seen = True
         if s.advance and s.advance():
             self.show_step(self.index + 1)
             return
+        self.overlay.raise_()
+        self.bubble.raise_()
         self._place_bubble(holes)
 
     def _place_bubble(self, holes: List[QRect]) -> None:
-        b, area = self.bubble, self.overlay.rect()
+        b, area = self.bubble, self.w.rect()
         b.adjustSize()
         if not holes:
-            b.move(area.center() - QPoint(b.width() // 2, b.height() // 2))
-            return
-        box = holes[0]
-        for h in holes[1:]:
-            box = box.united(h)
-        gap = 14
-        for x, y in ((box.right() + gap, box.top()), (box.left() - gap - b.width(), box.top()),
-                     (box.left(), box.bottom() + gap), (box.left(), box.top() - gap - b.height())):
-            rect = QRect(x, y, b.width(), b.height())
-            if area.contains(rect) and not any(rect.intersects(h) for h in holes):
-                b.move(x, y)
-                return
-        b.move(max(area.width() - b.width() - 20, 0), max(area.height() - b.height() - 20, 0))
+            spot = area.center() - QPoint(b.width() // 2, b.height() // 2)
+        else:
+            box = holes[0]
+            for h in holes[1:]:
+                box = box.united(h)
+            gap, spot = 14, None
+            for x, y in ((box.right() + gap, box.top()), (box.left() - gap - b.width(), box.top()),
+                         (box.left(), box.bottom() + gap), (box.left(), box.top() - gap - b.height()),
+                         (area.width() - b.width() - 20, box.bottom() + gap),
+                         (area.width() - b.width() - 20, box.top() - gap - b.height())):
+                rect = QRect(x, y, b.width(), b.height())
+                if area.contains(rect) and not any(rect.intersects(h) for h in holes):
+                    spot = QPoint(x, y)
+                    break
+            if spot is None:
+                spot = QPoint(max(area.width() - b.width() - 20, 0), max(area.height() - b.height() - 20, 0))
+        if b.pos() != spot:
+            b.move(spot)
 
     def next(self) -> None:
         if self.index >= len(self.steps) - 1:
-            self.finish()
+            self.close(finished=True)
         else:
             self.show_step(self.index + 1)
 
@@ -294,35 +261,53 @@ class GuidedTour(QObject):
         self.show_step(self.index - 1)
 
     def skip(self) -> None:
-        self.finish()
+        self.close(finished=False)
+
+    def finish(self) -> None:
+        self.close(finished=True)
 
     def _extra(self) -> None:
         s = self.steps[self.index]
         if s.extra:
             s.extra[1]()
 
-    def finish(self) -> None:
-        """The tour ends (finished or skipped): not shown again on start."""
-        QSettings().setValue(TOUR_DONE, True)
-        self.close()
-
-    def close(self) -> None:
+    def close(self, finished: bool = True) -> None:
         if not self.active:
             return
         self.active = False
         self._timer.stop()
+        if self.branch is not None:
+            self.branch.close(finished=False)
         QApplication.instance().removeEventFilter(self)
-        self.w.removeEventFilter(self)
         for a, on in self._menus:
             a.setEnabled(on)
-        if self.overlay is not None:
-            self.overlay.hide()
-            self.overlay.deleteLater()
+        for widget in (self.overlay, self.bubble):
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
         self.overlay = self.bubble = None
+        if self.persistent:
+            QSettings().setValue(TOUR_DONE, True)
+        if self.on_end is not None:
+            self.on_end(finished)
+
+    # ---- branches ----------------------------------------------------------------------------------------------------
+    def start_branch(self, window: QWidget, steps: List[Step], on_end: Optional[Callable[[bool], None]] = None):
+        """A tour of a window this tour's controls opened; when it ends, on_end(finished) (e.g. this tour moves on)."""
+        if self.branch is not None:
+            self.branch.close(finished=False)
+
+        def ended(finished):
+            self.branch = None
+            if on_end is not None:
+                on_end(finished)
+        self.branch = GuidedTour(window, steps, persistent=False, on_end=ended, skip_label="Skip this part")
+        self.branch.start()
+        return self.branch
 
     # ---- input outside the highlighted controls ------------------------------------------------------------------------
     def allowed(self, widget: Optional[QWidget]) -> bool:
-        """May this widget of the main window take input now: inside a highlighted control or the bubble."""
+        """May this widget of the window take input now: inside a highlighted control or the bubble."""
         if widget is None:
             return False
         for keep in self._targets() + ([self.bubble] if self.bubble else []):
@@ -331,21 +316,171 @@ class GuidedTour(QObject):
         return False
 
     def eventFilter(self, obj, event) -> bool:
-        if not self.active:
+        if not self.active or event.type() not in BLOCKED:
             return False
-        if obj is self.w and event.type() == QEvent.Type.Resize:
-            QTimer.singleShot(0, self._refresh)
-            return False
-        if event.type() in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride, QEvent.Type.Shortcut):
-            target = obj if isinstance(obj, QWidget) else QApplication.focusWidget()
-            if isinstance(target, QWidget) and target.window() is self.w and not self.allowed(target):
-                if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
-                    return True                    # Escape doesn't end it by accident: Skip tour does
-                return True
-        if event.type() in (QEvent.Type.DragEnter, QEvent.Type.Drop) and obj is self.w:
-            return self.steps[self.index].ready is None      # PDFs dropped on the window: only while adding papers
-        return False
+        target = obj if isinstance(obj, QWidget) else None
+        if event.type() in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride):
+            target = QApplication.focusWidget() or target
+        if not isinstance(target, QWidget) or target.window() is not self.w:
+            return False                          # another window (a file chooser, a branch's window): its own
+        if event.type() in (QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop):
+            return not self.steps[self.index].drops
+        return not self.allowed(target)
 
 
 def should_start() -> bool:
     return not QSettings().value(TOUR_DONE, False, type=bool)
+
+
+# ---- the main window's tour ----------------------------------------------------------------------------------------------
+
+PACK_STEP, PAPERS_STEP = 2, 3                 # the main tour's data pack and papers steps
+
+
+def main_steps(w, tour: GuidedTour) -> List[Step]:
+    def has_papers() -> bool:
+        return bool(w.papers.items() or w.pdf_edit.text().strip())
+
+    def running() -> bool:
+        return bool(w._busy)
+
+    def finished() -> bool:
+        last = getattr(w, "_last_run_dir", None)
+        return not w._busy and tour._run_seen and last is not None and last != tour._last_run
+
+    def key_note() -> str:
+        return "Key added." if w.key_edit.text().strip() else "No key yet: add it now, or later before running."
+
+    def run_note() -> str:
+        if w.run_btn.isEnabled() or w._busy:
+            return ""
+        return ("Extract data is off until your API key is added (Settings)." if not w.key_edit.text().strip()
+                else "Extract data is off: add a paper (step 2), or check the status line below the button.")
+
+    def open_settings():
+        w.open_settings()
+        tour.start_branch(w.settings_dialog, settings_steps(w.settings_dialog),
+                          on_end=lambda finished: w.settings_dialog.hide() if finished else None)
+
+    return [
+        Step("Welcome to RUMMAGED",
+             "RUMMAGED reads the scientific papers you choose and fills a dataset with the experimental values they "
+             "report, for you to review.<br><br>This tour walks you through a first run: choosing (or drafting) a "
+             "<b>data pack</b>, adding <b>papers</b>, and <b>running</b> them. It takes a few minutes. Skip it if you "
+             "know your way around -- <i>Help › Guided tour</i> replays it.",
+             next_label="Start the tour"),
+        Step("Your Anthropic API key",
+             "The app reads papers with Anthropic's Claude models, so a run needs your API key. It is kept in the "
+             "system keychain, never in files.<br><br>Add it in <i>Settings</i> (also where results are saved). You "
+             "can continue without it and add it before you run.",
+             note=key_note, extra=("Open Settings…", open_settings)),
+        Step("1 · Choose a data pack",
+             "A <b>data pack</b> decides what is extracted: the dataset's columns, the compounds and methods it knows, "
+             "and the steps that read each paper.<br><br>Pick a built-in pack for your field from the list (hover over "
+             "one for its description), or press <b>New…</b> to make your own: a guided window drafts one from a few "
+             "of your papers (a few cents of requests) -- the tour goes with you.",
+             targets=lambda: [w.pack_combo, w.new_pack_btn, w.pack_description]),
+        Step("2 · Add papers",
+             "Add the papers to read: <b>Add PDFs…</b> (or drop PDFs on the window), or type an arXiv ID, DOI or link "
+             "and press Enter. A supplement saved next to a paper, named like it plus <code>_SI</code>, is read with "
+             "it. Several papers run one after another.",
+             targets=lambda: [w.papers_box], ready=has_papers, waiting="Add a paper to continue.", drops=True),
+        Step("3 · What to extract",
+             "The data pack's steps and the values each reads. Everything ticked gives the full dataset. Untick a "
+             "whole step you don't need; untick single values to search only for those across your papers -- quicker "
+             "and cheaper.",
+             targets=lambda: [w.params_box]),
+        Step("4 · Options",
+             "How the papers are read. The <b>model profile</b> trades cost against accuracy (Standard is the "
+             "default; Economy is cheapest). <b>Batch mode</b> halves the price for a slower answer. Hover over any "
+             "option for what it does.",
+             targets=lambda: [w.options_box]),
+        Step("5 · Run",
+             "The line under the button estimates the cost and time before anything is spent. Press <b>Extract "
+             "data</b> to read your papers: the tour follows the run.",
+             targets=lambda: [w.run_btn, w.estimate_line, w.mode_label], note=run_note,
+             advance=running, hide_next=True, extra=("Finish the tour without running", tour.finish)),
+        Step("The run",
+             "Each paper is read step by step: a plan of its rows first, then the values, then the app's own checks. "
+             "If a window asks about figures, follow it: plots can be digitized into rows. You can cancel at any time "
+             "and resume later from the saved answers.",
+             targets=lambda: [w.run_btn, w.cancel_btn, w.progress, w.status],
+             advance=finished, hide_next=True, note=lambda: "Waiting for the run to finish…"),
+        Step("Your results",
+             "<b>Extracted data</b> is the dataset: hover over a value for where in the paper it came from; "
+             "double-click to correct it. <b>Things to check</b> lists what deserves a second look, and <i>Review "
+             "flagged values…</i> there shows each flagged value beside its table or figure. Every run is saved in the "
+             "results folder; <i>File › Open a results folder…</i> brings one back.",
+             targets=lambda: [w.tabs], next_label="Finish"),
+    ]
+
+
+def after_new_pack(tour: GuidedTour, created_label: str, chosen: bool) -> None:
+    """The main tour after the New data pack window closed: on to the papers with the new pack, or back at the data
+    pack step (cancelled)."""
+    if not tour.active:
+        return
+    if created_label:
+        tour.show_step(PAPERS_STEP, message=f"'{created_label}' is ready" + (" and chosen for your run." if chosen
+                                                                             else "."))
+    else:
+        tour.show_step(PACK_STEP, message="No new data pack: choose one from the list, or try New… again.")
+
+
+# ---- branches: the windows the main tour's controls open -------------------------------------------------------------------
+
+def settings_steps(d) -> List[Step]:
+    return [
+        Step("Your API key",
+             "Paste your Anthropic API key (it starts <code>sk-ant-</code>). <b>Remember</b> keeps it in the system "
+             "keychain for next time. It is sent only to Anthropic, with your requests.",
+             targets=lambda: [d.key_edit, d.show_key_box, d.remember_key_box]),
+        Step("Where results go",
+             "Every run is saved in its own folder here: the dataset (CSV), the model's answers and the checks. "
+             "<i>Choose…</i> picks another folder.",
+             targets=lambda: [d.out_edit] + [b for b in d.findChildren(QPushButton) if b.text().startswith("Choose")]),
+        Step("That's it here",
+             "The rest of Settings (lookups, notifications, a model server) can wait. Close Settings to go on with "
+             "the tour.",
+             next_label="Close Settings"),
+    ]
+
+
+def assistant_steps(a) -> List[Step]:
+    """The guided New data pack window (gui/pack_assistant.py), page by page; its own Next / Back / Cancel stay lit."""
+    from parameter_extractor.gui import pack_assistant as pa
+
+    def past(n):
+        return lambda: a.pages.currentIndex() > n
+
+    nav = [a.next_btn, a.back_btn, a.cancel_btn]
+    return [
+        Step("Name your data pack",
+             "Give it a name (and, if you like, a line about the field and what one row should be). The name is "
+             "what you'll pick it by in the main window.",
+             targets=lambda: [a.label_edit, a.desc_edit, a.cancel_btn],
+             ready=lambda: bool(a.label_edit.text().strip()), waiting="Type a name to continue."),
+        Step("Sample papers",
+             "Add 5-10 typical papers that differ from each other, or the ones you'll run (<i>Add the papers to "
+             "run</i> takes the main window's). Each is surveyed for what it reports; the cost is shown. Then press "
+             "<b>Next</b> at the bottom of the window.",
+             targets=lambda: [a.papers, a.run_papers_btn, a.cost_label] + nav,
+             advance=past(pa.PAPERS), hide_next=True, drops=True,
+             note=lambda: "Surveying the papers…" if not a.next_btn.isEnabled() and a.papers.items() else ""),
+        Step("Where to start",
+             "The survey's summary, and advice: a built-in data pack when one already records most of what your papers "
+             "report, else a draft made from them. Choose, then press <b>Next</b>.",
+             targets=lambda: [a.summary, a.advice_label, a.draft_btn, a.use_btn, a.copy_btn, a.empty_btn,
+                              a.copy_combo] + nav,
+             advance=past(pa.START), hide_next=True,
+             note=lambda: "Drafting the data pack…" if not a.next_btn.isEnabled() else ""),
+        Step("The columns",
+             "The dataset your pack will make: one line a column, with examples from your papers. Untick a column "
+             "you don't want, or rename it; the words for a set and a row are below. Then <b>Next</b>.",
+             targets=lambda: [a.table, a.set_edit, a.sample_edit] + nav,
+             advance=past(pa.COLUMNS), hide_next=True),
+        Step("Ready",
+             "<b>Use it for the next run</b> chooses it in the main window. The editor (steps, rules, formulas) is "
+             "there whenever you want more control. Press <b>Finish</b> to go back to the main tour.",
+             targets=lambda: [a.ready_label, a.use_now_box, a.editor_box] + nav, hide_next=True),
+    ]
