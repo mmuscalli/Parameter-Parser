@@ -58,21 +58,79 @@ def test_shown_once_and_skip_ends_it():
 
 
 def test_input_only_in_the_highlighted_controls():
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtCore import QPointF
     w = _window()
     w.start_tour()
     t = w.tour
     t.show_step(2)                                                        # the data pack
     _pump()
     assert t.bubble.title.text().endswith("Choose a data pack")
-    combo, papers = w.pack_combo, w.papers_box
-    inside = combo.mapTo(w, QPoint(combo.width() // 2, combo.height() // 2))
-    outside = papers.mapTo(w, QPoint(papers.width() // 2, papers.height() // 2))
-    mask = t.overlay.mask()
-    assert not mask.contains(inside) and mask.contains(outside)           # clicks: the combo yes, the papers no
-    assert t.allowed(w.new_pack_btn) and not t.allowed(w.run_btn) and t.allowed(t.bubble.next)
+    assert t.overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)   # no mask: it only paints
+    press = QMouseEvent(QEvent.Type.MouseButtonPress, QPointF(5, 5), QPointF(5, 5), Qt.MouseButton.LeftButton,
+                        Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    assert not t.eventFilter(w.pack_combo, press) and not t.eventFilter(w.new_pack_btn, press)
+    assert t.eventFilter(w.run_btn, press) and t.eventFilter(w.papers.id_edit, press)       # outside: dropped
+    assert not t.eventFilter(t.bubble.next, press)                                          # the bubble works
     key = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_A, Qt.KeyboardModifier.NoModifier, "a")
-    assert t.eventFilter(w.pdf_edit, key) and not t.eventFilter(combo, key)   # keys outside it are dropped
+    w.pdf_edit.setFocus()
+    _pump(0.1)
+    assert t.eventFilter(w.pdf_edit, key)                                  # keys outside it are dropped
+    holes = t.overlay.holes                                                # combo + New… touch: one highlight
+    assert len(holes) == 2, holes
     w.tour.close()
+    w.close()
+
+
+def test_touching_highlights_merge():
+    from PySide6.QtCore import QRect
+    from parameter_extractor.gui.tour import merge
+    assert merge([QRect(0, 0, 100, 30), QRect(105, 0, 60, 30)]) == [QRect(0, 0, 165, 30)]
+    assert len(merge([QRect(0, 0, 100, 30), QRect(300, 0, 60, 30)])) == 2
+
+
+def test_the_settings_branch():
+    w = _window()
+    w.start_tour()
+    t = w.tour
+    t.show_step(1)
+    _pump()
+    t.bubble.extra.click()                                                 # Open Settings…
+    _pump()
+    branch = t.branch
+    assert branch is not None and branch.active and branch.w is w.settings_dialog
+    assert branch.bubble.skip.text() == "Skip this part" and branch.allowed(w.settings_dialog.key_edit)
+    branch.show_step(len(branch.steps) - 1)
+    branch.bubble.next.click()                                             # Close Settings
+    _pump()
+    assert not branch.active and not w.settings_dialog.isVisible() and t.branch is None
+    assert t.active and t.index == 1                                       # the main tour where it was
+    t.close()
+    w.close()
+
+
+def test_the_new_data_pack_branch_hands_back():
+    """New… during the tour: the guided window opens with its own tour; cancelled, the main tour is back at the
+    data pack step and says so."""
+    from PySide6.QtCore import QTimer
+    w = _window()
+    w.start_tour()
+    t = w.tour
+    t.show_step(2)
+    _pump()
+    seen = []
+
+    def inside():
+        dlg = QApplication.activeModalWidget()
+        seen.append((type(dlg).__name__, t.branch is not None and t.branch.active,
+                     t.branch.bubble.title.text() if t.branch else ""))
+        dlg.reject()
+    QTimer.singleShot(600, inside)
+    w.new_pack_btn.click()
+    _pump()
+    assert seen == [("NewPackAssistant", True, "Name your data pack")], seen
+    assert t.active and t.index == 2 and "No new data pack" in t.bubble.waiting.text()
+    t.close()
     w.close()
 
 

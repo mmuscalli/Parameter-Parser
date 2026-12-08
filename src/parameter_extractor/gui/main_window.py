@@ -1788,7 +1788,18 @@ class MainWindow(QMainWindow):
         columns, ready; then the pack chosen for the next run and, if asked, its editor (opened here, after it)."""
         from parameter_extractor.gui.pack_assistant import NewPackAssistant
         dlg = NewPackAssistant(self, config=self.current_config, papers_to_run=self.papers.items)
-        if not dlg.exec():
+        tour = getattr(self, "tour", None)
+        guided = tour is not None and tour.active
+        if guided:                               # the guided tour goes with it (gui/tour.py), once it is on screen
+            from parameter_extractor.gui.tour import assistant_steps
+            QTimer.singleShot(150, lambda: dlg.isVisible() and tour.start_branch(dlg, assistant_steps(dlg)))
+        accepted = dlg.exec()
+        if guided:
+            from parameter_extractor.gui.tour import after_new_pack
+            made = dlg.created if accepted else None
+            after_new_pack(tour, made.label if made is not None else "",
+                           bool(made is not None and dlg.use_pack == made.id))
+        if not accepted:
             self.refresh_packs()                 # (a draft closed half-way stays a pack of its own)
             return
         self.refresh_packs(select=dlg.use_pack)
