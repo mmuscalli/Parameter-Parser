@@ -251,3 +251,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - 0.7.1 -- File > Open a results folder… lists earlier runs by data pack; the 0.7 series begins (2026-12-03, Mickey; 2026-12.md)
 - 0.7.2 -- the guided tour (2026-12-08, Mickey; 2026-12.md)
 - 0.7.3 -- the guided tour after a live run: no stale drawing, branches into New data pack and Settings (2026-12-08, Mickey; 2026-12.md)
+- 0.7.4 -- walkthroughs of the data pack editor's pages, one page at a time (2026-12-08, Mickey; 2026-12.md)

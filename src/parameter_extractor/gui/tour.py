@@ -27,7 +27,8 @@ MARGIN = 6                               # around a highlighted control
 MERGE = 10                               # highlights closer than this are drawn as one
 BLOCKED = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick,
            QEvent.Type.Wheel, QEvent.Type.ContextMenu, QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride,
-           QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop)
+           QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop,
+           QEvent.Type.ToolTip)                  # a dimmed control's tooltip over the bubble (2026-12-08)
 
 
 @dataclass
@@ -43,6 +44,27 @@ class Step:
     extra: Optional[tuple] = None                            # (label, action): a button of its own, above the others
     hide_next: bool = False
     drops: bool = False                                      # files may be dropped on the window in this step
+    show: Optional[Callable[[], None]] = None                # run when the step is shown (e.g. select a row)
+
+
+def reveal(widget: QWidget) -> None:
+    """Scroll every scroll area holding `widget` so that it shows (the pack editor's pages scroll)."""
+    from PySide6.QtWidgets import QScrollArea
+    parent = widget.parentWidget()
+    while parent is not None:
+        if isinstance(parent, QScrollArea) and parent.widget() is not None and parent.widget().isAncestorOf(widget):
+            parent.ensureWidgetVisible(widget, 0, 0)
+        parent = parent.parentWidget()
+
+
+def shown_rect(widget: QWidget, window: QWidget) -> QRect:
+    """The part of `widget` that shows (inside the scroll areas holding it), in `window`'s coordinates."""
+    rect = QRect(widget.mapTo(window, QPoint(0, 0)), widget.size())
+    parent = widget.parentWidget()
+    while parent is not None and parent is not window:
+        rect = rect.intersected(QRect(parent.mapTo(window, QPoint(0, 0)), parent.size()))
+        parent = parent.parentWidget()
+    return rect
 
 
 def merge(rects: List[QRect]) -> List[QRect]:
@@ -189,6 +211,10 @@ class GuidedTour(QObject):
         b.extra.setVisible(s.extra is not None)
         if s.extra:
             b.extra.setText(s.extra[0])
+        if s.show is not None:
+            s.show()
+        for t in self._targets()[:1]:
+            reveal(t)
         self._refresh()
 
     def _targets(self) -> List[QWidget]:
@@ -205,8 +231,8 @@ class GuidedTour(QObject):
         s = self.steps[self.index]
         if self.overlay.geometry() != self.w.rect():
             self.overlay.setGeometry(self.w.rect())
-        holes = merge([QRect(t.mapTo(self.w, QPoint(0, 0)), t.size()).adjusted(-MARGIN, -MARGIN, MARGIN, MARGIN)
-                       for t in self._targets()])
+        shown = [shown_rect(t, self.w) for t in self._targets()]
+        holes = merge([r.adjusted(-MARGIN, -MARGIN, MARGIN, MARGIN) for r in shown if not r.isEmpty()])
         self.overlay.set_holes(holes)
         ready = s.ready() if s.ready else True
         self.bubble.next.setEnabled(ready)

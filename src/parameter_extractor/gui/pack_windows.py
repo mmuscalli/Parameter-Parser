@@ -631,7 +631,19 @@ class PackEditor(QDialog):
                                          if self.tabs.tabText(i) == "Formulas" else None)
         body = QHBoxLayout()
         body.setSpacing(14)
-        body.addWidget(self.tabs.nav)
+        # the sidebar: the pages, and under them a walkthrough of the page shown (2026-12-08, Mickey: one tab at a
+        # time, started from a button in the bottom left; gui/editor_tours.py)
+        self.sidebar = QWidget()
+        side = QVBoxLayout(self.sidebar)
+        side.setContentsMargins(0, 0, 0, 0)
+        side.setSpacing(8)
+        side.addWidget(self.tabs.nav, 1)
+        self.page_tour_btn = QPushButton(clicked=self.start_page_tour)
+        side.addWidget(self.page_tour_btn)
+        self.page_tour = None
+        self.tabs.currentChanged.connect(self._page_changed)
+        self._page_changed(self.tabs.currentIndex())
+        body.addWidget(self.sidebar)
         page = QVBoxLayout()
         page.setSpacing(2)
         page.addWidget(self.tabs.header)
@@ -709,6 +721,7 @@ class PackEditor(QDialog):
                 grid.addWidget(button, r, 0)
                 grid.addWidget(_hint(what), r, 1)
         v.addWidget(improve)
+        self.general_improve = improve
 
         rows_box = QGroupBox("Row options")          # what the area's rows and their groups are called (2026-11-06)
         rf = _form()
@@ -717,6 +730,7 @@ class PackEditor(QDialog):
         rf.addRow("In messages, a row is:", self.row_edit)
         rows_box.setLayout(rf)
         v.addWidget(rows_box)
+        self.general_rows = rows_box
 
         self.optimization_btn, self.optimization_box = _disclosure("Optimization and Focused Search")
         ov = QVBoxLayout(self.optimization_box)
@@ -745,6 +759,7 @@ class PackEditor(QDialog):
             what.setContentsMargins(24, 0, 0, 4)
             sv.addWidget(what)
         v.addWidget(steps)
+        self.general_steps = steps
 
         calcs = QGroupBox("Calculations run on the rows, in this order (tick to use; Move up / down to reorder)")
         cv = QVBoxLayout(calcs)
@@ -771,6 +786,7 @@ class PackEditor(QDialog):
         cv.addWidget(self.other_calcs_btn)
         cv.addWidget(self.other_calc_table, 1)
         v.addWidget(calcs)
+        self.general_calcs = calcs
         v.addStretch(1)                              # the box only as tall as what it shows
         self._fill_calculations(list(m.get("postprocess", [])))
         for box in self.builtin_boxes.values():
@@ -962,14 +978,17 @@ class PackEditor(QDialog):
         self._fill_column_tree(self.draft.columns)
         row.addWidget(self.column_tree, 1)
         side = QVBoxLayout()
-        for text, slot in (("Add…", self._add_column), ("Remove", self._remove_column)):
-            side.addWidget(QPushButton(text, clicked=slot))
+        self.column_add_btn = QPushButton("Add…", clicked=self._add_column)
+        self.column_remove_btn = QPushButton("Remove", clicked=self._remove_column)
+        side.addWidget(self.column_add_btn)
+        side.addWidget(self.column_remove_btn)
         self.build_values_btn = QPushButton("Build columns…", clicked=lambda: self._build_columns("values"))
         self.build_values_btn.setToolTip("Columns in the app's formats: compounds identified on PubChem, or a value "
                                          "with its unit and the step that asks for it. Saves your edits first.")
         self.build_values_btn.setEnabled(not self.read_only)
         side.addWidget(self.build_values_btn)
-        side.addWidget(self._action("compounds"))
+        self.column_compounds_btn = self._action("compounds")
+        side.addWidget(self.column_compounds_btn)
         side.addSpacing(16)
         # 'Must answer' (2026-11-25, Mickey): runs with this pack answer for these columns, found or not
         self.require_btn = QPushButton("Must answer", clicked=lambda: self._set_required(True))
@@ -981,7 +1000,8 @@ class PackEditor(QDialog):
         for b in (self.require_btn, self.unrequire_btn):
             side.addWidget(b)
         side.addSpacing(16)
-        side.addWidget(QPushButton("Add a kind of value…", clicked=self._add_category))
+        self.add_kind_btn = QPushButton("Add a kind of value…", clicked=self._add_category)
+        side.addWidget(self.add_kind_btn)
         side.addStretch(1)
         row.addLayout(side)
         # the selected kind of value's settings (2026-11-19: the categories in the Data packs window)
@@ -1370,6 +1390,33 @@ class PackEditor(QDialog):
         return next(i for i in range(self.tabs.count())
                     if self.tabs.tabText(i) == name or self.tabs.tabText(i).startswith(name + " ("))
 
+    # ---- the pages' walkthroughs (2026-12-08, Mickey: optional, one page at a time; gui/editor_tours.py) ----------
+
+    def page_name(self, i: Optional[int] = None) -> str:
+        """The page's name without a count ('Check (1/2)' -> 'Check')."""
+        return self.tabs.tabText(self.tabs.currentIndex() if i is None else i).split(" (")[0]
+
+    def _page_changed(self, i: int) -> None:
+        if self.page_tour is not None:          # a walkthrough is of one page: leaving it ends it
+            self.page_tour.close(finished=False)
+        self.page_tour_btn.setText(f"Walkthrough: {self.page_name(i)}")
+        self.page_tour_btn.setToolTip(f"A short guided walk through the {self.page_name(i)} page: what each part "
+                                      "is for. End it at any step.")
+
+    def start_page_tour(self) -> None:
+        from parameter_extractor.gui import editor_tours
+        from parameter_extractor.gui.tour import GuidedTour
+        if self.page_tour is not None:
+            return
+
+        def ended(_finished):
+            self.page_tour = None
+            self.page_tour_btn.setEnabled(True)
+        self.page_tour = GuidedTour(self, editor_tours.page_steps(self, self.page_name()), persistent=False,
+                                    on_end=ended, skip_label="End walkthrough")
+        self.page_tour_btn.setEnabled(False)
+        self.page_tour.start()
+
     def _follow_step(self, step: str, tab: str) -> None:
         """A tab only a built-in step uses is enabled when the step is used -- ticked on the General tab, or brought by
         a module (the chemistry step: the Solution chemistry module)."""
@@ -1419,10 +1466,11 @@ class PackEditor(QDialog):
         self.map_canvas.actions_for = self._map_actions
         self.sidebar_btn = QPushButton("Hide sidebar", checkable=True)
         self.sidebar_btn.setToolTip("More room for the map: hide the list of pages (show it again here).")
-        self.sidebar_btn.toggled.connect(lambda on: (self.tabs.nav.setVisible(not on),
+        self.sidebar_btn.toggled.connect(lambda on: (self.tabs.nav.setVisible(not on), self.sidebar.setVisible(not on),
                                                      self.sidebar_btn.setText("Show sidebar" if on else "Hide sidebar")))
         bar.addWidget(self.sidebar_btn)
-        bar.addWidget(QPushButton("Fit to window", clicked=lambda: self.map_canvas.fit()))
+        self.map_fit_btn = QPushButton("Fit to window", clicked=lambda: self.map_canvas.fit())
+        bar.addWidget(self.map_fit_btn)
         export = QPushButton("Export image…", clicked=lambda: self.export_map())
         export.setToolTip("The map as an image for a figure: PNG with a transparent background, or SVG (vector); "
                           "dark text for a white page or light text for a dark slide. Opened nodes are exported "
@@ -1910,6 +1958,7 @@ class PackEditor(QDialog):
                             "reviewed; the ones you accept are remembered for you (Remembered from reviews), not "
                             "added here."))
         filt = QLineEdit(placeholderText="Filter compounds", clearButtonEnabled=True)
+        self.compound_filter = filt
         v.addWidget(filt)
         self.compound_table = QTableWidget(0, 4)
         self.compound_table.setHorizontalHeaderLabels(["Name (as used in columns)", "PubChem CID", "PubChem title",
@@ -1929,7 +1978,8 @@ class PackEditor(QDialog):
             for r in range(self.compound_table.rowCount())])
         v.addWidget(self.compound_table, 1)
         row = QHBoxLayout()
-        row.addWidget(QPushButton("Add compound…", clicked=self._add_compound))
+        self.compound_add_btn = QPushButton("Add compound…", clicked=self._add_compound)
+        row.addWidget(self.compound_add_btn)
         self.build_compounds_btn = QPushButton("Add compounds from PubChem…",
                                                clicked=lambda: self._build_columns("compounds"))
         self.build_compounds_btn.setToolTip("Type names or formulas; they're identified (the app's name rules, then "
@@ -2355,9 +2405,10 @@ class PackEditor(QDialog):
         self.builtin_list.currentRowChanged.connect(self._on_builtin_row)
         left.addWidget(self.builtin_list)
         buttons = QHBoxLayout()
-        for text, slot in (("New…", self._new_stage), ("Duplicate", self._duplicate_stage),
-                           ("Remove", self._remove_stage)):
-            buttons.addWidget(QPushButton(text, clicked=slot))
+        self.stage_buttons = [QPushButton(text, clicked=slot) for text, slot in (
+            ("New…", self._new_stage), ("Duplicate", self._duplicate_stage), ("Remove", self._remove_stage))]
+        for b in self.stage_buttons:
+            buttons.addWidget(b)
         left.addLayout(buttons)
         left_w = QWidget()
         left_w.setLayout(left)
@@ -2781,9 +2832,11 @@ class PackEditor(QDialog):
         self.f_table.itemChanged.connect(lambda item: self._show_formula_inputs() if item.column() == 1 else None)
         v.addWidget(self.f_table, 2)
         buttons = QHBoxLayout()
-        for text, slot in (("Add formula", lambda: self._add_formula({})), ("Remove", self._remove_formula),
-                           ("Up", lambda: self._move_formula(-1)), ("Down", lambda: self._move_formula(1))):
-            buttons.addWidget(QPushButton(text, clicked=slot))
+        self.formula_buttons = [QPushButton(text, clicked=slot) for text, slot in (
+            ("Add formula", lambda: self._add_formula({})), ("Remove", self._remove_formula),
+            ("Up", lambda: self._move_formula(-1)), ("Down", lambda: self._move_formula(1)))]
+        for b in self.formula_buttons:
+            buttons.addWidget(b)
         buttons.addStretch(1)
         v.addLayout(buttons)
 
@@ -2802,8 +2855,11 @@ class PackEditor(QDialog):
         self.f_result = QLabel("Result: --", wordWrap=True)
         tv.addWidget(self.f_result)
         below.addWidget(trial)
-        below.addWidget(self._formula_columns())
-        below.addWidget(self._formula_reference(FUNCTION_HELP), 1)
+        self.f_trial = trial
+        self.f_columns_box = self._formula_columns()
+        below.addWidget(self.f_columns_box)
+        self.f_reference = self._formula_reference(FUNCTION_HELP)
+        below.addWidget(self.f_reference, 1)
         v.addLayout(below, 1)
         return w
 
@@ -2990,7 +3046,8 @@ class PackEditor(QDialog):
                                  "want. Notes: worth knowing. The check runs again when you save; errors ask before "
                                  "saving."))
         top.addStretch(1)
-        top.addWidget(QPushButton("Check again", clicked=self.run_check))
+        self.check_again_btn = QPushButton("Check again", clicked=self.run_check)
+        top.addWidget(self.check_again_btn)
         v.addLayout(top)
         self.check_table = QTableWidget(0, 3)
         self.check_table.setHorizontalHeaderLabels(["Level", "Where", "What"])
