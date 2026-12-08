@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QPushBu
 
 TOUR_DONE = "guided_tour_done"           # QSettings: the main tour was finished or skipped
 MARGIN = 6                               # around a highlighted control
-MERGE = 10                               # highlights closer than this are drawn as one
+MERGE = 18                               # highlights closer than this are drawn as one (a field and its label)
 BLOCKED = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick,
            QEvent.Type.Wheel, QEvent.Type.ContextMenu, QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride,
            QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop,
@@ -65,6 +65,31 @@ def shown_rect(widget: QWidget, window: QWidget) -> QRect:
         rect = rect.intersected(QRect(parent.mapTo(window, QPoint(0, 0)), parent.size()))
         parent = parent.parentWidget()
     return rect
+
+
+def rich(lead: str = "", items=(), note: str = "") -> str:
+    """A bubble's text laid out for reading (2026-12-08, Mickey: long ones were 'chunky'): a lead sentence, then each
+    (term, what it is) with the term on a line of its own, then a muted note."""
+    from parameter_extractor.gui import themes
+    parts = [f"<p style='margin:0 0 10px 0; line-height:125%'>{lead}</p>"] if lead else []
+    for term, text in items:
+        parts.append(f"<p style='margin:0 0 8px 0; line-height:120%'><b>{term}</b><br>{text}</p>")
+    if note:
+        parts.append(f"<p style='margin:4px 0 0 0; line-height:120%; color:{themes.MARKS['muted'].name()}'>{note}</p>")
+    return "".join(parts)
+
+
+def form_label(widget: QWidget) -> Optional[QWidget]:
+    """The label beside `widget` in a form, if it is in one (a highlighted field takes its name with it)."""
+    from PySide6.QtWidgets import QFormLayout
+    parent = widget.parentWidget()
+    if parent is None:
+        return None
+    for form in parent.findChildren(QFormLayout):
+        label = form.labelForField(widget)
+        if label is not None:
+            return label
+    return None
 
 
 def merge(rects: List[QRect]) -> List[QRect]:
@@ -120,7 +145,7 @@ class _Bubble(QFrame):
         self.setObjectName("tourBubble")
         self.setStyleSheet("QFrame#tourBubble { background: palette(window); border: 2px solid palette(highlight); "
                            "border-radius: 10px; } QFrame#tourBubble QLabel { border: none; }")
-        self.setFixedWidth(430)
+        self.setFixedWidth(450)
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 14, 16, 12)
         v.setSpacing(8)
@@ -132,16 +157,18 @@ class _Bubble(QFrame):
         self.text.setTextFormat(Qt.TextFormat.RichText)
         self.waiting = QLabel(wordWrap=True)
         self.waiting.setStyleSheet("color: palette(link);")
-        for w in (self.counter, self.title, self.text, self.waiting):
-            v.addWidget(w)
+        v.addWidget(self.counter)
+        v.addWidget(self.title)
+        v.addSpacing(4)                              # the text a little apart from its title
+        v.addWidget(self.text)
+        v.addWidget(self.waiting)
         self.extra = QPushButton()
         extra_row = QHBoxLayout()
         extra_row.addWidget(self.extra)
         extra_row.addStretch(1)
         v.addLayout(extra_row)
         row = QHBoxLayout()
-        self.skip = QPushButton(skip_label)
-        self.skip.setFlat(True)
+        self.skip = QPushButton(skip_label)          # a button of its own (2026-12-08, Mickey: bare text was lost)
         self.back = QPushButton("Back")
         self.next = QPushButton("Next")
         self.next.setDefault(True)
@@ -220,7 +247,9 @@ class GuidedTour(QObject):
     def _targets(self) -> List[QWidget]:
         if not self.active:
             return []
-        return [t for t in self.steps[self.index].targets() if t is not None and t.isVisible()]
+        shown = [t for t in self.steps[self.index].targets() if t is not None and t.isVisible()]
+        labels = [form_label(t) for t in shown]
+        return shown + [lab for lab in labels if lab is not None and lab.isVisible() and lab not in shown]
 
     def _refresh(self) -> None:
         if not self.active or self.overlay is None:

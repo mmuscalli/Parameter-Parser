@@ -116,6 +116,19 @@ def test_leaving_the_page_or_closing_ends_it_and_input_stays_on_the_highlights()
         e.close()                                                         # closing the editor too
         _pump(0.4)
         assert not t.active
+        # a field's label is lit with it, as one highlight (2026-12-08, Mickey: the field alone was confusing)
+        e = _editor(pack.folder)
+        e.tabs.setCurrentIndex(e.tab_index("General"))
+        e.start_page_tour()
+        _pump()
+        from parameter_extractor.gui.tour import form_label, shown_rect
+        label = form_label(e.label_edit)
+        assert label is not None and label.text() == "Name:" and label in e.page_tour._targets()
+        holes = e.page_tour.overlay.holes
+        assert len(holes) == 1 and holes[0].contains(shown_rect(label, e)) and holes[0].contains(
+            shown_rect(e.desc_edit, e))
+        e.page_tour.close()
+        e.close()
         # the Map's Hide sidebar hides the button with the pages
         e = _editor(pack.folder)
         e.tabs.setCurrentIndex(e.tab_index("Map"))

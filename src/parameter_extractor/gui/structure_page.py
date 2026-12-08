@@ -10,16 +10,112 @@ tab; the dataset CSV is the same whatever is chosen. The pack's own categories k
 """
 from __future__ import annotations
 
-import html
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton,
                                QSpinBox, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
+from parameter_extractor.gui import themes
 from parameter_extractor.gui.widgets import clear_cell_widgets, in_cell as _in_cell
 
 RESERVED = {"figure", "assumed"}
+class LevelsPicture(QWidget):
+    """The three levels drawn as nested rounded boxes on a framed background, each with its title and the kinds of value
+    recorded for it (2026-12-08, Mickey: the picture needed a shape framing it; it was a list of text). `text()` gives
+    it in words."""
+    PAD, INDENT, GAP, RADIUS = 12, 18, 10, 8
+
+    def __init__(self, parent=None):
+        from PySide6.QtWidgets import QSizePolicy
+        super().__init__(parent)
+        self.levels: List[tuple] = []            # (title, what's recorded) from the outside in
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def set_levels(self, levels: List[tuple]) -> None:
+        self.levels = list(levels)
+        self.updateGeometry()
+        self.update()
+
+    def text(self) -> str:
+        return "\n".join(f"{title}: {what}" for title, what in self.levels)
+
+    def _fonts(self):
+        bold = QFont(self.font())
+        bold.setBold(True)
+        small = QFont(self.font())
+        small.setPointSizeF(self.font().pointSizeF() * 0.92)
+        return bold, small
+
+    def _layout(self, width: int) -> List[tuple]:
+        """Each level's box, title rect and text rect for this width."""
+        bold, small = self._fonts()
+        fb, fs = QFontMetrics(bold), QFontMetrics(small)
+        p, n = self.PAD, len(self.levels)
+        heads = []
+        for i, (title, what) in enumerate(self.levels):
+            inner_w = max(width - 2 * p - i * (self.INDENT + p) - 2 * p, 60)
+            th = fb.boundingRect(QRect(0, 0, inner_w, 2000), Qt.TextFlag.TextWordWrap, title).height()
+            wh = fs.boundingRect(QRect(0, 0, inner_w, 2000), Qt.TextFlag.TextWordWrap, what).height()
+            heads.append((inner_w, th, wh, p + th + 3 + wh + p))
+        heights = [0] * n
+        for i in range(n - 1, -1, -1):
+            heights[i] = heads[i][3] + (heights[i + 1] + self.GAP if i + 1 < n else 0)
+        out, x, y = [], p, p
+        for i in range(n):
+            w = width - x - p - i * p
+            box = QRect(x, y, w, heights[i])
+            inner_w, th, wh, head = heads[i]
+            out.append((box, QRect(x + p, y + p, inner_w, th), QRect(x + p, y + p + th + 3, inner_w, wh)))
+            x, y = x + self.INDENT, y + head
+        return out
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        boxes = self._layout(width)
+        return (boxes[0][0].bottom() + self.PAD + 1) if boxes else 0
+
+    def sizeHint(self) -> QSize:
+        return QSize(420, self.heightForWidth(420))
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(240, 60)
+
+    def paintEvent(self, _event) -> None:
+        from PySide6.QtGui import QColor, QPainter, QPalette, QPen
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pal = self.palette()
+        accent = pal.color(QPalette.ColorRole.Highlight)
+        frame = QRect(0, 0, self.width() - 1, self.heightForWidth(self.width()) - 1)
+        painter.setPen(QPen(pal.color(QPalette.ColorRole.Mid), 1))
+        painter.setBrush(pal.color(QPalette.ColorRole.Base))
+        painter.drawRoundedRect(frame, self.RADIUS + 2, self.RADIUS + 2)
+        bold, small = self._fonts()
+        muted = themes.MARKS["muted"]
+        for i, (box, title_rect, text_rect) in enumerate(self._layout(self.width())):
+            fill = QColor(accent)
+            fill.setAlpha(28 + 22 * i)
+            edge = QColor(accent)
+            edge.setAlpha(150)
+            painter.setPen(QPen(edge, 1.2))
+            painter.setBrush(fill)
+            painter.drawRoundedRect(box, self.RADIUS, self.RADIUS)
+            title, what = self.levels[i]
+            painter.setPen(pal.color(QPalette.ColorRole.Text))
+            painter.setFont(bold)
+            painter.drawText(title_rect, Qt.TextFlag.TextWordWrap, title)
+            painter.setPen(muted)
+            painter.setFont(small)
+            painter.drawText(text_rect, Qt.TextFlag.TextWordWrap, what)
+        painter.end()
+
+
 FILL_WIDTH = 330                 # the 'If only some rows give it' column, the same in both tables (they line up)
 
 
@@ -101,9 +197,11 @@ class StructurePage(QWidget):
             if theirs is not None:                    # the General tab's same words
                 mine.textChanged.connect(lambda t, w=theirs: self._sync(w, t))
                 theirs.textChanged.connect(lambda t, w=mine: self._sync(w, t))
-        self.picture = QLabel(textFormat=Qt.TextFormat.RichText, wordWrap=True)
-        self.picture.setAlignment(Qt.AlignmentFlag.AlignTop)
-        levels.addWidget(self.picture, 3)
+        self.picture = LevelsPicture()
+        picture_box = QVBoxLayout()                   # at the top, whatever the words' height
+        picture_box.addWidget(self.picture)
+        picture_box.addStretch(1)
+        levels.addLayout(picture_box, 3)
         v.addLayout(levels)
         v.addSpacing(14)
 
@@ -384,14 +482,10 @@ class StructurePage(QWidget):
         """The picture: the three levels, nested, each with the kinds of value recorded for it."""
         group, row = self._words()
         at = {lv: [k["label"] for k in self._kinds if k["level"] == lv] for lv in ("paper", "set", "sample")}
-        def box(title: str, kinds: List[str], inner: str = "", indent: int = 0) -> str:
-            listed = html.escape(", ".join(kinds)) if kinds else "<i>nothing recorded here</i>"
-            return (f"<table cellspacing=0 cellpadding=6 width='100%' style='margin-left:{indent}px; "
-                    f"border-left: 3px solid gray;'><tr><td><b>{html.escape(title)}</b><br>"
-                    f"<span style='color:gray'>{listed}</span>{inner}</td></tr></table>")
-        sample = box(f"Each {row} (one row of the dataset)", at["sample"], indent=22)
-        group_box = box(f"Each {group}", at["set"], sample, indent=22)
-        self.picture.setText(box("The paper", at["paper"], group_box))
+        def listed(kinds: List[str]) -> str:
+            return ", ".join(kinds) if kinds else "nothing recorded here"
+        self.picture.set_levels([("The paper", listed(at["paper"])), (f"Each {group}", listed(at["set"])),
+                                 (f"Each {row} (one row of the dataset)", listed(at["sample"]))])
 
     # ---- saving -------------------------------------------------------------------------------------------------
 

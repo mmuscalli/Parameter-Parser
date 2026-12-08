@@ -698,7 +698,8 @@ class PackEditor(QDialog):
         self.compact_box = QCheckBox("Send the paper text with long runs of spaces collapsed (about 20% cheaper "
                                      "on table-heavy papers)", checked=bool(m.get("compact_text")))
         form.addRow("Name:", self.label_edit)
-        form.addRow("ID:", QLabel(m.get("id", "")))
+        self.id_label = QLabel(m.get("id", ""))
+        form.addRow("ID:", self.id_label)
         form.addRow("Description:", self.desc_edit)
         folder = QHBoxLayout()
         where = _hint(str(self.draft.folder))
