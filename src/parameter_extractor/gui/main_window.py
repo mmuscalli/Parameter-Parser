@@ -308,6 +308,9 @@ class MainWindow(QMainWindow):
         help_menu = self.menuBar().addMenu("Help")
         self.getting_started_action = QAction("Getting started…", self, triggered=self.show_getting_started)
         help_menu.addAction(self.getting_started_action)
+        self.tour_action = QAction("Guided tour…", self, triggered=lambda: self.start_tour())
+        self.tour_action.setToolTip("A walk through a first run: a data pack, papers, the run and its results")
+        help_menu.addAction(self.tour_action)
         self.how_packs_action = QAction("How data packs work…", self, triggered=self.show_how_packs_work)
         help_menu.addAction(self.how_packs_action)
         help_menu.addSeparator()
@@ -404,7 +407,7 @@ class MainWindow(QMainWindow):
                                    "those values (a 'focused search').")
 
         self.top_split = QSplitter(Qt.Orientation.Horizontal)
-        papers_box = QGroupBox("2   Papers")
+        papers_box = self.papers_box = QGroupBox("2   Papers")       # (the guided tour highlights the boxes)
         papers_box.setToolTip("The papers to read: add PDFs (or drop them on the window), type an arXiv ID or DOI, "
                               "or add a list.")
         pl = QVBoxLayout(papers_box)
@@ -417,7 +420,7 @@ class MainWindow(QMainWindow):
         pl.addWidget(self.papers)
         self.top_split.addWidget(papers_box)
 
-        params_box = QGroupBox("3   What to extract")
+        params_box = self.params_box = QGroupBox("3   What to extract")
         params_box.setToolTip("The data pack's steps and the values each one reads. Everything ticked = the full "
                               "dataset. Untick what you don't need.")
         ql = QVBoxLayout(params_box)
@@ -426,7 +429,7 @@ class MainWindow(QMainWindow):
         ql.addWidget(self.params)
         self.top_split.addWidget(params_box)
 
-        options_box = QGroupBox("4   Options")
+        options_box = self.options_box = QGroupBox("4   Options")
         options_box.setToolTip("How the papers are read: which AI model (cost vs. accuracy), and what else is done "
                                "and saved.")
         ol = QVBoxLayout(options_box)
@@ -507,6 +510,25 @@ class MainWindow(QMainWindow):
         v.addWidget(buttons)
         self._about_dialog = dlg
         dlg.exec()
+
+    def start_tour(self) -> None:
+        """Help > Guided tour…, and the first time the app opens (gui/tour.py)."""
+        from parameter_extractor.gui.tour import GuidedTour
+        if self._busy or (getattr(self, "tour", None) is not None and self.tour.active):
+            return
+        self.tour = GuidedTour(self)
+        self.tour.start()
+
+    def start_tour_if_new(self) -> None:
+        """The tour on a first launch only: someone who used the app before (a saved window layout) isn't shown it on
+        updating -- Help > Guided tour… is there for them."""
+        from parameter_extractor.gui.tour import TOUR_DONE, should_start
+        if not should_start():
+            return
+        if self._settings.contains("main_split_v2") or self._settings.contains("top_split"):
+            self._settings.setValue(TOUR_DONE, True)
+            return
+        self.start_tour()
 
     def show_getting_started(self) -> None:
         """The workflow, step by step (Help menu; also offered on first launch): gui/help_window.py."""

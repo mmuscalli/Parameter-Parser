@@ -42,6 +42,8 @@ def main() -> int:
     from parameter_extractor.gui.main_window import MainWindow  # after QApplication exists
     window = MainWindow()
     window.show()
+    from PySide6.QtCore import QTimer
+    QTimer.singleShot(500, window.start_tour_if_new)      # the guided tour, the first time (gui/tour.py)
     opened.window = window
     opened.deliver()
     return app.exec()
