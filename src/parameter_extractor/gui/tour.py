@@ -419,53 +419,68 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
 
     return [
         Step("Welcome to RUMMAGED",
-             "RUMMAGED reads the scientific papers you choose and fills a dataset with the experimental values they "
-             "report, for you to review.<br><br>This tour walks you through a first run: choosing (or drafting) a "
-             "<b>data pack</b>, adding <b>papers</b>, and <b>running</b> them. It takes a few minutes. Skip it if you "
-             "know your way around -- <i>Help › Guided tour</i> replays it.",
+             rich("RUMMAGED reads the scientific papers you choose and fills a dataset with the experimental values "
+                  "they report, for you to review. This tour walks you through a first run, in a few minutes:", [
+                      ("Choose a data pack", "Or draft your own from a few papers."),
+                      ("Add papers", "PDFs, arXiv IDs or DOIs."),
+                      ("Run them", "And look at the results.")],
+                  "Know your way around? Skip it: <i>Help › Guided tour</i> replays it."),
              next_label="Start the tour"),
         Step("Your Anthropic API key",
-             "The app reads papers with Anthropic's Claude models, so a run needs your API key. It is kept in the "
-             "system keychain, never in files.<br><br>Add it in <i>Settings</i> (also where results are saved). You "
-             "can continue without it and add it before you run.",
+             rich("The app reads papers with Anthropic's Claude models, so a run needs your API key.", [
+                      ("Where it goes", "<i>Settings</i>, which is also where you choose where results are saved."),
+                      ("How it's kept", "In the system keychain, never in files.")],
+                  "You can go on without it and add it before you run."),
              note=key_note, extra=("Open Settings…", open_settings)),
         Step("1 · Choose a data pack",
-             "A <b>data pack</b> decides what is extracted: the dataset's columns, the compounds and methods it knows, "
-             "and the steps that read each paper.<br><br>Pick a built-in pack for your field from the list (hover over "
-             "one for its description), or press <b>New…</b> to make your own: a guided window drafts one from a few "
-             "of your papers (a few cents of requests) -- the tour goes with you.",
+             rich("A <b>data pack</b> decides what is extracted: the dataset's columns, the compounds and methods it "
+                  "knows, and the steps that read each paper.", [
+                      ("A built-in pack", "Pick one for your field from the list; hover over one for its "
+                                          "description."),
+                      ("New…", "Make your own: a guided window drafts one from a few of your papers (a few cents of "
+                               "requests). The tour goes with you.")]),
              targets=lambda: [w.pack_combo, w.new_pack_btn, w.pack_description]),
         Step("2 · Add papers",
-             "Add the papers to read: <b>Add PDFs…</b> (or drop PDFs on the window), or type an arXiv ID, DOI or link "
-             "and press Enter. A supplement saved next to a paper, named like it plus <code>_SI</code>, is read with "
-             "it. Several papers run one after another.",
+             rich("The papers to read. Several run one after another.", [
+                      ("PDFs", "<b>Add PDFs…</b>, or drop them on the window."),
+                      ("arXiv ID, DOI or link", "Type it and press Enter."),
+                      ("Supplements", "A file next to a paper, named like it plus <code>_SI</code>, is read with "
+                                      "it.")]),
              targets=lambda: [w.papers_box], ready=has_papers, waiting="Add a paper to continue.", drops=True),
         Step("3 · What to extract",
-             "The data pack's steps and the values each reads. Everything ticked gives the full dataset. Untick a "
-             "whole step you don't need; untick single values to search only for those across your papers -- quicker "
-             "and cheaper.",
+             rich("The data pack's steps, and the values each one reads.", [
+                      ("Everything ticked", "The full dataset."),
+                      ("Untick a step", "Leaves out a step you don't need."),
+                      ("Untick single values", "Searches only for the ones left, across your papers: quicker and "
+                                               "cheaper.")]),
              targets=lambda: [w.params_box]),
         Step("4 · Options",
-             "How the papers are read. The <b>model profile</b> trades cost against accuracy (Standard is the "
-             "default; Economy is cheapest). <b>Batch mode</b> halves the price for a slower answer. Hover over any "
-             "option for what it does.",
+             rich("How the papers are read.", [
+                      ("Model profile", "Trades cost against accuracy: Standard is the default, Economy the "
+                                        "cheapest."),
+                      ("Batch mode", "Half the price, for a slower answer.")],
+                  "Hover over any option for what it does."),
              targets=lambda: [w.options_box]),
         Step("5 · Run",
-             "The line under the button estimates the cost and time before anything is spent. Press <b>Extract "
-             "data</b> to read your papers: the tour follows the run.",
+             rich("Press <b>Extract data</b> to read your papers; the tour follows the run.", [
+                      ("Before you press it", "The line under the button estimates the cost and time. Nothing is "
+                                              "spent until you press it.")]),
              targets=lambda: [w.run_btn, w.estimate_line, w.mode_label], note=run_note,
              advance=running, hide_next=True, extra=("Finish the tour without running", tour.finish)),
         Step("The run",
-             "Each paper is read step by step: a plan of its rows first, then the values, then the app's own checks. "
-             "If a window asks about figures, follow it: plots can be digitized into rows. You can cancel at any time "
-             "and resume later from the saved answers.",
+             rich("Each paper is read step by step: a plan of its rows first, then the values, then the app's own "
+                  "checks.", [
+                      ("Figures", "If a window asks about them, follow it: plots can be digitized into rows."),
+                      ("Cancel", "At any time; you can resume later from the saved answers.")]),
              targets=lambda: [w.run_btn, w.cancel_btn, w.progress, w.status],
              advance=finished, hide_next=True, note=lambda: "Waiting for the run to finish…"),
         Step("Your results",
-             "<b>Extracted data</b> is the dataset: hover over a value for where in the paper it came from; "
-             "double-click to correct it. <b>Things to check</b> lists what deserves a second look, and <i>Review "
-             "flagged values…</i> there shows each flagged value beside its table or figure. Every run is saved in the "
-             "results folder; <i>File › Open a results folder…</i> brings one back.",
+             rich("", [
+                      ("Extracted data", "The dataset. Hover over a value for where in the paper it came from; "
+                                         "double-click to correct it."),
+                      ("Things to check", "What deserves a second look. <i>Review flagged values…</i> there shows "
+                                          "each flagged value beside its table or figure.")],
+                  "Every run is saved in the results folder; <i>File › Open a results folder…</i> brings one back."),
              targets=lambda: [w.tabs], next_label="Finish"),
     ]
 
@@ -487,16 +502,17 @@ def after_new_pack(tour: GuidedTour, created_label: str, chosen: bool) -> None:
 def settings_steps(d) -> List[Step]:
     return [
         Step("Your API key",
-             "Paste your Anthropic API key (it starts <code>sk-ant-</code>). <b>Remember</b> keeps it in the system "
-             "keychain for next time. It is sent only to Anthropic, with your requests.",
+             rich("Paste your Anthropic API key: it starts <code>sk-ant-</code>.", [
+                      ("Remember", "Keeps it in the system keychain for next time.")],
+                  "It is sent only to Anthropic, with your requests."),
              targets=lambda: [d.key_edit, d.show_key_box, d.remember_key_box]),
         Step("Where results go",
-             "Every run is saved in its own folder here: the dataset (CSV), the model's answers and the checks. "
-             "<i>Choose…</i> picks another folder.",
+             rich("Every run is saved in its own folder here: the dataset (CSV), the model's answers and the "
+                  "checks.", [("Choose…", "Picks another folder.")]),
              targets=lambda: [d.out_edit] + [b for b in d.findChildren(QPushButton) if b.text().startswith("Choose")]),
         Step("That's it here",
-             "The rest of Settings (lookups, notifications, a model server) can wait. Close Settings to go on with "
-             "the tour.",
+             rich("The rest of Settings (lookups, notifications, a model server) can wait.", [],
+                  "Close Settings to go on with the tour."),
              next_label="Close Settings"),
     ]
 
@@ -511,31 +527,39 @@ def assistant_steps(a) -> List[Step]:
     nav = [a.next_btn, a.back_btn, a.cancel_btn]
     return [
         Step("Name your data pack",
-             "Give it a name (and, if you like, a line about the field and what one row should be). The name is "
-             "what you'll pick it by in the main window.",
+             rich("", [
+                      ("Name", "What you'll pick it by in the main window."),
+                      ("Description", "Optional: a line about the field and what one row should be.")]),
              targets=lambda: [a.label_edit, a.desc_edit, a.cancel_btn],
              ready=lambda: bool(a.label_edit.text().strip()), waiting="Type a name to continue."),
         Step("Sample papers",
-             "Add 5-10 typical papers that differ from each other, or the ones you'll run (<i>Add the papers to "
-             "run</i> takes the main window's). Each is surveyed for what it reports; the cost is shown. Then press "
-             "<b>Next</b> at the bottom of the window.",
+             rich("Each paper is surveyed for what it reports; the cost is shown.", [
+                      ("Which papers", "5-10 typical papers that differ from each other, or the ones you'll run."),
+                      ("Add the papers to run", "Takes the main window's papers.")],
+                  "Then press <b>Next</b> at the bottom of the window."),
              targets=lambda: [a.papers, a.run_papers_btn, a.cost_label] + nav,
              advance=past(pa.PAPERS), hide_next=True, drops=True,
              note=lambda: "Surveying the papers…" if not a.next_btn.isEnabled() and a.papers.items() else ""),
         Step("Where to start",
-             "The survey's summary, and advice: a built-in data pack when one already records most of what your papers "
-             "report, else a draft made from them. Choose, then press <b>Next</b>.",
+             rich("The survey's summary, and advice:", [
+                      ("A built-in data pack", "When one already records most of what your papers report."),
+                      ("A draft", "Made from your papers, otherwise.")],
+                  "Choose, then press <b>Next</b>."),
              targets=lambda: [a.summary, a.advice_label, a.draft_btn, a.use_btn, a.copy_btn, a.empty_btn,
                               a.copy_combo] + nav,
              advance=past(pa.START), hide_next=True,
              note=lambda: "Drafting the data pack…" if not a.next_btn.isEnabled() else ""),
         Step("The columns",
-             "The dataset your pack will make: one line a column, with examples from your papers. Untick a column "
-             "you don't want, or rename it; the words for a set and a row are below. Then <b>Next</b>.",
+             rich("The dataset your pack will make: one line a column, with examples from your papers.", [
+                      ("Untick or rename", "A column you don't want, or want called something else."),
+                      ("Set and row", "What they're called, below the list.")],
+                  "Then press <b>Next</b>."),
              targets=lambda: [a.table, a.set_edit, a.sample_edit] + nav,
              advance=past(pa.COLUMNS), hide_next=True),
         Step("Ready",
-             "<b>Use it for the next run</b> chooses it in the main window. The editor (steps, rules, formulas) is "
-             "there whenever you want more control. Press <b>Finish</b> to go back to the main tour.",
+             rich("", [
+                      ("Use it for the next run", "Chooses it in the main window."),
+                      ("The editor", "Steps, rules, formulas: there whenever you want more control.")],
+                  "Press <b>Finish</b> to go back to the main tour."),
              targets=lambda: [a.ready_label, a.use_now_box, a.editor_box] + nav, hide_next=True),
     ]
