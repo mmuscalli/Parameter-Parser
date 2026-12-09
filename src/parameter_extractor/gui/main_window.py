@@ -1699,6 +1699,11 @@ class MainWindow(QMainWindow):
         self.notifier.notify("Waiting for your review", "Review the new variables to finish building the dataset.",
                              ended=False)
         dialog = VariableReviewDialog(groups, unfound_terms, registry, parent=self)
+        tour = getattr(self, "tour", None)
+        if tour is not None and tour.active:     # the guided tour explains the window, once it is on screen (tour.py)
+            from parameter_extractor.gui.tour import review_steps
+            QTimer.singleShot(150, lambda: dialog.isVisible() and tour.active
+                              and tour.start_branch(dialog, review_steps(dialog)))
         dialog.exec()
         return dialog.decisions()
 

@@ -18,7 +18,7 @@ screening tool, never a gate in the pipeline.
 
 Front ends: a PySide6 window (`parameter-extractor-gui`), a command line (`parameter-extract`), and PyInstaller
 builds for macOS (`dist/RUMMAGED.app`, `dist/RUMMAGED Dev.app`; unsigned; signing, notarization and the Windows build are deferred by Mickey; don't start them).
-Version: `parameter_extractor.__version__` (0.7.6, tag `v0.7.6`, on `main`), the one place it is set.
+Version: `parameter_extractor.__version__` (0.7.7, tag `v0.7.7`, on `main`), the one place it is set.
 
 ## Map of the code (`src/parameter_extractor/`, ~36K lines)
 
@@ -114,7 +114,7 @@ Version: `parameter_extractor.__version__` (0.7.6, tag `v0.7.6`, on `main`), the
   text only, no paths outside, size cap, the app's modules present), a taken id -> copy or replace (backup), a
   different module of the same id renamed.
 - `gui/tour.py`: the guided tour (a first launch, Help > Guided tour…; `gui/editor_tours.py`: optional walkthroughs of the pack editor's pages, from the button under its sidebar): an overlay that only paints, an event filter
-  that leaves only the step's controls usable, a bubble per step with Skip; branch tours in New data pack and Settings.
+  that leaves only the step's controls usable, a bubble per step with Skip; branch tours in New data pack, Settings and Review new variables (when it opens during the run).
 - `gui/notify.py`: Dock bounce + system notification when a run of 45 s or more ends (or waits for a review) while
   the app is in the background (Settings; W5).
 - `exchange.py`: requests for another assistant -- a paper's requests exported as a brand-neutral package (nothing
@@ -290,6 +290,6 @@ estimates, local-model speed-ups, ...) and their status: `docs/improvement_sugge
 - Branches: `main` (on GitHub since 2026-11-11) is the working branch. `levels-and-facets` was merged into it on
   2026-11-29 (a fast-forward, 0.6.22) and is kept at the same commit; `flexible-variables` was retired the same day
   (it was at `v0.5.0`, nothing lost). Commit to `main`; move `levels-and-facets` along with it until Mickey retires it. Tags: `v0.2-figure-digitizer`,
-  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`, `v0.6.22`, `v0.6.23`, `v0.6.24`, `v0.6.25`, `v0.6.26`, `v0.6.27`, `v0.6.28`, `v0.6.29`, `v0.6.30`, `v0.6.31`, `v0.6.32`, `v0.6.33`, `v0.6.34`, `v0.6.35`, `v0.6.36`, `v0.6.37`, `v0.6.38`, `v0.6.39`, `v0.6.40`, `v0.6.41`, `v0.6.42`, `v0.6.43`, `v0.6.44`, `v0.6.45`, `v0.6.46`, `v0.6.47`, `v0.6.48`, `v0.6.49`, `v0.6.50`, `v0.6.51`, `v0.6.52`, `v0.6.53`, `v0.6.54`, `v0.6.55`, `v0.7.1`, `v0.7.2`, `v0.7.3`, `v0.7.4`, `v0.7.5`, `v0.7.6`. Tag a state whenever both apps are built for use.
+  `backup/flexible-variables-before-public`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.6.2`, `v0.6.3`, `v0.6.4`, `v0.6.5`, `v0.6.6`, `v0.6.7`, `v0.6.8`, `v0.6.9`, `v0.6.10`, `v0.6.11`, `v0.6.12`, `v0.6.13`, `v0.6.14`, `v0.6.15`, `v0.6.16`, `v0.6.17`, `v0.6.18`, `v0.6.19`, `v0.6.20`, `v0.6.21`, `v0.6.22`, `v0.6.23`, `v0.6.24`, `v0.6.25`, `v0.6.26`, `v0.6.27`, `v0.6.28`, `v0.6.29`, `v0.6.30`, `v0.6.31`, `v0.6.32`, `v0.6.33`, `v0.6.34`, `v0.6.35`, `v0.6.36`, `v0.6.37`, `v0.6.38`, `v0.6.39`, `v0.6.40`, `v0.6.41`, `v0.6.42`, `v0.6.43`, `v0.6.44`, `v0.6.45`, `v0.6.46`, `v0.6.47`, `v0.6.48`, `v0.6.49`, `v0.6.50`, `v0.6.51`, `v0.6.52`, `v0.6.53`, `v0.6.54`, `v0.6.55`, `v0.7.1`, `v0.7.2`, `v0.7.3`, `v0.7.4`, `v0.7.5`, `v0.7.6`, `v0.7.7`. Tag a state whenever both apps are built for use.
 - Backups: full project archive `../Backups/EORE_Data_Project_FULL_BACKUP_20261012_030042.tar` (before this
   pipeline); dated `runs/` archives from `scripts/backup_runs.py` in `../Backups/`.

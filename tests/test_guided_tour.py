@@ -1,6 +1,7 @@
 """The guided tour (gui/tour.py; Mickey, 2026-12-08): shown once, the first time the app opens; input only in the
 highlighted controls and the bubble (the overlay's mask, key presses filtered, menus off); a step that waits (a paper
-added) holds Next; Skip ends it for good; Help > Guided tour replays it. No API calls."""
+added) holds Next; Skip ends it for good; Help > Guided tour replays it; Review new variables, when it opens during
+the tour, gets its own steps (Mickey, 2026-12-08). No API calls."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
 import os
 import sys
@@ -154,6 +155,65 @@ def test_a_step_that_waits_for_a_paper():
     t.bubble.extra.click()                                                # Finish the tour without running
     _pump()
     assert not t.active
+    w.close()
+
+
+def _new_variables():
+    from parameter_extractor.ingestion.new_variables import _categorised, group_new_variables
+    from parameter_extractor.registry import concise_column_name
+    from parameter_extractor.schemas.variables import NewVariable
+    return group_new_variables([_categorised(NewVariable(
+        kind="parameter", name=n, alias_name=n, proposed_column=concise_column_name(n), value_text=v,
+        origin="methodology", row_ids=["001001001"]), "spectrum_quality") for n, v in
+        (("mass accuracy", "0.05%"), ("signal resolution", "220-280"))])
+
+
+def test_the_new_variables_branch():
+    """Review new variables opens in the middle of building the dataset (a modal window): during the tour, its own
+    steps, each lighting something; Done leaves the window to the user; the main tour carries on after it. Without
+    the tour, nothing."""
+    from PySide6.QtCore import QTimer
+    from parameter_extractor.registry import VariableRegistry
+    w = _window()
+    w.start_tour()
+    t = w.tour
+    t.show_step(7)                                                        # the run
+    seen = {}
+
+    def inside():
+        dialog = QApplication.activeModalWidget()
+        b = t.branch
+        seen["branch"] = b is not None and b.active and b.w is dialog
+        if seen["branch"]:
+            seen["titles"] = []
+            for i in range(len(b.steps)):
+                b.show_step(i)
+                _pump(0.1)
+                seen["titles"].append(b.bubble.title.text())
+                assert b.overlay.holes, b.bubble.title.text()            # something lit on every step
+            assert b.bubble.next.text() == "Done"
+            b.next()
+            seen["after_done"] = not b.active and dialog.isVisible()     # the window stays, for the user
+        dialog.reject()
+    QTimer.singleShot(800, inside)
+    decisions = w._review_new_variables(_new_variables(), [], VariableRegistry(None))
+    assert seen["branch"] and seen["after_done"], seen
+    assert seen["titles"][0] == "New variables" and len(seen["titles"]) == 4
+    assert {d.action for d in decisions} == {"ignore"}
+    _pump()
+    assert t.active and t.branch is None and t.bubble.title.text() == "The run"
+    t.close()
+
+    seen.clear()                                                          # no tour: no steps
+    from parameter_extractor.gui.tour import GuidedTour
+
+    def plain():
+        dialog = QApplication.activeModalWidget()
+        seen["tours"] = dialog.findChildren(GuidedTour)
+        dialog.reject()
+    QTimer.singleShot(800, plain)
+    w._review_new_variables(_new_variables(), [], VariableRegistry(None))
+    assert seen == {"tours": []}, seen
     w.close()
 
 

@@ -471,6 +471,8 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
              rich("Each paper is read step by step: a plan of its rows first, then the values, then the app's own "
                   "checks.", [
                       ("Figures", "If a window asks about them, follow it: plots can be digitized into rows."),
+                      ("New variables", "If the paper reports values your data pack has no column for, a window "
+                                        "asks which to add; the tour explains it."),
                       ("Cancel", "At any time; you can resume later from the saved answers.")]),
              targets=lambda: [w.run_btn, w.cancel_btn, w.progress, w.status],
              advance=finished, hide_next=True, note=lambda: "Waiting for the run to finish…"),
@@ -562,4 +564,39 @@ def assistant_steps(a) -> List[Step]:
                       ("The editor", "Steps, rules, formulas: there whenever you want more control.")],
                   "Press <b>Finish</b> to go back to the main tour."),
              targets=lambda: [a.ready_label, a.use_now_box, a.editor_box] + nav, hide_next=True),
+    ]
+
+
+def review_steps(d) -> List[Step]:
+    """Review new variables (gui/variable_review.py), when it opens during the main tour's run."""
+    first = lambda: (d.action_boxes[:1] + d.column_boxes[:1] + d.type_boxes[:1]
+                     + [b.parentWidget() for b in d.remember_boxes[:1]])
+    return [
+        Step("New variables",
+             rich("The paper reports values your data pack has no column for. They are listed here, grouped by "
+                  "kind of value.", [
+                      ("Nothing is added unless you add it", "Values you don't add stay out of the dataset."),
+                      ("Similar existing", "A column you may already have for it.")],
+                  "Assumed values (in red) are the model's guesses, not stated in the paper."),
+             targets=lambda: [d.intro, d.table]),
+        Step("Your choice for each",
+             rich("Each variable's line ends with what to do with it:", [
+                      ("Add as", "<i>Don't add</i>, a <i>New column</i>, or an <i>Existing column</i> it belongs "
+                                 "in."),
+                      ("Column and Data type", "The column's name, and whether it holds numbers or text."),
+                      ("Remember", "Reuses the choice for later papers, without asking.")]),
+             targets=first),
+        Step("Its values",
+             rich("The selected variable's values, each with the quote it came from.", [
+                      ("Value", "Edit one the model read wrongly."),
+                      ("Include", "Untick a value to leave it out.")]),
+             targets=lambda: [d.values_panel]),
+        Step("Build the dataset",
+             rich("", [
+                      ("Add all as suggested", "Fills in the suggested column for each (assumed values excepted); "
+                                               "check them, then build."),
+                      ("Don't add any", "Builds the dataset without them."),
+                      ("Build dataset", "Builds it with your choices.")],
+                  "<i>Data Packs › Grow a data pack from a run…</i> can add left-out values to your pack later."),
+             targets=lambda: [d.suggest_btn, d.none_btn, d.build_btn], next_label="Done"),
     ]
