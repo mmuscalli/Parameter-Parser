@@ -77,7 +77,7 @@ class VariableReviewDialog(QDialog):
         self._shown = -1
         self._columns = registry.known_columns()
 
-        intro = QLabel(
+        self.intro = intro = QLabel(
             f"This paper reports <b>{len(groups)}</b> variable(s) with no column in the dataset yet. "
             "Choose what to add &mdash; <b>nothing here goes into the CSV unless you add it</b>. "
             "With <i>Remember</i> ticked, your choice is reused automatically for later papers. "
@@ -181,7 +181,7 @@ class VariableReviewDialog(QDialog):
         self.source_box.setLayout(self.source_row)
         self.source_box.hide()
         self.source_checks = {}
-        values_panel = QWidget()
+        self.values_panel = values_panel = QWidget()
         vp = QVBoxLayout(values_panel)
         vp.setContentsMargins(0, 0, 0, 0)
         vp.addWidget(self.source_box)
@@ -193,9 +193,11 @@ class VariableReviewDialog(QDialog):
         layout.addWidget(split, 1)
 
         buttons = QHBoxLayout()
-        buttons.addWidget(QPushButton("Add all as suggested", clicked=self._accept_suggestions))
+        self.suggest_btn = QPushButton("Add all as suggested", clicked=self._accept_suggestions)
+        self.none_btn = QPushButton("Don't add any", clicked=self._add_none)
+        buttons.addWidget(self.suggest_btn)
         buttons.addStretch(1)
-        buttons.addWidget(QPushButton("Don't add any", clicked=self._add_none))
+        buttons.addWidget(self.none_btn)
         self.build_btn = QPushButton("Build dataset", clicked=self._finish, default=True)
         buttons.addWidget(self.build_btn)
         layout.addLayout(buttons)
