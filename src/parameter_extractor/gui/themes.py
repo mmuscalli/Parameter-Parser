@@ -195,9 +195,113 @@ FOREST_WHISPERS = Theme(
         "muted": "#B4C6AB",
     })
 
+# Vintage: from Mickey's palette (coolors.co: champagne F1DAC4, lilac grey A69CAC, dusk indigo 474973, navy 161B33,
+# near black 0D0C1D) -- a dark theme. Navy window, near-black fields, champagne text, indigo buttons and selection,
+# lilac-grey secondary text, champagne flags.
+VINTAGE = Theme(
+    "vintage", "Vintage",
+    "Navy, near black, dusk indigo, lilac grey and champagne -- a dark theme.",
+    palette={
+        "Window": "#161B33", "WindowText": "#F1DAC4",
+        "Base": "#0D0C1D", "AlternateBase": "#15152B", "Text": "#F1DAC4",
+        "Button": "#474973", "ButtonText": "#F7E9DA",
+        "Highlight": "#5D6096", "HighlightedText": "#FFFFFF",
+        "ToolTipBase": "#F1DAC4", "ToolTipText": "#161B33",
+        "Link": "#D9CDE2", "LinkVisited": "#BDB2C6",
+        "PlaceholderText": "#A69CAC", "BrightText": "#FFFFFF",
+        "Light": "#5A5C88", "Midlight": "#4F517D", "Mid": "#1E2340", "Dark": "#0A0A17", "Shadow": "#050510",
+        "Accent": "#A69CAC",
+    },
+    marks={
+        "flagged_row": "#EBCFB2",    # champagne, deepened
+        "archive_row": "#C5D6C8",    # pale green
+        "archive_diff": "#E8AE8A",   # apricot
+        "corrected": "#AFC6EA",      # light blue (corrections stay blue in every theme)
+        "flag": "#E3B98F",           # champagne-amber
+        "flag_checked": "#B4ABB9",   # lilac grey
+        "group_tint": "#22F1DAC4",   # champagne, faint (#AARRGGBB)
+        "mark_text": "#0D0C1D",
+        "mark_pen": "#474973",       # dusk indigo on the white table images
+        "mark_fill": "#5AE3B98F",
+        "error": "#F4A0A8",
+        "warning": "#E9C27E",
+        "note": "#A69CAC",
+        "muted": "#A69CAC",
+    })
+
+# Woodland Fungi: from Mickey's palette (coolors.co: rose pink EDAFB8, pale peach F7E1D7, stone DEDBD2, sage B0C4B1,
+# slate 4A5759) -- a light theme. Stone window, near-white peach fields (every other row pale stone: peach read as a
+# flagged row), slate text (darkened for reading), sage
+# buttons, slate selection, rose flags; links a rose darkened to read on stone.
+WOODLAND_FUNGI = Theme(
+    "woodland_fungi", "Woodland Fungi",
+    "Stone, pale peach, rose pink, sage and slate -- a light theme.",
+    palette={
+        "Window": "#DEDBD2", "WindowText": "#2F3A3C",
+        "Base": "#FCF6F2", "AlternateBase": "#F2EEE6", "Text": "#2F3A3C",
+        "Button": "#B0C4B1", "ButtonText": "#253032",
+        "Highlight": "#4A5759", "HighlightedText": "#F7E1D7",
+        "ToolTipBase": "#4A5759", "ToolTipText": "#F7E1D7",
+        "Link": "#8E3445", "LinkVisited": "#6F4656",
+        "PlaceholderText": "#5F6A6B", "BrightText": "#FFFFFF",
+        "Light": "#F4F2EC", "Midlight": "#E9E6DE", "Mid": "#B3AFA4", "Dark": "#848C8B", "Shadow": "#4A5759",
+        "Accent": "#EDAFB8",
+    },
+    marks={
+        "flagged_row": "#F2C4CB",    # rose tint: stands out from the stone
+        "archive_row": "#C8D8C9",    # sage, light
+        "archive_diff": "#EDB892",   # apricot
+        "corrected": "#BCD3EC",      # light blue (corrections stay blue in every theme)
+        "flag": "#E592A0",           # rose, stronger
+        "flag_checked": "#CFCBC1",   # stone, deeper
+        "group_tint": "#1E4A5759",   # slate, faint (#AARRGGBB)
+        "mark_text": "#253032",
+        "mark_pen": "#B03A52",       # rose, darkened, on the white table images
+        "mark_fill": "#50EDAFB8",
+        "error": "#9A2E3D",
+        "warning": "#6E4A00",
+        "note": "#4F5B5D",
+        "muted": "#56625F",
+    })
+
+# Autumn Leaves: from Mickey's palette (coolors.co: maroon 5E0B15, brick red 90323D, parchment D9CAB3, amber BC8034,
+# taupe 8C7A6B) -- a dark theme. A dark brown from the taupe for the window and fields (maroon is too red to read on
+# for long), parchment text, maroon buttons, brick-red selection, amber links and flags.
+AUTUMN_LEAVES = Theme(
+    "autumn_leaves", "Autumn Leaves",
+    "Dark brown, maroon, brick red, amber, taupe and parchment -- a dark theme.",
+    palette={
+        "Window": "#2E2220", "WindowText": "#E6DACA",
+        "Base": "#241A18", "AlternateBase": "#2B201E", "Text": "#E3D6C2",
+        "Button": "#5E0B15", "ButtonText": "#F2E8DA",
+        "Highlight": "#90323D", "HighlightedText": "#FFF6EA",
+        "ToolTipBase": "#D9CAB3", "ToolTipText": "#241A18",
+        "Link": "#DDA055", "LinkVisited": "#C98A3D",
+        "PlaceholderText": "#AC9B8D", "BrightText": "#FFFFFF",
+        "Light": "#4A3834", "Midlight": "#3F2F2C", "Mid": "#231917", "Dark": "#1A1210", "Shadow": "#0F0A09",
+        "Accent": "#BC8034",
+    },
+    marks={
+        "flagged_row": "#E7C99A",    # amber, light
+        "archive_row": "#C2D1B8",    # pale green
+        "archive_diff": "#E0A27E",   # copper
+        "corrected": "#A9C4E6",      # light blue (corrections stay blue in every theme)
+        "flag": "#D9984A",           # amber, lifted
+        "flag_checked": "#B3A699",   # greyed taupe
+        "group_tint": "#22BC8034",   # amber, faint (#AARRGGBB)
+        "mark_text": "#241A18",
+        "mark_pen": "#90323D",       # brick red on the white table images
+        "mark_fill": "#5ABC8034",
+        "error": "#F29A9F",
+        "warning": "#E3B66A",
+        "note": "#AC9B8D",
+        "muted": "#AC9B8D",
+    })
+
 THEMES: Dict[str, Theme] = {t.id: t for t in (Theme(DEFAULT, "Default", "The app's usual look (follows macOS light "
                                                                          "or dark)."), ART_DECO, ORCHID,
-                                                ENCHANTED_NIGHT, FOREST_WHISPERS)}
+                                                ENCHANTED_NIGHT, FOREST_WHISPERS, VINTAGE, WOODLAND_FUNGI,
+                                                AUTUMN_LEAVES)}
 
 _current = DEFAULT
 

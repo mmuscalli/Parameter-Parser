@@ -256,3 +256,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - 0.7.6 -- the main tour's text in the walkthroughs' layout (2026-12-08, Mickey; 2026-12.md)
 - 0.7.7 -- the guided tour explains Review new variables when it opens during the run (2026-12-08, Mickey; 2026-12.md)
 - 0.7.8 -- the Default theme laid out like the others: Fusion style with the platform's colours (2026-12-08, Mickey; 2026-12.md)
+- 0.7.9 -- three more themes to try: Vintage, Woodland Fungi, Autumn Leaves (2026-12-08, Mickey; 2026-12.md)
