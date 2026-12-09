@@ -2,10 +2,12 @@
 Themes (Settings > Theme, Mickey 2026-11-12): the window's colours and the highlight colours the app paints itself
 (flagged values, corrections, archive rows, boxes on table images, problem levels).
 
-- `Default` is the app as it always looked: the platform's own style and palette (light or dark as macOS is set),
-  and the highlight colours below (MARKS' defaults).
-- Other themes set a full palette under Qt's Fusion style (the native macOS style ignores most palette colours) and
-  their own highlight colours.
+- Every theme draws with Qt's Fusion style, so the controls have one shape, size and spacing whichever theme is on
+  (Mickey, 2026-12-08: Default used the native macOS style, laid out slightly differently from the others).
+- `Default` keeps the platform's own colours (light or dark as macOS is set, following a change) and the highlight
+  colours below (MARKS' defaults).
+- Other themes set a full palette (the native macOS style would ignore most palette colours) and their own highlight
+  colours.
 
 The highlight colours are shared QColor objects (`MARKS`) that the windows import (main_window.FLAG...COLOR is
 MARKS["flagged_row"]); `apply` changes them IN PLACE, so code reading them at paint / fill time follows the theme --
@@ -18,7 +20,7 @@ drawn with `mark_text` on them -- `contrast()` checks it (tests/test_themes.py).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Optional
+from typing import Dict
 
 from PySide6.QtGui import QColor, QPalette
 
@@ -197,7 +199,6 @@ THEMES: Dict[str, Theme] = {t.id: t for t in (Theme(DEFAULT, "Default", "The app
                                                                          "or dark)."), ART_DECO, ORCHID,
                                                 ENCHANTED_NIGHT, FOREST_WHISPERS)}
 
-_original_style: Optional[str] = None
 _current = DEFAULT
 
 
@@ -231,20 +232,18 @@ def build_palette(theme: Theme) -> QPalette:
 
 def apply(app, theme_id: str) -> str:
     """Use a theme (unknown ids: Default). Returns the id used."""
-    global _original_style, _current
+    global _current
     theme = THEMES.get(theme_id) or THEMES[DEFAULT]
-    if _original_style is None:
-        _original_style = app.style().name()
     for name, rgb in _DEFAULT_MARKS.items():                         # in place: the windows hold these objects
         MARKS[name].setRgb(*rgb[:3], rgb[3] if len(rgb) > 3 else 255)
     for name, value in theme.marks.items():
         MARKS[name].setRgba(_color(value).rgba())
+    if app.style().name().lower() != "fusion":
+        app.setStyle("Fusion")                                        # every theme: the same controls
     if theme.palette:
-        app.setStyle("Fusion")
         app.setPalette(build_palette(theme))
     else:
-        app.setStyle(_original_style)
-        app.setPalette(QPalette())                                    # the platform's own again
+        app.setPalette(QPalette())                    # the platform's own colours, following light / dark
     _current = theme.id
     _restyle(app)
     return theme.id
