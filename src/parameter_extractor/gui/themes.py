@@ -266,19 +266,20 @@ WOODLAND_FUNGI = Theme(
 
 # Autumn Leaves: from Mickey's palette (coolors.co: maroon 5E0B15, brick red 90323D, parchment D9CAB3, amber BC8034,
 # taupe 8C7A6B) -- a dark theme. A dark brown from the taupe for the window and fields (maroon is too red to read on
-# for long), parchment text, maroon buttons, brick-red selection, amber links and flags.
+# for long), parchment text, buttons and headings a browner maroon (the palette's maroon was too red over a whole
+# window, Mickey 2026-12-08), brick-red selection, amber links and flags.
 AUTUMN_LEAVES = Theme(
     "autumn_leaves", "Autumn Leaves",
-    "Dark brown, maroon, brick red, amber, taupe and parchment -- a dark theme.",
+    "Dark brown, brown maroon, brick red, amber, taupe and parchment -- a dark theme.",
     palette={
         "Window": "#2E2220", "WindowText": "#E6DACA",
         "Base": "#241A18", "AlternateBase": "#2B201E", "Text": "#E3D6C2",
-        "Button": "#5E0B15", "ButtonText": "#F2E8DA",
+        "Button": "#58302B", "ButtonText": "#F2E8DA",
         "Highlight": "#90323D", "HighlightedText": "#FFF6EA",
         "ToolTipBase": "#D9CAB3", "ToolTipText": "#241A18",
         "Link": "#DDA055", "LinkVisited": "#C98A3D",
         "PlaceholderText": "#AC9B8D", "BrightText": "#FFFFFF",
-        "Light": "#4A3834", "Midlight": "#3F2F2C", "Mid": "#231917", "Dark": "#1A1210", "Shadow": "#0F0A09",
+        "Light": "#6A403A", "Midlight": "#5F3832", "Mid": "#231917", "Dark": "#1A1210", "Shadow": "#0F0A09",
         "Accent": "#BC8034",
     },
     marks={

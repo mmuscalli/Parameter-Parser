@@ -135,6 +135,48 @@ def test_the_new_data_pack_branch_hands_back():
     w.close()
 
 
+def test_the_bubble_keeps_off_the_usable_buttons():
+    """Highlights over most of a window (New data pack's papers step: the papers, Cancel, Survey the papers): the
+    bubble goes where it hides none of the step's buttons, and moves when papers are added (Mickey, 2026-12-08: it sat
+    on 'Survey the papers')."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QAbstractButton
+    w = _window()
+    w.start_tour()
+    t = w.tour
+    t.show_step(2)
+    _pump()
+    seen = {}
+
+    def inside():
+        a = QApplication.activeModalWidget()
+        a.resize(1200, 720)
+        a.label_edit.setText("Test")
+        _pump(0.3)
+        b = t.branch
+        b.next()
+        _pump(0.5)
+        for n in range(4):
+            a.papers.add_items([f"10.1000/test.{n}"])
+        _pump(0.5)
+        bubble = b.bubble.geometry()
+        buttons = [x for target in b._targets() for x in [target] + target.findChildren(QAbstractButton)
+                   if isinstance(x, QAbstractButton) and x.isVisible()]
+        seen["title"] = b.bubble.title.text()
+        seen["covered"] = [x.text() for x in buttons
+                           if bubble.intersects(QRect(x.mapTo(a, QPoint(0, 0)), x.size()))]
+        seen["buttons"] = len(buttons)
+        a.reject()
+    from PySide6.QtCore import QPoint, QRect
+    QTimer.singleShot(600, inside)
+    w.new_pack_btn.click()
+    _pump()
+    assert seen["title"] == "Sample papers" and seen["buttons"] >= 6, seen
+    assert seen["covered"] == [], seen
+    t.close()
+    w.close()
+
+
 def test_a_step_that_waits_for_a_paper():
     w = _window()
     w.start_tour()

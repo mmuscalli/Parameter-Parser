@@ -20,7 +20,9 @@ from typing import Callable, List, Optional
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView,
+                               QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSlider, QTextEdit,
+                               QVBoxLayout, QWidget)
 
 TOUR_DONE = "guided_tour_done"           # QSettings: the main tour was finished or skipped
 MARGIN = 6                               # around a highlighted control
@@ -200,6 +202,7 @@ class GuidedTour(QObject):
         self._last_run = None
         self._message = ""                    # a line said once on the next step shown (after a branch)
         self.branch: Optional["GuidedTour"] = None
+        self._placed = None                   # what the bubble's place was worked out for
 
     # ---- running it ----------------------------------------------------------------------------------------------------
     def start(self, at: int = 0) -> None:
@@ -284,8 +287,18 @@ class GuidedTour(QObject):
         self._place_bubble(holes)
 
     def _place_bubble(self, holes: List[QRect]) -> None:
+        """Beside the highlights where it fits; else where it hides the least of what the step leaves usable -- the
+        highlighted controls first, then the highlights (Mickey, 2026-12-08: in New data pack the bubble sat on
+        'Survey the papers'). Worked out again only when the highlights, the controls in them (papers added to a
+        list) or the bubble's size change."""
         b, area = self.bubble, self.w.rect()
         b.adjustSize()
+        controls = self._usable_controls() if holes else []
+        key = tuple((r.x(), r.y(), r.width(), r.height()) for r in holes + [QRect(QPoint(), area.size())] + controls) \
+            + (b.width(), b.height())
+        if key == self._placed:
+            return
+        self._placed = key
         if not holes:
             spot = area.center() - QPoint(b.width() // 2, b.height() // 2)
         else:
@@ -302,9 +315,69 @@ class GuidedTour(QObject):
                     spot = QPoint(x, y)
                     break
             if spot is None:
-                spot = QPoint(max(area.width() - b.width() - 20, 0), max(area.height() - b.height() - 20, 0))
+                spot = self._least_covering(holes, controls, b.size(), area)
         if b.pos() != spot:
             b.move(spot)
+
+    def _usable_controls(self) -> List[QRect]:
+        """Where the controls the step leaves usable are (buttons, fields, lists, and labels with text: a cost line the
+        step points to), in the window's coordinates."""
+        kinds = (QAbstractButton, QLineEdit, QComboBox, QAbstractSpinBox, QAbstractItemView, QTextEdit,
+                 QPlainTextEdit, QSlider, QLabel)
+        out = []
+        for t in self._targets():
+            for wdg in [t] + t.findChildren(QWidget):
+                if (isinstance(wdg, kinds) and wdg.isVisible() and not (self.bubble and self.bubble.isAncestorOf(wdg))
+                        and not (isinstance(wdg, QLabel) and not wdg.text().strip())):
+                    r = self._content_rect(wdg)
+                    if not r.isEmpty():
+                        out.append(r)
+        return out
+
+    def _content_rect(self, wdg: QWidget) -> QRect:
+        """A list's rows and a label's text (their empty parts are free room for the bubble); anything else whole."""
+        r = shown_rect(wdg, self.w)
+        if isinstance(wdg, QLabel) and not wdg.wordWrap() and not r.isEmpty():
+            used = min(wdg.sizeHint().width(), r.width())
+            if wdg.alignment() & Qt.AlignmentFlag.AlignRight:
+                r.setLeft(r.right() - used)
+            elif wdg.alignment() & Qt.AlignmentFlag.AlignHCenter:
+                r = QRect(r.center().x() - used // 2, r.top(), used, r.height())
+            else:
+                r.setWidth(used)
+        if isinstance(wdg, QAbstractItemView) and not isinstance(wdg, QHeaderView) and wdg.model() is not None:
+            rows = wdg.model().rowCount()
+            if rows == 0:
+                return QRect()
+            last = wdg.visualRect(wdg.model().index(rows - 1, 0))
+            port = wdg.viewport()
+            bottom = port.mapTo(self.w, QPoint(0, min(last.bottom(), port.height()) if last.isValid()
+                                               else port.height())).y()
+            r.setBottom(min(r.bottom(), bottom))
+        return r
+
+    def _least_covering(self, holes: List[QRect], controls: List[QRect], size, area: QRect) -> QPoint:
+        """The bubble's place, over a grid of the window, that covers the least: each usable control by the share of
+        it covered (weighted: a button hidden is worse than a highlight's empty part), then each highlight's share;
+        ties go to the spot nearest the bottom right (where the bubble usually sits)."""
+        w, h = size.width(), size.height()
+        pad, step = 20, 16
+        xs = range(pad, max(area.width() - w - pad, pad) + 1, step)
+        ys = range(pad, max(area.height() - h - pad, pad) + 1, step)
+
+        def share(rect: QRect, of: QRect) -> float:
+            cut = rect.intersected(of)
+            return 0.0 if cut.isEmpty() else (cut.width() * cut.height()) / max(of.width() * of.height(), 1)
+
+        best, best_spot = None, QPoint(max(area.width() - w - pad, 0), max(area.height() - h - pad, 0))
+        for y in ys:
+            for x in xs:
+                rect = QRect(x, y, w, h)
+                score = (round(10 * sum(share(rect, c) for c in controls) + sum(share(rect, o) for o in holes), 3),
+                         (area.width() - x - w) + (area.height() - y - h))
+                if best is None or score < best:
+                    best, best_spot = score, QPoint(x, y)
+        return best_spot
 
     def next(self) -> None:
         if self.index >= len(self.steps) - 1:
