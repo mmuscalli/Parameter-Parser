@@ -46,7 +46,6 @@ def test_every_theme_is_readable():
 def test_switching_and_back_to_default():
     from parameter_extractor.gui import flagged_values, main_window
     default_flag = QColor(flagged_values.FLAG_COLOR)
-    style = app.style().name()
     assert main_window.CORRECTED_COLOR is themes.MARKS["corrected"] is flagged_values.CORRECTED_COLOR
     assert default_flag.name() == "#ff9646"                          # Default = the app's colours as they were
     themes.apply(app, "art_deco")
@@ -54,7 +53,7 @@ def test_switching_and_back_to_default():
     assert app.style().name().lower() == "fusion"
     assert app.palette().color(app.palette().ColorRole.Base).name() == themes.ART_DECO.palette["Base"].lower()
     themes.apply(app, "default")
-    assert flagged_values.FLAG_COLOR == default_flag and app.style().name() == style
+    assert flagged_values.FLAG_COLOR == default_flag and app.style().name().lower() == "fusion"   # one layout
     assert themes.MARKS["group_tint"].alpha() == 28
     assert themes.apply(app, "no such theme") == "default"
 
