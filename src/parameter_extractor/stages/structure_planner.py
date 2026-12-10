@@ -54,6 +54,12 @@ def run_structure_planner(
         image_paths=table_images,
     )
     fill_durations(plan)
+    from parameter_extractor.calculators.plan_checks import merge_product_rows
+    plan._merged = merge_product_rows(plan)       # a row per product merged back (local models; 2026-12-10)
+    if plan._merged:
+        ctx.note("structure_planner", f"The row plan made a row per product: merged, "
+                                      f"{sum(m['before'] for m in plan._merged)} rows -> "
+                                      f"{sum(m['after'] for m in plan._merged)}")
     if check:
         from parameter_extractor.parameter_checks import record
         record(ctx, "structure_planner", plan, list(check))
