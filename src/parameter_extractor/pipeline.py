@@ -1292,6 +1292,10 @@ def finish(
     review, checks, files."""
     ex, ctx, config = extraction, extraction.ctx, extraction.ctx.config
     ctx.step("assemble", "Assembling rows and running checks")
+    if getattr(ex.structure, "_merged", None):     # answers made for a plan from before its rows were merged
+        from parameter_extractor.calculators.plan_checks import relabel_answers
+        relabel_answers([ex.methodology, ex.chemistry, ex.term_search, ex.fit_models, ex.analysis,
+                         [r for _, r in ex.optional.values()]], ex.structure._merged)
     registry = VariableRegistry(config.registry_path)
     pubchem = PubChem(config.pubchem_cache_path) if config.use_pubchem else None
     # names -> vocabulary (rules, then PubChem identity); mM re-checked

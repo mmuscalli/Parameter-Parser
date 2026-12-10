@@ -143,9 +143,7 @@ def _split_by_product(pset) -> Dict[str, List[str]]:
         i, name = hits[0]
         rest = " | ".join(p.lower() for j, p in enumerate(ps) if j != i)
         groups.setdefault((rest, smp.duration_hr), set()).add(name)
-    said = f"{pset.set_label} {pset.varying_condition_summary or ''}"
-    named = {_species(p) for p in _parts(said)} | {_species(w) for w in re.split(r"[\s,;()=]+", said) if w}
-    low = said.lower()
+    named, low = _named_in(pset)
     split = {k[0]: sorted(v) for k, v in groups.items()
              if len(v) >= 2 and not any(n in named or n.lower() in low for n in v)}
     return split if len(split) >= 2 else {}
@@ -167,15 +165,76 @@ def _crossed(samples, i: int) -> bool:
     return sum(1 for n in counts.values() if n >= 2) >= 2
 
 
+def _named_in(pset) -> tuple:
+    """The species a set's label or `varies` names, and the two lower-cased (inputs a set varies are rows)."""
+    said = f"{pset.set_label} {pset.varying_condition_summary or ''}"
+    return {_species(p) for p in _parts(said)} | {_species(w) for w in re.split(r"[\s,;()=]+", said) if w}, said.lower()
+
+
+def _bare_products(pset) -> List[str]:
+    """The products when every sample of a set is a product's name alone, at one time point: the experiment's
+    condition is in the set's label and each product made a row ('Na+ 3.33 mol/dm3, 81 °C': 'Gly-Gly',
+    'Gly-Gly-Gly', 'Gly-Gly-Gly-Gly'; gpt-oss:20b on eder1994, Haiku on Cleaves2008/2009). The names must be one
+    oligomer series (one unit, two lengths or more: what a condensation makes); different compounds as rows are
+    inputs the set varies (Caimi2024's nucleotides, Flores1973's phosphates) and stay; so do sets whose `varies`
+    has no value in it, only what the rows differ by ('peptide length': the starting peptides of a hydrolysis
+    study). None named in the set's label or `varies`. [] otherwise."""
+    if len(pset.samples) < 2 or len({s.duration_hr for s in pset.samples}) != 1:
+        return []
+    if not re.search(r"\d", pset.varying_condition_summary or ""):
+        return []        # `varies` names what the rows differ by ('peptide length', 'nucleotide'): inputs
+    found = []
+    for smp in pset.samples:
+        ps = _parts(smp.sample_label)
+        name = _species(ps[0]) if len(ps) == 1 else None
+        if not name:
+            return []
+        found.append(name)
+    from parameter_extractor import names
+    series = {names.homopolymer(n) for n in found}
+    if None in series or len({(k, u) for k, u, _ in series}) != 1 or len(series) < 2:
+        return []
+    named, low = _named_in(pset)
+    if len(set(found)) < 2 or any(n in named or n.lower() in low for n in found):
+        return []
+    return sorted(set(found))
+
+
+def _merge_bare(plan) -> List[dict]:
+    """Sets of product names alone (`_bare_products`) merged into one row each, when two sets or more list the same
+    products (the products cross the conditions; one set of species alone stays: a list of the compounds a review
+    covers). The row is labelled with the set's label."""
+    bare = {id(s): _bare_products(s) for s in plan.experiment_sets}
+    lists: Dict[tuple, int] = {}
+    for v in bare.values():
+        if v:
+            lists[tuple(v)] = lists.get(tuple(v), 0) + 1
+    merged = []
+    for s in plan.experiment_sets:
+        v = bare[id(s)]
+        if not v or lists[tuple(v)] < 2:
+            continue
+        before, labels = len(s.samples), {smp.sample_label: s.set_label for smp in s.samples}
+        s.samples = [s.samples[0].model_copy(update={"sample_label": s.set_label})]
+        merged.append({"set": s.set_label, "source": s.source_table_or_section, "before": before, "after": 1,
+                       "products": list(v), "labels": labels})
+    return merged
+
+
 def merge_product_rows(plan) -> List[dict]:
     """Merges a plan's samples split by product back into one per experiment, in place: once a set is caught
     (`_split_by_product`), every set whose labels have the same layout -- the product in the same place, crossing
     the conditions -- is merged, also where the name rules don't read the product ('DKP(Ala) @ 50 °C'); the product
-    is left out of the label (it is a column the steps fill). Returns what was merged:
-    [{'set', 'source', 'before', 'after', 'products'}]; [] for a plan it doesn't catch (left untouched)."""
+    is left out of the label (it is a column the steps fill). Sets whose samples are product names alone are merged
+    too (`_merge_bare`). Returns what was merged:
+    [{'set', 'source', 'before', 'after', 'products', 'labels': {old sample label: new}}]; [] for a plan it doesn't
+    catch (left untouched)."""
+    bare = _merge_bare(plan)
     caught = {id(s): _split_by_product(s) for s in plan.experiment_sets}
     if not any(caught.values()):
-        return []
+        if bare:
+            plan.total_planned_rows = sum(len(s.samples) for s in plan.experiment_sets)
+        return bare
     where: Dict[int, int] = {}
     for s in plan.experiment_sets:
         for smp in s.samples:
@@ -188,9 +247,10 @@ def merge_product_rows(plan) -> List[dict]:
     for s in plan.experiment_sets:
         if not _crossed(s.samples, i):
             continue
-        keep, seen, products = [], set(), set(sum(caught[id(s)].values(), []))
+        keep, seen, products, labels = [], set(), set(sum(caught[id(s)].values(), [])), {}
         for smp in s.samples:
             label = _without(smp.sample_label, i)
+            labels[smp.sample_label] = label
             ps = _parts(smp.sample_label)
             if i < len(ps):
                 products.add(ps[i])
@@ -201,9 +261,44 @@ def merge_product_rows(plan) -> List[dict]:
         before = len(s.samples)
         s.samples = keep
         merged.append({"set": s.set_label, "source": s.source_table_or_section, "before": before,
-                       "after": len(keep), "products": sorted(p for p in products if p)})
+                       "after": len(keep), "products": sorted(p for p in products if p), "labels": labels})
     plan.total_planned_rows = sum(len(s.samples) for s in plan.experiment_sets)
-    return merged
+    return bare + merged
+
+
+def relabel_answers(answers, merged: List[dict]) -> int:
+    """The steps' answers made for the plan before it was merged -- a rebuild or resume of a run from before the
+    merge, whose answers name the per-product rows ('Gly2') -- moved to the merged rows, in place: every answer
+    object with a set_label and a sample_label (the chemistry's species, the conditions, a configurable step's
+    values; in lists, dicts and tuples). Answers made for the merged plan name its labels and are left as they are.
+    Returns how many labels changed."""
+    labels = {(m["set"], old): new for m in merged for old, new in (m.get("labels") or {}).items() if old != new}
+    if not labels:
+        return 0
+    seen, changed = set(), 0
+
+    def walk(x):
+        nonlocal changed
+        if id(x) in seen or x is None or isinstance(x, (str, bytes, int, float, bool)):
+            return
+        seen.add(id(x))
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, (list, tuple, set)):
+            for v in x:
+                walk(v)
+        elif hasattr(x, "model_fields"):
+            set_label, sample_label = getattr(x, "set_label", None), getattr(x, "sample_label", None)
+            if isinstance(set_label, str) and isinstance(sample_label, str) \
+                    and (new := labels.get((set_label, sample_label))) is not None:
+                x.sample_label = new
+                changed += 1
+            for name in type(x).model_fields:
+                walk(getattr(x, name, None))
+
+    walk(answers)
+    return changed
 
 
 def merged_rows_flag(merged: List[dict]) -> Optional[Flag]:

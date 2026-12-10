@@ -62,3 +62,18 @@ same runs it is scored on: two cases of one kind from one model. It needs papers
   What a local run gains can only be measured by running the steps again (Mickey's PC, or the laptop with a smaller
   model).
 - The other local mistakes (calibration tables as experiments, time points merged, constants split) have no check.
+
+## A second layout: product names alone (2026-12-10, 0.7.12)
+
+gpt-oss:20b on eder1994 (laptop, `--no-vision`, context 40,960; the run stopped when chemistry ran past the context
+twice) planned 29 sets of 'Gly-Gly', 'Gly-Gly-Gly', 'Gly-Gly-Gly-Gly': the condition in the set's label, a row per
+product named alone. 0.7.11 didn't catch it (no condition in the row labels). Added: a set whose rows are an oligomer
+series alone (`names.homopolymer`: one unit, two lengths or more), at one time point, with a value in `varies`, none
+named in the set's label, merged into one row labelled with the set's label, when two sets or more list the same
+products. Over the 2,417 saved plans it also catches Haiku's (Economy) Cleaves2008 / Cleaves2009 plans, 24 rows -> 4:
+the Standard plans' 4. Tried and dropped on the way: any compound names (caught Caimi2024's nucleotides and
+Flores1973's phosphates, inputs the sets vary).
+
+A rebuild of a run from before the merge reuses step answers that name the per-product rows: they are moved to the
+merged rows (`plan_checks.relabel_answers`, in `finish`). A copy of the Haiku Cleaves2009 run rebuilt: 24 rows -> 4,
+the same 24 product values, and the 300 C rows now say 300 C (the split rows all said 25).
