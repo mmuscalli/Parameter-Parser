@@ -14,7 +14,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from parameter_extractor.calculators.plan_checks import merge_product_rows, merged_rows_flag  # noqa: E402
+from parameter_extractor.calculators.plan_checks import (merge_product_rows, merged_rows_flag,  # noqa: E402
+                                                         relabel_answers)
+from parameter_extractor.schemas.chemistry import ChemistryExtraction  # noqa: E402
 from parameter_extractor.schemas.structure_plan import StructurePlan  # noqa: E402
 
 TEMPS = ("50 °C", "90 °C", "120 °C")
@@ -67,6 +69,64 @@ def test_plans_that_stay_as_they_are():
         assert merge_product_rows(plan) == [], sets[0][0]
         assert plan.model_dump() == before
     assert merged_rows_flag([]) is None
+
+
+def _bare(sets, hr=None) -> StructurePlan:
+    return StructurePlan.model_validate({"sets": [
+        {"set": label, "type": "Independent", "varies": varies, "src": "Table 1",
+         "samples": [{"label": x, "hr": hr} for x in samples]} for label, varies, samples in sets],
+        "n_rows": sum(len(x[2]) for x in sets)})
+
+
+def test_sets_of_product_names_alone_are_merged():
+    """The condition in the set's label, a row per product named alone (gpt-oss:20b on eder1994; Haiku on
+    Cleaves2009): one row per set, labelled with the set's label."""
+    oligos = ["Gly-Gly", "Gly-Gly-Gly", "Gly-Gly-Gly-Gly"]
+    plan = _bare([(f"Na+ 3.33 mol/dm3, {t}", f"Na+ 3.33 mol/dm3, {t}", oligos) for t in ("81 °C", "82 °C", "90 °C")])
+    merged = merge_product_rows(plan)
+    assert [[x.sample_label for x in s.samples] for s in plan.experiment_sets] == \
+        [[s.set_label] for s in plan.experiment_sets]
+    assert plan.total_planned_rows == 3 and [(m["before"], m["after"]) for m in merged] == [(3, 1)] * 3
+    assert "9 rows -> 3" in merged_rows_flag(merged).message
+    assert merge_product_rows(plan) == []
+    # Cleaves2009's layout: 'Gly2' ... 'Gly7'
+    plan = _bare([(f"[Gly]0 {c}, {t}", f"initial glycine {c}, temperature {t}", [f"Gly{n}" for n in range(2, 8)])
+                  for c in ("3e-4 M", "1e-9 M") for t in ("25 C", "300 C")])
+    assert len(merge_product_rows(plan)) == 4 and plan.total_planned_rows == 4
+
+
+def test_sets_of_compounds_alone_stay():
+    cases = [
+        # different compounds as rows are inputs the set varies (Caimi2024's nucleotides, Flores1973's phosphates)
+        [(lab, "nucleotide", ["2',3'-cGMP", "2',3'-cUMP", "2',3'-cAMP", "2',3'-cCMP"]) for lab in ("dry", "wet-dry")],
+        [(lab, "orthophosphate identity", ["Na2HPO4", "NaH2PO4.H2O", "K2HPO4"]) for lab in ("A", "B")],
+        # one set of oligomers only: nothing crosses
+        [("Glycine at 81 °C", "temperature", ["Gly-Gly", "Gly-Gly-Gly"])],
+        # the oligomers are what the sets vary (named in the set's label): inputs
+        [(f"Hydrolysis of (Gly)n, {t}", "peptide length", ["Gly-Gly", "Gly-Gly-Gly"]) for t in ("50 °C", "90 °C")],
+        # mixed units: not one series
+        [(t, "temperature", ["Gly-Gly", "Ala-Ala"]) for t in ("50 °C", "90 °C")],
+    ]
+    for sets in cases:
+        plan = _bare(sets)
+        before = plan.model_dump()
+        assert merge_product_rows(plan) == [], sets[0]
+        assert plan.model_dump() == before
+
+
+def test_answers_made_for_the_split_plan_follow_the_merge():
+    """A rebuild of a run from before the merge: its steps' answers name the per-product rows ('Gly2'), moved to
+    the merged row; answers naming the merged rows (a new run) stay."""
+    plan = _bare([(f"[Gly]0 3e-4 M, {t}", f"glycine 3e-4 M, {t}", ["Gly2", "Gly3"]) for t in ("25 C", "300 C")])
+    merged = merge_product_rows(plan)
+    chem = ChemistryExtraction.model_validate({"solutes": [
+        {"name": n, "set_label": "[Gly]0 3e-4 M, 25 C", "sample_label": label, "role": "sampled",
+         "concentration_value": 1.0, "concentration_unit_raw": "M", "ph": "aq"}
+        for n, label in (("Gly2", "Gly2"), ("Gly3", "Gly3"), ("Gly", ""), ("Gly2", "[Gly]0 3e-4 M, 25 C"))]})
+    assert relabel_answers([None, chem, ("spec", [chem])], merged) == 2
+    assert [s.sample_label for s in chem.solutes] == ["[Gly]0 3e-4 M, 25 C", "[Gly]0 3e-4 M, 25 C", "",
+                                                       "[Gly]0 3e-4 M, 25 C"]
+    assert relabel_answers(chem, merged) == 0 and relabel_answers(chem, []) == 0
 
 
 def test_the_planner_step_merges_and_the_saved_answer_stays_the_models():
