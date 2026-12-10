@@ -58,8 +58,7 @@ same runs it is scored on: two cases of one kind from one model. It needs papers
 
 ## Not done
 
-- Nothing in the app changed. Wiring it in would go between the row plan and the extraction steps (the steps then
-  see the merged plan); Claude's requests stay the same where the check doesn't fire, and it fired on no other
-  saved plan. What a local run gains can only be measured by running the steps again (Mickey's PC,
-  or the laptop with a smaller model).
+- Wired in on 2026-12-10 (0.7.11: `calculators/plan_checks.merge_product_rows`, between the row plan and the steps).
+  What a local run gains can only be measured by running the steps again (Mickey's PC, or the laptop with a smaller
+  model).
 - The other local mistakes (calibration tables as experiments, time points merged, constants split) have no check.

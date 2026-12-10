@@ -96,6 +96,7 @@ KIND_LABELS = {
     "set_gap": "Missing on some rows of its set",
     "for_solution": "Given for a starting solution",
     "plan_mismatch": "Rows lack what their row plan says varies",
+    "plan_merged": "Rows per product merged into one per experiment",
     "paper_summary": "One row for the whole paper",
     "summary_mixed": "Probably from different experiments",
     "label_compound": "The row's label names a compound it lacks",

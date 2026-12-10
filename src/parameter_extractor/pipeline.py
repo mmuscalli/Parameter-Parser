@@ -1333,6 +1333,9 @@ def finish(
                       drop_below=config.confidence_drop_below)
     paper_flags = check_extraction(ex.methodology, ex.chemistry, optional=ex.optional_list, **thresholds)
     paper_flags += _cited_data_flags(ex.structure)
+    from parameter_extractor.calculators.plan_checks import merged_rows_flag
+    if (merged_flag := merged_rows_flag(getattr(ex.structure, "_merged", None) or [])) is not None:
+        paper_flags.append(merged_flag)
     if config.is_local:                   # results from a model the app hasn't been validated with
         from parameter_extractor.local_models import flag_text
         paper_flags.append(Flag("local_model", flag_text(config)))

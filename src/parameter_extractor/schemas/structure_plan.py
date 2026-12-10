@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from typing import List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from pydantic.json_schema import SkipJsonSchema
 
 # "Average" (Mickey, 2026-10-31): a result averaged over several runs whose individual values the paper doesn't give
@@ -85,6 +85,8 @@ class StructurePlan(BaseModel):
                     "data points, evaporation-cycle experiments, etc.",
     )
     notes: Optional[str] = None
+    # what calculators/plan_checks.merge_product_rows merged in this plan (never sent, never saved)
+    _merged: list = PrivateAttr(default_factory=list)
 
 
 # ---- the plan as the extraction steps read it (2026-11-09 cost pass) -----------------------------------------------

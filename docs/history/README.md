@@ -259,3 +259,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - 0.7.9 -- three more themes to try: Vintage, Woodland Fungi, Autumn Leaves (2026-12-08, Mickey; 2026-12.md)
 - 0.7.10 -- the tour's bubble keeps off the buttons; Autumn Leaves browner (2026-12-08, Mickey; 2026-12.md)
 - Row-plan check on the saved runs (2026-12-10, Mickey; 2026-12.md)
+- 0.7.11 -- a row plan with a row per product merged before the steps (2026-12-10, Mickey; 2026-12.md)

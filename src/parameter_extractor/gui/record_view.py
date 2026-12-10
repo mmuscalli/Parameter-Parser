@@ -277,6 +277,8 @@ class RecordView(QWidget):
             try:
                 from parameter_extractor.schemas.structure_plan import StructurePlan
                 plan = StructurePlan.model_validate_json(plan_file.read_text(encoding="utf-8"))
+                from parameter_extractor.calculators.plan_checks import merge_product_rows
+                merge_product_rows(plan)          # the plan the steps read (the saved one is the model's)
                 labels = record_tree.plan_labels(plan, observations)
                 runs = record_tree.plan_runs(plan, observations, bool(getattr(pack.manifest, "runs_from_labels", False)))
             except Exception:                         # noqa: BLE001 -- labels are a courtesy

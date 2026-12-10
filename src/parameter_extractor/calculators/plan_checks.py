@@ -105,3 +105,118 @@ def plan_mismatch_flags(rows, structure, label_columns: Optional[dict]) -> List[
                 f"check the column against the paper and enter the values per row.",
                 source=where))
     return flags
+
+
+# ---- a row plan that splits one experiment into a row per product (2026-12-10) -----------------------------------
+# Mickey: wire in the row-plan check (eval/row_plan_check_2026-12). qwen3.8:27b planned iqubal2017's Table 2 as
+# 'DKP(Gly) @ 50 °C', '(Gly)2 @ 50 °C', '(Gly)3 @ 50 °C', ... -- 90 rows for 36 experiments, the products being the
+# table's column groups -- and then recorded no product at all. Over 2,416 saved plans this fired on that plan and
+# kumar2012's (local) and on none of Claude's. Runs between the row plan and the extraction steps, so the steps read the
+# repaired plan; a plan it doesn't catch is left exactly as it is. The saved answer (structure_planner.output.json)
+# stays the model's: whatever reads it back (a rebuild, the results by set) merges it again the same way.
+
+_PART_SEP = re.compile(r"\s*(?:@|,(?=\s)|;|\s/\s|\bat\b|\bin\b|–|—|\s-\s)\s*")
+_LABEL_NOTE = re.compile(r"\s*\((?:trace|n\.?d\.?|not detected|nd)\)\s*", re.I)
+
+
+def _parts(label: str) -> List[str]:
+    return [p.strip() for p in _PART_SEP.split(_LABEL_NOTE.sub(" ", label or "")) if p.strip()]
+
+
+def _species(part: str) -> Optional[str]:
+    from parameter_extractor import names
+    hit = names.match_species(part)
+    return hit[0] if hit else None
+
+
+def _split_by_product(pset) -> Dict[str, List[str]]:
+    """{condition: [products]} when the set's samples are one experiment split by product: two or more species
+    share the rest of a label (and the duration), none of them named in the set's label or `varies` (inputs a set
+    varies are rows: Rabinowitz1978's additives), and at least two conditions each come with two species or more (the
+    products cross the conditions; a review's amino acids listed under one condition stay). {} otherwise."""
+    groups: Dict[tuple, set] = {}
+    for smp in pset.samples:
+        ps = _parts(smp.sample_label)
+        hits = [(i, n) for i, n in ((i, _species(p)) for i, p in enumerate(ps)) if n]
+        if len(ps) < 2 or len(hits) != 1:
+            continue
+        i, name = hits[0]
+        rest = " | ".join(p.lower() for j, p in enumerate(ps) if j != i)
+        groups.setdefault((rest, smp.duration_hr), set()).add(name)
+    said = f"{pset.set_label} {pset.varying_condition_summary or ''}"
+    named = {_species(p) for p in _parts(said)} | {_species(w) for w in re.split(r"[\s,;()=]+", said) if w}
+    low = said.lower()
+    split = {k[0]: sorted(v) for k, v in groups.items()
+             if len(v) >= 2 and not any(n in named or n.lower() in low for n in v)}
+    return split if len(split) >= 2 else {}
+
+
+def _without(label: str, i: int) -> str:
+    ps = _parts(label)
+    return ", ".join(p for j, p in enumerate(ps) if j != i) if len(ps) > 1 and i < len(ps) else label
+
+
+def _crossed(samples, i: int) -> bool:
+    """Leaving out part i of every label, at least two conditions each repeat."""
+    if any(len(_parts(s.sample_label)) < 2 for s in samples):
+        return False
+    counts: Dict[tuple, int] = {}
+    for s in samples:
+        k = (_without(s.sample_label, i).lower(), s.duration_hr)
+        counts[k] = counts.get(k, 0) + 1
+    return sum(1 for n in counts.values() if n >= 2) >= 2
+
+
+def merge_product_rows(plan) -> List[dict]:
+    """Merges a plan's samples split by product back into one per experiment, in place: once a set is caught
+    (`_split_by_product`), every set whose labels have the same layout -- the product in the same place, crossing
+    the conditions -- is merged, also where the name rules don't read the product ('DKP(Ala) @ 50 °C'); the product
+    is left out of the label (it is a column the steps fill). Returns what was merged:
+    [{'set', 'source', 'before', 'after', 'products'}]; [] for a plan it doesn't catch (left untouched)."""
+    caught = {id(s): _split_by_product(s) for s in plan.experiment_sets}
+    if not any(caught.values()):
+        return []
+    where: Dict[int, int] = {}
+    for s in plan.experiment_sets:
+        for smp in s.samples:
+            ps = _parts(smp.sample_label)
+            for i, p in enumerate(ps):
+                if len(ps) > 1 and _species(p):
+                    where[i] = where.get(i, 0) + 1
+    i = max(where, key=where.get)
+    merged = []
+    for s in plan.experiment_sets:
+        if not _crossed(s.samples, i):
+            continue
+        keep, seen, products = [], set(), set(sum(caught[id(s)].values(), []))
+        for smp in s.samples:
+            label = _without(smp.sample_label, i)
+            ps = _parts(smp.sample_label)
+            if i < len(ps):
+                products.add(ps[i])
+            k = (label.lower(), smp.duration_hr)
+            if k not in seen:
+                seen.add(k)
+                keep.append(smp.model_copy(update={"sample_label": label}))
+        before = len(s.samples)
+        s.samples = keep
+        merged.append({"set": s.set_label, "source": s.source_table_or_section, "before": before,
+                       "after": len(keep), "products": sorted(p for p in products if p)})
+    plan.total_planned_rows = sum(len(s.samples) for s in plan.experiment_sets)
+    return merged
+
+
+def merged_rows_flag(merged: List[dict]) -> Optional[Flag]:
+    """One flag for a plan merged by `merge_product_rows`: which sets, how many rows before and after."""
+    if not merged:
+        return None
+    before, after = sum(m["before"] for m in merged), sum(m["after"] for m in merged)
+    sets = "; ".join(f"'{m['set']}' {m['before']} -> {m['after']}" for m in merged[:6]) + \
+        (f"; and {len(merged) - 6} more" if len(merged) > 6 else "")
+    products = sorted({p for m in merged for p in m["products"]})
+    return Flag("plan_merged",
+                f"The row plan made a row per product ({', '.join(products[:8])}{', ...' if len(products) > 8 else ''}) "
+                f"for experiments that are one row each; the app merged them before the extraction steps: "
+                f"{before} rows -> {after} ({sets}). The products are columns. Check the rows against "
+                f"{merged[0]['source'] or 'the table'}; the model's own plan is in structure_planner.output.json.",
+                source=merged[0]["source"] or None)
