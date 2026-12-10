@@ -167,8 +167,12 @@ def test_openai_compatible_run_without_vision():
             assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text(), pf.why_replay_differs()
             chem = next(r for _, s, r in server.requests if s == "chemistry")
             assert chem["response_format"]["type"] == "json_schema"
+            assert all("reasoning_effort" not in r for _, _, r in server.requests)
             assert all(part["type"] == "text" for part in chem["messages"][-1]["content"])  # images left out
             assert {p for p, _, _ in server.requests} == {"/v1/chat/completions"}
+            server.requests.clear()
+            _run(server, "fake-model", vision=False, out=Path(tmp), thinking="medium")   # a reasoning level
+            assert server.requests and all(r.get("reasoning_effort") == "medium" for _, _, r in server.requests)
     finally:
         server.close()
 
@@ -304,6 +308,9 @@ def test_thinking_off_spill_warning_and_calibration():
             server.ps = [{"name": "fake:12b", "size": 20_000_000_000, "size_vram": 20_000_000_000}]
             result = _run(server, "fake:12b", vision=True, out=Path(tmp))
             assert all("think" not in r for _, _, r in server.requests)           # default: as the model decides
+            server.requests.clear()
+            _run(server, "fake:12b", vision=True, out=Path(tmp), thinking="low")    # a reasoning level (gpt-oss)
+            assert server.requests and all(r.get("think") == "low" for _, _, r in server.requests)
             assert not any("CPU" in f.message for f in result.paper_flags)
     finally:
         server.close()

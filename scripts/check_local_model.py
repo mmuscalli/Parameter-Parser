@@ -149,6 +149,8 @@ def main() -> int:
                     "model's reported maximum: docs/local_model_notes.md, issue 3)")
     ap.add_argument("--no-vision", action="store_true", help="the model doesn't read images (table images left out)")
     ap.add_argument("--no-thinking", action="store_true", help="Ollama: the model answers without reasoning first")
+    ap.add_argument("--reasoning", choices=["low", "medium", "high"], help="a reasoning level (gpt-oss: Ollama's "
+                    "think level, which it follows where it ignores --no-thinking; reasoning_effort on OpenAI servers)")
     ap.add_argument("--url", help="server address (default: the app's local model settings)")
     ap.add_argument("--kind", choices=["ollama", "openai"], help="server kind (default: the app's settings)")
     ap.add_argument("--out", type=Path, default=ROOT / "runs" / "local_models")
@@ -161,7 +163,7 @@ def main() -> int:
         ap.error("give a model name, or --score RUN_DIR")
     for paper in (list(PAPERS) if a.paper == "both" else [a.paper]):
         compare(run(paper, a.model, a.context, not a.no_vision, a.out, a.url, a.kind,
-                    "off" if a.no_thinking else "model"))
+                    a.reasoning or ("off" if a.no_thinking else "model")))
     return 0
 
 

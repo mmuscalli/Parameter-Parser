@@ -50,8 +50,9 @@ HELP = {
     "prices": "Price per million tokens for models the app's price table doesn't know, so the cost shown stays "
               f"right (the table was checked {PRICES_CHECKED}).",
     "thinking": "Models like qwen3 and gemma4 reason before they answer (about 1,000 tokens a request): more time, "
-                "and less room left for the answer. Off: they answer directly (Ollama's think option). Whether the "
-                "results hold without it is a measurement, not a given.",
+                "and less room left for the answer. Off: they answer directly (Ollama's think option). Low / "
+                "Medium / High: how much a model with reasoning levels reasons (gpt-oss, which ignores Off: Low "
+                "keeps its answers short). Whether the results hold with less is a measurement, not a given.",
     "context": "Tokens the model holds at once (paper + instructions + answer). Enter what fits in the server's "
                "memory, not the model's reported maximum: a larger value moves the model partly onto the CPU and "
                "makes it several times slower.",
@@ -666,11 +667,14 @@ class ModelsWindow(QDialog):
                 t.setCellWidget(r, c, p)
             think = QComboBox()
             think.addItem("As the model decides", "model")
-            think.addItem("Off", "off")
+            if conn.kind == "ollama":
+                think.addItem("Off", "off")
+            for level in ("low", "medium", "high"):
+                think.addItem(f"Reasoning: {level}", level)
             think.setCurrentIndex(max(0, think.findData(getattr(spec, "thinking", "model"))))
-            think.setEnabled(conn.kind == "ollama")
             think.setToolTip(HELP["thinking"] if conn.kind == "ollama" else
-                             "Only for Ollama: OpenAI-compatible servers have no standard switch for it.")
+                             "Reasoning levels are sent as reasoning_effort (servers that don't know it ignore it); "
+                             "OpenAI-compatible servers have no standard switch for turning reasoning off.")
             think.currentIndexChanged.connect(self._conn_edited)
             t.setCellWidget(r, 5, think)
         t.resizeColumnsToContents()

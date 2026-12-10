@@ -65,7 +65,8 @@ class ServerModel:
     vision: bool = False
     price_input: Optional[float] = None       # $ per million tokens (None: free on a local server, else unknown)
     price_output: Optional[float] = None
-    thinking: str = "model"                    # Ollama: "model" (as the model decides) or "off" (no reasoning first)
+    thinking: str = "model"                    # "model" (as the model decides), "off" (Ollama: no reasoning first),
+    #                                            or a reasoning level "low" / "medium" / "high" (local_models)
 
 
 @dataclass

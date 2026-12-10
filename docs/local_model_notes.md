@@ -27,6 +27,8 @@ comparison with the references are one tool, `scripts/check_local_model.py` (see
 | teng2023 | qwen3.8:27b, paper first + priming | 131072 | 2,115 match, 26 differ, 2 missing (all uncertainties) | 33.5 min | reading ~6.5 min (was ~15); writing ~25 min |
 | eder1994 | qwen3.8:27b, priming, thinking off (E2) | 131072 | 99.5% (CaCl2 of set 001013: 3 cells) | 4.3 min | written 13.1K tokens (25.4K with thinking) |
 | teng2023 | qwen3.8:27b, priming, thinking off (E2) | 131072 | 1,847 match, 19 differ, 270 missing (every stellar uncertainty) | 26.0 min | written 78.6K tokens (103K with thinking) |
+| eder1994 | gpt-oss:20b (MoE, MXFP4), laptop M2 24 GB, images off, reasoning as the model decides (medium) | 40960 | none: stopped | 1 h 46 min | chemistry ran past the context twice (20.5K tokens out each); row plan a row per product (issue 17) |
+| eder1994 | gpt-oss:20b, laptop, images off, reasoning low | 40960 | 25.7% (222 / 864 cells), 80 / 42 rows | 8.9 min | conditions, chemistry, kinetics answered empty (43-80 tokens); row plan by time point |
 
 For comparison, Claude Standard (Sonnet) reproduces eder1994's values except wording, for about $0.26 (the reference
 itself was made with it), and on teng2023 matches 2,132 archive values with 0 real differences and 27 not extracted,
@@ -183,6 +185,18 @@ After a run's first request to each Ollama model the app asks /api/ps whether al
 note and a flag name the share on the CPU and say to lower the context length. Checked live: qwen3.8:27b at 262,144 ->
 69% on the GPU, flagged (31% on the CPU); at 131,072 -> 100%, no flag. The size estimate before sending now also
 learns from what the server counted (only from full reads; it never shrinks).
+
+### 17. gpt-oss: reasoning levels, not off (2026-12-10)
+
+gpt-oss ignores `think: false` (a short test request: 4,000 tokens of reasoning and no answer, as with "high"); it
+takes a level, `think: "low" / "medium" / "high"` (default medium). Models > Connections' Thinking column now offers
+"Reasoning: low / medium / high" (Ollama's think level; `reasoning_effort` on OpenAI-compatible servers);
+`check_local_model.py --reasoning LEVEL`. On the laptop (M2, 24 GB; 12.8 GB on the GPU at 40,960; ~15-17 tokens/s
+written, ~190-210 read): at medium the row plan and chemistry ran past the context (28K, 20.5K tokens) and the run
+stopped; at low it finished in 8.9 min but answered conditions, chemistry and kinetics with nothing ("No extractable
+experimental conditions could be reliably identified") -- 25.7% of the reference's cells. Its low-reasoning row plan
+was laid out right (sets by condition, rows by time point; 80 rows for 42, time points repeated). Not usable for the
+extraction steps at either level on this paper.
 
 ## Checklist for trying another model
 
