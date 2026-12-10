@@ -258,3 +258,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - 0.7.8 -- the Default theme laid out like the others: Fusion style with the platform's colours (2026-12-08, Mickey; 2026-12.md)
 - 0.7.9 -- three more themes to try: Vintage, Woodland Fungi, Autumn Leaves (2026-12-08, Mickey; 2026-12.md)
 - 0.7.10 -- the tour's bubble keeps off the buttons; Autumn Leaves browner (2026-12-08, Mickey; 2026-12.md)
+- Row-plan check on the saved runs (2026-12-10, Mickey; 2026-12.md)
