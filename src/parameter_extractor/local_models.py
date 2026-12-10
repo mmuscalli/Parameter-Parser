@@ -88,7 +88,11 @@ def server_cost(config, model: str, input_tokens: int, output_tokens: int):
 class LocalModel:
     context: int = DEFAULT_CONTEXT          # tokens the model may hold (prompt + answer); Ollama's num_ctx
     vision: bool = False                     # reads images (table crops, figures)
-    thinking: str = "model"                  # E2: "model" = as the model decides; "off" = Ollama's think: false
+    thinking: str = "model"                  # E2: "model" = as the model decides; "off" = Ollama's think: false;
+    #                                          "low" / "medium" / "high": a reasoning level (gpt-oss ignores false)
+
+
+REASONING_LEVELS = ("low", "medium", "high")
 
 
 @dataclass
@@ -440,8 +444,11 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
             messages = [{"role": "system", "content": system}, message]
         body = {"model": model, "stream": True, "format": schema, "messages": messages, "keep_alive": KEEP_ALIVE,
                 "options": {"num_ctx": spec.context, "num_predict": out_tokens, "temperature": _temperature(ctx)}}
-        if getattr(spec, "thinking", "model") == "off":      # E2: no reasoning before the answer
+        thinking = getattr(spec, "thinking", "model")
+        if thinking == "off":                                # E2: no reasoning before the answer
             body["think"] = False
+        elif thinking in REASONING_LEVELS:                   # gpt-oss: think false is ignored, a level isn't
+            body["think"] = thinking
         path = "/api/chat"
     else:
         image_parts = [{"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{p[1]}"}}
@@ -457,6 +464,8 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
                                     "json_schema": {"name": stage, "schema": schema, "strict": True}},
                 "messages": (messages + [{"role": "user", "content": user}]) if paper_first else
                 [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if getattr(spec, "thinking", "model") in REASONING_LEVELS:      # OpenAI's reasoning_effort
+            body["reasoning_effort"] = spec.thinking
         path = "/chat/completions"
 
     gate = _gate(local)

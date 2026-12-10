@@ -261,3 +261,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - Row-plan check on the saved runs (2026-12-10, Mickey; 2026-12.md)
 - 0.7.11 -- a row plan with a row per product merged before the steps (2026-12-10, Mickey; 2026-12.md)
 - 0.7.12 -- row plans of product names alone merged too; old answers follow the merge (2026-12-10, Mickey; 2026-12.md)
+- 0.7.13 -- reasoning levels for local models; gpt-oss:20b on eder1994 at low (2026-12-10, Mickey; 2026-12.md)
