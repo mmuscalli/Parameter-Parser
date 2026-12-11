@@ -226,6 +226,28 @@ at any level: the next try is another model for that step alone (`--step-model c
 From 0.7.15 an extraction step whose answer breaks off twice on a server is left out (flagged; its columns empty;
 Resume asks for it again) instead of stopping the paper; paper details still stop it, and Claude runs are unchanged.
 
+### 19. Chemistry on a laptop: one step tried on other models (2026-12-11)
+
+`check_local_model.py MODEL --retry RUN_DIR --step STEP` asks one step of a finished local run again on another model
+(its own `--context`, `--no-vision`, `--no-thinking` / `--reasoning`, `--cap`) and reuses the run's other answers (a
+resume from a copy of the folder without that step's answer), then scores the result: minutes per try instead of a
+whole run. `--model-context` / `--model-thinking` give a `--step-model` its own context and thinking in a full run.
+
+qwen3:30b-a3b (MoE, 3B active, 18 GB Q4_K_M) on the laptop (GPU limit 17.8 GB): 8K context 92% on the GPU (175 / 23
+tokens/s read / write), 16K 88% (156 / 21), 32K 82% (98 / 13.5), 65K 71% and swapping (26 / 2.8): 32K at most.
+eder1994's chemistry prompt is ~21.8K tokens, so 32K leaves ~11K for the answer.
+
+| chemistry on | written | result |
+|---|---|---|
+| gpt-oss:20b low / medium | 46 / 20,000 + 8,776 | nothing |
+| qwen3:30b-a3b, thinking off, 32K | 35 | nothing (every list empty, in 3 s of writing) |
+| qwen3:30b-a3b, thinking on, 32K | 12,648 + 11,059 | broke off twice (reasoning filled the room): left out |
+| gemma3:12b (dense, images on), 32K | 3,474-4,585 | Table 1 read into 104-119 values in 11-13 min, but both peptide columns named 'Gly', row labels read as values, columns shifted: no reference cell gained |
+
+The PDF's text layer loses the subscripts of '(Gly)2 / (Gly)3' ("(Gly), (Gly),"); gemma3 had the table images and
+still named both 'Gly'. With 24 GB, no model tried does this paper's chemistry step; qwen3.8:27b (dense, 3090) does
+(81 compounds). Next: the same retries on the PC for the smallest model that does.
+
 ## Checklist for trying another model
 
 1. Measure the context that fits on the GPU; don't use the reported maximum.

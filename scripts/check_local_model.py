@@ -5,6 +5,11 @@ the one-off scripts in runs/local_models/). The checklist in docs/local_model_no
     python scripts/check_local_model.py qwen3.8:27b                          # eder1994, context 131072
     python scripts/check_local_model.py gemma4:31b --context 81920 --paper teng2023
     python scripts/check_local_model.py --score RUN_DIR                      # compare a finished run, no server
+    python scripts/check_local_model.py gemma3:12b --retry RUN_DIR --step chemistry --context 32768
+                                     # ask one step of a finished run again (this model / settings), reuse the rest
+
+--retry: the run is resumed (resume.py) from a copy of its folder without that step's saved answer, so only that step
+is asked -- minutes instead of a whole run -- with the old run's settings for everything else; the new run is scored.
 
 Papers:
   eder1994  prebiotic pack (~5-7 min on a 27B model): scored against runs/reference/eder1994/expected_extracted.csv
@@ -110,7 +115,7 @@ def compare(run_dir: Path) -> None:
 
 def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str = None, kind: str = None,
         thinking: str = "model", step_reasoning: dict = None, step_models: dict = None,
-        step_caps: dict = None) -> Path:
+        step_caps: dict = None, model_settings: dict = None) -> Path:
     from parameter_extractor import local_models
     from parameter_extractor.config.run_config import RunConfig
     from parameter_extractor.pipeline import run_pipeline
@@ -126,6 +131,8 @@ def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str 
              "output_caps": {k: int(v) for k, v in (step_caps or {}).items()}}
     for other in (step_models or {}).values():
         local["models"].setdefault(other, {"context": context, "vision": vision, "thinking": thinking})
+    for name, own in (model_settings or {}).items():       # --model-context / --model-thinking
+        local["models"].setdefault(name, {"context": context, "vision": vision, "thinking": thinking}).update(own)
     info = PAPERS[paper]
     cfg = RunConfig.from_settings(output_dir=out, pack=info["pack"], online_checks=info["online_checks"],
                                   use_pubchem=False, registry_path=None, provider="local", local=local,
@@ -138,13 +145,64 @@ def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str 
     print(f"{paper} on {model} (context {context:,}, images {'on' if vision else 'off'}, thinking {thinking}) "
           f"at {local['url']}" + (f"; reasoning by step {step_reasoning}" if step_reasoning else "")
           + (f"; models by step {step_models}" if step_models else "")
-          + (f"; output caps by step {local['output_caps']}" if step_caps else ""))
+          + (f"; output caps by step {local['output_caps']}" if step_caps else "")
+          + (f"; models {local['models']}" if model_settings else ""))
     if paper == "teng2023":
         snapshot = json.loads(ARCHIVE_SNAPSHOT.read_text())
         with patch.object(exoplanet_archive, "fetch_parameter_sets", lambda names, ref: snapshot):
             result = run_pipeline(info["pdf"], cfg, on_progress=progress)
     else:
         result = run_pipeline(info["pdf"], cfg, on_progress=progress)
+    print(f"done in {(time.time() - t0) / 60:.1f} min: {len(result.rows)} rows", flush=True)
+    return Path(result.run_dir)
+
+
+def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Path, thinking: str = "model",
+          reasoning: str = "", cap: int = 0) -> Path:
+    """`old`'s step `step` asked again on `model` (its context / images / thinking; `reasoning` and `cap`: the step's
+    own reasoning and output cap), every other step's saved answer reused; returns the new run folder."""
+    import shutil
+    import tempfile
+    from parameter_extractor import local_models
+    from parameter_extractor.config.run_config import RunConfig
+    from parameter_extractor.resume import config_for, resume_run, saved_settings
+    old = Path(old)
+    if not (old / f"{step}.output.json").is_file():
+        raise SystemExit(f"{old.name} has no saved answer for '{step}'")
+    settings = saved_settings(old)
+    local = dict(settings.get("local") or {})
+    if not local:
+        raise SystemExit(f"{old.name} wasn't run on a local server")
+    local["api_key"] = local_models.load().api_key
+    local["models"] = dict(local.get("models") or {})
+    local["models"][model] = {"context": context, "vision": vision, "thinking": thinking}
+    profile = settings.get("model_profile") or "check"
+    local["profiles"] = {k: dict(v) for k, v in (local.get("profiles") or {}).items()}
+    local["profiles"].setdefault(profile, {})[step] = model
+    local["reasoning"] = {k: v for k, v in (local.get("reasoning") or {}).items() if k != step}
+    local["reasoning"][step] = reasoning or thinking  # the extraction steps' level ('*') isn't this model's
+    local["output_caps"] = {k: v for k, v in (local.get("output_caps") or {}).items() if k != step}
+    if cap:
+        local["output_caps"][step] = cap
+    with tempfile.TemporaryDirectory(prefix="retry-") as tmp:
+        copy = Path(tmp) / old.name                  # the old folder without the step's answer: resume asks for it
+        shutil.copytree(old, copy, ignore=shutil.ignore_patterns(f"{step}.output.json", f"{step}.audit.json",
+                                                                  f"{step}.pass*"))
+        base = RunConfig.from_settings(output_dir=out, use_pubchem=False, registry_path=None)
+        cfg = config_for(copy, base)
+        cfg.local, cfg.output_dir = local, out
+        t0 = time.time()
+
+        def progress(e):
+            print(f"{time.time() - t0:7.0f} s  {getattr(e, 'stage', '')}: {getattr(e, 'message', '')}", flush=True)
+
+        print(f"{old.name}: '{step}' asked again on {model} (context {context:,}, images {'on' if vision else 'off'}, "
+              f"thinking {thinking}" + (f", reasoning {reasoning}" if reasoning else "")
+              + (f", output cap {cap:,}" if cap else "") + "); the other steps reused")
+        from parameter_extractor.resume import extract_again
+        from parameter_extractor.pipeline import finish
+        ex, digitized, skipped = extract_again(copy, cfg, progress)
+        result = finish(ex, digitized, skipped)
     print(f"done in {(time.time() - t0) / 60:.1f} min: {len(result.rows)} rows", flush=True)
     return Path(result.run_dir)
 
@@ -167,9 +225,17 @@ def main() -> int:
     ap.add_argument("--step-output-cap", action="append", default=[], metavar="STEP=TOKENS",
                     help="the longest answer a step or role may write, reasoning included (asked again once with "
                          "twice as much), e.g. '*=20000', chemistry=16000; repeatable")
+    ap.add_argument("--model-context", action="append", default=[], metavar="MODEL=TOKENS",
+                    help="another model's own context (a --step-model that fits at less than --context); repeatable")
+    ap.add_argument("--model-thinking", action="append", default=[], metavar="MODEL=SETTING",
+                    help="another model's own thinking: model / off / low / medium / high; repeatable")
     ap.add_argument("--url", help="server address (default: the app's local model settings)")
     ap.add_argument("--kind", choices=["ollama", "openai"], help="server kind (default: the app's settings)")
     ap.add_argument("--out", type=Path, default=ROOT / "runs" / "local_models")
+    ap.add_argument("--retry", type=Path, metavar="RUN_DIR", help="ask one step of a finished local run again on "
+                    "MODEL (--step), reusing the run's other answers")
+    ap.add_argument("--step", default="chemistry", help="the step --retry asks again (default chemistry)")
+    ap.add_argument("--cap", type=int, default=0, help="--retry: the step's output cap in tokens")
     ap.add_argument("--score", type=Path, metavar="RUN_DIR", help="only compare a finished run folder")
     a = ap.parse_args()
     if a.score:
@@ -177,11 +243,22 @@ def main() -> int:
         return 0
     if not a.model:
         ap.error("give a model name, or --score RUN_DIR")
+    if a.retry:
+        compare(retry(a.retry, a.step, a.model, a.context, not a.no_vision, a.out,
+                      "off" if a.no_thinking else "model", a.reasoning or "", a.cap))
+        return 0
+    own = {}
+    for x in a.model_context:
+        name, value = x.rsplit("=", 1)
+        own.setdefault(name, {})["context"] = int(value)
+    for x in a.model_thinking:
+        name, value = x.rsplit("=", 1)
+        own.setdefault(name, {})["thinking"] = value
     for paper in (list(PAPERS) if a.paper == "both" else [a.paper]):
         compare(run(paper, a.model, a.context, not a.no_vision, a.out, a.url, a.kind,
                     a.reasoning or ("off" if a.no_thinking else "model"),
                     dict(x.split("=", 1) for x in a.step_reasoning), dict(x.split("=", 1) for x in a.step_model),
-                    dict(x.split("=", 1) for x in a.step_output_cap)))
+                    dict(x.split("=", 1) for x in a.step_output_cap), own))
     return 0
 
 
