@@ -109,7 +109,8 @@ def compare(run_dir: Path) -> None:
 
 
 def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str = None, kind: str = None,
-        thinking: str = "model") -> Path:
+        thinking: str = "model", step_reasoning: dict = None, step_models: dict = None,
+        step_caps: dict = None) -> Path:
     from parameter_extractor import local_models
     from parameter_extractor.config.run_config import RunConfig
     from parameter_extractor.pipeline import run_pipeline
@@ -119,7 +120,12 @@ def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str 
     local = {"kind": kind or saved.kind, "url": url or saved.url, "timeout_sec": saved.timeout_sec, "parallel": 1,
              "api_key": saved.api_key,
              "models": {model: {"context": context, "vision": vision, "thinking": thinking}},
-             "profiles": {"check": {"structure_planner": model, "*": model, "figure_planner": model}}}
+             "profiles": {"check": {"structure_planner": model, "*": model, "figure_planner": model,
+                                    **(step_models or {})}},
+             "reasoning": dict(step_reasoning or {}),
+             "output_caps": {k: int(v) for k, v in (step_caps or {}).items()}}
+    for other in (step_models or {}).values():
+        local["models"].setdefault(other, {"context": context, "vision": vision, "thinking": thinking})
     info = PAPERS[paper]
     cfg = RunConfig.from_settings(output_dir=out, pack=info["pack"], online_checks=info["online_checks"],
                                   use_pubchem=False, registry_path=None, provider="local", local=local,
@@ -130,7 +136,9 @@ def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str 
         print(f"{time.time() - t0:7.0f} s  {getattr(e, 'stage', '')}: {getattr(e, 'message', '')}", flush=True)
 
     print(f"{paper} on {model} (context {context:,}, images {'on' if vision else 'off'}, thinking {thinking}) "
-          f"at {local['url']}")
+          f"at {local['url']}" + (f"; reasoning by step {step_reasoning}" if step_reasoning else "")
+          + (f"; models by step {step_models}" if step_models else "")
+          + (f"; output caps by step {local['output_caps']}" if step_caps else ""))
     if paper == "teng2023":
         snapshot = json.loads(ARCHIVE_SNAPSHOT.read_text())
         with patch.object(exoplanet_archive, "fetch_parameter_sets", lambda names, ref: snapshot):
@@ -151,6 +159,14 @@ def main() -> int:
     ap.add_argument("--no-thinking", action="store_true", help="Ollama: the model answers without reasoning first")
     ap.add_argument("--reasoning", choices=["low", "medium", "high"], help="a reasoning level (gpt-oss: Ollama's "
                     "think level, which it follows where it ignores --no-thinking; reasoning_effort on OpenAI servers)")
+    ap.add_argument("--step-reasoning", action="append", default=[], metavar="STEP=LEVEL",
+                    help="a step's or role's own reasoning (model / off / low / medium / high), e.g. "
+                         "structure_planner=low, '*=medium' (every extraction step), chemistry=high; repeatable")
+    ap.add_argument("--step-model", action="append", default=[], metavar="STEP=MODEL",
+                    help="a step's or role's own model, e.g. chemistry=qwen3:30b-a3b; repeatable")
+    ap.add_argument("--step-output-cap", action="append", default=[], metavar="STEP=TOKENS",
+                    help="the longest answer a step or role may write, reasoning included (asked again once with "
+                         "twice as much), e.g. '*=20000', chemistry=16000; repeatable")
     ap.add_argument("--url", help="server address (default: the app's local model settings)")
     ap.add_argument("--kind", choices=["ollama", "openai"], help="server kind (default: the app's settings)")
     ap.add_argument("--out", type=Path, default=ROOT / "runs" / "local_models")
@@ -163,7 +179,9 @@ def main() -> int:
         ap.error("give a model name, or --score RUN_DIR")
     for paper in (list(PAPERS) if a.paper == "both" else [a.paper]):
         compare(run(paper, a.model, a.context, not a.no_vision, a.out, a.url, a.kind,
-                    a.reasoning or ("off" if a.no_thinking else "model")))
+                    a.reasoning or ("off" if a.no_thinking else "model"),
+                    dict(x.split("=", 1) for x in a.step_reasoning), dict(x.split("=", 1) for x in a.step_model),
+                    dict(x.split("=", 1) for x in a.step_output_cap)))
     return 0
 
 

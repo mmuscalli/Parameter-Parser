@@ -18,7 +18,7 @@ from typing import Dict, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
+                               QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSpinBox,
                                QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout,
                                QWidget)
@@ -53,6 +53,14 @@ HELP = {
                 "and less room left for the answer. Off: they answer directly (Ollama's think option). Low / "
                 "Medium / High: how much a model with reasoning levels reasons (gpt-oss, which ignores Off: Low "
                 "keeps its answers short). Whether the results hold with less is a measurement, not a given.",
+    "reasoning": "How much a model reasons before it answers, for this role or step on a server: the model's setting "
+                 "(Connections tab), as the model decides (nothing sent), Off (Ollama's think: false) or a level "
+                 "(Ollama's think level, reasoning_effort on OpenAI-compatible servers). gpt-oss takes levels only. "
+                 "An extraction step of its own overrides the extraction steps' setting.",
+    "output_cap": "The longest answer this role or step may write on a server, in tokens, reasoning included "
+                  "(Profile's: the output cap under Advanced and the step's own budget). A model that runs on "
+                  "without finishing then stops in minutes instead of an hour; the step is asked once more with "
+                  "twice the room. A step of its own overrides the extraction steps' cap.",
     "context": "Tokens the model holds at once (paper + instructions + answer). Enter what fits in the server's "
                "memory, not the model's reported maximum: a larger value moves the model partly onto the CPU and "
                "makes it several times slower.",
@@ -165,15 +173,48 @@ class ModelsWindow(QDialog):
         ev.addLayout(form)
 
         roles = QGroupBox("Models")
-        rf = QFormLayout(roles)
-        rf.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        rv = QVBoxLayout(roles)
+        rf = QGridLayout()
+        rf.setColumnStretch(1, 1)
+        self.reasoning_header = QLabel("Reasoning")
+        self.reasoning_header.setToolTip(HELP["reasoning"])
+        rf.addWidget(self.reasoning_header, 0, 2)
+        self.cap_header = QLabel("Output cap")
+        self.cap_header.setToolTip(HELP["output_cap"])
+        rf.addWidget(self.cap_header, 0, 3)
         self.role_combos: Dict[str, QComboBox] = {}
-        for role, label in mp.ROLES:
+        self.role_reasoning: Dict[str, QComboBox] = {}
+        self.role_caps: Dict[str, QSpinBox] = {}
+        for i, (role, label) in enumerate(mp.ROLES, start=1):
             combo = QComboBox(editable=True)
             combo.setToolTip(mp.ROLE_HELP[role])
             combo.currentTextChanged.connect(self._profile_edited)
             self.role_combos[role] = combo
-            rf.addRow(f"{label}:", combo)
+            rf.addWidget(QLabel(f"{label}:"), i, 0)
+            rf.addWidget(combo, i, 1)
+            self.role_reasoning[role] = self._reasoning_combo()
+            rf.addWidget(self.role_reasoning[role], i, 2)
+            self.role_caps[role] = self._cap_spin()
+            rf.addWidget(self.role_caps[role], i, 3)
+        rv.addLayout(rf)
+        # steps of their own: one extraction step with its own model and / or reasoning (local model work)
+        self.steps_label = QLabel("Steps of their own (a model, reasoning or output cap for one extraction step; an "
+                                  "empty model uses the extraction steps' one):", wordWrap=True)
+        rv.addWidget(self.steps_label)
+        self.steps_table = QTableWidget(0, 4)
+        self.steps_table.setHorizontalHeaderLabels(["Step", "Model", "Reasoning", "Output cap"])
+        self.steps_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.steps_table.verticalHeader().setVisible(False)
+        self.steps_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.steps_table.setMaximumHeight(140)
+        rv.addWidget(self.steps_table)
+        srow = QHBoxLayout()
+        self.add_step_btn = QPushButton("Add a step", clicked=lambda: self._add_step_row())
+        self.remove_step_btn = QPushButton("Remove", clicked=self._remove_step_row)
+        srow.addWidget(self.add_step_btn)
+        srow.addWidget(self.remove_step_btn)
+        srow.addStretch(1)
+        rv.addLayout(srow)
         ev.addWidget(roles)
 
         adv = QGroupBox("Advanced")
@@ -293,7 +334,7 @@ class ModelsWindow(QDialog):
         for c in self.store.all_connections():
             self.connection_combo.addItem(c.name, c.id)
         self.connection_combo.setCurrentIndex(max(0, self.connection_combo.findData(p.connection)))
-        self._fill_role_choices(conn, p.roles)
+        self._fill_role_choices(conn, p.roles, p.reasoning, p.output_caps)
         self.max_tokens_spin.setValue(int(p.max_tokens))
         self.temp_box.setChecked(p.temperature is not None)
         self.temp_spin.setValue(float(p.temperature or 0.0))
@@ -307,8 +348,88 @@ class ModelsWindow(QDialog):
         self._loading = False
         self._update_state()
 
-    def _fill_role_choices(self, conn, roles: Dict[str, str]) -> None:
+    def _reasoning_combo(self, level: str = "") -> QComboBox:
+        combo = QComboBox()
+        for value, label in mp.REASONING:
+            combo.addItem(label, value)
+        combo.setCurrentIndex(max(0, combo.findData(level or "")))
+        combo.setToolTip(HELP["reasoning"])
+        combo.currentIndexChanged.connect(self._profile_edited)
+        return combo
+
+    def _cap_spin(self, cap: int = 0) -> QSpinBox:
+        """An output cap in tokens; 0 shows "Profile's" (no cap of its own)."""
+        spin = QSpinBox(minimum=0, maximum=200_000, singleStep=1024)
+        spin.setSpecialValueText("Profile's")
+        spin.setGroupSeparatorShown(True)
+        spin.setValue(int(cap or 0))
+        spin.setToolTip(HELP["output_cap"])
+        spin.valueChanged.connect(self._profile_edited)
+        return spin
+
+    def _model_combo(self, names, chosen: str) -> QComboBox:
+        combo = QComboBox(editable=True)
+        combo.addItems(names)
+        if chosen and chosen not in names:
+            combo.addItem(chosen)
+        combo.setCurrentText(chosen)
+        return combo
+
+    @staticmethod
+    def _step_names() -> list:
+        """Extraction steps to offer: the built-in ones and the active data pack's configurable steps."""
+        names = ["chemistry", "methodology", "analysis", "fit_models", "term_search"]
+        try:
+            from parameter_extractor.stages.optional import load_specs
+            names += [n for n in load_specs() if n not in names]
+        except Exception:                                  # no pack active (tests): the built-in names
+            pass
+        return names
+
+    def _add_step_row(self, step: str = "", model: str = "", level: str = "", cap: int = 0) -> None:
+        conn = self.store.connection(self._current().connection) if self._current() else None
+        t = self.steps_table
+        r = t.rowCount()
+        t.insertRow(r)
+        step_combo = QComboBox(editable=True)
+        step_combo.addItems([n for n in self._step_names()])
+        step_combo.setCurrentText(step)
+        step_combo.currentTextChanged.connect(self._profile_edited)
+        t.setCellWidget(r, 0, step_combo)
+        model_combo = self._model_combo([""] + (list(conn.models) if conn else []), model)
+        model_combo.currentTextChanged.connect(self._profile_edited)
+        t.setCellWidget(r, 1, model_combo)
+        t.setCellWidget(r, 2, self._reasoning_combo(level))
+        t.setCellWidget(r, 3, self._cap_spin(cap))
+        for c in (2, 3):
+            t.setColumnHidden(c, conn is None or conn.is_anthropic)
+        t.resizeColumnToContents(0)
+        if not self._loading:
+            self._profile_edited()
+
+    def _remove_step_row(self) -> None:
+        rows = sorted({i.row() for i in self.steps_table.selectedIndexes()}, reverse=True) \
+            or ([self.steps_table.rowCount() - 1] if self.steps_table.rowCount() else [])
+        for r in rows:
+            self.steps_table.removeRow(r)
+        self._profile_edited()
+
+    def _steps_now(self) -> Dict[str, tuple]:
+        """{step: (model, reasoning, output cap)} from the steps table (rows without a step name left out)."""
+        out = {}
+        t = self.steps_table
+        for r in range(t.rowCount()):
+            step = t.cellWidget(r, 0).currentText().strip()
+            if step and step not in mp.NOT_STEPS:
+                out[step] = (t.cellWidget(r, 1).currentText().strip(), t.cellWidget(r, 2).currentData() or "",
+                             t.cellWidget(r, 3).value())
+        return out
+
+    def _fill_role_choices(self, conn, roles: Dict[str, str], reasoning: Optional[Dict[str, str]] = None,
+                           caps: Optional[Dict[str, int]] = None) -> None:
         names = list(conn.models) if conn else []
+        reasoning, caps = reasoning or {}, caps or {}
+        server = conn is not None and not conn.is_anthropic
         for role, combo in self.role_combos.items():
             combo.blockSignals(True)
             combo.clear()
@@ -318,13 +439,35 @@ class ModelsWindow(QDialog):
                 combo.addItem(chosen)
             combo.setCurrentText(chosen)
             combo.blockSignals(False)
+            box = self.role_reasoning[role]
+            box.blockSignals(True)
+            box.setCurrentIndex(max(0, box.findData(reasoning.get(role, ""))))
+            box.blockSignals(False)
+            box.setVisible(server)
+            spin = self.role_caps[role]
+            spin.blockSignals(True)
+            spin.setValue(int(caps.get(role) or 0))
+            spin.blockSignals(False)
+            spin.setVisible(server)
+        self.reasoning_header.setVisible(server)
+        self.cap_header.setVisible(server)
+        was = self._loading
+        self._loading = True
+        self.steps_table.setRowCount(0)
+        p = mp.Profile(id="", label="", roles=dict(roles), reasoning=dict(reasoning), output_caps=dict(caps))
+        for step in mp.steps_of_their_own(p):
+            self._add_step_row(step, roles.get(step, ""), reasoning.get(step, ""), caps.get(step, 0))
+        for c in (2, 3):
+            self.steps_table.setColumnHidden(c, not server)
+        self._loading = was
 
     def _fill_prices(self, p: mp.Profile) -> None:
         conn = self.store.connection(p.connection)
         unknown = []
         if conn is not None and conn.is_anthropic:
             from parameter_extractor.pricing import _tiers
-            unknown = sorted({m for m in self._roles_now().values() if m and _tiers(m) is None})
+            chosen = list(self._roles_now().values()) + [s[0] for s in self._steps_now().values()]
+            unknown = sorted({m for m in chosen if m and _tiers(m) is None})
         self.prices_table.setRowCount(0)
         for model in unknown:
             r = self.prices_table.rowCount()
@@ -353,7 +496,8 @@ class ModelsWindow(QDialog):
             return
         editable = self._editable(p)
         for wdg in [self.max_tokens_spin, self.temp_box, self.caching_box, self.parallel_spin, self.retries_spin,
-                    self.prices_table, *self.role_combos.values()]:
+                    self.prices_table, *self.role_combos.values(), *self.role_reasoning.values(), *self.role_caps.values(),
+                    self.steps_table, self.add_step_btn, self.remove_step_btn]:
             wdg.setEnabled(editable)
         self.temp_spin.setEnabled(editable and self.temp_box.isChecked())
         self.name_edit.setEnabled(not p.builtin)
@@ -404,7 +548,15 @@ class ModelsWindow(QDialog):
         p = self._current()
         if p is None or self._loading or not self._editable(p):
             return
+        steps = self._steps_now()
         p.roles = {r: m for r, m in self._roles_now().items() if m}
+        p.roles.update({s: m for s, (m, _level, _cap) in steps.items() if m})
+        conn = self.store.connection(self.connection_combo.currentData() or p.connection)
+        if conn is not None and not conn.is_anthropic:          # reasoning: servers only (Claude's stays as it is)
+            p.reasoning = {r: box.currentData() for r, box in self.role_reasoning.items() if box.currentData()}
+            p.reasoning.update({s: level for s, (_m, level, _cap) in steps.items() if level})
+            p.output_caps = {r: spin.value() for r, spin in self.role_caps.items() if spin.value()}
+            p.output_caps.update({s: cap for s, (_m, _level, cap) in steps.items() if cap})
         p.max_tokens = self.max_tokens_spin.value()
         p.temperature = round(self.temp_spin.value(), 2) if self.temp_box.isChecked() else None
         p.prompt_caching = self.caching_box.isChecked()
@@ -432,7 +584,7 @@ class ModelsWindow(QDialog):
         self._commit_profile()
         conn = self.store.connection(p.connection)
         self._loading = True
-        self._fill_role_choices(conn, p.roles)
+        self._fill_role_choices(conn, p.roles, p.reasoning, p.output_caps)
         anthropic = conn is not None and conn.is_anthropic
         for wdg in (self.caching_box, self.retries_spin, self.retries_label):
             wdg.setVisible(anthropic)

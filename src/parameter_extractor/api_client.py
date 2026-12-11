@@ -703,6 +703,7 @@ def call_structured(
         # retry: twice the stage's budget (never more than the maximum) -- room for an answer that
         # really is longer, without letting a second runaway take minutes
         _streamed.max_tokens = budget if attempt == 1 else min(2 * budget, ctx.config.max_tokens)
+        _streamed.attempt = attempt               # local servers: a profile's step output cap doubles too
         started = time.time()
         try:
             response = _send_mapping_errors(ctx, stage, model, system_prompt=system_prompt,

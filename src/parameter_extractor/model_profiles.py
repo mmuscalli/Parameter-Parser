@@ -45,6 +45,11 @@ ROLE_HELP = {
     "figure_planner": "Suggestions when you choose to digitize a figure (reads the figure image).",
     "equations": "Converts numbered equations to LaTeX when that option is on (reads the equation images).",
 }
+# a step of its own in a profile (a role's model / reasoning for one extraction step): any step name but these
+NOT_STEPS = {r for r, _ in ROLES}
+# reasoning a profile can set per role or step on a server (local_models.reasoning_for); "" = the model's setting
+REASONING = [("", "The model's setting"), ("model", "As the model decides"), ("off", "Off (Ollama)"),
+             ("low", "Low"), ("medium", "Medium"), ("high", "High")]
 KINDS = {ANTHROPIC: "Anthropic API (Claude)", "ollama": "Ollama", "openai": "OpenAI-compatible server"}
 BUILTIN_LABELS = {"standard": "Standard", "balanced": "Balanced", "economy": "Economy"}
 KEY_ACCOUNT_PREFIX = "model-connection:"
@@ -125,6 +130,12 @@ class Profile:
     parallel_steps: int = DEFAULTS["parallel_steps"]
     retries: int = DEFAULTS["retries"]         # Claude only (the SDK's retries on rate limits / overload)
     prices: Dict[str, Dict[str, float]] = field(default_factory=dict)   # Claude models not in pricing.PRICES
+    # servers only: reasoning per role or step ("structure_planner": "low", "*": "medium", "chemistry": "high");
+    # a role or step not named uses the model's own setting (ServerModel.thinking)
+    reasoning: Dict[str, str] = field(default_factory=dict)
+    # servers only: the longest answer per role or step, in tokens (local_models.output_cap_for); a role or step not
+    # named has the output cap above (max_tokens) and the step's own budget
+    output_caps: Dict[str, int] = field(default_factory=dict)
     description: str = ""
     builtin: bool = False
 
@@ -325,12 +336,26 @@ class ModelStore:
         return out
 
 
+def steps_of_their_own(profile: Profile) -> List[str]:
+    """The steps a profile gives a model, reasoning or output cap of their own, beyond its roles."""
+    return sorted({k for k in list(profile.roles) + list(profile.reasoning) + list(profile.output_caps)
+                   if k not in NOT_STEPS})
+
+
 def summary(store: ModelStore, profile: Profile) -> str:
     """One profile in a few lines (the main window's hover text)."""
     conn = store.connection(profile.connection)
     lines = [f"<b>{profile.label}</b>" + (" (changed from the default)" if store.is_changed(profile.id) else ""),
              f"Runs on: {conn.name if conn else profile.connection}"]
-    lines += [f"{label}: {profile.roles.get(role) or '-'}" for role, label in ROLES]
+    conn_server = conn is not None and not conn.is_anthropic
+
+    def line(key, label):
+        level = profile.reasoning.get(key) if conn_server else ""
+        cap = profile.output_caps.get(key) if conn_server else 0
+        extra = ", ".join(([f"reasoning: {level}"] if level else []) + ([f"output cap: {cap:,}"] if cap else []))
+        return f"{label}: {profile.roles.get(key) or '-'}" + (f" ({extra})" if extra else "")
+    lines += [line(role, label) for role, label in ROLES]
+    lines += [line(step, step) for step in steps_of_their_own(profile)]
     if profile.description:
         lines.append(profile.description)
     return "<br>".join(lines)
@@ -360,5 +385,7 @@ def apply(config, profile_id: str, store: Optional[ModelStore] = None, key: str 
         changes.update(provider="local", profile_roles={}, local={
             "kind": conn.kind, "url": conn.url, "timeout_sec": conn.timeout_sec, "parallel": conn.parallel,
             "models": {n: asdict(m) for n, m in conn.models.items()}, "profiles": {profile.id: dict(profile.roles)},
+            "reasoning": {k: v for k, v in profile.reasoning.items() if v},
+            "output_caps": {k: int(v) for k, v in profile.output_caps.items() if v},
             "api_key": key, "name": conn.name, "private": conn.is_private})
     return replace(config, **changes)          # replace: RunConfig.__post_init__ runs again (local: no caching)
