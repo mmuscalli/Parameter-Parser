@@ -38,7 +38,7 @@ class FakeServer:
     def __init__(self, kind: str, delay: float = 0.0):
         self.kind, self.delay, self.requests, self.active, self.most_at_once = kind, delay, [], 0, 0
         self.ps = []                     # what /api/ps reports as loaded (the spill check, E3)
-        self.cut_once = set()            # steps whose first answer breaks off at the output cap (done_reason length)
+        self.cut_once = {}               # step -> how many of its answers break off at the output cap (done_reason length)
         server = self
         lock = threading.Lock()
 
@@ -66,8 +66,10 @@ class FakeServer:
                 time.sleep(server.delay)
                 out = REF / f"{stage}.output.json"
                 answer = out.read_text() if out.is_file() else "{}"     # steps the reference run didn't have
-                cut = stage in server.cut_once
-                server.cut_once.discard(stage)
+                with lock:
+                    cut = server.cut_once.get(stage, 0) > 0
+                    if cut:
+                        server.cut_once[stage] -= 1
                 if server.kind == "ollama":
                     lines = [{"message": {"content": answer[:10]}, "done": False},
                              {"message": {"content": answer[10:]}, "done": True,
@@ -360,7 +362,7 @@ def test_thinking_off_spill_warning_and_calibration():
             # output caps by role and step: the extraction steps 20,000, chemistry 4,000 -- its answer breaks off
             # once and is asked again with twice the room; the row plan and paper details keep their own budgets
             server.requests.clear()
-            server.cut_once = {"chemistry"}
+            server.cut_once = {"chemistry": 1}
             result = _run(server, "fake:12b", vision=True, out=Path(tmp), caps={"*": 20000, "chemistry": 4000})
             cap = [(s, r["options"]["num_predict"]) for _, s, r in server.requests]
             assert [n for s, n in cap if s == "chemistry"] == [4000, 8000], cap
@@ -369,6 +371,14 @@ def test_thinking_off_spill_warning_and_calibration():
             assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text()
             assert json.loads((result.run_dir / "run_config.json").read_text())["config"]["local"]["output_caps"] \
                 == {"*": 20000, "chemistry": 4000}
+            # a step whose answer breaks off twice is left out on a server, flagged; the paper's other steps are kept
+            server.requests.clear()
+            server.cut_once = {"chemistry": 2, "experimental_conditions": 2}
+            result = _run(server, "fake:12b", vision=True, out=Path(tmp))
+            left = [f.message for f in result.paper_flags if ": left out --" in f.message]
+            assert len(left) == 2 and any(m.startswith("Solution chemistry") for m in left), left
+            assert result.rows and not (result.run_dir / "chemistry.output.json").exists()   # Resume asks again
+            assert (result.run_dir / "kinetics.output.json").is_file()
     finally:
         server.close()
     from types import SimpleNamespace

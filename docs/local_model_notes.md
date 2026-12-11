@@ -29,6 +29,8 @@ comparison with the references are one tool, `scripts/check_local_model.py` (see
 | teng2023 | qwen3.8:27b, priming, thinking off (E2) | 131072 | 1,847 match, 19 differ, 270 missing (every stellar uncertainty) | 26.0 min | written 78.6K tokens (103K with thinking) |
 | eder1994 | gpt-oss:20b (MoE, MXFP4), laptop M2 24 GB, images off, reasoning as the model decides (medium) | 40960 | none: stopped | 1 h 46 min | chemistry ran past the context twice (20.5K tokens out each); row plan a row per product (issue 17) |
 | eder1994 | gpt-oss:20b, laptop, images off, reasoning low | 40960 | 25.7% (222 / 864 cells), 80 / 42 rows | 8.9 min | conditions, chemistry, kinetics answered empty (43-80 tokens); row plan by time point |
+| eder1994 | gpt-oss:20b, laptop, images off, row plan and chemistry low, the rest medium, cap 20K | 131072 | 54.5% (471 / 864), 80 / 42 rows | 34.0 min | chemistry answered empty (46 tokens), kinetics none (none in the reference); conditions 13.7K, analysis 9.9K tokens |
+| eder1994 | gpt-oss:20b, laptop, images off, row plan low, the rest (chemistry too) medium, cap 20K | 131072 | 30.2% (261 / 864), 80 / 42 rows | 68.2 min | chemistry: 20,000 (cap) then 8,776 tokens, no solutes; conditions quoted but left `text` empty this time (experiment / solution type, vessel, solvent, ... lost) |
 | eder1994 | gpt-oss:20b, laptop, images off, row plan low, the rest medium | 131072 | none: stopped by hand | 1 h 46 min | row plan 3.0K tokens (4 min); conditions answered (13.7K tokens, 15 min); chemistry's first answer hit the 64,000-token cap after 84 min (issue 18) |
 
 For comparison, Claude Standard (Sonnet) reproduces eder1994's values except wording, for about $0.26 (the reference
@@ -215,8 +217,14 @@ wins over its role's; equations follow figure suggestions; the row plan and pape
 steps' ('*') setting. The output cap stops a runaway answer early; the step is asked once more with twice the room
 (as with the steps' own budgets). Nothing is sent unless set; Claude profiles don't show or send these.
 
-Next to try: chemistry on low with the rest on medium, '*' capped at ~20K (`--step-reasoning structure_planner=low
---step-reasoning '*=medium' --step-reasoning chemistry=low --step-output-cap '*=20000'`).
+Then (0.7.14-0.7.15): with chemistry on low and '*' capped at 20K, 34 min and 54.5% -- every step answered except
+chemistry (46 tokens, nothing). With chemistry on medium too: its first answer hit the cap, the second wrote 8,776
+tokens and still no solutes (30.2%, 68 min; experimental conditions, same settings, left its text values empty this
+time -- runs on a server aren't repeatable even at temperature 0). gpt-oss:20b doesn't do this paper's chemistry step
+at any level: the next try is another model for that step alone (`--step-model chemistry=...`).
+
+From 0.7.15 an extraction step whose answer breaks off twice on a server is left out (flagged; its columns empty;
+Resume asks for it again) instead of stopping the paper; paper details still stop it, and Claude runs are unchanged.
 
 ## Checklist for trying another model
 
