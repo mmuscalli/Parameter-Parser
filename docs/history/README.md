@@ -263,3 +263,4 @@ current month's file (start `YYYY-MM.md` in a new month), with one line here.
 - 0.7.12 -- row plans of product names alone merged too; old answers follow the merge (2026-12-10, Mickey; 2026-12.md)
 - 0.7.13 -- reasoning levels for local models; gpt-oss:20b on eder1994 at low (2026-12-10, Mickey; 2026-12.md)
 - 0.7.14 -- reasoning, model and output cap per step for local models (2026-12-10, Mickey; 2026-12.md)
+- 0.7.15 -- a local step that runs on without finishing is left out, not the paper; gpt-oss's chemistry (2026-12-11, Mickey; 2026-12.md)

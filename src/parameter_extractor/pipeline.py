@@ -49,7 +49,8 @@ from parameter_extractor.validation import exoplanet_archive
 from parameter_extractor.config import settings
 from parameter_extractor.config.run_config import RunConfig
 from parameter_extractor.errors import (
-    AnswersNeededError, ApiKeyMissingError, PdfNotReadableError, PipelineError, RunCancelledError)
+    AnswersNeededError, ApiKeyMissingError, MalformedOutputError, OutputTruncatedError, PdfNotReadableError,
+    PipelineError, RunCancelledError)
 from parameter_extractor.digitizing.annotate import save_digitized
 from parameter_extractor.ingestion.duplicates import drop_recorded_software, drop_repeated_amounts, drop_repeated_values
 from parameter_extractor.ingestion.equation_finder import find_equations
@@ -588,6 +589,9 @@ def extract_steps(ex: "Extraction") -> "Extraction":
         ex.term_search = results.get("term_search")
         ex.fit_models = results.get("fit_models")
         ex.analysis = results.get("analysis")
+        for spec in specs:                       # a step left out (_collect, local servers): an empty answer
+            if spec.name not in results:
+                results[spec.name] = spec.models()[1]()
         ex.optional = {spec.name: (spec, results[spec.name]) for spec in specs}
         if config.repair_tables and not skip:     # a table read incompletely: read again (stages/repair.py)
             from parameter_extractor.stages.repair import repair_steps
@@ -851,7 +855,9 @@ _STAGE_LABELS = {"metadata": "Bibliographic metadata", "methodology": "Experimen
 
 def _collect(ctx: RunContext, running: dict) -> dict:
     """Wait for the parallel stages, reporting each as it finishes. The first error (or a
-    cancellation) stops the run; calls already in flight finish in the background."""
+    cancellation) stops the run; calls already in flight finish in the background. On a local server an
+    extraction step whose answer broke off twice is left out instead (flagged; its columns stay empty): local models
+    run on without finishing far more often than Claude, and the paper's other steps are kept (2026-12-10)."""
     by_future = {f: name for name, f in running.items()}
     pending = set(running)
     ctx.note("parallel", f"Extracting in parallel: {_names(pending)}")
@@ -862,6 +868,16 @@ def _collect(ctx: RunContext, running: dict) -> dict:
             results[name] = future.result()      # re-raises the stage's error here
         except AnswersNeededError as e:          # handoff: every step of this round writes its request
             raise _all_requests(running, e) from None
+        except (OutputTruncatedError, MalformedOutputError):
+            if not ctx.config.is_local or name == "metadata":
+                raise
+            pending.discard(name)
+            message = (f"{stage_label(name)}: left out -- the model's answer broke off twice (it ran on without "
+                       f"finishing; a lower reasoning level or an output cap for this step in its model profile "
+                       f"may help). The step's columns are empty for this paper.")
+            ctx.server_flags = list(getattr(ctx, "server_flags", None) or []) + [message]
+            ctx.step(name, message)
+            continue
         pending.discard(name)
         ctx.step(name, f"{stage_label(name)} done"
                        + (f" -- still running: {_names(pending)}" if pending else ""))
