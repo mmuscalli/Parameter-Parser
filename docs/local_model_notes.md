@@ -29,6 +29,7 @@ comparison with the references are one tool, `scripts/check_local_model.py` (see
 | teng2023 | qwen3.8:27b, priming, thinking off (E2) | 131072 | 1,847 match, 19 differ, 270 missing (every stellar uncertainty) | 26.0 min | written 78.6K tokens (103K with thinking) |
 | eder1994 | gpt-oss:20b (MoE, MXFP4), laptop M2 24 GB, images off, reasoning as the model decides (medium) | 40960 | none: stopped | 1 h 46 min | chemistry ran past the context twice (20.5K tokens out each); row plan a row per product (issue 17) |
 | eder1994 | gpt-oss:20b, laptop, images off, reasoning low | 40960 | 25.7% (222 / 864 cells), 80 / 42 rows | 8.9 min | conditions, chemistry, kinetics answered empty (43-80 tokens); row plan by time point |
+| eder1994 | gpt-oss:20b, laptop, images off, row plan low, the rest medium | 131072 | none: stopped by hand | 1 h 46 min | row plan 3.0K tokens (4 min); conditions answered (13.7K tokens, 15 min); chemistry's first answer hit the 64,000-token cap after 84 min (issue 18) |
 
 For comparison, Claude Standard (Sonnet) reproduces eder1994's values except wording, for about $0.26 (the reference
 itself was made with it), and on teng2023 matches 2,132 archive values with 0 real differences and 27 not extracted,
@@ -197,6 +198,25 @@ stopped; at low it finished in 8.9 min but answered conditions, chemistry and ki
 experimental conditions could be reliably identified") -- 25.7% of the reference's cells. Its low-reasoning row plan
 was laid out right (sets by condition, rows by time point; 80 rows for 42, time points repeated). Not usable for the
 extraction steps at either level on this paper.
+
+### 18. Per-step reasoning and output caps; gpt-oss's context is cheap (2026-12-10)
+
+gpt-oss uses sliding-window attention: on the laptop its memory hardly grows with the context (40,960 -> 12.8 GB,
+131,072 -> 13.1 GB, all on the GPU), so the full 131K is the setting to use; the 40,960 of issue 17 was the cause of
+"ran past the context", not the laptop. With 131K, the row plan on low and the other steps on medium: the row plan
+took 4 min, experimental conditions answered with values at medium (13.7K tokens, empty at low), and chemistry's first
+answer ran to the 64,000-token output cap after 84 minutes (a loop or endless reasoning; the text isn't kept), so the
+run was stopped. Chemistry is the step that loses control at medium.
+
+A model profile on a server now sets, per role and per extraction step (Models > Model profiles, the Reasoning and
+Output cap columns and "Steps of their own"; `check_local_model.py --step-reasoning`, `--step-model`,
+`--step-output-cap`): the reasoning, the model, and the longest answer (reasoning included). A step's own setting
+wins over its role's; equations follow figure suggestions; the row plan and paper details don't take the extraction
+steps' ('*') setting. The output cap stops a runaway answer early; the step is asked once more with twice the room
+(as with the steps' own budgets). Nothing is sent unless set; Claude profiles don't show or send these.
+
+Next to try: chemistry on low with the rest on medium, '*' capped at ~20K (`--step-reasoning structure_planner=low
+--step-reasoning '*=medium' --step-reasoning chemistry=low --step-output-cap '*=20000'`).
 
 ## Checklist for trying another model
 

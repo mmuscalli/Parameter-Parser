@@ -38,6 +38,7 @@ class FakeServer:
     def __init__(self, kind: str, delay: float = 0.0):
         self.kind, self.delay, self.requests, self.active, self.most_at_once = kind, delay, [], 0, 0
         self.ps = []                     # what /api/ps reports as loaded (the spill check, E3)
+        self.cut_once = set()            # steps whose first answer breaks off at the output cap (done_reason length)
         server = self
         lock = threading.Lock()
 
@@ -65,9 +66,12 @@ class FakeServer:
                 time.sleep(server.delay)
                 out = REF / f"{stage}.output.json"
                 answer = out.read_text() if out.is_file() else "{}"     # steps the reference run didn't have
+                cut = stage in server.cut_once
+                server.cut_once.discard(stage)
                 if server.kind == "ollama":
                     lines = [{"message": {"content": answer[:10]}, "done": False},
-                             {"message": {"content": answer[10:]}, "done": True, "done_reason": "stop",
+                             {"message": {"content": answer[10:]}, "done": True,
+                              "done_reason": "length" if cut else "stop",
                               "prompt_eval_count": 1234, "eval_count": 56}]
                     payload = b"".join(json.dumps(x).encode() + b"\n" for x in lines)
                 else:
@@ -94,17 +98,20 @@ class FakeServer:
         self.httpd.shutdown()
 
 
-def _local(server: FakeServer, model: str, vision: bool, parallel: int = 1, thinking: str = "model") -> dict:
+def _local(server: FakeServer, model: str, vision: bool, parallel: int = 1, thinking: str = "model",
+           reasoning: dict = None, caps: dict = None) -> dict:
     return local_models.LocalSettings(
-        kind=server.kind, url=server.url, parallel=parallel, timeout_sec=30,
+        kind=server.kind, url=server.url, parallel=parallel, timeout_sec=30, reasoning=dict(reasoning or {}),
+        output_caps=dict(caps or {}),
         models={model: local_models.LocalModel(context=131072, vision=vision, thinking=thinking)},
         profiles={"Local standard": {"structure_planner": model, "*": model, "figure_planner": model}}).to_dict()
 
 
-def _run(server, model, vision, out, parallel=1, thinking="model"):
+def _run(server, model, vision, out, parallel=1, thinking="model", reasoning=None, caps=None):
     from parameter_extractor.pipeline import run_pipeline
     cfg = RunConfig.from_settings(api_key="", output_dir=out, provider="local", model_profile="Local standard",
-                                  local=_local(server, model, vision, parallel, thinking), use_pubchem=False,
+                                  local=_local(server, model, vision, parallel, thinking, reasoning, caps),
+                                  use_pubchem=False,
                                   registry_path=None)
     try:
         return run_pipeline(PDF, cfg)
@@ -266,6 +273,23 @@ def test_models_window_sets_up_a_local_run():
             assert m.models_table.cellWidget(0, 2).findChild(QCheckBox).isChecked()      # vision from /api/show
             m.new_profile(m._conn_id, label="Local 1")
             assert m.role_combos["*"].currentText() == "fake:12b"
+            assert not m.role_reasoning["*"].isHidden() and not m.steps_table.isColumnHidden(2)
+            box = m.role_reasoning["structure_planner"]
+            box.setCurrentIndex(box.findData("low"))
+            m._add_step_row("chemistry", "", "high")              # a step of its own: reasoning only
+            m._add_step_row("kinetics", "fake:12b", "")           # a step of its own: model only
+            m._add_step_row("analysis", "", "", 12000)            # a step of its own: output cap only
+            m.role_caps["*"].setValue(20480)
+            assert not m.role_caps["*"].isHidden() and not m.steps_table.isColumnHidden(3)
+            m._commit_profile()
+            p = m.store.profile("local-1")
+            assert p.reasoning == {"structure_planner": "low", "chemistry": "high"}
+            assert p.roles["kinetics"] == "fake:12b" and "chemistry" not in p.roles
+            assert p.output_caps == {"*": 20480, "analysis": 12000}
+            m._load_profile(p)                                    # shown again as stored
+            assert m._steps_now() == {"analysis": ("", "", 12000), "chemistry": ("", "high", 0),
+                                      "kinetics": ("fake:12b", "", 0)}
+            assert m.role_caps["*"].value() == 20480
             m.save()
             w._refresh_profiles()
             index = w.profile_combo.findData("local-1")
@@ -279,6 +303,16 @@ def test_models_window_sets_up_a_local_run():
             assert cfg.local["url"] == server.url and cfg.temperature == 0.0
             saved = json.loads((Path(tmp) / "model_profiles.json").read_text())
             assert saved["profiles"]["local-1"]["roles"]["*"] == "fake:12b"
+            assert saved["profiles"]["local-1"]["reasoning"] == {"structure_planner": "low", "chemistry": "high"}
+            assert cfg.local["reasoning"] == {"structure_planner": "low", "chemistry": "high"}
+            assert cfg.model_for("kinetics") == "fake:12b"
+            assert cfg.local["output_caps"] == {"*": 20480, "analysis": 12000}
+            from parameter_extractor.local_models import output_cap_for
+            assert [output_cap_for(cfg.local["output_caps"], s) for s in
+                    ("analysis", "chemistry", "structure_planner")] == [12000, 20480, None]
+            from parameter_extractor.local_models import reasoning_for
+            assert [reasoning_for(cfg.local["reasoning"], s, "model") for s in
+                    ("structure_planner", "chemistry", "analysis", "metadata")] == ["low", "high", "model", "model"]
             w.profile_combo.setCurrentIndex(w.profile_combo.findData("standard"))
             assert w.batch_box.isEnabled() and not w.run_btn.isEnabled()      # the API needs its key again
             w.close()
@@ -311,7 +345,30 @@ def test_thinking_off_spill_warning_and_calibration():
             server.requests.clear()
             _run(server, "fake:12b", vision=True, out=Path(tmp), thinking="low")    # a reasoning level (gpt-oss)
             assert server.requests and all(r.get("think") == "low" for _, _, r in server.requests)
+            # a profile's reasoning by role and step: the row plan low, the extraction steps medium, chemistry high;
+            # paper details keep the model's setting (off), not the extraction steps'
+            server.requests.clear()
+            result = _run(server, "fake:12b", vision=True, out=Path(tmp), thinking="off",
+                          reasoning={"structure_planner": "low", "*": "medium", "chemistry": "high"})
+            sent = {s: r.get("think") for _, s, r in server.requests}
+            assert sent["structure_planner"] == "low" and sent["chemistry"] == "high" and sent["metadata"] is False
+            assert sent["experimental_conditions"] == "medium", sent
+            assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text()
+            assert json.loads((result.run_dir / "run_config.json").read_text())["config"]["local"]["reasoning"] \
+                == {"structure_planner": "low", "*": "medium", "chemistry": "high"}
             assert not any("CPU" in f.message for f in result.paper_flags)
+            # output caps by role and step: the extraction steps 20,000, chemistry 4,000 -- its answer breaks off
+            # once and is asked again with twice the room; the row plan and paper details keep their own budgets
+            server.requests.clear()
+            server.cut_once = {"chemistry"}
+            result = _run(server, "fake:12b", vision=True, out=Path(tmp), caps={"*": 20000, "chemistry": 4000})
+            cap = [(s, r["options"]["num_predict"]) for _, s, r in server.requests]
+            assert [n for s, n in cap if s == "chemistry"] == [4000, 8000], cap
+            assert all(n <= 20000 for s, n in cap if s not in ("structure_planner", "metadata")), cap
+            assert dict(cap)["structure_planner"] > 20000, cap
+            assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text()
+            assert json.loads((result.run_dir / "run_config.json").read_text())["config"]["local"]["output_caps"] \
+                == {"*": 20000, "chemistry": 4000}
     finally:
         server.close()
     from types import SimpleNamespace

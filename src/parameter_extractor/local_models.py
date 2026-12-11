@@ -103,6 +103,8 @@ class LocalSettings:
     parallel: int = 1                        # requests the server answers at once
     models: Dict[str, LocalModel] = field(default_factory=dict)
     profiles: Dict[str, Dict[str, str]] = field(default_factory=dict)   # name -> {role: model}
+    reasoning: Dict[str, str] = field(default_factory=dict)  # the run's profile: role / step -> reasoning (reasoning_for)
+    output_caps: Dict[str, int] = field(default_factory=dict)  # the run's profile: role / step -> output cap (output_cap_for)
     api_key: str = ""                        # OpenAI-compatible servers that want one (never saved to the file)
 
     @classmethod
@@ -143,6 +145,32 @@ def save(local: LocalSettings, path: Optional[Path] = None) -> None:
     path = Path(path) if path else default_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(local.to_dict(with_key=False), indent=2))
+
+
+# roles that aren't extraction steps: they don't take the extraction steps' ("*") reasoning
+_OWN_ROLES = {"structure_planner", "metadata", "figure_planner", "equations", "triage"}
+
+
+def for_step(settings: dict, stage: str):
+    """A profile's per-step setting (reasoning, output cap) for a step: the step's own, else its role's
+    (equations -> figure suggestions, an extraction step -> '*'); None when neither is set."""
+    settings = settings or {}
+    return settings.get(stage) or (settings.get("figure_planner") if stage == "equations" else None) \
+        or (settings.get("*") if stage not in _OWN_ROLES else None) or None
+
+
+def reasoning_for(reasoning: Dict[str, str], stage: str, model_setting: str = "model") -> str:
+    """How a step reasons: the profile's level for the step or its role (for_step), else the model's own setting
+    (LocalModel.thinking). "model" sends nothing, "off" Ollama's think: false, a level think / reasoning_effort."""
+    return for_step(reasoning, stage) or model_setting or "model"
+
+
+def output_cap_for(caps: Dict[str, int], stage: str) -> Optional[int]:
+    """The longest answer the profile lets a step write on a server (for_step), or None (the profile's output cap
+    and the step's own budget only). A thinking model's reasoning counts: a runaway answer (gpt-oss's chemistry
+    step at medium, 64,000 tokens in 84 minutes on a laptop, 2026-12-10) then stops at the cap."""
+    cap = for_step(caps, stage)
+    return int(cap) if cap else None
 
 
 def model_for(local: dict, profile: str, stage: str) -> str:
@@ -423,6 +451,9 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
             f"{spec.context:,}. Raise its context length in Models > Connections (the model and your memory "
             f"must allow it), or use a model with a longer context.")
     max_tokens = getattr(_streamed, "max_tokens", None) or ctx.config.max_tokens
+    cap = output_cap_for(local.output_caps, stage)
+    if cap:                                   # api_client's second attempt gets twice the room, as with step budgets
+        max_tokens = min(max_tokens, cap if getattr(_streamed, "attempt", 1) == 1 else 2 * cap)
     out_tokens = max(1024, min(max_tokens, room))
 
     if paper_first:
@@ -444,7 +475,7 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
             messages = [{"role": "system", "content": system}, message]
         body = {"model": model, "stream": True, "format": schema, "messages": messages, "keep_alive": KEEP_ALIVE,
                 "options": {"num_ctx": spec.context, "num_predict": out_tokens, "temperature": _temperature(ctx)}}
-        thinking = getattr(spec, "thinking", "model")
+        thinking = reasoning_for(local.reasoning, stage, getattr(spec, "thinking", "model"))
         if thinking == "off":                                # E2: no reasoning before the answer
             body["think"] = False
         elif thinking in REASONING_LEVELS:                   # gpt-oss: think false is ignored, a level isn't
@@ -464,8 +495,9 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
                                     "json_schema": {"name": stage, "schema": schema, "strict": True}},
                 "messages": (messages + [{"role": "user", "content": user}]) if paper_first else
                 [{"role": "system", "content": system}, {"role": "user", "content": user}]}
-        if getattr(spec, "thinking", "model") in REASONING_LEVELS:      # OpenAI's reasoning_effort
-            body["reasoning_effort"] = spec.thinking
+        thinking = reasoning_for(local.reasoning, stage, getattr(spec, "thinking", "model"))
+        if thinking in REASONING_LEVELS:                                 # OpenAI's reasoning_effort
+            body["reasoning_effort"] = thinking
         path = "/chat/completions"
 
     gate = _gate(local)
