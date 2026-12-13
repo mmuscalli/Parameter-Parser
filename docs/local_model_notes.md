@@ -262,6 +262,13 @@ On the PC (3090, 2026-12-13; `--url` / `--kind` send a retry to another server),
 The smallest model that does the step is gemma3:27b (17 GB Q4, dense, images): more than the laptop's 17.8 GB GPU
 limit, so not a laptop model. A 24 GB GPU can run every step locally with gemma3:27b or qwen3.8:27b on chemistry.
 
+A smaller build on the laptop (2026-12-13): unsloth's Q3_K_M GGUF (`hf.co/unsloth/gemma-3-27b-it-GGUF:Q3_K_M`, 13.4 GB
++ image reader; Ollama's library has no gemma3:27b under Q4) is 16.0 GB at 32K, 84% on the GPU. Chemistry took 35.7
+min (6,293 tokens written, flagged as spilling to the CPU) and scored 47.2%, below the base's 54.5%: 137 of its 144
+compounds named 'Gly' (both peptides, as gemma3:12b did) and CuCl2 as 'CuCl'; the wrong 'Gly' values unsettle the
+starting Gly and the set's independent variable. The 3-bit build loses what the 4-bit one reads. Next: the 4-bit
+build (17 GB) with the GPU limit raised for one run.
+
 ## Checklist for trying another model
 
 1. Measure the context that fits on the GPU; don't use the reported maximum.
