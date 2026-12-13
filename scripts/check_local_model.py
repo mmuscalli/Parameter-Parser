@@ -158,9 +158,10 @@ def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str 
 
 
 def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Path, thinking: str = "model",
-          reasoning: str = "", cap: int = 0) -> Path:
+          reasoning: str = "", cap: int = 0, url: str = None, kind: str = None) -> Path:
     """`old`'s step `step` asked again on `model` (its context / images / thinking; `reasoning` and `cap`: the step's
-    own reasoning and output cap), every other step's saved answer reused; returns the new run folder."""
+    own reasoning and output cap; `url` / `kind`: another server than the old run's), every other step's saved answer
+    reused; returns the new run folder."""
     import shutil
     import tempfile
     from parameter_extractor import local_models
@@ -174,6 +175,10 @@ def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Pat
     if not local:
         raise SystemExit(f"{old.name} wasn't run on a local server")
     local["api_key"] = local_models.load().api_key
+    if url:                                          # another server than the old run's
+        local["url"] = url
+    if kind:
+        local["kind"] = kind
     local["models"] = dict(local.get("models") or {})
     local["models"][model] = {"context": context, "vision": vision, "thinking": thinking}
     profile = settings.get("model_profile") or "check"
@@ -196,7 +201,7 @@ def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Pat
         def progress(e):
             print(f"{time.time() - t0:7.0f} s  {getattr(e, 'stage', '')}: {getattr(e, 'message', '')}", flush=True)
 
-        print(f"{old.name}: '{step}' asked again on {model} (context {context:,}, images {'on' if vision else 'off'}, "
+        print(f"{old.name}: '{step}' asked again on {model} at {local.get('url')} (context {context:,}, images {'on' if vision else 'off'}, "
               f"thinking {thinking}" + (f", reasoning {reasoning}" if reasoning else "")
               + (f", output cap {cap:,}" if cap else "") + "); the other steps reused")
         from parameter_extractor.resume import extract_again
@@ -245,7 +250,7 @@ def main() -> int:
         ap.error("give a model name, or --score RUN_DIR")
     if a.retry:
         compare(retry(a.retry, a.step, a.model, a.context, not a.no_vision, a.out,
-                      "off" if a.no_thinking else "model", a.reasoning or "", a.cap))
+                      "off" if a.no_thinking else "model", a.reasoning or "", a.cap, a.url, a.kind))
         return 0
     own = {}
     for x in a.model_context:

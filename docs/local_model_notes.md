@@ -248,6 +248,20 @@ The PDF's text layer loses the subscripts of '(Gly)2 / (Gly)3' ("(Gly), (Gly),")
 still named both 'Gly'. With 24 GB, no model tried does this paper's chemistry step; qwen3.8:27b (dense, 3090) does
 (81 compounds). Next: the same retries on the PC for the smallest model that does.
 
+On the PC (3090, 2026-12-13; `--url` / `--kind` send a retry to another server), the same base (gpt-oss:20b low,
+54.5%). The other steps' misses (headspace gas, durations, temperatures, the plan's 80 rows) stay, so qwen3.8:27b's
+83.4% is the most a chemistry answer can reach on it:
+
+| chemistry on | context | time | written | result |
+|---|---|---|---|---|
+| qwen3.8:27b (control; images on) | 131K | 5.7 min | 19,046 | 83.4% |
+| gemma3:27b (images on) | 32K | 3.6 min | 6,912 | 80.9%: peptide yields and salts read; a few rows' yields and salts missed |
+| qwen3:14b, thinking off (text only) | 40K | 4.0 min | 9,424 | 66.4%: starting Gly and CuCl2 read, no product yield on any row |
+| qwen3:14b, thinking on (text only) | 40K | 16.1 min | 20,000 + 19,251 | broke off twice: left out (54.5%) |
+
+The smallest model that does the step is gemma3:27b (17 GB Q4, dense, images): more than the laptop's 17.8 GB GPU
+limit, so not a laptop model. A 24 GB GPU can run every step locally with gemma3:27b or qwen3.8:27b on chemistry.
+
 ## Checklist for trying another model
 
 1. Measure the context that fits on the GPU; don't use the reported maximum.
