@@ -269,6 +269,13 @@ compounds named 'Gly' (both peptides, as gemma3:12b did) and CuCl2 as 'CuCl'; th
 starting Gly and the set's independent variable. The 3-bit build loses what the 4-bit one reads. Next: the 4-bit
 build (17 GB) with the GPU limit raised for one run.
 
+The 4-bit build on the laptop with the GPU limit raised to 21.5 GB (`sudo sysctl iogpu.wired_limit_mb=21504`; Ollama's
+server must be restarted to see it, and a menu-bar restart may not restart a server started by hand): at 32K Ollama
+puts 60 of 63 layers on the GPU (88%); forcing all 63 (`num_gpu` 99) fails on the GPU ("Insufficient Memory",
+empty answers) with 3% of memory free and 6 GB swapped. At 88%: chemistry 39.9 min (6,912 tokens written, as on the
+3090), **81.5%** -- as good as the 3090's 80.9% (ceiling 83.4%), about 11x slower. So a 24 GB laptop can run
+chemistry locally with gemma3:27b only with the limit raised, nothing else open, and ~40 min for this one step.
+
 ## Checklist for trying another model
 
 1. Measure the context that fits on the GPU; don't use the reported maximum.
