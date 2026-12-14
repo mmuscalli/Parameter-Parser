@@ -136,6 +136,9 @@ class Profile:
     # servers only: the longest answer per role or step, in tokens (local_models.output_cap_for); a role or step not
     # named has the output cap above (max_tokens) and the step's own budget
     output_caps: Dict[str, int] = field(default_factory=dict)
+    # servers only: the temperature per role or step (local_models.temperature_for); a role or step not named has the
+    # profile's temperature above (0 on servers when that isn't set either)
+    temperatures: Dict[str, float] = field(default_factory=dict)
     description: str = ""
     builtin: bool = False
 
@@ -339,7 +342,7 @@ class ModelStore:
 def steps_of_their_own(profile: Profile) -> List[str]:
     """The steps a profile gives a model, reasoning or output cap of their own, beyond its roles."""
     return sorted({k for k in list(profile.roles) + list(profile.reasoning) + list(profile.output_caps)
-                   if k not in NOT_STEPS})
+                   + list(profile.temperatures) if k not in NOT_STEPS})
 
 
 def summary(store: ModelStore, profile: Profile) -> str:
@@ -352,7 +355,9 @@ def summary(store: ModelStore, profile: Profile) -> str:
     def line(key, label):
         level = profile.reasoning.get(key) if conn_server else ""
         cap = profile.output_caps.get(key) if conn_server else 0
-        extra = ", ".join(([f"reasoning: {level}"] if level else []) + ([f"output cap: {cap:,}"] if cap else []))
+        temp = profile.temperatures.get(key) if conn_server else None
+        extra = ", ".join(([f"reasoning: {level}"] if level else []) + ([f"output cap: {cap:,}"] if cap else [])
+                          + ([f"temperature: {temp:g}"] if temp is not None else []))
         return f"{label}: {profile.roles.get(key) or '-'}" + (f" ({extra})" if extra else "")
     lines += [line(role, label) for role, label in ROLES]
     lines += [line(step, step) for step in steps_of_their_own(profile)]
@@ -387,5 +392,6 @@ def apply(config, profile_id: str, store: Optional[ModelStore] = None, key: str 
             "models": {n: asdict(m) for n, m in conn.models.items()}, "profiles": {profile.id: dict(profile.roles)},
             "reasoning": {k: v for k, v in profile.reasoning.items() if v},
             "output_caps": {k: int(v) for k, v in profile.output_caps.items() if v},
+            "temperatures": {k: float(v) for k, v in profile.temperatures.items() if v is not None},
             "api_key": key, "name": conn.name, "private": conn.is_private})
     return replace(config, **changes)          # replace: RunConfig.__post_init__ runs again (local: no caching)

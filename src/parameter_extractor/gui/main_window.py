@@ -253,8 +253,13 @@ class MainWindow(QMainWindow):
         self.model_profiles_action = QAction("Model profiles…", self, triggered=lambda: self.open_models())
         self.model_connections_action = QAction("Connections (API and model servers)…", self,
                                                 triggered=lambda: self.open_models("connections"))
+        self.model_setup_action = QAction("Set up a local model…", self, triggered=lambda: self.open_models("setup"))
+        self.model_setup_action.setToolTip("Run papers on a model on your own computer: models that fit it, "
+                                           "downloaded and set up for you.")
         models_menu.addAction(self.model_profiles_action)
         models_menu.addAction(self.model_connections_action)
+        models_menu.addSeparator()
+        models_menu.addAction(self.model_setup_action)
         # one menu for everything about research areas (the user, 2026-11-07: the Variables and Data Packs menus
         # overlapped). Two layers: what a pack DEFINES (its window: columns, compounds, analysis methods, stages,
         # rules, formulas) and what YOU taught the app in reviews (accepted columns, synonyms, compound names,
@@ -806,13 +811,23 @@ class MainWindow(QMainWindow):
         self.batch_box.setToolTip(getattr(self, "_batch_tip", "") if anthropic else "Not available with a model server.")
         self._update_run_enabled()
 
-    def open_models(self, tab: str = "profiles") -> None:
-        """Models > Model profiles… / Connections… (gui/models_window.py)."""
+    def open_models(self, tab: str = "profiles", on_open=None):
+        """Models > Model profiles… / Connections… / Set up a local model… (gui/models_window.py). `on_open(window)`
+        runs once the window shows (the main tour's branch); a profile the setup made is chosen after Save. Returns
+        the window, closed."""
+        from PySide6.QtCore import QTimer
         from parameter_extractor.gui.models_window import ModelsWindow
         window = ModelsWindow(self, store=self._model_store(), keys=key_store, tab=tab)
+        if on_open is not None:
+            QTimer.singleShot(0, lambda: on_open(window))
         window.exec()
         if window.saved:
             self._refresh_profiles()
+            if window.chosen_profile:
+                i = self.profile_combo.findData(window.chosen_profile)
+                if i >= 0:
+                    self.profile_combo.setCurrentIndex(i)
+        return window
 
     def open_settings(self) -> None:
         self.settings_dialog.show()

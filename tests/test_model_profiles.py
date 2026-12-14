@@ -211,14 +211,13 @@ def test_opening_the_window_from_the_menu_and_closing_it():
             w._refresh_profiles()
 
             def add_and_remove(window, save=True):
-                window.tabs.setCurrentIndex(1)
                 window.add_server("ollama", name="Test server")
+                assert window._page == "server"
                 window.add_model("test:7b")
                 window.new_profile(window._conn_id, label="Test profile")
-                window.tabs.setCurrentIndex(0)
+                assert window._page == "profile"
                 window.remove_profile()
-                window.tabs.setCurrentIndex(1)
-                window._fill_connections(select="test-server")
+                window.select_server("test-server")
                 window.remove_server()
                 if save:
                     window.save()
@@ -229,6 +228,7 @@ def test_opening_the_window_from_the_menu_and_closing_it():
                 with patch.object(ModelsWindow, "exec", lambda self, save=save: add_and_remove(self, save)):
                     w.open_models()                       # crashed here before the fix
                     w.open_models("connections")
+                    w.open_models("setup")
                 app.processEvents()
             assert w.profile_combo.currentData() == "standard" and w.batch_box.isEnabled()
             saved = json.loads((Path(tmp) / "model_profiles.json").read_text())
@@ -253,30 +253,30 @@ def test_the_models_window():
         w._refresh_profiles()
         m = ModelsWindow(w, store=w._model_store(), keys=keys)
         m.select_profile("standard")
-        assert not m.role_combos["*"].isEnabled() and m.unlock_btn.isVisibleTo(m)       # locked until confirmed
+        assert not m.step_widgets("*")["model"].isEnabled() and m.unlock_btn.isVisibleTo(m)       # locked until confirmed
         assert "tested default" in m.note_label.text()
         m._confirm_change = lambda label: False                         # Cancel: still locked
         m.unlock()
-        assert not m.role_combos["*"].isEnabled()
+        assert not m.step_widgets("*")["model"].isEnabled()
         m._confirm_change = lambda label: True
         m.unlock()
-        assert m.role_combos["*"].isEnabled()
-        m.role_combos["*"].setCurrentText("claude-haiku-5-5")
+        assert m.step_widgets("*")["model"].isEnabled()
+        m.step_widgets("*")["model"].setCurrentText("claude-haiku-5-5")
         assert m.store.is_changed("standard") and "Changed from the tested default" in m.note_label.text()
-        assert "changed" in m.profile_list.currentItem().text() and m.reset_btn.isEnabled()
-        m.role_combos["*"].setCurrentText("claude-unknown-1")           # a model without a known price
+        assert "changed" in m.nav.currentItem().text() and m.reset_btn.isEnabled()
+        m.step_widgets("*")["model"].setCurrentText("claude-unknown-1")           # a model without a known price
         assert m.prices_box.isVisibleTo(m) and m.prices_table.rowCount() == 1
         m.prices_table.cellWidget(0, 1).setValue(2.5)
         assert m.store.profile("standard").prices["claude-unknown-1"]["input"] == 2.5
         m.reset_profile()
-        assert not m.store.is_changed("standard") and not m.role_combos["*"].isEnabled()
+        assert not m.store.is_changed("standard") and not m.step_widgets("*")["model"].isEnabled()
         m.new_profile(mp.ANTHROPIC, label="Opus everywhere")
-        for combo in m.role_combos.values():
-            combo.setCurrentText("claude-opus-5-5")
+        for key, kind in m._rows:
+            if kind == "role":
+                m.step_widgets(key)["model"].setCurrentText("claude-opus-5-5")
         m.temp_box.setChecked(True)
         m.temp_spin.setValue(0.3)
         # a hosted server with a key
-        m.tabs.setCurrentIndex(1)
         m.add_server("openai", name="University server")
         m.url_edit.setText("https://llm.example.edu")
         m.conn_key_edit.setText("sk-uni")

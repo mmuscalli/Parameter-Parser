@@ -41,6 +41,7 @@ _DEFAULT_MARKS = {
     "mark_pen": (255, 110, 0),           # a value boxed on a table image: outline
     "mark_fill": (255, 214, 0, 90),      #   and fill
     "error": (190, 40, 40),              # problem levels (data pack check, warnings)
+    "ok": (46, 150, 80),                 # all is well (Models window: a server that answers)
     "warning": (176, 110, 0),
     "note": (110, 110, 110),
     "muted": (128, 128, 128),            # secondary text drawn by the app

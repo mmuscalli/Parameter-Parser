@@ -44,6 +44,7 @@ class Step:
     advance: Optional[Callable[[], bool]] = None             # moves on by itself when it holds
     next_label: str = "Next"
     extra: Optional[tuple] = None                            # (label, action): a button of its own, above the others
+    alt: Optional[tuple] = None                              # (label, action): a second one beside it (another way)
     hide_next: bool = False
     drops: bool = False                                      # files may be dropped on the window in this step
     show: Optional[Callable[[], None]] = None                # run when the step is shown (e.g. select a row)
@@ -165,8 +166,10 @@ class _Bubble(QFrame):
         v.addWidget(self.text)
         v.addWidget(self.waiting)
         self.extra = QPushButton()
+        self.alt = QPushButton()
         extra_row = QHBoxLayout()
         extra_row.addWidget(self.extra)
+        extra_row.addWidget(self.alt)
         extra_row.addStretch(1)
         v.addLayout(extra_row)
         row = QHBoxLayout()
@@ -215,6 +218,7 @@ class GuidedTour(QObject):
         self.bubble.back.clicked.connect(self.back)
         self.bubble.skip.clicked.connect(self.skip)
         self.bubble.extra.clicked.connect(self._extra)
+        self.bubble.alt.clicked.connect(self._alt)
         menu_bar = getattr(self.w, "menuBar", None)
         if self.persistent and callable(menu_bar):
             self._menus = [(a, a.isEnabled()) for a in menu_bar().actions()]
@@ -241,6 +245,9 @@ class GuidedTour(QObject):
         b.extra.setVisible(s.extra is not None)
         if s.extra:
             b.extra.setText(s.extra[0])
+        b.alt.setVisible(s.alt is not None)
+        if s.alt:
+            b.alt.setText(s.alt[0])
         if s.show is not None:
             s.show()
         for t in self._targets()[:1]:
@@ -399,6 +406,11 @@ class GuidedTour(QObject):
         if s.extra:
             s.extra[1]()
 
+    def _alt(self) -> None:
+        s = self.steps[self.index]
+        if s.alt:
+            s.alt[1]()
+
     def close(self, finished: bool = True) -> None:
         if not self.active:
             return
@@ -476,19 +488,41 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         last = getattr(w, "_last_run_dir", None)
         return not w._busy and tour._run_seen and last is not None and last != tour._last_run
 
+    def local() -> bool:
+        return w._profile_provider() == "local"
+
     def key_note() -> str:
+        if local():
+            return f"Your runs use '{w.profile_combo.currentText().split('  —  ')[0]}', a local model: no key needed."
         return "Key added." if w.key_edit.text().strip() else "No key yet: add it now, or later before running."
 
     def run_note() -> str:
         if w.run_btn.isEnabled() or w._busy:
             return ""
         return ("Extract data is off until your API key is added (Settings)." if not w.key_edit.text().strip()
-                else "Extract data is off: add a paper (step 2), or check the status line below the button.")
+                and not local() else "Extract data is off: add a paper (step 2), or check the status line below the "
+                                     "button.")
 
     def open_settings():
         w.open_settings()
         tour.start_branch(w.settings_dialog, settings_steps(w.settings_dialog),
                           on_end=lambda finished: w.settings_dialog.hide() if finished else None)
+
+    def set_up_local():
+        """The Models window's setup page, with its branch; back here when it closes (a profile made: on to step 1)."""
+        from parameter_extractor.gui import models_tours
+
+        def branch(window):
+            tour.start_branch(window, models_tours.setup_branch_steps(window),
+                              on_end=lambda finished: window.save() if finished and window.isVisible() else None)
+        window = w.open_models("setup", on_open=branch)
+        if not tour.active:
+            return
+        if window.saved and window.chosen_profile and local():
+            tour.show_step(PACK_STEP, message=f"Your runs now use '{window.store.profile(window.chosen_profile).label}'"
+                                              f": no API key needed.")
+        else:
+            tour.show_step(tour.index, message="No local model set up: add your API key, or try again.")
 
     return [
         Step("Welcome to RUMMAGED",
@@ -499,12 +533,16 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                       ("Run them", "And look at the results.")],
                   "Know your way around? Skip it: <i>Help › Guided tour</i> replays it."),
              next_label="Start the tour"),
-        Step("Your Anthropic API key",
-             rich("The app reads papers with Anthropic's Claude models, so a run needs your API key.", [
-                      ("Where it goes", "<i>Settings</i>, which is also where you choose where results are saved."),
-                      ("How it's kept", "In the system keychain, never in files.")],
-                  "You can go on without it and add it before you run."),
-             note=key_note, extra=("Open Settings…", open_settings)),
+        Step("Claude, or a model of your own",
+             rich("Papers are read by an AI model. Choose where it runs:", [
+                      ("Claude (recommended)", "Anthropic's models: the most accurate, a few cents to a dollar a "
+                                               "paper. Needs your API key, in <i>Settings</i> (kept in the system "
+                                               "keychain, never in files)."),
+                      ("A local model", "Free and private, on your own computer or one on your network; less "
+                                        "accurate, so expect more review. The app picks models that fit and sets "
+                                        "one up.")],
+                  "You can go on without either and decide before you run."),
+             note=key_note, extra=("Open Settings…", open_settings), alt=("Set up a local model…", set_up_local)),
         Step("1 · Choose a data pack",
              rich("A <b>data pack</b> decides what is extracted: the dataset's columns, the compounds and methods it "
                   "knows, and the steps that read each paper.", [

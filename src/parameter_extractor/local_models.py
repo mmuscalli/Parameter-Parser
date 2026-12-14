@@ -73,11 +73,13 @@ def flag_text(config) -> str:
 RETRY_TEMPERATURE = 0.7
 
 
-def _temperature(ctx) -> float:
-    """A profile's temperature; 0 when it sets none (repeatable answers). A retry at 0 is sampled
-    (RETRY_TEMPERATURE)."""
+def _temperature(ctx, stage: str = "") -> float:
+    """The step's temperature (a profile's per role / step, temperature_for), else the profile's; 0 when it sets none
+    (repeatable answers). A retry at 0 is sampled (RETRY_TEMPERATURE)."""
     from parameter_extractor.api_client import _streamed
-    t = getattr(ctx.config, "temperature", None)
+    t = temperature_for((getattr(ctx.config, "local", None) or {}).get("temperatures"), stage)
+    if t is None:
+        t = getattr(ctx.config, "temperature", None)
     t = 0 if t is None else t
     return RETRY_TEMPERATURE if t == 0 and getattr(_streamed, "attempt", 1) > 1 else t
 
@@ -114,6 +116,7 @@ class LocalSettings:
     profiles: Dict[str, Dict[str, str]] = field(default_factory=dict)   # name -> {role: model}
     reasoning: Dict[str, str] = field(default_factory=dict)  # the run's profile: role / step -> reasoning (reasoning_for)
     output_caps: Dict[str, int] = field(default_factory=dict)  # the run's profile: role / step -> output cap (output_cap_for)
+    temperatures: Dict[str, float] = field(default_factory=dict)  # the run's profile: role / step -> temperature
     api_key: str = ""                        # OpenAI-compatible servers that want one (never saved to the file)
 
     @classmethod
@@ -166,6 +169,16 @@ def for_step(settings: dict, stage: str):
     settings = settings or {}
     return settings.get(stage) or (settings.get("figure_planner") if stage == "equations" else None) \
         or (settings.get("*") if stage not in _OWN_ROLES else None) or None
+
+
+def temperature_for(temperatures: Optional[Dict[str, float]], stage: str) -> Optional[float]:
+    """A profile's temperature for a step on a server, as for_step resolves it -- but 0 counts as set (for_step treats
+    a 0 as nothing); None: the profile's own temperature."""
+    temperatures = temperatures or {}
+    for key in (stage, "figure_planner" if stage == "equations" else None, "*" if stage not in _OWN_ROLES else None):
+        if key is not None and temperatures.get(key) is not None:
+            return float(temperatures[key])
+    return None
 
 
 def reasoning_for(reasoning: Dict[str, str], stage: str, model_setting: str = "model") -> str:
@@ -489,7 +502,7 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
                 message["images"] = [data for _, data in images]
             messages = [{"role": "system", "content": system}, message]
         body = {"model": model, "stream": True, "format": schema, "messages": messages, "keep_alive": KEEP_ALIVE,
-                "options": {"num_ctx": spec.context, "num_predict": out_tokens, "temperature": _temperature(ctx)}}
+                "options": {"num_ctx": spec.context, "num_predict": out_tokens, "temperature": _temperature(ctx, stage)}}
         thinking = reasoning_for(local.reasoning, stage, getattr(spec, "thinking", "model"))
         if thinking == "off":                                # E2: no reasoning before the answer
             body["think"] = False
@@ -504,7 +517,7 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
         else:
             user = [{"type": "text", "text": p} if kind == "text" else
                     {"type": "image_url", "image_url": {"url": f"data:{p[0]};base64,{p[1]}"}} for kind, p in parts]
-        body = {"model": model, "stream": True, "temperature": _temperature(ctx), "max_tokens": out_tokens,
+        body = {"model": model, "stream": True, "temperature": _temperature(ctx, stage), "max_tokens": out_tokens,
                 "stream_options": {"include_usage": True},
                 "response_format": {"type": "json_schema",
                                     "json_schema": {"name": stage, "schema": schema, "strict": True}},

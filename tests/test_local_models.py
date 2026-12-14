@@ -110,18 +110,20 @@ class FakeServer:
 
 
 def _local(server: FakeServer, model: str, vision: bool, parallel: int = 1, thinking: str = "model",
-           reasoning: dict = None, caps: dict = None, timeout: int = 30) -> dict:
+           reasoning: dict = None, caps: dict = None, timeout: int = 30, temperatures: dict = None) -> dict:
     return local_models.LocalSettings(
         kind=server.kind, url=server.url, parallel=parallel, timeout_sec=timeout, reasoning=dict(reasoning or {}),
-        output_caps=dict(caps or {}),
+        output_caps=dict(caps or {}), temperatures=dict(temperatures or {}),
         models={model: local_models.LocalModel(context=131072, vision=vision, thinking=thinking)},
         profiles={"Local standard": {"structure_planner": model, "*": model, "figure_planner": model}}).to_dict()
 
 
-def _run(server, model, vision, out, parallel=1, thinking="model", reasoning=None, caps=None, timeout=30):
+def _run(server, model, vision, out, parallel=1, thinking="model", reasoning=None, caps=None, timeout=30,
+         temperatures=None):
     from parameter_extractor.pipeline import run_pipeline
     cfg = RunConfig.from_settings(api_key="", output_dir=out, provider="local", model_profile="Local standard",
-                                  local=_local(server, model, vision, parallel, thinking, reasoning, caps, timeout),
+                                  local=_local(server, model, vision, parallel, thinking, reasoning, caps, timeout,
+                                               temperatures),
                                   use_pubchem=False,
                                   registry_path=None)
     try:
@@ -281,26 +283,37 @@ def test_models_window_sets_up_a_local_run():
             m.add_server("ollama", name="Local server")
             m.url_edit.setText(server.url)
             assert m.test_connection() and m._conn().models and list(m._conn().models) == ["fake:12b"]
-            assert m.models_table.cellWidget(0, 2).findChild(QCheckBox).isChecked()      # vision from /api/show
+            assert m._model_cell(0, 2, QCheckBox).isChecked()                        # vision from /api/show
             m.new_profile(m._conn_id, label="Local 1")
-            assert m.role_combos["*"].currentText() == "fake:12b"
-            assert not m.role_reasoning["*"].isHidden() and not m.steps_table.isColumnHidden(2)
-            box = m.role_reasoning["structure_planner"]
+            row = m.step_widgets
+            assert row("*")["model"].currentText() == "fake:12b"
+            assert not m.steps_table.isColumnHidden(2) and not m.steps_table.isColumnHidden(3)
+            box = row("structure_planner")["reasoning"]
             box.setCurrentIndex(box.findData("low"))
-            m._add_step_row("chemistry", "", "high")              # a step of its own: reasoning only
-            m._add_step_row("kinetics", "fake:12b", "")           # a step of its own: model only
-            m._add_step_row("analysis", "", "", 12000)            # a step of its own: output cap only
-            m.role_caps["*"].setValue(20480)
-            assert not m.role_caps["*"].isHidden() and not m.steps_table.isColumnHidden(3)
+            for step in ("chemistry", "kinetics", "analysis"):    # the pack's steps have rows; another can be added
+                m.add_step_row(step)
+            m.add_step_row("my_step")
+            assert m.row_of("my_step") > m.row_of("*")
+            box = row("chemistry")["reasoning"]
+            box.setCurrentIndex(box.findData("high"))              # a step of its own: reasoning only
+            row("kinetics")["model"].setCurrentText("fake:12b")    # a step of its own: model only
+            row("analysis")["cap"].setValue(12000)                 # a step of its own: output cap only
+            row("metadata")["temperature"].setValue(1.0)           # a role's temperature
+            row("my_step")["temperature"].setValue(0.4)            # a step's temperature
+            row("*")["cap"].setValue(20480)
             m._commit_profile()
             p = m.store.profile("local-1")
             assert p.reasoning == {"structure_planner": "low", "chemistry": "high"}
             assert p.roles["kinetics"] == "fake:12b" and "chemistry" not in p.roles
             assert p.output_caps == {"*": 20480, "analysis": 12000}
+            assert p.temperatures == {"metadata": 1.0, "my_step": 0.4}
             m._load_profile(p)                                    # shown again as stored
-            assert m._steps_now() == {"analysis": ("", "", 12000), "chemistry": ("", "high", 0),
-                                      "kinetics": ("fake:12b", "", 0)}
-            assert m.role_caps["*"].value() == 20480
+            now = m._steps_now()
+            assert now["analysis"] == ("", "", None, 12000) and now["chemistry"] == ("", "high", None, 0)
+            assert now["kinetics"] == ("fake:12b", "", None, 0) and now["my_step"] == ("", "", 0.4, 0)
+            assert now["metadata"][2] == 1.0 and now["*"][3] == 20480
+            m.select_profile("standard")                          # Claude: no per-step server settings shown
+            assert m.steps_table.isColumnHidden(2) and m.steps_table.isColumnHidden(3)
             m.save()
             w._refresh_profiles()
             index = w.profile_combo.findData("local-1")
@@ -318,6 +331,10 @@ def test_models_window_sets_up_a_local_run():
             assert cfg.local["reasoning"] == {"structure_planner": "low", "chemistry": "high"}
             assert cfg.model_for("kinetics") == "fake:12b"
             assert cfg.local["output_caps"] == {"*": 20480, "analysis": 12000}
+            assert cfg.local["temperatures"] == {"metadata": 1.0, "my_step": 0.4}
+            from parameter_extractor.local_models import temperature_for
+            assert [temperature_for(cfg.local["temperatures"], s) for s in
+                    ("metadata", "my_step", "chemistry", "structure_planner")] == [1.0, 0.4, None, None]
             from parameter_extractor.local_models import output_cap_for
             assert [output_cap_for(cfg.local["output_caps"], s) for s in
                     ("analysis", "chemistry", "structure_planner", "metadata")] == [12000, 20480, None, 4096]
@@ -385,6 +402,15 @@ def test_thinking_off_spill_warning_and_calibration():
             assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text()
             assert json.loads((result.run_dir / "run_config.json").read_text())["config"]["local"]["output_caps"] \
                 == {"*": 20000, "chemistry": 4000}
+            # temperatures by role and step (the profile's Temperature column): the paper details 1.0, the extraction
+            # steps 0.3, chemistry 0 (a setting, not "unset"); the row plan keeps the run's (0); priming follows its step
+            server.requests.clear()
+            result = _run(server, "fake:12b", vision=True, out=Path(tmp),
+                          temperatures={"metadata": 1.0, "*": 0.3, "chemistry": 0.0})
+            temps = {s: r["options"]["temperature"] for _, s, r in server.requests}
+            assert temps["metadata"] == 1.0 and temps["chemistry"] == 0 and temps["structure_planner"] == 0, temps
+            assert temps["experimental_conditions"] == 0.3 and temps["kinetics"] == 0.3, temps
+            assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text()
             # a step whose answer breaks off twice is left out on a server, flagged; the paper's other steps are kept
             server.requests.clear()
             server.cut_once = {"chemistry": 2, "experimental_conditions": 2}
