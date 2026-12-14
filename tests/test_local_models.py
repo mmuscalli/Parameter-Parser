@@ -39,6 +39,7 @@ class FakeServer:
         self.kind, self.delay, self.requests, self.active, self.most_at_once = kind, delay, [], 0, 0
         self.ps = []                     # what /api/ps reports as loaded (the spill check, E3)
         self.cut_once = {}               # step -> how many of its answers break off at the output cap (done_reason length)
+        self.stall, self.stall_sec = {}, 0   # step -> how many of its requests get no answer within the time limit
         server = self
         lock = threading.Lock()
 
@@ -70,6 +71,14 @@ class FakeServer:
                     cut = server.cut_once.get(stage, 0) > 0
                     if cut:
                         server.cut_once[stage] -= 1
+                    stalled = server.stall.get(stage, 0) > 0
+                    if stalled:
+                        server.stall[stage] -= 1
+                if stalled:                      # nothing sent until the client has given up
+                    time.sleep(server.stall_sec)
+                    with lock:
+                        server.active -= 1
+                    return
                 if server.kind == "ollama":
                     lines = [{"message": {"content": answer[:10]}, "done": False},
                              {"message": {"content": answer[10:]}, "done": True,
@@ -101,18 +110,18 @@ class FakeServer:
 
 
 def _local(server: FakeServer, model: str, vision: bool, parallel: int = 1, thinking: str = "model",
-           reasoning: dict = None, caps: dict = None) -> dict:
+           reasoning: dict = None, caps: dict = None, timeout: int = 30) -> dict:
     return local_models.LocalSettings(
-        kind=server.kind, url=server.url, parallel=parallel, timeout_sec=30, reasoning=dict(reasoning or {}),
+        kind=server.kind, url=server.url, parallel=parallel, timeout_sec=timeout, reasoning=dict(reasoning or {}),
         output_caps=dict(caps or {}),
         models={model: local_models.LocalModel(context=131072, vision=vision, thinking=thinking)},
         profiles={"Local standard": {"structure_planner": model, "*": model, "figure_planner": model}}).to_dict()
 
 
-def _run(server, model, vision, out, parallel=1, thinking="model", reasoning=None, caps=None):
+def _run(server, model, vision, out, parallel=1, thinking="model", reasoning=None, caps=None, timeout=30):
     from parameter_extractor.pipeline import run_pipeline
     cfg = RunConfig.from_settings(api_key="", output_dir=out, provider="local", model_profile="Local standard",
-                                  local=_local(server, model, vision, parallel, thinking, reasoning, caps),
+                                  local=_local(server, model, vision, parallel, thinking, reasoning, caps, timeout),
                                   use_pubchem=False,
                                   registry_path=None)
     try:
@@ -385,6 +394,15 @@ def test_thinking_off_spill_warning_and_calibration():
             assert result.rows and not (result.run_dir / "chemistry.output.json").exists()   # Resume asks again
             assert (result.run_dir / "chemistry.failed_output.txt").read_text().startswith("{")  # what it wrote, kept
             assert (result.run_dir / "kinetics.output.json").is_file()
+            # a server that sends nothing in time: asked once more (chemistry: then answered); twice -> left out
+            server.requests.clear()
+            server.stall, server.stall_sec = {"chemistry": 1, "kinetics": 2}, 3
+            result = _run(server, "fake:12b", vision=True, out=Path(tmp), timeout=2)
+            left = [f.message for f in result.paper_flags if ": left out --" in f.message]
+            assert len(left) == 1 and left[0].startswith("Kinetics") and "sent nothing" in left[0], left
+            assert (result.run_dir / "chemistry.output.json").is_file()
+            assert not (result.run_dir / "kinetics.output.json").exists() and result.rows
+            assert [s for _, s, _ in server.requests].count("chemistry") == 2
     finally:
         server.close()
     from types import SimpleNamespace

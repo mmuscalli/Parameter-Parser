@@ -92,6 +92,12 @@ class ApiRequestError(PipelineError):
     """Any other API-side failure; the message carries the API's own explanation."""
 
 
+class ServerTimeoutError(ApiRequestError):
+    """A model server sent nothing within its time limit (local_models): asked once more; then, for an extraction
+    step, left out like an answer that broke off (pipeline._collect). Once, gemma3:27b's experimental conditions held
+    the server 900 s without a token, and the same request alone answered in 9 minutes (2026-12-13)."""
+
+
 class ModelRefusedError(PipelineError):
     def __init__(self, stage: str, detail: str = ""):
         super().__init__(f"The model declined to complete the '{stage}' step. {detail}".strip())

@@ -307,6 +307,10 @@ saved answer, `--timeout 3600`), it wrote 17,550 tokens in 8.9 min: **88.9%** of
 272 s, kinetics 142 s, analysis 61 s, experimental conditions 533 s: ~18 minutes one after another, against
 qwen3.8:27b's 99.5% in 4.3 min. The 900 s stall is unexplained (seen once).
 
+0.7.17: a server that sends nothing within its time limit (`errors.ServerTimeoutError`) is asked once more, like a
+broken-off answer (the retry sampled too); a second time, an extraction step is left out and flagged ("the server
+sent nothing within its time limit, twice"), the paper's other steps kept. The paper details still stop the run.
+
 ## Checklist for trying another model
 
 1. Measure the context that fits on the GPU; don't use the reported maximum.

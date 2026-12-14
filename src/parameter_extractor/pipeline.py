@@ -50,7 +50,7 @@ from parameter_extractor.config import settings
 from parameter_extractor.config.run_config import RunConfig
 from parameter_extractor.errors import (
     AnswersNeededError, ApiKeyMissingError, MalformedOutputError, OutputTruncatedError, PdfNotReadableError,
-    PipelineError, RunCancelledError)
+    PipelineError, RunCancelledError, ServerTimeoutError)
 from parameter_extractor.digitizing.annotate import save_digitized
 from parameter_extractor.ingestion.duplicates import drop_recorded_software, drop_repeated_amounts, drop_repeated_values
 from parameter_extractor.ingestion.equation_finder import find_equations
@@ -868,13 +868,15 @@ def _collect(ctx: RunContext, running: dict) -> dict:
             results[name] = future.result()      # re-raises the stage's error here
         except AnswersNeededError as e:          # handoff: every step of this round writes its request
             raise _all_requests(running, e) from None
-        except (OutputTruncatedError, MalformedOutputError):
+        except (OutputTruncatedError, MalformedOutputError, ServerTimeoutError) as e:
             if not ctx.config.is_local or name == "metadata":
                 raise
             pending.discard(name)
-            message = (f"{stage_label(name)}: left out -- the model's answer broke off twice (it ran on without "
-                       f"finishing; a lower reasoning level or an output cap for this step in its model profile "
-                       f"may help). The step's columns are empty for this paper.")
+            why = (f"the server sent nothing within its time limit, twice (a longer time limit in Models > "
+                   f"Connections may help)" if isinstance(e, ServerTimeoutError) else
+                   f"the model's answer broke off twice (it ran on without finishing; a lower reasoning level or "
+                   f"an output cap for this step in its model profile may help)")
+            message = f"{stage_label(name)}: left out -- {why}. The step's columns are empty for this paper."
             ctx.server_flags = list(getattr(ctx, "server_flags", None) or []) + [message]
             ctx.step(name, message)
             continue

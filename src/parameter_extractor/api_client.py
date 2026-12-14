@@ -724,6 +724,10 @@ def call_structured(
             if attempt == 2:
                 raise
             ctx.note(stage, f"{stage}: the answer broke off -- asking again")
+        except errors.ServerTimeoutError:          # a model server that sent nothing in time (local servers only)
+            if attempt == 2:
+                raise
+            ctx.note(stage, f"{stage}: the server sent nothing in time -- asking again")
     elapsed = time.time() - started
 
     if response.stop_reason == "refusal":

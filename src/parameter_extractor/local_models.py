@@ -587,7 +587,7 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
                 raise errors.ApiRequestError(f"The local model server returned an error during the '{stage}' step "
                                              f"({e.code}): {detail}") from None
             if isinstance(e, (TimeoutError, )) or "timed out" in str(e).lower():
-                raise errors.ApiRequestError(f"The local model didn't answer the '{stage}' step within "
+                raise errors.ServerTimeoutError(f"The local model didn't answer the '{stage}' step within "
                                              f"{local.timeout_sec} s. A long paper can take minutes to read on a "
                                              f"local machine: raise the time limit in Models > Connections.") \
                     from None
