@@ -276,6 +276,37 @@ empty answers) with 3% of memory free and 6 GB swapped. At 88%: chemistry 39.9 m
 3090), **81.5%** -- as good as the 3090's 80.9% (ceiling 83.4%), about 11x slower. So a 24 GB laptop can run
 chemistry locally with gemma3:27b only with the limit raised, nothing else open, and ~40 min for this one step.
 
+### 20. Runaway text at temperature 0; gemma3:27b on a whole paper (2026-12-13)
+
+gemma3:27b on the 3090 (17.4 GB at 128K, all on the GPU: its sliding-window attention keeps the context cheap). Its
+paper details answer looped in the `source` field: "title page / header, paper text, journal header, journal cover
+page, journal spine, ... journal science robotics material, ..." -- 471,000 characters in 30 minutes, until the
+output limit; the row plan (75 s of work) waited behind it, as the server answers one request at a time. At
+temperature 0 the retry writes the same loop, so the step fails twice.
+
+Paper details alone, gemma3:27b (`--retry RUN --step metadata --temperature T`):
+
+| temperature | try 1 | try 2 |
+|---|---|---|
+| 0 | looped, looped again on the retry: run stops | - |
+| 0.3 | looped, retry fine | fine (8 s) |
+| 0.7 | looped, retry fine | fine (8 s) |
+| 1.0 | fine | fine |
+
+0.7.16: on a server, the paper details have a default output cap (`local_models.DEFAULT_OUTPUT_CAPS`, 4,096 tokens;
+at most 878 written in 23 local runs, reasoning included; a profile's cap wins), so a loop costs ~2 minutes, not 30;
+a retry at temperature 0 is sampled (`RETRY_TEMPERATURE` 0.7), so it is a new draw, not the same loop; and an answer
+that breaks off is kept as `<step>.failed_output.txt` (it was only kept when malformed). First tries stay at 0.
+
+The whole paper (eder1994, 128K, images on): the paper details looped once and the sampled retry finished. The
+experimental conditions request then held the server for 900 s with no text at all (Ollama streams with a format: a
+token every few hundredths of a second in a test; the gate sent nothing else; the next step started when the
+connection closed) and the run stopped at the time limit. Asked again alone (`--retry`, which now asks a step with no
+saved answer, `--timeout 3600`), it wrote 17,550 tokens in 8.9 min: **88.9%** of the reference (768 / 864 cells,
+39 / 42 rows; misses: temperatures, a few sets' durations and yields). Steps on the server: row plan 74 s, chemistry
+272 s, kinetics 142 s, analysis 61 s, experimental conditions 533 s: ~18 minutes one after another, against
+qwen3.8:27b's 99.5% in 4.3 min. The 900 s stall is unexplained (seen once).
+
 ## Checklist for trying another model
 
 1. Measure the context that fits on the GPU; don't use the reported maximum.

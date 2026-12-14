@@ -710,6 +710,9 @@ def call_structured(
                                             content=content, response_model=response_model)
             if response.stop_reason == "max_tokens":
                 _record(ctx, stage, model, response, time.time() - started)   # paid for, even if unusable
+                raw = getattr(_streamed, "text", "") if ctx.config.is_local else ""
+                if raw and getattr(ctx, "run_dir", None):   # a local model's runaway answer, kept to see why
+                    (Path(ctx.run_dir) / f"{stage}.failed_output.txt").write_text(raw)
                 raise errors.OutputTruncatedError(stage)
             if response.parsed_output is None and response.stop_reason != "refusal":
                 raise errors.MalformedOutputError(stage, f"no structured output; stop_reason="

@@ -311,7 +311,7 @@ def test_models_window_sets_up_a_local_run():
             assert cfg.local["output_caps"] == {"*": 20480, "analysis": 12000}
             from parameter_extractor.local_models import output_cap_for
             assert [output_cap_for(cfg.local["output_caps"], s) for s in
-                    ("analysis", "chemistry", "structure_planner")] == [12000, 20480, None]
+                    ("analysis", "chemistry", "structure_planner", "metadata")] == [12000, 20480, None, 4096]
             from parameter_extractor.local_models import reasoning_for
             assert [reasoning_for(cfg.local["reasoning"], s, "model") for s in
                     ("structure_planner", "chemistry", "analysis", "metadata")] == ["low", "high", "model", "model"]
@@ -360,14 +360,19 @@ def test_thinking_off_spill_warning_and_calibration():
                 == {"structure_planner": "low", "*": "medium", "chemistry": "high"}
             assert not any("CPU" in f.message for f in result.paper_flags)
             # output caps by role and step: the extraction steps 20,000, chemistry 4,000 -- its answer breaks off
-            # once and is asked again with twice the room; the row plan and paper details keep their own budgets
+            # once and is asked again with twice the room; the row plan keeps its own budget, the paper details get
+            # their default cap (DEFAULT_OUTPUT_CAPS: a runaway list in a text field stops in seconds)
             server.requests.clear()
             server.cut_once = {"chemistry": 1}
             result = _run(server, "fake:12b", vision=True, out=Path(tmp), caps={"*": 20000, "chemistry": 4000})
             cap = [(s, r["options"]["num_predict"]) for _, s, r in server.requests]
             assert [n for s, n in cap if s == "chemistry"] == [4000, 8000], cap
+            # the retry is sampled (at temperature 0 it would repeat the same runaway answer); first tries stay at 0
+            temps = [(s, r["options"]["temperature"]) for _, s, r in server.requests]
+            assert [x for s, x in temps if s == "chemistry"] == [0, local_models.RETRY_TEMPERATURE], temps
+            assert all(x == 0 for s, x in temps if not s.startswith("chemistry")), temps   # its priming too
             assert all(n <= 20000 for s, n in cap if s not in ("structure_planner", "metadata")), cap
-            assert dict(cap)["structure_planner"] > 20000, cap
+            assert dict(cap)["structure_planner"] > 20000 and dict(cap)["metadata"] == 4096, cap
             assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text()
             assert json.loads((result.run_dir / "run_config.json").read_text())["config"]["local"]["output_caps"] \
                 == {"*": 20000, "chemistry": 4000}
@@ -378,6 +383,7 @@ def test_thinking_off_spill_warning_and_calibration():
             left = [f.message for f in result.paper_flags if ": left out --" in f.message]
             assert len(left) == 2 and any(m.startswith("Solution chemistry") for m in left), left
             assert result.rows and not (result.run_dir / "chemistry.output.json").exists()   # Resume asks again
+            assert (result.run_dir / "chemistry.failed_output.txt").read_text().startswith("{")  # what it wrote, kept
             assert (result.run_dir / "kinetics.output.json").is_file()
     finally:
         server.close()

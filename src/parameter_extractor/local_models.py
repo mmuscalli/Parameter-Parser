@@ -67,10 +67,19 @@ def flag_text(config) -> str:
     return FLAG_TEXT.format(models=models)
 
 
+# A broken-off or malformed answer is asked again (api_client); at temperature 0 the model writes the same answer
+# again, so a repeating loop fails the step twice. The second attempt is sampled instead: gemma3:27b's paper details
+# looped on 2 of 4 first attempts at 0.3-0.7 and on every attempt at 0; every sampled retry finished (2026-12-13).
+RETRY_TEMPERATURE = 0.7
+
+
 def _temperature(ctx) -> float:
-    """A profile's temperature; 0 when it sets none (repeatable answers)."""
+    """A profile's temperature; 0 when it sets none (repeatable answers). A retry at 0 is sampled
+    (RETRY_TEMPERATURE)."""
+    from parameter_extractor.api_client import _streamed
     t = getattr(ctx.config, "temperature", None)
-    return 0 if t is None else t
+    t = 0 if t is None else t
+    return RETRY_TEMPERATURE if t == 0 and getattr(_streamed, "attempt", 1) > 1 else t
 
 
 def server_cost(config, model: str, input_tokens: int, output_tokens: int):
@@ -165,11 +174,17 @@ def reasoning_for(reasoning: Dict[str, str], stage: str, model_setting: str = "m
     return for_step(reasoning, stage) or model_setting or "model"
 
 
+# Steps with a short answer get a cap on a server even when the profile sets none: the paper details wrote at most
+# 878 tokens (reasoning included) in 23 local runs, and gemma3:27b at temperature 0 once wrote 471,000 characters of
+# a repeating list into its `source` field (30 minutes, 2026-12-13) while the row plan waited behind it.
+DEFAULT_OUTPUT_CAPS = {"metadata": 4096}
+
+
 def output_cap_for(caps: Dict[str, int], stage: str) -> Optional[int]:
-    """The longest answer the profile lets a step write on a server (for_step), or None (the profile's output cap
-    and the step's own budget only). A thinking model's reasoning counts: a runaway answer (gpt-oss's chemistry
-    step at medium, 64,000 tokens in 84 minutes on a laptop, 2026-12-10) then stops at the cap."""
-    cap = for_step(caps, stage)
+    """The longest answer the profile lets a step write on a server (for_step; else DEFAULT_OUTPUT_CAPS), or None
+    (the profile's output cap and the step's own budget only). A thinking model's reasoning counts: a runaway answer
+    (gpt-oss's chemistry step at medium, 64,000 tokens in 84 minutes on a laptop, 2026-12-10) then stops at the cap."""
+    cap = for_step(caps, stage) or DEFAULT_OUTPUT_CAPS.get(stage)
     return int(cap) if cap else None
 
 

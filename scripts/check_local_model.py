@@ -115,7 +115,7 @@ def compare(run_dir: Path) -> None:
 
 def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str = None, kind: str = None,
         thinking: str = "model", step_reasoning: dict = None, step_models: dict = None,
-        step_caps: dict = None, model_settings: dict = None) -> Path:
+        step_caps: dict = None, model_settings: dict = None, temperature: float = None) -> Path:
     from parameter_extractor import local_models
     from parameter_extractor.config.run_config import RunConfig
     from parameter_extractor.pipeline import run_pipeline
@@ -136,7 +136,7 @@ def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str 
     info = PAPERS[paper]
     cfg = RunConfig.from_settings(output_dir=out, pack=info["pack"], online_checks=info["online_checks"],
                                   use_pubchem=False, registry_path=None, provider="local", local=local,
-                                  model_profile="check")
+                                  model_profile="check", temperature=temperature)
     t0 = time.time()
 
     def progress(e):
@@ -146,7 +146,8 @@ def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str 
           f"at {local['url']}" + (f"; reasoning by step {step_reasoning}" if step_reasoning else "")
           + (f"; models by step {step_models}" if step_models else "")
           + (f"; output caps by step {local['output_caps']}" if step_caps else "")
-          + (f"; models {local['models']}" if model_settings else ""))
+          + (f"; models {local['models']}" if model_settings else "")
+          + (f"; temperature {temperature}" if temperature is not None else ""))
     if paper == "teng2023":
         snapshot = json.loads(ARCHIVE_SNAPSHOT.read_text())
         with patch.object(exoplanet_archive, "fetch_parameter_sets", lambda names, ref: snapshot):
@@ -158,7 +159,8 @@ def run(paper: str, model: str, context: int, vision: bool, out: Path, url: str 
 
 
 def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Path, thinking: str = "model",
-          reasoning: str = "", cap: int = 0, url: str = None, kind: str = None) -> Path:
+          reasoning: str = "", cap: int = 0, url: str = None, kind: str = None, temperature: float = None,
+          timeout: int = 0) -> Path:
     """`old`'s step `step` asked again on `model` (its context / images / thinking; `reasoning` and `cap`: the step's
     own reasoning and output cap; `url` / `kind`: another server than the old run's), every other step's saved answer
     reused; returns the new run folder."""
@@ -168,8 +170,8 @@ def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Pat
     from parameter_extractor.config.run_config import RunConfig
     from parameter_extractor.resume import config_for, resume_run, saved_settings
     old = Path(old)
-    if not (old / f"{step}.output.json").is_file():
-        raise SystemExit(f"{old.name} has no saved answer for '{step}'")
+    if not (old / "run_config.json").is_file():
+        raise SystemExit(f"{old.name} isn't a run folder")      # a step with no saved answer (it failed) is just asked
     settings = saved_settings(old)
     local = dict(settings.get("local") or {})
     if not local:
@@ -179,6 +181,8 @@ def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Pat
         local["url"] = url
     if kind:
         local["kind"] = kind
+    if timeout:                                      # longest wait for the next piece of an answer
+        local["timeout_sec"] = timeout
     local["models"] = dict(local.get("models") or {})
     local["models"][model] = {"context": context, "vision": vision, "thinking": thinking}
     profile = settings.get("model_profile") or "check"
@@ -196,6 +200,8 @@ def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Pat
         base = RunConfig.from_settings(output_dir=out, use_pubchem=False, registry_path=None)
         cfg = config_for(copy, base)
         cfg.local, cfg.output_dir = local, out
+        if temperature is not None:
+            cfg.temperature = temperature
         t0 = time.time()
 
         def progress(e):
@@ -203,7 +209,8 @@ def retry(old: Path, step: str, model: str, context: int, vision: bool, out: Pat
 
         print(f"{old.name}: '{step}' asked again on {model} at {local.get('url')} (context {context:,}, images {'on' if vision else 'off'}, "
               f"thinking {thinking}" + (f", reasoning {reasoning}" if reasoning else "")
-              + (f", output cap {cap:,}" if cap else "") + "); the other steps reused")
+              + (f", output cap {cap:,}" if cap else "")
+              + (f", temperature {temperature}" if temperature is not None else "") + "); the other steps reused")
         from parameter_extractor.resume import extract_again
         from parameter_extractor.pipeline import finish
         ex, digitized, skipped = extract_again(copy, cfg, progress)
@@ -241,6 +248,9 @@ def main() -> int:
                     "MODEL (--step), reusing the run's other answers")
     ap.add_argument("--step", default="chemistry", help="the step --retry asks again (default chemistry)")
     ap.add_argument("--cap", type=int, default=0, help="--retry: the step's output cap in tokens")
+    ap.add_argument("--timeout", type=int, default=0, help="--retry: longest wait in seconds for the next piece of an "
+                    "answer (default: the old run's)")
+    ap.add_argument("--temperature", type=float, help="sampling temperature (default: 0, repeatable answers)")
     ap.add_argument("--score", type=Path, metavar="RUN_DIR", help="only compare a finished run folder")
     a = ap.parse_args()
     if a.score:
@@ -250,7 +260,7 @@ def main() -> int:
         ap.error("give a model name, or --score RUN_DIR")
     if a.retry:
         compare(retry(a.retry, a.step, a.model, a.context, not a.no_vision, a.out,
-                      "off" if a.no_thinking else "model", a.reasoning or "", a.cap, a.url, a.kind))
+                      "off" if a.no_thinking else "model", a.reasoning or "", a.cap, a.url, a.kind, a.temperature, a.timeout))
         return 0
     own = {}
     for x in a.model_context:
@@ -263,7 +273,7 @@ def main() -> int:
         compare(run(paper, a.model, a.context, not a.no_vision, a.out, a.url, a.kind,
                     a.reasoning or ("off" if a.no_thinking else "model"),
                     dict(x.split("=", 1) for x in a.step_reasoning), dict(x.split("=", 1) for x in a.step_model),
-                    dict(x.split("=", 1) for x in a.step_output_cap), own))
+                    dict(x.split("=", 1) for x in a.step_output_cap), own, a.temperature))
     return 0
 
 
