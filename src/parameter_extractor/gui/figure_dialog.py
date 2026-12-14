@@ -9,8 +9,12 @@ skipped ones never reach the dataset.
 
 Suggestions (pipeline.plan_figure, one API call) are requested only for
 figures the user chooses to digitize -- as soon as they're chosen, on a
-background thread, so they're usually ready by the time that figure's editor
-opens. Until they arrive the user can start calibrating.
+background thread, so they're often ready by the time that figure's editor
+opens. Pass 2 opens first the chosen figures whose suggestions have arrived;
+when none has, it waits on a page of its own (the run's steps above it) and
+opens the editor when they come -- or at once with "Start without
+suggestions" (the user, 2026-12-13: on slow local models the editor sat open for
+minutes, and work done before the suggestions was mostly replaced).
 """
 from __future__ import annotations
 import re
@@ -150,6 +154,40 @@ class FigureReviewDialog(QDialog):
         self.digitize_layout.addLayout(brow)     # the editor is inserted above this per figure
         self.stack.addWidget(self.digitize_page)
 
+        # page 2: waiting for suggestions (pass 2, when no chosen figure's have arrived)
+        self.wait_page = QWidget()
+        outer = QHBoxLayout(self.wait_page)
+        column = QWidget()
+        column.setMaximumWidth(720)
+        outer.addStretch(1)
+        outer.addWidget(column, 10)
+        outer.addStretch(1)
+        wv = QVBoxLayout(column)
+        wv.addStretch(1)
+        self.wait_title = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.wait_title.setStyleSheet("font-size: 15px; font-weight: 600;")
+        self.wait_text = QLabel(alignment=Qt.AlignmentFlag.AlignCenter, wordWrap=True)
+        self.wait_list = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.wait_list.setStyleSheet("color: palette(placeholder-text);")
+        self.wait_thumbs = QHBoxLayout()           # the figures still to digitize, small
+        self.wait_thumbs.setSpacing(14)
+        for w in (self.wait_title, self.wait_text):
+            wv.addWidget(w)
+        wv.addSpacing(10)
+        wv.addLayout(self.wait_thumbs)
+        wv.addWidget(self.wait_list)
+        wrow = QHBoxLayout()
+        self.wait_skip_btn = QPushButton("Skip this figure", clicked=self._skip_digitizing)
+        self.start_now_btn = QPushButton("Start without suggestions", clicked=lambda: self._start_digitizing())
+        wrow.addStretch(1)
+        wrow.addWidget(self.wait_skip_btn)
+        wrow.addWidget(self.start_now_btn)
+        wrow.addStretch(1)
+        wv.addSpacing(8)
+        wv.addLayout(wrow)
+        wv.addStretch(2)
+        self.stack.addWidget(self.wait_page)
+
         layout = QVBoxLayout(self)
         top = QHBoxLayout()
         top.addWidget(self.header, 1)
@@ -239,10 +277,63 @@ class FigureReviewDialog(QDialog):
         if self.digitize_index >= len(self.chosen):
             self.accept()
             return
+        ready = next((i for i in range(self.digitize_index, len(self.chosen)) if self._has_plan(self.chosen[i])),
+                     None)
+        if ready is not None:                     # suggestions in: that figure first, the others keep their order
+            self.chosen.insert(self.digitize_index, self.chosen.pop(ready))
+            self._start_digitizing()
+        else:
+            self._show_waiting()
+
+    def _has_plan(self, f: FigureCandidate) -> bool:
+        """Its suggestions (or why there are none) have arrived -- or none are coming (no bridge)."""
+        return self.bridge is None or f.figure_id in self._plans
+
+    @property
+    def waiting(self) -> bool:
+        return self.digitize_index >= 0 and self.editor is None and self.stack.currentWidget() is self.wait_page
+
+    def _show_waiting(self) -> None:
         f = self.figure
-        self.header.setText(f"Digitizing {f.figure_id} ({_where(f)}) -- {self.digitize_index + 1} of "
-                            f"{len(self.chosen)} chosen")
-        self._start_digitizing()
+        self._request_plan(f)                     # asked when chosen; again only if it never was
+        self.header.setText(f"Waiting for suggestions -- {len(self.chosen) - self.digitize_index} of "
+                            f"{len(self.chosen)} chosen figure(s) to go")
+        self.wait_title.setText("Waiting for the figure suggestions")
+        self.wait_text.setText(
+            "The model suggests each figure's axes, series and conditions; the editor opens by itself when the "
+            "first of them arrives (whichever figure that is). The steps above show when they're expected: they "
+            "follow the row plan, and on a model server the step it is answering.\n\nOr start on "
+            f"{f.figure_id} now and fill those in yourself -- suggestions that arrive later are offered with "
+            "'Apply suggestions', keeping your calibration and points.")
+        rest = self.chosen[self.digitize_index:]
+        self.wait_list.setText("Still to digitize: " + ", ".join(
+            c.figure_id + (" (ready)" if self._has_plan(c) else "") for c in rest))
+        while self.wait_thumbs.count():
+            item = self.wait_thumbs.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        self.wait_thumbs.addStretch(1)
+        for c in rest[:5]:
+            pic = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+            pix = QPixmap(c.crop_image)
+            if not pix.isNull():
+                dpr = self.devicePixelRatioF()            # sharp on a Retina screen
+                small = pix.scaled(int(150 * dpr), int(110 * dpr), Qt.AspectRatioMode.KeepAspectRatio,
+                                   Qt.TransformationMode.SmoothTransformation)
+                small.setDevicePixelRatio(dpr)
+                pic.setPixmap(small)
+            name = QLabel(c.figure_id, alignment=Qt.AlignmentFlag.AlignCenter)
+            name.setStyleSheet("color: palette(placeholder-text);")
+            box = QWidget()
+            bl = QVBoxLayout(box)
+            bl.setContentsMargins(0, 0, 0, 0)
+            bl.addWidget(pic)
+            bl.addWidget(name)
+            self.wait_thumbs.addWidget(box)
+        self.wait_thumbs.addStretch(1)
+        self.start_now_btn.setText(f"Start {f.figure_id} without suggestions")
+        self.stack.setCurrentWidget(self.wait_page)
+        self.start_now_btn.setFocus()
 
     def _skip_digitizing(self) -> None:
         self.skipped.append(self.figure.figure_id)
@@ -270,6 +361,13 @@ class FigureReviewDialog(QDialog):
             self._plans[fid] = (kind, value)
             self._plan_requests.pop(fid, None)
             self._suggestions_changed()
+            if self.waiting:                      # the first to arrive opens
+                i = next((i for i in range(self.digitize_index, len(self.chosen))
+                          if self.chosen[i].figure_id == fid), None)
+                if i is not None:
+                    self.chosen.insert(self.digitize_index, self.chosen.pop(i))
+                    self._start_digitizing()
+                return
             if self.editor is not None and self.editor.fig.figure_id == fid:
                 if kind == "plan" and self.auto_digitize and self.editor._untouched() \
                         and fid not in self._auto_reasons and self._try_auto(self.figure, value):
@@ -305,6 +403,8 @@ class FigureReviewDialog(QDialog):
 
     def _start_digitizing(self) -> None:
         f = self.figure
+        self.header.setText(f"Digitizing {f.figure_id} ({_where(f)}) -- {self.digitize_index + 1} of "
+                            f"{len(self.chosen)} chosen")
         plan = self._plans.get(f.figure_id)
         if self.auto_digitize and plan and plan[0] == "plan" and f.figure_id not in self._auto_reasons \
                 and self._try_auto(f, plan[1]):
@@ -321,8 +421,9 @@ class FigureReviewDialog(QDialog):
             self._request_plan(f)
             self.editor.suggestion_label.setText(
                 "Getting suggestions for the axes and series from the figure and caption... You can "
-                "start calibrating. (If the text extraction is still in its first steps, this waits "
-                "for the experiment structure, up to about a minute.)")
+                "start calibrating; when they arrive, 'Apply suggestions' fills in the axes columns and series "
+                "and keeps your calibration and points. (They follow the row plan; the steps above show when "
+                "they're expected.)")
 
     def _drop_editor(self) -> None:
         if self.editor is not None:

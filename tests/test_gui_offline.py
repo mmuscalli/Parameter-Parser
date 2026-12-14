@@ -447,6 +447,47 @@ def test_choose_every_figure_first_then_digitize():
         assert sorted(dlg.skipped) == ["Fig. 1", "Fig. 3", "Fig. 5"] and dlg.digitized == []
 
 
+class HeldPlans:
+    """Stands in for PlanBridge: the suggestions arrive when the test says (a slow model server)."""
+    def __init__(self): self.waiting, self.requests = {}, []
+    def request(self, figure, on_success, on_error):
+        self.requests.append(figure.figure_id); self.waiting[figure.figure_id] = on_success; return len(self.requests)
+    def cancel(self, rid): pass
+    def deliver(self, fid, plan): self.waiting.pop(fid)(plan)
+
+
+def test_digitizing_waits_for_suggestions_and_opens_the_ready_figure_first():
+    """The user, 2026-12-13: no editor before any chosen figure's suggestions are in (a waiting page with "Start
+    without suggestions"); the figure whose suggestions arrive first opens first."""
+    if not PDF.is_file():
+        print(f"SKIP: needs {PDF}"); return
+    plan = FigurePlan(figure_id="x", is_data_plot=True, plot_kind="scatter", duplicates_tabulated_data=False,
+                      panels=[])
+    with tempfile.TemporaryDirectory() as tmp:
+        figures = [f for f in find_figures(str(PDF), Path(tmp)) if f.number in (1, 3, 5)]
+        bridge = HeldPlans()
+        dlg = FigureReviewDialog(figures, ["duration_hr"], plan_bridge=bridge)
+        dlg.show(); _pump()
+        dlg.digitize_btn.click(); dlg.digitize_btn.click(); dlg.digitize_btn.click()     # Figs. 1, 3, 5
+        assert dlg.waiting and dlg.editor is None and dlg.stack.currentWidget() is dlg.wait_page
+        assert "Fig. 1" in dlg.start_now_btn.text() and "Fig. 5" in dlg.wait_list.text()
+        _pump(); _screenshot(dlg, "4b_waiting_for_suggestions")
+        bridge.deliver("Fig. 5", plan)                        # Fig. 5's come first: it opens first
+        assert not dlg.waiting and dlg.editor.fig.figure_id == "Fig. 5" and "1 of 3 chosen" in dlg.header.text()
+        bridge.deliver("Fig. 3", plan)                        # ready while Fig. 5 is open
+        dlg.cancel_digitizing_btn.click()
+        assert dlg.editor.fig.figure_id == "Fig. 3"           # ready, so before Fig. 1
+        dlg.cancel_digitizing_btn.click()
+        assert dlg.waiting and "Fig. 1" in dlg.wait_list.text()
+        dlg.start_now_btn.click()                             # don't wait
+        assert dlg.editor.fig.figure_id == "Fig. 1" and "3 of 3 chosen" in dlg.header.text()
+        bridge.deliver("Fig. 1", plan)                        # arrives later: offered in the editor
+        assert dlg.editor.fig.plan is not None
+        dlg.cancel_digitizing_btn.click()
+        assert dlg.result() == dlg.DialogCode.Accepted
+        assert sorted(dlg.skipped) == ["Fig. 1", "Fig. 3", "Fig. 5"]
+
+
 def test_equations_tab_shows_found_equations():
     pdf = PDF.parents[1] / "Truman2024" / "truman2024.pdf"
     if not pdf.is_file():
