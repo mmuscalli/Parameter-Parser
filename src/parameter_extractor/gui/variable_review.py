@@ -109,7 +109,8 @@ class VariableReviewDialog(QDialog):
             t = self._table_row[r]
             example = next((_value_text(v) for v in g.values if _value_text(v)), "")
             notes = sorted({v.format_note for v in g.values if v.format_note})
-            similar = self._similar(g)
+            similar = (f"already in {g.duplicate_of} (its rows name it)" if getattr(g, "duplicate_of", "")
+                       else self._similar(g))
             identity = next((v for v in g.values if v.pubchem_cid), None)
             sources = g.sources
             name = g.name + (f"   (in {' and '.join(sources)})" if g.merged else "")
@@ -347,9 +348,13 @@ class VariableReviewDialog(QDialog):
 
     def _accept_suggestions(self) -> None:
         """Suggested columns for new variables -- but assumed values stay "Don't add":
-        including a guess is always a deliberate, per-value choice."""
+        including a guess is always a deliberate, per-value choice; and a compound its rows already name as their
+        material (`duplicate_of`) is "Don't add" too (it can still be added by hand)."""
         for r, g in enumerate(self.groups):
             if g.kind == "assumed_value":
+                continue
+            if getattr(g, "duplicate_of", ""):   # the rows' material again (new_variables.mark_duplicates)
+                self.set_action(r, "ignore")
                 continue
             known = self.registry.is_known_column(g.proposed_column)
             self.set_action(r, "existing_column" if known else "new_column", g.proposed_column)

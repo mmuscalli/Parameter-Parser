@@ -41,6 +41,7 @@ class VariableGroup:
     proposed_column: str
     values: List[NewVariable]
     category: str = ""             # variable_categories.py id: the review groups lines by it
+    duplicate_of: str = ""         # a column that already records it (mark_duplicates): suggested "Don't add"
 
     def __post_init__(self):
         self.category = self.category or _kind_category(self.kind)
@@ -265,6 +266,44 @@ def split_known(new_vars: List[NewVariable], registry: VariableRegistry):
         else:
             pending.append(v)
     return known, pending
+
+
+# a compound of this phase, named as the row's material in this column, is that column's value again
+MATERIAL_NAME_COLUMNS = {"s": "solid_material_name"}
+_PHASE_IN_COLUMN = re.compile(r"_(aq|gas|s|l)_[^_]+$")
+
+
+def _same_name(a: str, b: str) -> bool:
+    def norm(x: str) -> str:
+        return re.sub(r"[\s_]+", " ", re.sub(r"\([^)]*\)", "", str(x))).strip().lower()
+    a, b = norm(a), norm(b)
+    return bool(a) and a == b             # equal but for brackets, spaces and case: 'Fe' isn't 'Fe-montmorillonite'
+
+
+def mark_duplicates(groups: List["VariableGroup"], rows) -> None:
+    """A new compound that is the material its rows already name -- a mineral the chemistry step also listed as a
+    solid species, '5 mg Kaolinite' on the row whose solid_material_name is Kaolinite (Riggi2023, 2026-12-14: 26
+    such columns, one value each) -- gets `duplicate_of`: the review suggests "Don't add" and says why. Only when
+    every value's rows name it."""
+    from parameter_extractor.ingestion.flatten_to_template import row_to_template_dict
+    by_id = {r.full_id: r for r in rows}
+    cache: Dict[str, dict] = {}
+    for g in groups:
+        if g.kind != "species":
+            continue
+        m = _PHASE_IN_COLUMN.search(g.proposed_column or "")
+        column = MATERIAL_NAME_COLUMNS.get(m.group(1)) if m else None
+        ids = [i for v in g.values for i in (v.row_ids or [])]
+        if not column or not ids or any(i not in by_id for i in ids):
+            continue
+        named = []
+        for i in ids:
+            rec = cache.get(i)
+            if rec is None:
+                rec = cache[i] = row_to_template_dict(by_id[i])
+            named.append(rec.get(column))
+        if all(n and _same_name(g.name, n) for n in named):
+            g.duplicate_of = column
 
 
 def group_new_variables(new_vars: List[NewVariable]) -> List[VariableGroup]:

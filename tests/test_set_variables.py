@@ -48,6 +48,36 @@ def test_several_variables_time_first_and_compounds_some_rows_lack():
     assert rows[1].extra["set_independent_value"] == "48; 90; not given; 50"
 
 
+def test_a_material_named_again_as_compounds_is_one_variable():
+    """Riggi2023 (2026-12-14): one row per mineral, each mineral also a solid compound column (5 mg on its own row):
+    the set varies solid_material_name, not 27 columns. A compound some rows lack that a NAMED material doesn't
+    explain is still listed."""
+    minerals = ["Kaolinite", "Pyrite", "Quartz"]
+    rows = _rows(1, [{"solid_material_name": m, f"initial_{m}_s_mg": 5.0, "initial_ImpA_aq_mM": 15.0,
+                      **({"initial_MgCl2_aq_mM": 10.0} if m == "Quartz" else {})} for m in minerals])
+    add_set_variables(rows)
+    assert rows[0].extra["set_independent_variable"] == "solid_material_name; initial_MgCl2_aq_mM"
+    assert [r.extra["set_independent_value"] for r in rows] == \
+        ["Kaolinite; not given", "Pyrite; not given", "Quartz; 10"]
+
+
+def test_a_new_compound_that_is_the_rows_material():
+    """The review suggests "Don't add" for a solid compound its rows already name as their material."""
+    from parameter_extractor.ingestion.new_variables import mark_duplicates, VariableGroup
+    from parameter_extractor.schemas.variables import NewVariable
+    rows = _rows(1, [{"solid_material_name": "Montmorillonite (Volclay SPV-200)"}, {"solid_material_name": "Fe"}])
+
+    def group(name, column, row):
+        return VariableGroup(kind="species", name=name, alias_name=name, proposed_column=column,
+                             values=[NewVariable(kind="species", name=name, value=5.0, origin="chemistry",
+                                                 row_ids=[row.full_id])])
+    same = group("Montmorillonite (Volclay SPV-200)", "initial_Montmorillonite_(Volclay_SPV-200)_s_mg", rows[0])
+    other = group("Fe-montmorillonite", "initial_Fe-montmorillonite_s_mg", rows[1])
+    dissolved = group("Fe", "initial_Fe_aq_mM", rows[1])              # dissolved: not the solid material
+    mark_duplicates([same, other, dissolved], rows)
+    assert same.duplicate_of == "solid_material_name" and not other.duplicate_of and not dissolved.duplicate_of
+
+
 def test_a_compound_missing_on_a_minority_is_flagged_not_filled():
     rows = _rows(1, [{"initial_Gly_aq_mM": 100.0, "initial_NaCl_aq_mM": 500.0, "duration_hr": t} for t in (1, 2, 3)]
                  + [{"initial_Gly_aq_mM": 100.0, "duration_hr": 4.0}])

@@ -4,13 +4,14 @@ tell whether it got stuck or is still progressing").
 - `ProgressBar`: the app's progress bar, a slim rounded track filled in the accent colour. While a job is under way a
   soft sheen moves along it, or with no known total a segment slides back and forth. It has QProgressBar's methods
   (setRange, setValue, ...), so every window uses it in place of one.
-- `StepStrip`: a paper's steps as small nodes in the data pack Map's colours (structure_canvas.step_nodes), grouped
-  in the order they run. Read → row plan and paper details → the extraction steps (in parallel) → the dataset, with
-  arrows between the groups. The step under way is lit and pulses. A done step gets a tick, and a step a server left
-  out gets a cross.
+- `StepStrip`: a paper's steps as small nodes in the data pack Map's colours (structure_canvas.step_nodes). Before and
+  after a run, grouped as planned: read → row plan and paper details → the extraction steps (in parallel) → the
+  dataset. While it runs they flow right to left (2026-12-14): done (folded into one chip) → under way (a lit panel)
+  → waiting at the server, in the order it answers → not started. The step under way is lit and pulses. A done step
+  gets a tick, and a step a server left out gets a cross.
 - `RunMirror`: the same steps, smaller, in another window (the figure review: The user, 2026-12-13, the digitizer covers
-  the main window), with a "Figure suggestions" chip placed where they are expected: a model server answers its
-  requests in turn, so suggestions asked while steps wait for it come after those steps.
+  the main window), with a "Figure suggestions" chip: waiting, first in line at a model server; arrived, at the end
+  (another figure may ask again).
 - `Activity`: what each request is doing, from the requests themselves (RunContext.activity, about once a second
   per step): waiting for the model server, reading the paper, thinking, writing (~N tokens). With a clock, so a
   long step shows it is still moving.
@@ -254,8 +255,21 @@ class _Placed:
     rect: QRectF
 
 
+DONE_STACK = "__done__"      # the chip the finished steps fold into while a run is under way
+# the zones of a run under way, left to right: finished (folded), under way, waiting at the server, not started
+ZONES = ("done", "now", "next", "later")
+
+
 class StepStrip(_Animated):
-    """The paper's steps as small nodes, wrapped to the width. `set_groups([[Node, ...], ...])`; `update_step(...)`."""
+    """The paper's steps as small nodes, wrapped to the width. `set_groups([[Node, ...], ...])`: the steps in the
+    order they're planned.
+
+    While a run is under way the chips flow one way, right to left (the user, 2026-12-14: with steps side by side and
+    some asked more than once it was hard to see what ran and what came next): the finished steps fold into one
+    "done" chip at the left (its tool tip lists them, with their times), then everything under way on a lit panel,
+    then what waits at the model server in the order it answers (the figure suggestions first:
+    local_models.URGENT_STAGES), then what hasn't started, in plan order. A step that moves glides there. Before the
+    run starts and after it ends (`finished`), the steps are shown as planned, in their groups."""
 
     CHIP_H = 24
     GAP = 6
@@ -265,6 +279,9 @@ class StepStrip(_Animated):
     def __init__(self, parent=None, compact: bool = False):
         super().__init__(parent)
         self.groups: List[List[Node]] = []
+        self.finished = False                # the run has ended: every step in its planned place
+        self._stack = Node(DONE_STACK, "", QColor(themes.MARKS["muted"]), state=DONE, marker="stack")
+        self._shown: Dict[int, QRectF] = {}  # where each chip is drawn now (it glides to its place)
         self._placed: List[_Placed] = []
         self._arrows: List[QPointF] = []
         self._panels: List[QRectF] = []
@@ -290,14 +307,50 @@ class StepStrip(_Animated):
         if need != self.height() or self.minimumHeight() != need:
             self.setFixedHeight(need)
 
+    def set_finished(self, finished: bool) -> None:
+        if finished != self.finished:
+            self.finished = finished
+            self._fit()
+            self._kick()
+
     def nodes(self) -> List[Node]:
         return [n for g in self.groups for n in g]
+
+    def flowing(self) -> bool:
+        """The run is under way: the chips flow (else they stand as planned)."""
+        return not self.finished and any(n.state != PENDING for n in self.nodes() if n.marker != "diamond")
+
+    def zones(self) -> List[Tuple[str, List[Node]]]:
+        """What is drawn, left to right: [(zone, nodes)] -- ZONES while the run is under way, else ('plan', group)
+        for each planned group."""
+        if not self.flowing():
+            return [("plan", g) for g in self.groups]
+        planned = self.nodes()
+        done = [n for n in planned if n.state in (DONE, LEFT_OUT) and n.marker != "diamond"]
+        now = sorted((n for n in planned if n.state in WORKING and n.state != "queued"), key=lambda n: n.since)
+        waiting = sorted((n for n in planned if n.state == "queued"), key=lambda n: (n.marker != "diamond", n.since))
+        # not started, in plan order; the figure suggestions, all arrived, wait at the end for the next figure's
+        later = [n for n in planned if n.state == PENDING or (n.marker == "diamond" and n.state in (DONE, LEFT_OUT))]
+        if done:
+            left = sum(n.state == LEFT_OUT for n in done)
+            self._stack.label = f"{len(done)} done" + (f", {left} left out" if left else "")
+            self._stack.color = QColor(themes.MARKS["muted"])
+        out = [("done", [self._stack])] if done else []
+        return out + [(zone, nodes) for zone, nodes in (("now", now), ("next", waiting), ("later", later)) if nodes]
+
+    def done_nodes(self) -> List[Node]:
+        return [n for n in self.nodes() if n.state in (DONE, LEFT_OUT) and n.marker != "diamond"]
 
     def node(self, name: str) -> Optional[Node]:
         return next((n for n in self.nodes() if n.name == name), None)
 
     def _animating(self) -> bool:
-        return any(n.state in WORKING for n in self.nodes())
+        return any(n.state in WORKING for n in self.nodes()) or self._gliding()
+
+    def _gliding(self) -> bool:
+        targets = {id(pl.node): pl.rect for pl in self._placed}
+        return any(abs(r.x() - targets[k].x()) + abs(r.y() - targets[k].y()) > 0.5
+                   for k, r in self._shown.items() if k in targets)
 
     def changed(self) -> None:
         self._kick()
@@ -305,6 +358,9 @@ class StepStrip(_Animated):
     # ---- layout ----
     def _chip_width(self, node: Node) -> float:
         fm = QFontMetricsF(self._bold)
+        if node.marker == "stack":           # a fixed width: growing as steps finish would push the others right
+            n = len(self.nodes())
+            return fm.horizontalAdvance(f"{n} done, {n} left out") + self.CHIP_H + 10
         return min(fm.horizontalAdvance(node.label), self.MAX_LABEL) + self.CHIP_H + 10
 
     def _layout(self, width: float) -> tuple:
@@ -313,7 +369,8 @@ class StepStrip(_Animated):
         the steps after a wrap at a trial width showed nothing)."""
         placed, arrows, panels = [], [], []
         x, y, row_h = 0.0, 2.0, self.CHIP_H
-        for gi, group in enumerate(self.groups):
+        zones = self.zones()
+        for gi, (zone, group) in enumerate(zones):
             if gi:
                 if x + self.ARROW_W + self._chip_width(group[0]) > width and x > 0:
                     x, y = 0.0, y + row_h + self.GAP + 4
@@ -323,17 +380,18 @@ class StepStrip(_Animated):
             for node in group:
                 w = self._chip_width(node)
                 if x + w > width and x > 0:
-                    if len(group) > 1:
-                        panels.append(QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP,
-                                             self.CHIP_H + 6))
+                    if len(group) > 1 or zone == "now":
+                        panels.append((QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP,
+                                              self.CHIP_H + 6), zone))
                     x, y = 0.0, y + row_h + self.GAP + 4
                     start = (x, y)
                 placed.append(_Placed(node, QRectF(x, y, w, self.CHIP_H)))
                 x += w + self.GAP
-            if len(group) > 1:            # steps that run together: a faint panel behind them
-                panels.append(QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP, self.CHIP_H + 6))
+            if len(group) > 1 or zone == "now":   # steps that run together / under way: a panel behind them
+                panels.append((QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP, self.CHIP_H + 6),
+                               zone))
             x -= self.GAP
-        return placed, arrows, panels, (y + self.CHIP_H + 4 if self.groups else 0)
+        return placed, arrows, panels, (y + self.CHIP_H + 4 if zones else 0)
 
     def _place(self) -> None:
         """The chips' places at the strip's own width (drawing, hovering)."""
@@ -343,7 +401,14 @@ class StepStrip(_Animated):
         return True
 
     def heightForWidth(self, width: int) -> int:
-        return int(self._layout(max(width, 100))[3])
+        """The taller of the planned and the flowing layout: the strip keeps one height through a run."""
+        flowing = int(self._layout(max(width, 100))[3])
+        finished, self.finished = self.finished, True
+        try:
+            planned = int(self._layout(max(width, 100))[3])
+        finally:
+            self.finished = finished
+        return max(flowing, planned)
 
     def sizeHint(self) -> QSize:
         return QSize(600, self.heightForWidth(self.width() or 600))
@@ -356,17 +421,39 @@ class StepStrip(_Animated):
         self._fit()
 
     # ---- drawing ----
+    def _glide(self) -> Dict[int, QRectF]:
+        """Each chip's drawn place, a step closer to its own (a chip that appears starts there)."""
+        shown = {}
+        for pl in self._placed:
+            k, target = id(pl.node), pl.rect
+            cur = self._shown.get(k)
+            if cur is None or abs(cur.x() - target.x()) + abs(cur.y() - target.y()) < 0.5:
+                shown[k] = QRectF(target)
+            else:
+                shown[k] = QRectF(cur.x() + (target.x() - cur.x()) * 0.3, cur.y() + (target.y() - cur.y()) * 0.3,
+                                  target.width(), target.height())
+        self._shown = shown
+        return shown
+
     def paintEvent(self, _event) -> None:
         self._place()
+        shown = self._glide()
+        if self._gliding() and not self._timer.isActive():
+            self._kick()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         pal = self.palette()
         window, text = pal.color(QPalette.ColorRole.Window), pal.color(QPalette.ColorRole.Text)
         muted = themes.MARKS["muted"]
         dark = window.lightness() < 128
-        for panel in self._panels:
+        accent = _accent(self)
+        for panel, zone in self._panels:
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(_mix(window, text, 0.05))
+            if zone == "now":             # under way: a panel in the accent colour, so it's found at a glance
+                p.setBrush(_mix(window, accent, 0.16 if dark else 0.10))
+                p.setPen(QPen(_mix(window, accent, 0.45), 1.0))
+            else:
+                p.setBrush(_mix(window, text, 0.05))
             p.drawRoundedRect(panel, 8, 8)
         p.setPen(QPen(muted, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         for a in self._arrows:            # a chevron arrow to the next group
@@ -375,10 +462,13 @@ class StepStrip(_Animated):
             p.drawLine(QPointF(a.x() + 1, a.y() + 4), QPointF(a.x() + 5, a.y()))
         pulse = 0.5 - 0.5 * math.cos(2 * math.pi * self._phase(1.4))
         for placed in self._placed:
-            self._chip(p, placed.node, placed.rect, window, text, muted, dark, pulse)
+            self._chip(p, placed.node, shown.get(id(placed.node), placed.rect), window, text, muted, dark, pulse)
 
     def _chip(self, p: QPainter, node: Node, r: QRectF, window: QColor, text: QColor, muted: QColor, dark: bool,
               pulse: float) -> None:
+        if node.marker == "stack":
+            self._stack_chip(p, r, window, text, muted, dark)
+            return
         col = QColor(node.color)
         state = node.state
         working = state in WORKING and state != "queued"
@@ -457,13 +547,47 @@ class StepStrip(_Animated):
         p.drawText(QRectF(r.left() + left, r.top(), r.width() - left - 4, r.height()),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)
 
+    def _stack_chip(self, p: QPainter, r: QRectF, window: QColor, text: QColor, muted: QColor, dark: bool) -> None:
+        """The finished steps: a quiet pill with their colours as a small stack of ticked dots, and the count."""
+        radius = r.height() / 2
+        p.setPen(QPen(_mix(muted, window, 0.35), 1.0))
+        p.setBrush(_mix(window, text, 0.04))
+        p.drawRoundedRect(r, radius, radius)
+        done = self.done_nodes()[-3:]
+        size = 6 if r.height() >= 24 else 5.2
+        cy = r.center().y()
+        x0 = r.left() + radius + 1 - 3 * (len(done) - 1)
+        for i, n in enumerate(done):
+            c = QPointF(x0 + 3 * i + 3 * (len(done) - 1), cy)
+            p.setPen(QPen(window, 1.2))
+            p.setBrush(QColor(n.color) if n.state != LEFT_OUT else themes.MARKS["error"])
+            p.drawEllipse(c, size, size)
+        if done:
+            c = QPointF(r.left() + radius + 1 + 3 * (len(done) - 1), cy)
+            dot = QColor(done[-1].color)
+            mark = QColor(30, 30, 30) if dot.lightness() > 170 else QColor(255, 255, 255)
+            p.setPen(QPen(mark, 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            p.drawPolyline([QPointF(c.x() - 3, c.y()), QPointF(c.x() - 0.8, c.y() + 2.4),
+                            QPointF(c.x() + 3.2, c.y() - 2.4)])
+        p.setFont(self._font)
+        p.setPen(muted)
+        left = 2 * radius + 3 * max(0, len(done) - 1) + 2
+        p.drawText(QRectF(r.left() + left, r.top(), r.width() - left - 4, r.height()),
+                   Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self._stack.label)
+
+    def describe_done(self) -> str:
+        """The done chip's tool tip: every finished step, in the order they finished, with its time."""
+        done = sorted(self.done_nodes(), key=lambda n: n.ended or n.since)
+        return "Done:\n" + "\n".join(describe(n) for n in done) if done else ""
+
     # ---- hovering: what the step is doing ----
     def mouseMoveEvent(self, event) -> None:
         pos = event.position()
         self._place()
         for placed in self._placed:
             if placed.rect.contains(pos):
-                QToolTip.showText(event.globalPosition().toPoint(), self.describer(placed.node), self)
+                tip = self.describe_done() if placed.node.marker == "stack" else self.describer(placed.node)
+                QToolTip.showText(event.globalPosition().toPoint(), tip, self)
                 return
         QToolTip.hideText()
 
@@ -478,7 +602,8 @@ def describe(node: Node) -> str:
         took = f" in {clock(node.ended - node.since)}" if node.since and node.ended else ""
         return f"{node.label}: done{took}"
     if node.state == LEFT_OUT:
-        return f"{node.label}: left out" + (f" -- {node.note}" if node.note else "")
+        note = node.note.split(" -- ", 1)[-1] if node.note.startswith(node.label) else node.note
+        return f"{node.label}: left out" + (f" -- {note}" if note else "")
     words = ACTIVITY_WORDS.get(node.state, "under way")
     count = f", ~{node.tokens:,} tokens" if node.tokens and node.state in ("thinking", "writing") else ""
     return f"{node.label}: {words}{count} · {clock(now - node.since) if node.since else ''}".rstrip(" ·")
@@ -526,6 +651,7 @@ class RunProgress(QWidget):
         first = [n for n in ("structure_planner", "metadata")]
         later = [n for n, _l, _c in mapped if n not in first]
         self._neutral = neutral
+        self.strip.set_finished(False)
         self.strip.set_groups([[self._node("parse")], [self._node(n) for n in first],
                                [self._node(n) for n in later], [self._node("assemble")]])
         self.extra = {}
@@ -572,6 +698,7 @@ class RunProgress(QWidget):
         self.step_text = ""
         self._tick.stop()
         self.bar.setActive(False)
+        self.strip.set_finished(True)            # every step back in its planned place, ticked (hover: its time)
         self.strip.changed()
         self.line.setText(f"Took {clock(took or now - self.started)} from start to finish (the Summary lists each "
                           f"step's time)." if ok and (took or self.started) else "")
@@ -683,20 +810,11 @@ class RunProgress(QWidget):
         return [n for n in self.strip.nodes() if n.state in WORKING and n.state != "queued"]
 
     def timeline(self) -> List[List[Node]]:
-        """The strip's groups with the figure suggestions placed where they are expected: among the extraction steps
-        (they run alongside them), after the steps a model server answers first; before the row plan's answer,
-        at the start of the steps; not asked yet, at their end."""
+        """The strip's groups with the figure suggestions among the extraction steps (they run alongside them); the
+        strip itself puts each chip in its zone -- waiting suggestions first in line at a model server."""
         groups = [list(g) for g in self.strip.groups]
-        s = self.suggest
-        if s is None or len(groups) < 4:
-            return groups
-        mid = groups[2]
-        if s.state == PENDING:
-            groups[2] = mid + [s]
-            return groups
-        ahead = set(id(n) for n in self.ahead_of_suggestions())
-        first = [n for n in mid if n.state in (DONE, LEFT_OUT) or id(n) in ahead]
-        groups[2] = first + [s] + [n for n in mid if n not in first]
+        if self.suggest is not None and len(groups) >= 4:
+            groups[2] = groups[2] + [self.suggest]
         return groups
 
     def describe_node(self, node: Node) -> str:
@@ -787,6 +905,7 @@ class RunMirror(QWidget):
         lay.addWidget(self.line)
 
     def sync(self) -> None:
+        self.strip.finished = self.run.strip.finished
         self.strip.set_groups(self.run.timeline())
         self.line.setText(self.run.text())
 

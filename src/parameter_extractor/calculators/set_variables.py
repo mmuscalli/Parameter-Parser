@@ -60,6 +60,30 @@ def _sets(rows: List[ExtractedRow]) -> Dict[str, List[ExtractedRow]]:
     return out
 
 
+_COMPOUND_NAME = re.compile(r"^(?:initial|stock)_(.+)_(?:aq|gas|s)_[A-Za-z%]+$")
+
+
+def _without_echoes(columns: List[str], records: List[dict]) -> List[str]:
+    """Leaves out a compound column that is the rows' material named again: the rows that have it are exactly those
+    whose material column (solid_material_name, headspace_gas_name -- varying too) names that compound. Riggi2023,
+    2026-12-14: a set of 26 minerals listed solid_material_name and 26 'initial_<mineral>_s_mg' columns, each 5 mg on
+    its own row, 27 columns long. Any other compound some rows lack is still a variable of the set (MgCl2 added to
+    one mineral's run; H2S in some runs, CH3SH in the others)."""
+    from parameter_extractor.ingestion.new_variables import _same_name
+    names = [c for c in columns if c.endswith("_name")]
+
+    def echoes(c: str) -> bool:
+        m = _COMPOUND_NAME.match(c)
+        if not m:
+            return False
+        compound = m.group(1)
+        for n in names:
+            if all(_empty(rec.get(c)) != _same_name(compound, rec.get(n) or "") for rec in records):
+                return True
+        return False
+    return [c for c in columns if not echoes(c)]
+
+
 def add_set_variables(rows: List[ExtractedRow]) -> None:
     """Writes set_independent_variable / set_independent_value on every row, in place."""
     for members in _sets(rows).values():
@@ -75,6 +99,7 @@ def add_set_variables(rows: List[ExtractedRow]) -> None:
                 # others; with and without Na2HPO4)
                 if len(values) > 1 or (_COMPOUND.match(c) and 0 < given < len(records)):
                     columns.append(c)
+            columns = _without_echoes(columns, records)
             # time first, then the other conditions, then compounds
             columns.sort(key=lambda c: (c not in _TIME_FIRST, bool(_COMPOUND.match(c)), seen.index(c)))
         src = CellSource(origin="set structure", source="the starting conditions that differ between the rows of "

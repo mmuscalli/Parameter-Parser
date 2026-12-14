@@ -125,15 +125,60 @@ def test_the_step_strip_follows_a_run():
             view.strip.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, c, view.strip.mapToGlobal(c.toPoint()).toPointF(),
                                                   Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
                                                   Qt.KeyboardModifier.NoModifier))
-            assert shown and shown[0].startswith(placed.node.label), (placed.node.name, shown)
+            want = "Done:" if placed.node.name == "__done__" else placed.node.label     # the finished steps' chip
+            assert shown and shown[0].startswith(want), (placed.node.name, shown)
     finally:
         run_progress.QToolTip.showText = real
     view.finish(True)
     assert view.strip.node("assemble").state == DONE and view.strip.node("kinetics").state == LEFT_OUT
+    assert [z for z, _ in view.strip.zones()] == ["plan"] * 4       # ended: every step in its planned place
     assert "Took" in view.line.text() and not view.strip._animating()
     view.finish(True, took=545)                       # the run's saved start to finish: the Summary's Total too
     assert view.line.text().startswith("Took 9:05 from start to finish"), view.line.text()
     view.close()
+
+
+
+def test_the_strip_flows_one_way():
+    """The user, 2026-12-14: while a run is under way the chips flow right to left -- done (folded into one chip),
+    under way, waiting at the server (in the order it answers), not started -- so a chip only ever moves left, and
+    everything under way sits together on the lit panel."""
+    from parameter_extractor.gui.run_progress import ProgressBar, RunProgress
+    view = RunProgress(ProgressBar())
+    view.resize(1000, 200)
+    view.start(packs.activate("prebiotic_chemistry"))
+    view.show()
+    zones = lambda: [(z, [n.name for n in nodes]) for z, nodes in view.strip.zones()]   # noqa: E731
+    assert [z for z, _ in zones()] == ["plan"] * 4                       # nothing started: as planned
+    view.event_in(E(1, 6, "parse", "Reading"))
+    assert zones()[0] == ("now", ["parse"]) and zones()[1][0] == "later"
+    view.event_in(E(2, 6, "structure_planner", "Planning"))
+    assert zones()[:2] == [("done", ["__done__"]), ("now", ["structure_planner", "metadata"])]
+    view.event_in(E(3, 6, "metadata", "done"))
+    steps = ("experimental_conditions", "chemistry", "analysis")
+    view.event_in(E(3, 6, "parallel", "", kind="stages", stages=steps))
+    for name in steps:                                               # a one-at-a-time server: all queued...
+        view.event_in(E(3, 6, name, "", kind="activity", state="queued"))
+        time.sleep(0.01)
+    view.event_in(E(3, 6, "chemistry", "", kind="activity", state="reading"))   # ...one answered
+    z = dict(zones())
+    assert z["now"] == ["chemistry"] and z["next"] == ["experimental_conditions", "analysis"], z
+    assert view.strip.zones()[0][1][0].label == "3 done"
+    positions = []
+
+    def xs():
+        view.strip._place()
+        return {pl.node.name: pl.rect.x() for pl in view.strip._placed}
+    positions.append(xs())
+    view.event_in(E(4, 6, "chemistry", "Solution chemistry done"))
+    view.event_in(E(4, 6, "experimental_conditions", "", kind="activity", state="reading"))
+    positions.append(xs())
+    moved = {n: positions[1][n] - positions[0][n] for n in positions[1] if n in positions[0]}
+    assert all(dx <= 0.5 for dx in moved.values()), moved                # nothing moved right
+    assert dict(zones())["now"] == ["experimental_conditions"]
+    assert "Solution chemistry: done" in view.strip.describe_done()
+    _pump(0.2)
+    view.strip.grab()
 
 
 def test_the_figure_review_shows_the_steps_and_when_suggestions_come():
@@ -159,8 +204,8 @@ def test_the_figure_review_shows_the_steps_and_when_suggestions_come():
     view.event_in(E(3, 6, "parallel", "", kind="stages", stages=("experimental_conditions", "chemistry")))
     view.event_in(E(3, 6, "experimental_conditions", "", kind="activity", state="queued"))
     view.event_in(E(3, 6, "chemistry", "", kind="activity", state="queued"))
-    middle = [n.name for n in mirror.strip.groups[2]]
-    assert middle[0] == "figure_planner", middle                           # asked first: answered first
+    zone = lambda z: [n.name for n in dict(mirror.strip.zones()).get(z, [])]   # noqa: E731
+    assert zone("next")[0] == "figure_planner", zone("next")               # asked first: answered first
     view.event_in(E(3, 6, "figure_planner", "", kind="activity", state="writing", tokens=80))
     view.event_in(E(3, 6, "figure_planner", "", kind="activity", state="done"))
     view.suggestions(1, 1)
@@ -169,9 +214,8 @@ def test_the_figure_review_shows_the_steps_and_when_suggestions_come():
     view.event_in(E(3, 6, "experimental_conditions", "", kind="activity", state="reading"))
     time.sleep(0.01)
     view.suggestions(2, 1)
-    middle = [n.name for n in mirror.strip.groups[2]]
-    assert middle.index("experimental_conditions") < middle.index("figure_planner") < middle.index("chemistry"), \
-        middle
+    assert "experimental_conditions" in zone("now"), mirror.strip.zones()   # answered now
+    assert zone("next")[:2] == ["figure_planner", "chemistry"], zone("next")  # then the suggestions, then the rest
     tip = view.describe_node(view.suggest)
     assert "1 of 2 arrived" in tip and "first" in tip, tip
     assert "Step 3 of 6" in mirror.line.text(), mirror.line.text()
