@@ -23,7 +23,8 @@ def _setup(m) -> List[Step]:
             ("This computer", "The app reads how much of its memory a model can use on the graphics chip: that "
                               "decides which models run at a useful speed."),
             ("Another computer", "A desktop with a graphics card, or a lab server, on your own network: enter its "
-                                 "Ollama address and its graphics memory.")]),
+                                 "Ollama address. Check again finds its graphics memory through Ollama (loading a "
+                                 "model there for a moment); or enter it yourself.")]),
             lambda: [m.where_box]),
         Step("Ollama", rich("Ollama is the free program that runs the models.", [
             ("Not installed yet", "Get it from ollama.com, open it, and press <b>Check again</b>."),

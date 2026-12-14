@@ -65,22 +65,25 @@ def advice(name: str) -> Optional[Advice]:
     return next((a for a in ADVICE if a.name == name), None)
 
 
-def verdict(a: Advice, gpu_gb: Optional[float]) -> str:
-    """'fits' | 'tight' (the model fits, a long context may not: the fit check decides) | 'too large' | 'unknown'."""
+def verdict(a: Advice, gpu_gb: Optional[float], at_least: bool = False) -> str:
+    """'fits' | 'tight' (the model fits, a long context may not: the fit check decides) | 'too large' | 'unknown'.
+    `at_least`: gpu_gb is a lower bound (measured with a model that fit entirely): more may fit -> 'unknown'."""
     if not gpu_gb:
         return "unknown"
     if gpu_gb >= a.min_gpu_gb:
         return "fits"
+    if at_least:
+        return "unknown"
     return "tight" if gpu_gb >= a.size_gb + 1 else "too large"
 
 
-def recommend(gpu_gb: Optional[float]) -> List[tuple]:
+def recommend(gpu_gb: Optional[float], at_least: bool = False) -> List[tuple]:
     """[(Advice, verdict)] best first; the first that fits is the recommendation."""
-    return [(a, verdict(a, gpu_gb)) for a in ADVICE]
+    return [(a, verdict(a, gpu_gb, at_least)) for a in ADVICE]
 
 
-def recommended(gpu_gb: Optional[float]) -> Optional[Advice]:
-    return next((a for a, v in recommend(gpu_gb) if v == "fits"), None)
+def recommended(gpu_gb: Optional[float], at_least: bool = False) -> Optional[Advice]:
+    return next((a for a, v in recommend(gpu_gb, at_least) if v == "fits"), None)
 
 
 # ---- talking to Ollama -------------------------------------------------------------------------------------------------
@@ -118,6 +121,15 @@ def installed(url: str) -> List[str]:
         return [m["name"] for m in local_models.list_models(_settings(url))]
     except Exception:
         return []
+
+
+def installed_sizes(url: str) -> Dict[str, float]:
+    """name -> bytes of the models downloaded there (/api/tags); {} when nothing answers."""
+    try:
+        return {m.get("name") or m.get("model"): float(m.get("size") or 0)
+                for m in local_models._get_json(_settings(url), "/api/tags").get("models", [])}
+    except Exception:
+        return {}
 
 
 def pull(url: str, name: str, on_progress: Callable[[int, int, str], None] = lambda done, total, status: None,
@@ -192,6 +204,87 @@ def check_fit(url: str, name: str, contexts=CONTEXTS, on_progress: Callable[[str
         except Exception:
             pass
     return fit
+
+
+# ---- another computer's graphics memory (the user, 2026-12-13: "Check again" should find it for a newer user) ---------
+# Ollama has no hardware report; /api/ps says how much of each loaded model is in GPU memory. A model that doesn't
+# all fit fills the GPU, so what of it is there is about what the GPU can hold for models (the memory the advice's
+# min_gpu_gb counts, already less Ollama's reserve); one that all fits says "at least this much".
+
+GIB = 2 ** 30
+PROBE_CONTEXTS = (131072, 65536)       # long enough that most models outgrow a GPU; the shorter if the longer fails
+
+
+@dataclass
+class GpuReading:
+    gb: Optional[float]                # None: not found
+    at_least: bool = False             # a lower bound (everything loaded fit)
+    how: str = ""                      # one line for the setup page
+
+    def describe(self) -> str:
+        if not self.gb:
+            return self.how
+        return (f"At least {self.gb:.0f} GB" if self.at_least else f"About {self.gb:.0f} GB") + f" ({self.how})."
+
+
+def _ps(url: str) -> List[dict]:
+    return local_models._get_json(_settings(url), "/api/ps", timeout=10).get("models", []) or []
+
+
+def _from_loaded(models: List[dict]) -> Optional[GpuReading]:
+    """What the loaded models say: one spilling -> the GPU's capacity (all loaded models share it); else a floor."""
+    if not models:
+        return None
+    vram = sum(float(m.get("size_vram") or 0) for m in models) / GIB
+    names = ", ".join(m.get("name") or m.get("model") or "?" for m in models)
+    if any(local_models.spill_of(m) > 0.01 for m in models):
+        return GpuReading(vram, False, f"measured: {names} loaded there, part of it on the CPU")
+    return GpuReading(vram, True, f"{names} loaded there, all of it on the GPU")
+
+
+def read_gpu(url: str, sizes: Dict[str, float], probe: bool = True,
+             on_progress: Callable[[str], None] = lambda text: None,
+             cancel: Optional[threading.Event] = None) -> GpuReading:
+    """The GPU memory a model can use on the Ollama server at `url`. First what is loaded there now (nothing is
+    unloaded: someone may be using it); with nothing loaded and `probe`, the largest installed model (`sizes`: name
+    -> bytes, from /api/tags) is loaded for a moment at a long context and unloaded again."""
+    try:
+        now = _from_loaded(_ps(url))
+    except Exception:
+        return GpuReading(None, how="Ollama there didn't say how much graphics memory it has.")
+    if now is not None:                   # loading another model could evict this one: what it says will do
+        return now
+    if not probe or not sizes:
+        return GpuReading(None, how="Unknown until a model is downloaded there: enter it, or download a model and "
+                                    "press Check again.")
+    name = max(sizes, key=lambda n: sizes[n])
+    reading = None
+    try:
+        for context in PROBE_CONTEXTS:
+            if cancel is not None and cancel.is_set():
+                raise errors.RunCancelledError()
+            on_progress(f"Measuring its graphics memory: loading {name} for a moment…")
+            try:
+                _post(url, "/api/generate", {"model": name, "prompt": "OK", "stream": False, "keep_alive": "1m",
+                                             "options": {"num_ctx": context, "num_predict": 1}}, timeout=300)
+            except errors.PipelineError:
+                continue                  # too large for its memory at this context: the shorter one
+            loaded = [m for m in _ps(url) if (m.get("name") or m.get("model")) == name]
+            if loaded:
+                r = _from_loaded(loaded)
+                reading = GpuReading(r.gb, r.at_least,
+                                     f"measured with {name}" + (", all of it on the GPU" if r.at_least else ""))
+                break
+    except errors.RunCancelledError:
+        raise
+    except Exception:
+        reading = None
+    finally:
+        try:
+            _post(url, "/api/generate", {"model": name, "keep_alive": 0}, timeout=60)
+        except Exception:
+            pass
+    return reading or GpuReading(None, how=f"Couldn't measure it with {name}: enter it.")
 
 
 # ---- the profile ----------------------------------------------------------------------------------------------------------

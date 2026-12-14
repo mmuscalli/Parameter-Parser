@@ -12,6 +12,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from parameter_extractor import packs  # noqa: E402
@@ -106,6 +107,27 @@ def test_the_step_strip_follows_a_run():
     _pump()
     assert view.strip.height() >= view.strip.CHIP_H and view.strip._placed      # laid out and drawn
     view.strip.grab()
+    # hovering: every chip says what it did, also after Qt has asked the height at a narrower trial width (the
+    # chips after a wrap at that width showed nothing, 2026-12-13)
+    from parameter_extractor.gui import run_progress
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    shown = []
+    real = run_progress.QToolTip.showText
+    run_progress.QToolTip.showText = lambda pos, text, w=None: shown.append(text)
+    try:
+        view.strip.heightForWidth(300)
+        view.strip._place()
+        for placed in list(view.strip._placed):
+            view.strip.heightForWidth(250)
+            c = placed.rect.center()
+            shown.clear()
+            view.strip.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, c, view.strip.mapToGlobal(c.toPoint()).toPointF(),
+                                                  Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+                                                  Qt.KeyboardModifier.NoModifier))
+            assert shown and shown[0].startswith(placed.node.label), (placed.node.name, shown)
+    finally:
+        run_progress.QToolTip.showText = real
     view.finish(True)
     assert view.strip.node("assemble").state == DONE and view.strip.node("kinetics").state == LEFT_OUT
     assert "Took" in view.line.text() and not view.strip._animating()

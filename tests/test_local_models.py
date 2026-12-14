@@ -330,8 +330,12 @@ def test_models_window_sets_up_a_local_run():
             w._refresh_profiles()
             index = w.profile_combo.findData("local-1")
             assert index >= 0 and "Local server" in w.profile_combo.itemText(index)
+            w.batch_box.setChecked(True)                          # chosen on Claude...
             w.profile_combo.setCurrentIndex(index)
-            assert not w.batch_box.isEnabled()
+            assert not w.batch_box.isEnabled() and not w.batch_box.isChecked()   # ...greyed out, unticked on a server
+            w._set_inputs_enabled(False)
+            w._set_inputs_enabled(True)                           # after a run: still greyed out
+            assert not w.batch_box.isEnabled() and w.batch_mode_wanted()
             w.papers.add_items([PDF])
             assert w.run_btn.isEnabled()                         # no Anthropic key needed
             cfg = w.current_config()
@@ -355,6 +359,7 @@ def test_models_window_sets_up_a_local_run():
                     ("structure_planner", "chemistry", "analysis", "metadata")] == ["low", "high", "model", "model"]
             w.profile_combo.setCurrentIndex(w.profile_combo.findData("standard"))
             assert w.batch_box.isEnabled() and not w.run_btn.isEnabled()      # the API needs its key again
+            assert w.batch_box.isChecked()                        # the user's choice back
             w.close()
     finally:
         server.close()

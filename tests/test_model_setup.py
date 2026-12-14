@@ -40,7 +40,7 @@ class FakeOllama:
                     body = {"version": "0.99.1"}
                 elif self.path == "/api/tags":
                     time.sleep(server.slow)
-                    body = {"models": [{"name": n} for n in server.installed]}
+                    body = {"models": [{"name": n, "size": 8 * GB + i * GB} for i, n in enumerate(server.installed)]}
                 elif self.path == "/api/ps":
                     body = {"models": server.loaded}
                 else:
@@ -407,6 +407,63 @@ def test_the_main_tour_offers_a_local_model():
     finally:
         server.close()
         QSettings().clear()
+
+
+def test_another_computers_graphics_memory():
+    """The user, 2026-12-13: Check again finds another computer's graphics memory through its Ollama (no hardware
+    report there): a loaded model that spills says the GPU's size; else the largest installed model is loaded for a
+    moment and unloaded. Never evicts a loaded model; never measures over a value the user entered."""
+    server = FakeOllama(fits_up_to=65536)
+    try:
+        sizes = model_setup.installed_sizes(server.url)
+        assert sizes == {"gemma3:12b": 8 * GB}
+        r = model_setup.read_gpu(server.url, sizes)             # 18 GB + 131072 * 20 KB, a quarter on the CPU
+        expected = (18 * GB + 131072 * 20_000) * 0.75 / 2 ** 30
+        assert not r.at_least and abs(r.gb - expected) < 0.01 and r.describe().startswith("About 14 GB"), r
+        assert server.loaded == [] and server.posts[-1][1]["keep_alive"] == 0          # unloaded again
+        server.fits_up_to = 10 ** 9                                  # all of it fits: a lower bound
+        r = model_setup.read_gpu(server.url, sizes)
+        assert r.at_least and r.describe().startswith("At least 19 GB"), r.describe()
+        assert model_setup.verdict(model_setup.advice("qwen3.8:27b"), r.gb, at_least=True) == "unknown"
+        assert model_setup.verdict(model_setup.advice("gpt-oss:20b"), r.gb, at_least=True) == "fits"
+        # someone's model loaded there: read, not evicted
+        server.posts.clear()
+        server.loaded = [{"name": "big:70b", "size": 40 * GB, "size_vram": 23 * 2 ** 30}]
+        r = model_setup.read_gpu(server.url, sizes)
+        assert r.gb == 23 and not r.at_least and "big:70b" in r.how and server.posts == []
+        server.loaded = []
+        assert model_setup.read_gpu(server.url, {}).gb is None                # nothing installed: unknown
+
+        # the setup page
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        from parameter_extractor.gui.models_window import ModelsWindow
+        server.fits_up_to = 65536
+        with tempfile.TemporaryDirectory() as tmp:
+            store = mp.ModelStore(Path(tmp) / "model_profiles.json")
+            hw = hardware.Hardware("mac", "Apple M2", 24, 18.6, "apple")
+            m = ModelsWindow(store=store, keys=_Keys(), tab="setup", hardware=hw)
+            m.show()
+            _wait(app, m)
+            m.other_radio.setChecked(True)
+            m.other_url.setText(server.url)
+            m._check_ollama()
+            for _ in range(3):
+                _wait(app, m)
+            assert m.other_gpu.value() == 14 and m.other_gpu_note.text().startswith("About 14 GB"), \
+                m.other_gpu_note.text()
+            assert m.chosen_advice() == "gemma3:12b"                     # the one that fits 14 GB
+            # entered by the user: kept, never measured over
+            m.other_gpu.setValue(24)
+            assert m.other_gpu_note.text() == "" and m.chosen_advice() == "gemma3:12b"   # the pick stays
+            server.posts.clear()
+            m._check_ollama()
+            for _ in range(3):
+                _wait(app, m)
+            assert m.other_gpu.value() == 24 and not [p for p, _b in server.posts if p == "/api/generate"]
+            m.close()
+    finally:
+        server.close()
 
 
 if __name__ == "__main__":

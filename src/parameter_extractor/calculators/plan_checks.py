@@ -107,6 +107,76 @@ def plan_mismatch_flags(rows, structure, label_columns: Optional[dict]) -> List[
     return flags
 
 
+# ---- sets with nothing of their own (2026-12-13) --------------------------------------------------------------------
+# The user: gpt-oss:20b planned Table 3 of eder1994 -- literature stability constants the paper used to model a species
+# distribution -- as a set of 9 'experiment' rows. No step gave them a value; they only took the paper-wide conditions.
+# A set whose rows got no value of their own from any step (a value that isn't the same on every row of the paper)
+# is flagged, whatever the paper: a table that isn't the paper's experiments, a step that missed the set (Claude on
+# Hirakawa2025's Tables 3-4), or values the pack has no column for (Parnell2007's field samples; 26 Claude papers of
+# eval/accuracy_2026-11 rebuilt: these 2 flagged, both real).
+
+PLAN_ORIGINS = {"structure", "set structure", "metadata", "arXiv record", "CrossRef", "calculated", ""}
+_NOT_VALUES = {"entry_number", "full_id", "set_id", "sample_id", "set_type", "set_independent_variable",
+               "set_independent_value", "is_last_sample", "is_max_peptide_yield", "source_notes", "data_location",
+               "extraction_confidence", "result_basis", "result_type"}
+
+
+def _own_cells(row) -> Dict[str, str]:
+    """column -> value of the row's cells a step, a figure or a fit gave (not the row plan's, the paper details'
+    or a calculation's)."""
+    values = row_to_template_dict(row)
+    out = {}
+    for column, value in values.items():
+        if value in (None, "") or column in _NOT_VALUES:
+            continue
+        src = row.provenance.get(column)
+        if src is None or (src.origin or "") in PLAN_ORIGINS:
+            continue
+        out[column] = str(value)
+    return out
+
+
+def empty_set_flags(rows, structure=None) -> List[Flag]:
+    """One flag listing the sets whose rows got no value of their own from any step (a paper of 2+ sets: a value
+    on every row of the paper alike is the paper's, not the set's; one set: any value counts)."""
+    by_set: Dict[str, list] = {}
+    for r in rows or []:
+        by_set.setdefault(r.set_id, []).append(r)
+    if not by_set:
+        return []
+    own = {r.full_id: _own_cells(r) for r in rows}
+    shared = set()
+    if len(by_set) > 1:                       # the same value on every row: the paper's (its conditions)
+        columns = set().union(*own.values()) if own else set()
+        for column in columns:
+            values = {own[r.full_id].get(column) for r in rows}
+            if len(values) == 1 and None not in values:
+                shared.add(column)
+    plan = getattr(structure, "experiment_sets", None) or []
+    empty = []
+    for set_id, members in by_set.items():
+        if any(set(own[r.full_id]) - shared for r in members):
+            continue
+        n = set_id[-3:]
+        pset = plan[int(n) - 1] if n.isdigit() and 0 < int(n) <= len(plan) else None
+        where = (pset.source_table_or_section or "") if pset else ""
+        label = f" ({pset.set_label}{', ' + where if where else ''})" if pset else ""
+        empty.append(f"set {set_id}{label}: {len(members)} row{'s' if len(members) != 1 else ''}")
+    if not empty:
+        return []
+    return [Flag("set_no_values", _message(empty, every=len(empty) == len(by_set)))]
+
+
+def _message(empty: List[str], every: bool) -> str:
+    head = ("No set got a value of its own from any extraction step" if every else
+            f"{len(empty)} set{'s' if len(empty) != 1 else ''} got no value of {'their' if len(empty) != 1 else 'its'} "
+            f"own from any extraction step")
+    return (f"{head} -- only the row plan's labels and the paper's shared conditions: {'; '.join(empty)}. A step "
+            f"may have missed their values (add them by hand), the data pack may have no column for them (Data "
+            f"Packs > Grow a data pack from a run…), or they may not be experiments of the paper -- a table of "
+            f"literature constants or model inputs (remove their rows).")
+
+
 # ---- a row plan that splits one experiment into a row per product (2026-12-10) -----------------------------------
 # The user: wire in the row-plan check (eval/row_plan_check_2026-12). qwen3.8:27b planned iqubal2017's Table 2 as
 # 'DKP(Gly) @ 50 °C', '(Gly)2 @ 50 °C', '(Gly)3 @ 50 °C', ... -- 90 rows for 36 experiments, the products being the

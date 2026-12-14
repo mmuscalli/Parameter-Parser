@@ -127,6 +127,46 @@ def test_a_failed_repair_is_a_note_not_a_failed_run():
     assert "failed" in notes[0] and answer.rows == []
 
 
+def test_a_set_with_no_values_of_its_own_is_flagged():
+    """The user, 2026-12-13: gpt-oss:20b planned eder1994's Table 3 (literature stability constants) as 9 experiment
+    rows; no step gave them a value, only the paper's shared conditions. Such a set is flagged; a set with values of
+    its own isn't, nor is a paper-wide condition counted as a set's own."""
+    from parameter_extractor.calculators.plan_checks import empty_set_flags
+    from parameter_extractor.schemas.row_schema import CellSource
+
+    def row(set_n, i, **cells):
+        r = ExtractedRow(full_id=f"001{set_n:03d}{i:03d}", set_id=f"001{set_n:03d}", sample_id=f"{i:03d}",
+                         entry_number=i, set_type="Independent", paper_title="t", authors=[], year_published=1994,
+                         journal_published="j", experiment_type="Batch",
+                         solution_type="Wet", extra=dict(cells))
+        for c, origin in (("initial_temperature_C", "experimental conditions"),
+                          ("sampled_Gly-Gly_aq_mM", "chemistry"), ("duration_hr", "structure")):
+            if c in cells:
+                r.provenance[c] = CellSource(origin=origin)
+        return r
+
+    plan = StructurePlan.model_validate({"experiment_sets": [
+        {"set_label": "Gly 0.1 M", "set_type": "Independent", "varying_condition_summary": "time",
+         "source_table_or_section": "Table 1", "samples": [{"sample_label": "a"}, {"sample_label": "b"}]},
+        {"set_label": "Stability constants", "set_type": "Independent", "varying_condition_summary": "complex",
+         "source_table_or_section": "Table 3", "samples": [{"sample_label": "c"}, {"sample_label": "d"}]}],
+        "n_rows": 4})
+    shared = dict(initial_temperature_C=90.0)
+    rows = [row(1, 1, **shared, **{"sampled_Gly-Gly_aq_mM": 1.0, "duration_hr": 1}),
+            row(1, 2, **shared, **{"sampled_Gly-Gly_aq_mM": 2.0, "duration_hr": 2}),
+            row(2, 1, **shared, duration_hr=1), row(2, 2, **shared, duration_hr=2)]
+    flags = empty_set_flags(rows, plan)
+    assert len(flags) == 1 and flags[0].kind == "set_no_values", flags
+    assert "set 001002 (Stability constants, Table 3): 2 rows" in flags[0].message
+    assert "001001" not in flags[0].message
+    # every set has values of its own: no flag
+    rows[2].extra["sampled_Gly-Gly_aq_mM"] = 0.5
+    rows[2].provenance["sampled_Gly-Gly_aq_mM"] = CellSource(origin="chemistry")
+    assert empty_set_flags(rows, plan) == []
+    # one set: its conditions count as its own
+    assert empty_set_flags([row(1, 1, **shared)], plan) == []
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

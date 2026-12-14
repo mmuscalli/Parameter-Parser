@@ -485,8 +485,11 @@ class ModelsWindow(QDialog):
         self.other_gpu = QDoubleSpinBox(minimum=0, maximum=512, decimals=0, suffix=" GB", maximumWidth=140)
         self.other_gpu.setSpecialValueText("Unknown")
         self.other_gpu.setToolTip("Its graphics card's memory (an RTX 3090 or 4090: 24 GB). On a Mac: about three "
-                                  "quarters of its memory.")
+                                  "quarters of its memory. Check again measures it through Ollama when it's "
+                                  "Unknown; a value you enter is kept.")
         of.addRow("Its graphics memory:", self.other_gpu)
+        self.other_gpu_note = _hint()
+        of.addRow("", self.other_gpu_note)
         wv.addWidget(self.other_box)
         v.addWidget(self.where_box)
 
@@ -541,7 +544,10 @@ class ModelsWindow(QDialog):
 
         self.here_radio.toggled.connect(self._where_changed)
         self.other_url.editingFinished.connect(self._check_ollama)
-        self.other_gpu.valueChanged.connect(lambda _v: self._fill_advice())
+        self.other_gpu.valueChanged.connect(self._gpu_entered)
+        self._gpu_measured_at: Optional[str] = None     # the address other_gpu was measured at (None: entered)
+        self._gpu_at_least = False
+        self._gpu_gen = 0
         self._installed: List[str] = []
         self._ollama_ok = False
         self._setup_seen = False
@@ -573,6 +579,54 @@ class ModelsWindow(QDialog):
         if self.here_radio.isChecked():
             return self._hardware.gpu_gb if self._hardware else None
         return self.other_gpu.value() or None
+
+    def gpu_at_least(self) -> bool:
+        """The other computer's memory is a lower bound (measured with a model that all fit)."""
+        return self.other_radio.isChecked() and self._gpu_at_least
+
+    def _gpu_entered(self, _value) -> None:
+        """Typed by the user: kept (never measured over)."""
+        self._gpu_measured_at, self._gpu_at_least = None, False
+        self._gpu_gen += 1                                 # a measurement still running goes unheard
+        self.other_gpu_note.setText("")
+        self._fill_advice()
+
+    def _measure_gpu(self, url: str) -> None:
+        """The other computer's graphics memory through its Ollama (model_setup.read_gpu), off the window's thread:
+        when it's Unknown or was measured before, never over a value the user entered."""
+        self._gpu_gen += 1
+        gen = self._gpu_gen
+        self.other_gpu_note.setText("Finding its graphics memory through Ollama…")
+
+        def job(progress, cancel):
+            sizes = model_setup.installed_sizes(url)
+            reading = model_setup.read_gpu(url, sizes, on_progress=lambda text: progress(0, 0, text), cancel=cancel)
+            return gen, url, reading
+        task = _Task(job)
+        task.progress.connect(lambda _d, _t, text, g=gen: self._gpu_gen == g and self.other_gpu_note.setText(text))
+        task.done.connect(self._gpu_read)
+        _BACKGROUND.add(task)
+        task.finished.connect(lambda t=task: _BACKGROUND.discard(t))
+        self._checks = [t for t in self._checks if t.isRunning()] + [task]
+        task.start()
+
+    def _gpu_read(self, result) -> None:
+        gen, url, reading = result
+        if gen != self._gpu_gen or url != self.setup_url():
+            return
+        self.other_gpu_note.setText(reading.describe())
+        if not reading.gb and self._gpu_measured_at not in (None, url):      # another computer's: not this one's
+            self.other_gpu.blockSignals(True)
+            self.other_gpu.setValue(0)
+            self.other_gpu.blockSignals(False)
+            self._gpu_measured_at, self._gpu_at_least = None, False
+        if reading.gb:
+            self.other_gpu.blockSignals(True)
+            self.other_gpu.setValue(max(1, round(reading.gb)))
+            self.other_gpu.blockSignals(False)
+            self._gpu_measured_at, self._gpu_at_least = url, reading.at_least
+            self.advice_table.setCurrentCell(-1, -1)        # newly measured: the recommendation is picked
+        self._fill_advice()
 
     def _where_changed(self, *_a) -> None:
         self.other_box.setEnabled(self.other_radio.isChecked())
@@ -631,6 +685,9 @@ class ModelsWindow(QDialog):
                 f"running at {url}" + (f" with {len(self._installed)} model(s)." if self._installed else
                                        ", with no models yet.") if self._ollama_ok else
                 f"<b>○</b> Nothing answers at {url}. Is Ollama installed and open?")
+        if (self._ollama_ok and url and self.other_radio.isChecked()
+                and (not self.other_gpu.value() or self._gpu_measured_at is not None)):
+            self._measure_gpu(url)
         self._fill_advice()
 
     def checking(self) -> bool:
@@ -642,10 +699,12 @@ class ModelsWindow(QDialog):
         keep = self.chosen_advice()
         t = self.advice_table
         t.setRowCount(0)
-        best = model_setup.recommended(gpu)
+        at_least = self.gpu_at_least()
+        best = model_setup.recommended(gpu, at_least)
         words = {"fits": "Fits", "tight": "Tight", "too large": "Too large",
-                 "unknown": "Unknown (enter its memory)" if self.other_radio.isChecked() else "Unknown"}
-        for a, verdict in model_setup.recommend(gpu):
+                 "unknown": ("Maybe (more than measured)" if at_least else "Unknown (enter its memory)")
+                 if self.other_radio.isChecked() else "Unknown"}
+        for a, verdict in model_setup.recommend(gpu, at_least):
             r = t.rowCount()
             t.insertRow(r)
             is_best = best is not None and a.name == best.name

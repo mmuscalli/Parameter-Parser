@@ -287,38 +287,43 @@ class StepStrip(_Animated):
         fm = QFontMetricsF(self._bold)
         return min(fm.horizontalAdvance(node.label), self.MAX_LABEL) + 34
 
-    def _layout(self, width: float) -> float:
-        """Places the chips; returns the height they need."""
-        self._placed, self._arrows, self._panels = [], [], []
+    def _layout(self, width: float) -> tuple:
+        """(placed chips, arrows, panels, height) at `width` -- pure: Qt asks heightForWidth at trial widths, and
+        the chips' places for drawing and hovering must stay those at the strip's own width (2026-12-13: hovering
+        the steps after a wrap at a trial width showed nothing)."""
+        placed, arrows, panels = [], [], []
         x, y, row_h = 0.0, 2.0, self.CHIP_H
         for gi, group in enumerate(self.groups):
             if gi:
                 if x + self.ARROW_W + self._chip_width(group[0]) > width and x > 0:
                     x, y = 0.0, y + row_h + self.GAP + 4
-                self._arrows.append(QPointF(x + self.ARROW_W / 2, y + self.CHIP_H / 2))
+                arrows.append(QPointF(x + self.ARROW_W / 2, y + self.CHIP_H / 2))
                 x += self.ARROW_W
             start = (x, y)
-            first_row = True
             for node in group:
                 w = self._chip_width(node)
                 if x + w > width and x > 0:
                     if len(group) > 1:
-                        self._panels.append(QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP,
-                                                   self.CHIP_H + 6))
+                        panels.append(QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP,
+                                             self.CHIP_H + 6))
                     x, y = 0.0, y + row_h + self.GAP + 4
-                    start, first_row = (x, y), False
-                self._placed.append(_Placed(node, QRectF(x, y, w, self.CHIP_H)))
+                    start = (x, y)
+                placed.append(_Placed(node, QRectF(x, y, w, self.CHIP_H)))
                 x += w + self.GAP
             if len(group) > 1:            # steps that run together: a faint panel behind them
-                self._panels.append(QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP, self.CHIP_H + 6))
+                panels.append(QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP, self.CHIP_H + 6))
             x -= self.GAP
-        return y + self.CHIP_H + 4 if self.groups else 0
+        return placed, arrows, panels, (y + self.CHIP_H + 4 if self.groups else 0)
+
+    def _place(self) -> None:
+        """The chips' places at the strip's own width (drawing, hovering)."""
+        self._placed, self._arrows, self._panels, _h = self._layout(self.width())
 
     def hasHeightForWidth(self) -> bool:
         return True
 
     def heightForWidth(self, width: int) -> int:
-        return int(self._layout(max(width, 100)))
+        return int(self._layout(max(width, 100))[3])
 
     def sizeHint(self) -> QSize:
         return QSize(600, self.heightForWidth(self.width() or 600))
@@ -332,7 +337,7 @@ class StepStrip(_Animated):
 
     # ---- drawing ----
     def paintEvent(self, _event) -> None:
-        self._layout(self.width())
+        self._place()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         pal = self.palette()
@@ -418,6 +423,7 @@ class StepStrip(_Animated):
     # ---- hovering: what the step is doing ----
     def mouseMoveEvent(self, event) -> None:
         pos = event.position()
+        self._place()
         for placed in self._placed:
             if placed.rect.contains(pos):
                 QToolTip.showText(event.globalPosition().toPoint(), describe(placed.node), self)

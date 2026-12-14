@@ -1628,6 +1628,12 @@ def finish(
         paper_flags += plan_mismatch_flags(rows, ex.structure, pack.manifest.label_columns)
     except Exception as e:                   # noqa: BLE001
         ctx.note("assemble", f"the row-plan check was skipped ({type(e).__name__}: {e})")
+    # sets whose rows got nothing of their own from any step (calculators/plan_checks.py, 2026-12-13)
+    from parameter_extractor.calculators.plan_checks import empty_set_flags
+    try:
+        paper_flags += empty_set_flags(rows, ex.structure)
+    except Exception as e:                   # noqa: BLE001
+        ctx.note("assemble", f"the empty-set check was skipped ({type(e).__name__}: {e})")
     if pack.manifest.formulas:                   # the research area's own calculations (formulas.py), after the review
         from parameter_extractor.formulas import apply_formulas, formula_flags
         paper_flags += formula_flags(apply_formulas(rows, pack.manifest.formulas))

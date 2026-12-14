@@ -805,11 +805,35 @@ class MainWindow(QMainWindow):
         return "anthropic" if conn is None or conn.is_anthropic else "local"
 
     def _profile_chosen(self) -> None:
-        # batch mode is the Anthropic API's; a run on a model server never uses it
-        anthropic = self._profile_provider() == "anthropic"
-        self.batch_box.setEnabled(anthropic)
-        self.batch_box.setToolTip(getattr(self, "_batch_tip", "") if anthropic else "Not available with a model server.")
+        self._batch_available()
         self._update_run_enabled()
+
+    def _batch_available(self) -> None:
+        """Batch mode is the Anthropic API's; a run on a model server never uses it. With a server the box is greyed
+        out and shown unticked (the user, 2026-12-13: a box that could still be ticked was confusing); the user's
+        choice is kept for when a Claude profile is chosen again."""
+        anthropic = self._profile_provider() == "anthropic"
+        box = self.batch_box
+        box.blockSignals(True)
+        if anthropic and getattr(self, "_batch_wanted", None) is not None:
+            box.setChecked(self._batch_wanted)
+            self._batch_wanted = None
+        elif not anthropic:
+            if getattr(self, "_batch_wanted", None) is None:
+                self._batch_wanted = box.isChecked()
+            box.setChecked(False)
+        box.blockSignals(False)
+        box.setEnabled(anthropic and not self._busy_inputs_locked())
+        box.setToolTip(getattr(self, "_batch_tip", "") if anthropic else
+                       "Not available with a model server: batch mode is the Anthropic API's.")
+
+    def _busy_inputs_locked(self) -> bool:
+        return bool(getattr(self, "_inputs_locked", False))
+
+    def batch_mode_wanted(self) -> bool:
+        """The user's batch choice, also while a server profile hides it (saved as it was)."""
+        wanted = getattr(self, "_batch_wanted", None)
+        return self.batch_box.isChecked() if wanted is None else wanted
 
     def open_models(self, tab: str = "profiles", on_open=None):
         """Models > Model profiles… / Connections… / Set up a local model… (gui/models_window.py). `on_open(window)`
@@ -1020,7 +1044,9 @@ class MainWindow(QMainWindow):
             self._settings.setValue("model_profile", _slug(self._settings.value("local_model_profile", "") or ""))
             self._settings.setValue("provider", "")
         self._refresh_profiles()
+        self._batch_wanted = None
         self.batch_box.setChecked(self._settings.value("batch_mode", False, type=bool))
+        self._batch_available()                      # a server profile: greyed out, the choice kept
         self.arxiv_box.setChecked(self._settings.value("prefer_arxiv", False, type=bool))
         self.suggest_box.setChecked(self._settings.value("suggest_new_variables", True, type=bool))
         self.shared_box.setChecked(self._settings.value("fill_shared_values", True, type=bool))
@@ -1096,7 +1122,7 @@ class MainWindow(QMainWindow):
         self._settings.setValue("equations_to_latex", self.equations_box.isChecked())
         if self.profile_combo.currentData():
             self._settings.setValue("model_profile", self.profile_combo.currentData())
-        self._settings.setValue("batch_mode", self.batch_box.isChecked())
+        self._settings.setValue("batch_mode", self.batch_mode_wanted())
         self._settings.setValue("prefer_arxiv", self.arxiv_box.isChecked())
         self._settings.setValue("suggest_new_variables", self.suggest_box.isChecked())
         self._settings.setValue("fill_shared_values", self.shared_box.isChecked())
@@ -1951,7 +1977,9 @@ class MainWindow(QMainWindow):
                   self.output_action, self.lookups_action, *self.option_toggles(), self.review_figures_box,
                   self.review_variables_box, self.tables_box, self.plan_box, self.whole_box, self.check_every_box):
             w.setEnabled(enabled)
+        self._inputs_locked = not enabled
         if enabled:
+            self._batch_available()                  # greyed out again on a model server
             self.all_figures_box.setEnabled(self.images_box.isChecked())
             self.tables_box.setEnabled(not self.whole_box.isChecked())
         self.papers.set_locked(not enabled)
@@ -2277,7 +2305,7 @@ class MainWindow(QMainWindow):
                                                "paper_source", "pass_disagreement", "auto_digitized",
                                                "analysis", "scope", "reused_answer", "table_check",
                                                "table_not_found", "quote_unrelated", "no_starting_composition",
-                                               "assumed_shared", "method_differs", "set_gap", "for_solution", "plan_mismatch", "paper_summary",
+                                               "assumed_shared", "method_differs", "set_gap", "for_solution", "plan_mismatch", "paper_summary", "set_no_values",
                                                *VALUE_CHECK_KINDS)]
         if reuse_flags:
             add_group("Reused from an earlier run", reuse_flags)

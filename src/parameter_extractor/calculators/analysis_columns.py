@@ -109,6 +109,7 @@ def apply_analysis(rows: List[ExtractedRow], result: Optional[AnalysisResult], r
     new_vars: List[NewVariable] = []
     flags: List[Tuple[str, str]] = []
     summary: Dict[str, List[str]] = OrderedDict()
+    unvalued: Dict[str, List[Tuple[str, str]]] = OrderedDict()   # technique -> [(setting, quote)] with no value
     for m in result.methods:
         tech = (vocab.technique(m.technique) or vocab.technique(m.name)) if vocab else None
         tech_name = tech.name if tech else av.token(m.technique or m.name)
@@ -127,6 +128,8 @@ def apply_analysis(rows: List[ExtractedRow], result: Optional[AnalysisResult], r
                 continue
             value, unit, is_range, note, problem = _value(s, spec)
             if value in (None, ""):
+                if (s.quote or "").strip():    # named and quoted, its value left out (local models, 2026-12-13)
+                    unvalued.setdefault(tech_name + where, []).append((name, s.quote.strip()))
                 continue
             col = av.column(tech_name, name, unit, is_range)   # a number setting that came as text: no unit
             if problem:
@@ -161,8 +164,18 @@ def apply_analysis(rows: List[ExtractedRow], result: Optional[AnalysisResult], r
             set_row_value(by_id[rid], col, value, src)
     for col, value in several.items():
         flags.append(("analysis", f"{col} has several values for the same rows: '{value}' (kept together)."))
+    for tech, found in unvalued.items():          # one flag per technique (flags: grouped, never dropped)
+        listed = "; ".join(f"{name} ('{_short(quote)}')" for name, quote in found)
+        flags.append(("analysis", f"{tech}: {len(found)} setting{'s' if len(found) != 1 else ''} quoted but given "
+                                  f"no value, so not written -- {listed}. Check the quote{'s' if len(found) != 1 else ''} "
+                                  f"and add the value{'s' if len(found) != 1 else ''} by hand."))
     for tech, names in summary.items():
         if names:
             flags.insert(0, ("analysis", f"{tech}: {len(names)} setting{'s' if len(names) != 1 else ''} recorded -- "
                                          f"{', '.join(names)}."))
     return new_vars, flags
+
+
+def _short(text: str, limit: int = 90) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
