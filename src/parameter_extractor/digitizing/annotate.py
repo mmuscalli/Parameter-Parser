@@ -20,9 +20,9 @@ SERIES_COLORS = ["#d62728", "#1f77b4", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf
 CALIBRATION_COLOR = "#0050c8"
 
 
-def crop_box(fig: DigitizedFigure, width: int, height: int) -> list:
-    """Where fig-<N>.digitized.png sits on the page render: the detected figure area, widened to include every
-    point, padded (also read by the Flagged values window to box a row's points)."""
+def figure_area_box(fig: DigitizedFigure, width: int, height: int) -> list:
+    """The detected figure area, widened to include every point, padded (page pixels). How the image was cut before
+    2026-12-13 -- still the box for older .digitized.json files (no annotated_box)."""
     xs = [p.px for s in fig.series for p in s.points]
     ys = [p.py for s in fig.series for p in s.points]
     s = fig.render_scale
@@ -35,6 +35,30 @@ def crop_box(fig: DigitizedFigure, width: int, height: int) -> list:
     return [max(0, box[0] - pad), max(0, box[1] - pad), min(width, box[2] + pad), min(height, box[3] + pad)]
 
 
+def crop_box(fig: DigitizedFigure, width: int, height: int) -> list:
+    """Where fig-<N>.digitized.png is cut from the page render. The detected figure area -- unless it is far larger
+    than what was digitized (the figure finder took most of Riggi2023's page 7 for Fig. 2, 2026-12-13): then the
+    points and calibration marks, with room for the axes' numbers and titles. Saved in the file (annotated_box)."""
+    area = figure_area_box(fig, width, height)
+    xs = [p.px for s in fig.series for p in s.points]
+    ys = [p.py for s in fig.series for p in s.points]
+    for panel in fig.panels:
+        for cal in (panel.x_cal, panel.y_cal):
+            for cp in (cal.p1, cal.p2):
+                if cp is not None:
+                    xs.append(cp.px)
+                    ys.append(cp.py)
+    if len(xs) < 2:
+        return area
+    # the axes' numbers, titles and (often slanted) category labels are left of and below the marks: more room there
+    extent = 0.12 * max(max(xs) - min(xs), max(ys) - min(ys))
+    near, far = 30 * fig.render_scale + extent, 75 * fig.render_scale + extent      # PDF points, at the render's scale
+    tight = [max(area[0], min(xs) - far), max(area[1], min(ys) - near), min(area[2], max(xs) + near),
+             min(area[3], max(ys) + far)]
+    size = lambda b: max(1.0, b[2] - b[0]) * max(1.0, b[3] - b[1])   # noqa: E731
+    return tight if size(area) > 1.3 * size(tight) else area
+
+
 def save_digitized(fig: DigitizedFigure, out_dir: Path) -> Tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     record = fig.model_dump()
@@ -43,10 +67,12 @@ def save_digitized(fig: DigitizedFigure, out_dir: Path) -> Tuple[Path, Path]:
         for p_rec, pt in zip(s_rec["points"], series.points):
             xy = read_values(panel, pt.px, pt.py)
             p_rec["x_axis_value"], p_rec["y_axis_value"] = xy if xy else (None, None)
+    img = Image.open(fig.page_image).convert("RGB")
+    box = crop_box(fig, img.width, img.height)
+    record["annotated_box"] = box
     json_path = out_dir / f"fig-{fig.tag}.digitized.json"
     json_path.write_text(json.dumps(record, indent=2, ensure_ascii=False))
 
-    img = Image.open(fig.page_image).convert("RGB")
     draw = ImageDraw.Draw(img)
     xs, ys = [], []
     for i, panel in enumerate(fig.panels):
@@ -67,7 +93,6 @@ def save_digitized(fig: DigitizedFigure, out_dir: Path) -> Tuple[Path, Path]:
             xs.append(pt.px); ys.append(pt.py)
             draw.ellipse([pt.px - 7, pt.py - 7, pt.px + 7, pt.py + 7], outline=color, width=3)
 
-    box = crop_box(fig, img.width, img.height)
     crop = img.crop([int(v) for v in box])
     legend = ImageDraw.Draw(crop)
     for j, series in enumerate(fig.series):

@@ -116,8 +116,8 @@ class FigureReviewDialog(QDialog):
         scroll = QScrollArea(widgetResizable=True)
         scroll.setWidget(self.preview)
         dv.addWidget(scroll, 1)
-        self.caption = QLabel(wordWrap=True)
-        self.caption.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        from parameter_extractor.gui.widgets import ClampedText
+        self.caption = ClampedText(lines=4)              # a long caption scrolls (some run on for a page)
         dv.addWidget(self.caption)
         drow = QHBoxLayout()
         self.digitize_btn = QPushButton("Digitize this figure", clicked=self._choose, default=True)

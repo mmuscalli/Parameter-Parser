@@ -1069,7 +1069,7 @@ class FlaggedValuesWindow(QDialog):
 
     def _figure_marks(self, cell, path: str) -> Tuple[list, str]:
         """A row digitized from a figure: its series' points boxed on the saved digitized image (the image is cut
-        from the page render: digitizing/annotate.crop_box gives where)."""
+        from the page render: its annotated_box, or annotate.figure_area_box for older files)."""
         if cell is None or not str(path).endswith(".digitized.png"):
             return [], ""
         row = next((r for r in self.rows if r.get("full_id") == cell[0]), {})
@@ -1077,7 +1077,7 @@ class FlaggedValuesWindow(QDialog):
         if not m:
             return [], ""
         try:
-            from parameter_extractor.digitizing.annotate import crop_box
+            from parameter_extractor.digitizing.annotate import figure_area_box
             from parameter_extractor.schemas.figures import DigitizedFigure
             fig = DigitizedFigure.model_validate_json(Path(str(path).replace(".png", ".json")).read_text())
         except Exception:                                  # an older or moved figure file: no marks, nothing breaks
@@ -1085,7 +1085,8 @@ class FlaggedValuesWindow(QDialog):
         series = next((s for s in fig.series if s.label == m.group(1)), None)
         if series is None or not series.points:
             return [], ""
-        x0, y0, _x1, _y1 = crop_box(fig, 10 ** 6, 10 ** 6)
+        # where the image was cut: saved with it since 2026-12-13; older files were cut around the figure's area
+        x0, y0, _x1, _y1 = fig.annotated_box or figure_area_box(fig, 10 ** 6, 10 ** 6)
         boxes = [(p.px - x0 - 12, p.py - y0 - 12, p.px - x0 + 12, p.py - y0 + 12) for p in series.points]
         return boxes, f"This row's series '{series.label}': its {len(boxes)} point(s) boxed."
 

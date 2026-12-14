@@ -92,18 +92,78 @@ def test_the_summary_keeps_the_open_buttons():
                                                       year_published=2023)],
         paper_flags=[1, 2], row_flags={}, usage=usage, figures=[{"figure_id": "Fig. 3", "status": "skipped"}],
         input_tokens=1000, cached_tokens=0, output_tokens=200, cost_usd=0.0)
-    for _ in range(2):                                      # shown twice: the buttons survive the first page's end
-        view.show_result(result, step_label=lambda n: "Solution chemistry", format_usd=lambda c: "$0.000",
-                         version="0.7.22", prices_checked="2026-12", variables=[("", "Not added: Foo.")])
-        _pump(0.1)
+    opened = []
+    with tempfile.TemporaryDirectory() as tmp:
+        result.run_dir = Path(tmp)
+        (Path(tmp) / "run_summary.json").write_text('{"provider": "local", "started": "2026-12-13T22:51:48", '
+                                                     '"finished": "2026-12-13T23:03:35"}')
+        for _ in range(2):                                  # shown twice: the buttons survive the first page's end
+            view.show_result(result, step_label=lambda n: "Solution chemistry", format_usd=lambda c: "$0.000",
+                             version="0.7.22", prices_checked="2026-12",
+                             variables=[("Not added", "Foo", "kept in new_variables.json")] * 14,
+                             open_tab=opened.append)
+            _pump(0.1)
     text = view.toPlainText()
-    for want in ("Riggi2023", "Minerals", "2 things to check", "Fig. 3: skipped", "Not added: Foo.",
-                 "Solution chemistry", "Total", "RUMMAGED 0.7.22", "Models: qwen3.8:27b"):
+    for want in ("Riggi2023", "Minerals", "2 things to check", "Fig. 3: skipped", "Not added  Foo",
+                 "Solution chemistry", "RUMMAGED 0.7.22", "Models: qwen3.8:27b", "Free a local model",
+                 "Total  ", "1:01", "took 11:47 from start to finish", "nothing to pay"):
         assert want in text, (want, text)
+    tiles = view.findChildren(rp._Tile)
+    flags = next(t for t in tiles if "things to check" in t.text)
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    flags.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, QPointF(5, 5), QPointF(5, 5),
+                                        Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton,
+                                        Qt.KeyboardModifier.NoModifier))
+    assert opened == ["flags"]
+    from PySide6.QtWidgets import QTableWidget
+    variables = [t for t in view.findChildren(QTableWidget) if t.columnCount() == 3][0]
+    assert variables.rowCount() == 14 and variables.height() < 14 * variables.rowHeight(0)   # it scrolls
     assert folder.parent() is not None and csv.parent() is not None
     view.set_message("Nothing yet.")
     _pump(0.1)
     assert folder.text() == "Open results folder"           # not deleted with the page
+
+
+def test_long_captions_scroll():
+    from parameter_extractor.gui.widgets import ClampedText
+    short, long = ClampedText("One line.", lines=4), ClampedText("A long caption. " * 400, lines=4)
+    for w in (short, long):
+        w.resize(600, 50)
+        w.show()
+    _pump(0.1)
+    line = long.view.fontMetrics().lineSpacing()
+    assert short.height() < 2 * line + 6 and long.height() <= 4 * line + 6, (short.height(), long.height())
+    assert long.view.verticalScrollBar().maximum() > 0 and long.text().startswith("A long caption.")
+
+
+def test_a_digitized_figure_is_cut_around_what_was_read():
+    """Riggi2023's Fig. 2 (2026-12-13): the figure finder took most of the page as the figure; the saved image is cut
+    around the points and calibration marks (room for the axes' labels left and below), and the box is saved, so the
+    Flagged values window boxes points on it; older files (no box) keep the old cut."""
+    from PIL import Image
+    from parameter_extractor.digitizing.annotate import crop_box, figure_area_box, save_digitized
+    from parameter_extractor.schemas.figures import (AxisCalibration, CalibrationPoint, DigitizedFigure,
+                                                     DigitizedPanel, DigitizedPoint, DigitizedSeries)
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "page.png"
+        Image.new("RGB", (1800, 2500), "white").save(page)
+        panel = DigitizedPanel(y_cal=AxisCalibration(p1=CalibrationPoint(px=600, py=1300, value=0),
+                                                     p2=CalibrationPoint(px=600, py=1000, value=6)))
+        fig = DigitizedFigure(figure_id="Fig. 2", number=2, page=7, caption="", render_scale=3.0,
+                              page_image=str(page), figure_bbox=[20, 15, 580, 630], panels=[panel],
+                              series=[DigitizedSeries(label="a", points=[DigitizedPoint(px=700 + 50 * i, py=1100)
+                                                                         for i in range(6)])])
+        area, box = figure_area_box(fig, 1800, 2500), crop_box(fig, 1800, 2500)
+        assert (box[2] - box[0]) * (box[3] - box[1]) < 0.5 * (area[2] - area[0]) * (area[3] - area[1])
+        assert box[0] <= 600 - 75 * 3 and box[3] >= 1300 + 75 * 3          # the axis labels' room
+        json_path, png = save_digitized(fig, Path(tmp) / "out")
+        saved = DigitizedFigure.model_validate_json(json_path.read_text())
+        assert saved.annotated_box == box and Image.open(png).size == (int(box[2]) - int(box[0]),
+                                                                        int(box[3]) - int(box[1]))
+        # a figure that fills its detected area: cut as before
+        fig.figure_bbox = [195, 320, 300, 450]
+        assert crop_box(fig, 1800, 2500) == figure_area_box(fig, 1800, 2500)
 
 
 if __name__ == "__main__":

@@ -932,6 +932,7 @@ class MainWindow(QMainWindow):
         rows_layout.addWidget(self.rows_band)
         rows_layout.addWidget(self.rows_table, stretch=1)
         rows_layout.addWidget(self.rows_legend)
+        self._rows_page = rows_page
         tabs.addTab(rows_page, "Extracted data")
         tabs.setTabToolTip(0, "The dataset: one row per sample, one column per value. Hover over a value to see where "
                               "in the paper it came from. Double-click a value to correct it (saved with the run and "
@@ -963,6 +964,7 @@ class MainWindow(QMainWindow):
         flags_split.addWidget(flags_top)
         flags_split.addWidget(self.flag_details)
         flags_split.setSizes([400, 160])
+        self._flags_page = flags_split
         tabs.addTab(flags_split, "Things to check")
         tabs.setTabToolTip(1, "Values worth a second look (uncertain, calculated, assumed, or disagreeing), and notes "
                               "about the paper -- grouped by kind. Select one for the details and the quote; tick it "
@@ -2569,28 +2571,27 @@ class MainWindow(QMainWindow):
         self.summary_text.show_result(
             result, step_label=lambda name: STEP_LABELS.get(name) or stage_label(name), format_usd=format_usd,
             version=__version__, prices_checked=PRICES_CHECKED, opened=opened,
-            variables=self._variable_lines(result))
+            variables=self._variable_lines(result), open_tab=self._open_result_tab)
+
+    def _open_result_tab(self, which: str) -> None:
+        """The Summary's tiles: 'flags' -> Things to check, 'rows' -> the extracted data."""
+        self.tabs.setCurrentWidget(self._flags_page if which == "flags" else self._rows_page)
 
     @staticmethod
     def _variable_lines(result) -> list:
-        """(heading, html) lines for the Summary's Variables and sources."""
+        """(what, name, detail) rows for the Summary's Variables and sources table."""
         lines = []
         cited = [f for f in result.paper_flags if f.kind == "cited_data"]
         if cited:
             n_rows = sum(1 for r in result.rows if r.original_data_reference)
-            lines.append(("From other publications:", f"{n_rows} row(s) in {len(cited)} set(s)/figure(s) reproduce "
-                          f"other publications' data (see <code>original_data_reference</code> and Things to "
-                          f"check)."))
-        if result.accepted_variables:
-            items = "; ".join(f"{html.escape(a['name'])} &rarr; <code>{html.escape(a['column'])}</code> "
-                              f"({html.escape(a['how'])})" for a in result.accepted_variables)
-            lines.append(("Variables beyond the template:", items))
-        names = sorted({v.name for v in result.new_variables})
-        if names:
-            lines.append(("", f"Not added: {html.escape(', '.join(names))} (kept in "
-                              f"<code>new_variables.json</code>)."))
-        if result.unfound_terms:
-            lines.append(("Searched for but not stated in the paper:", html.escape('; '.join(result.unfound_terms))))
+            lines.append(("From other publications", f"{n_rows} row(s) in {len(cited)} set(s) / figure(s)",
+                          "see original_data_reference and Things to check"))
+        for a in result.accepted_variables or []:
+            lines.append(("Added", a["name"], f"{a['column']} ({a['how']})"))
+        for name in sorted({v.name for v in result.new_variables}):
+            lines.append(("Not added", name, "kept in new_variables.json"))
+        for term in result.unfound_terms or []:
+            lines.append(("Not stated in the paper", term, "searched for"))
         return lines
 
     @staticmethod

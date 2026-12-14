@@ -308,6 +308,9 @@ class DigitizedFigure(BaseModel):
     # digitized without the editor ("Digitize easy figures automatically", digitizing/auto_figure.py)
     auto_digitized: bool = False
     auto_summary: str = ""
+    # where fig-<N>.digitized.png was cut from the page render, page pixels (digitizing/annotate.save_digitized); the
+    # Flagged values window boxes points on it. None: an older file, cut by annotate.figure_area_box
+    annotated_box: Optional[List[float]] = None
     # what applying the suggestions' concentrations needs checked ('10-1 M' read as 10^-1 M; not convertible) --
     # reported with the figure's rows (figure_rows) and shown in the digitizer
     plan_notes: List[str] = Field(default_factory=list)

@@ -285,7 +285,8 @@ def test_new_variables_shown_separately():
         w.show_result(result)
         top = [w.flags_tree.topLevelItem(i).text(0) for i in range(w.flags_tree.topLevelItemCount())]
         assert top[0] == "New variables not added to the CSV (3)", top
-        assert "Not added: Foo, RbCl, stirring rate" in w.summary_text.toPlainText(), w.summary_text.toPlainText()
+        summary = w.summary_text.toPlainText()
+        assert all(f"Not added  {n}" in summary for n in ("Foo", "RbCl", "stirring rate")), summary
         assert "RbCl" in w.summary_text.toPlainText()
         w.close()
 

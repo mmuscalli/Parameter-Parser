@@ -41,6 +41,18 @@ def _mix(a: QColor, b: QColor, t: float) -> QColor:
                   int(a.blue() * (1 - t) + b.blue() * t))
 
 
+def _vivid(color: QColor, dark: bool) -> QColor:
+    """A colour that stands out on the window: lighter on a dark one, darker on a light one, as far as it needs."""
+    c = QColor(color)
+    if dark:
+        while c.lightness() < 150 and c.lightness() > 0:
+            c = c.lighter(125)
+        return c if c.lightness() else QColor(220, 220, 220)
+    while c.lightness() > 120:
+        c = c.darker(115)
+    return c
+
+
 def clock(seconds: float) -> str:
     seconds = int(max(0, seconds))
     h, rest = divmod(seconds, 3600)
@@ -370,23 +382,32 @@ class StepStrip(_Animated):
         col = QColor(node.color)
         state = node.state
         working = state in WORKING and state != "queued"
-        radius = r.height() / 2
+        tag = node.marker == "diamond"    # not one of the pack's steps (the figure suggestions): a tag, not a pill
+        radius = 5.0 if tag else r.height() / 2
+        if tag and state not in (DONE, LEFT_OUT) and not working:   # a faint tint: easy to find while it waits
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(_mix(window, col, 0.16 if dark else 0.10))
+            p.drawRoundedRect(r, radius, radius)
         if state == "queued":             # waiting its turn at the server: outlined in its colour, still
-            p.setPen(QPen(_mix(col, window, 0.2), 1.2))
+            p.setPen(QPen(_mix(col, window, 0.2), 1.4 if tag else 1.2))
             p.setBrush(Qt.BrushStyle.NoBrush)
-        elif working:                     # under way: tinted, outlined in its colour, a glow that breathes
-            glow = QColor(col)
-            glow.setAlpha(int(40 + 70 * pulse))
-            p.setPen(QPen(glow, 4))
+        elif working:                     # under way: filled in its colour, a thick bright outline, a breathing glow
+            vivid = _vivid(col, dark)        # a dark Map colour on a dark window (navy) still stands out
+            glow = QColor(vivid)
+            glow.setAlpha(int(70 + 100 * pulse))
+            p.setPen(QPen(glow, 6))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), radius + 1.5, radius + 1.5)
-            p.setPen(QPen(col, 1.6))
-            p.setBrush(_mix(window, col, 0.22 if dark else 0.14))
-        elif state == DONE:
-            p.setPen(QPen(_mix(col, window, 0.45), 1.0))
-            p.setBrush(_mix(window, col, 0.10 if dark else 0.06))
+            p.drawRoundedRect(r.adjusted(-2, -2, 2, 2), radius + 2, radius + 2)
+            p.setPen(QPen(vivid, 2.2))
+            p.setBrush(_mix(window, col, 0.45 if dark else 0.26))
+        elif state == DONE:               # finished: quieter, so the step under way stands out
+            p.setPen(QPen(_mix(col, window, 0.55), 1.0))
+            p.setBrush(_mix(window, col, 0.07 if dark else 0.04))
         elif state == LEFT_OUT:
             p.setPen(QPen(themes.MARKS["error"], 1.2, Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+        elif tag:                         # the suggestions, not asked yet: their colour, dashed
+            p.setPen(QPen(_mix(col, window, 0.3), 1.2, Qt.PenStyle.DashLine))
             p.setBrush(Qt.BrushStyle.NoBrush)
         else:                             # to come
             p.setPen(QPen(_mix(muted, window, 0.45), 1.0, Qt.PenStyle.DashLine))
@@ -396,7 +417,7 @@ class StepStrip(_Animated):
         half = r.height() / 2
         c = QPointF(r.left() + half + 1, r.center().y())
         p.setPen(Qt.PenStyle.NoPen)
-        dot = col if state != PENDING else _mix(col, window, 0.55)
+        dot = col if state != PENDING or tag else _mix(col, window, 0.55)
         p.setBrush(dot if state != LEFT_OUT else themes.MARKS["error"])
         size = 6 if r.height() >= 24 else 5.2
         if node.marker == "diamond":          # not one of the pack's steps
@@ -429,7 +450,7 @@ class StepStrip(_Animated):
             p.drawArc(QRectF(c.x() - 3, c.y() - 3, 6, 6), start, 260 * 16)
         font = self._bold if working else self._font
         p.setFont(font)
-        p.setPen(text if state != PENDING else muted)
+        p.setPen(text if state != PENDING or tag else muted)
         fm = QFontMetricsF(font)
         left = 2 * half + 0
         label = fm.elidedText(node.label, Qt.TextElideMode.ElideRight, r.width() - left - 6)
@@ -508,7 +529,9 @@ class RunProgress(QWidget):
         self.strip.set_groups([[self._node("parse")], [self._node(n) for n in first],
                                [self._node(n) for n in later], [self._node("assemble")]])
         self.extra = {}
-        self.suggest = Node(SUGGESTIONS, "Figure suggestions", _accent(self), marker="diamond")
+        # the text's colour: no step of a pack has it (the Map's are hues), with its own shape (a tag) and marker
+        self.suggest = Node(SUGGESTIONS, "Figure suggestions", QColor(self.palette().color(QPalette.ColorRole.Text)),
+                            marker="diamond")
         self.extra[SUGGESTIONS] = self.suggest
         self.asked = self.arrived = 0
         self._asked_at = []

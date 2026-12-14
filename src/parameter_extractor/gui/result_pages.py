@@ -20,11 +20,12 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QRectF, QSize, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QImageReader, QPainter, QPixmap, QTextDocumentFragment
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QImageReader, QPainter, QPixmap, QTextDocumentFragment
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton, QScrollArea,
                                QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from parameter_extractor.gui import themes
+from parameter_extractor.gui.run_progress import clock
 
 CARD_MAX = 1120             # a card's widest (wider windows centre the column)
 IMAGE_MAX_H = 760           # a tall image is scaled to this height
@@ -167,8 +168,11 @@ class Card(QFrame):
             warn = _label(spec.warning, size=12)
             warn.setStyleSheet(f"font-size: 12px; color: {themes.css('warning')};")
             v.addWidget(warn)
-        if spec.caption:
-            v.addWidget(_label(spec.caption, size=13, selectable=True))
+        if spec.caption:                        # a long one scrolls after a few lines
+            from parameter_extractor.gui.widgets import ClampedText
+            caption = ClampedText(spec.caption, lines=4)
+            caption.setStyleSheet("font-size: 13px;")
+            v.addWidget(caption)
         if spec.code:
             v.addWidget(self._code(spec))
         if spec.facts:
@@ -355,14 +359,32 @@ def equation_cards(equations) -> List[CardSpec]:
     return out
 
 
+def on_server(u) -> bool:
+    """A step answered by a model server at no charge (Claude's models are all 'claude-...')."""
+    return u.cost_usd == 0 and not str(u.model or "").startswith("claude")
+
+
+def free_run(r) -> bool:
+    """Every step a model server's (or reused from such a run): nothing to pay."""
+    asked = [u for u in r.usage if not getattr(u, "reused", False)] or list(r.usage)
+    return bool(asked) and r.cost_usd == 0 and all(on_server(u) for u in asked)
+
+
 # ---- the Summary tab ------------------------------------------------------------------------------------------------
 
 class _Tile(QFrame):
-    def __init__(self, number: str, label: str, mark: str = ""):
+    """A number and what it counts; with `on_click`, a button (it opens where those are listed)."""
+
+    def __init__(self, number: str, label: str, mark: str = "", on_click: Optional[Callable] = None, tip: str = ""):
         super().__init__()
         self.setObjectName("tile")
+        self.on_click = on_click
+        hover = " #tile:hover { border: 1px solid palette(highlight); }" if on_click else ""
         self.setStyleSheet("#tile { background: palette(base); border: 1px solid palette(midlight); "
-                           "border-radius: 10px; }")
+                           "border-radius: 10px; }" + hover)
+        if on_click:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setToolTip(tip)
         v = QVBoxLayout(self)
         v.setContentsMargins(14, 10, 14, 10)
         v.setSpacing(0)
@@ -370,8 +392,12 @@ class _Tile(QFrame):
         if mark:
             num.setStyleSheet(f"font-size: 22px; font-weight: 600; color: {themes.css(mark)};")
         v.addWidget(num)
-        v.addWidget(_label(label, size=12, muted=True, wrap=False))
+        v.addWidget(_label(label + (" ›" if on_click else ""), size=12, muted=True, wrap=False))
         self.text = f"{number} {label}"
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self.on_click and self.rect().contains(event.position().toPoint()):
+            self.on_click()
 
 
 class _Section(QFrame):
@@ -416,9 +442,15 @@ class SummaryView(_Column):
         return widget
 
     def show_result(self, r, step_label: Callable[[str], str], format_usd: Callable, version: str,
-                    prices_checked: str, opened: str = "", variables: Sequence[Tuple[str, str]] = ()) -> None:
-        """`opened`: the line about a run opened from its folder; `variables`: (heading, text) lines about values
-        beyond the data pack."""
+                    prices_checked: str, opened: str = "", variables: Sequence[Tuple[str, str, str]] = (),
+                    open_tab: Optional[Callable[[str], None]] = None) -> None:
+        """`opened`: the line about a run opened from its folder; `variables`: (what, name, detail) rows about values
+        beyond the data pack and data from other papers; `open_tab("flags" | "rows")`: a tile's click."""
+        import json
+        try:
+            saved = json.loads((Path(r.run_dir) / "run_summary.json").read_text())
+        except Exception:                       # a run still being written, or an older folder
+            saved = {}
         self.clear()
         self.texts = []
         first = r.rows[0] if r.rows else None
@@ -453,14 +485,20 @@ class SummaryView(_Column):
         figs = r.figures or []
         done = sum(1 for f in figs if str(f.get("status", "")).startswith("digitized"))
         to_check = len(r.paper_flags)
-        items = [(f"{len(r.rows):,}", "rows", ""), (f"{n_sets:,}", "sets" if n_sets != 1 else "set", ""),
-                 (f"{to_check:,}", "things to check", "warning" if to_check else ""),
-                 (f"{len(r.row_flags):,}", "rows marked for checking", "warning" if r.row_flags else "")]
+        go = (lambda tab: (lambda: open_tab(tab))) if open_tab else (lambda tab: None)
+        items = [(f"{len(r.rows):,}", "rows", "", None, ""),
+                 (f"{n_sets:,}", "sets" if n_sets != 1 else "set", "", None, ""),
+                 (f"{to_check:,}", "things to check", "warning" if to_check else "", go("flags"),
+                  "Open Things to check"),
+                 (f"{len(r.row_flags):,}", "rows marked for checking", "warning" if r.row_flags else "", go("rows"),
+                  "Open the extracted data (marked rows are highlighted)")]
         if figs:
-            items.append((f"{done} of {len(figs)}", "figures digitized", ""))
-        items.append((format_usd(r.cost_usd), "estimated cost", ""))
-        for number, label, mark in items:
-            tile = _Tile(number, label, mark)
+            items.append((f"{done} of {len(figs)}", "figures digitized", "", None, ""))
+        free = saved.get("provider") == "local" or free_run(r) if r.cost_usd == 0 else False
+        items.append(("Free", "a local model: no charge", "ok", None, "") if free else
+                     (format_usd(r.cost_usd), "estimated cost", "", None, ""))
+        for number, label, mark, click, tip in items:
+            tile = _Tile(number, label, mark, click, tip)
             tiles.addWidget(tile, 1)
             self.texts.append(tile.text)
         holder = QWidget()
@@ -504,28 +542,39 @@ class SummaryView(_Column):
 
         # values beyond the data pack, data from other papers
         if variables:
+            counts: Dict[str, int] = {}
+            for what, _n, _d in variables:
+                counts[what] = counts.get(what, 0) + 1
             sec = _Section("Variables and sources")
-            for heading, text in variables:
-                sec.body.addWidget(_label((f"<b>{html.escape(heading)}</b> " if heading else "") + text, size=13,
-                                          rich=True, selectable=True))
-                self.texts.append(_plain(f"{heading} {text}".strip()))
+            sec.body.addWidget(_label("  ·  ".join(f"{n} {what.lower()}" for what, n in counts.items()), size=12,
+                                      muted=True))
+            table = _table(["", "Name", "Column or note"])
+            table.setSortingEnabled(False)
+            for what, name, detail in variables:
+                n = table.rowCount()
+                table.insertRow(n)
+                for c, text in enumerate((what, name, detail)):
+                    table.setItem(n, c, QTableWidgetItem(text))
+                self.texts.append(f"{what}  {name}  {detail}".strip())
+            hh = table.horizontalHeader()
+            hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            hh.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+            table.setSortingEnabled(True)          # click a heading to sort
+            _fit_height(table, max_rows=10)        # longer: it scrolls
+            sec.body.addWidget(table)
             self._add(sec)
 
         # each step: model, text read and written, cost, time
         sec = _Section("Each step")
         sec.body.addWidget(_label("Text is measured in tokens (about ¾ of a word). Cached text was re-read at a "
                                   "tenth of the price.", size=12, muted=True))
-        table = QTableWidget(0, 7)
-        table.setHorizontalHeaderLabels(["Step", "Model", "Text read", "of which cached", "Text written", "Est. cost",
-                                         "Time"])
-        table.verticalHeader().setVisible(False)
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        table.setShowGrid(False)
+        table = _table(["Step", "Model", "Text read", "of which cached", "Text written", "Est. cost", "Time"])
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         bold = QFont(table.font())
         bold.setBold(True)
+
+        total_fill = QColor(themes.MARKS["group_tint"])
+        total_fill.setAlpha(70)
 
         def add(cells, is_total=False):
             n = table.rowCount()
@@ -534,43 +583,82 @@ class SummaryView(_Column):
                 item = QTableWidgetItem(text)
                 if c >= 2:
                     item.setTextAlignment(right)
-                if is_total:
+                if is_total:                     # the sum of the rows above: bold, tinted, taller
                     item.setFont(bold)
+                    item.setBackground(total_fill)
                 table.setItem(n, c, item)
             self.texts.append("  ".join(cells))
         for u in r.usage:
             model = u.model + (" (batch, half price)" if getattr(u, "batch", False) else "") + \
                 (" (reused from the earlier run)" if getattr(u, "reused", False) else "")
             add([step_label(u.stage), model, f"{u.prompt_tokens:,}", f"{u.cache_read_tokens:,}",
-                 f"{u.output_tokens:,}", format_usd(u.cost_usd), f"{u.elapsed_sec:.0f} s"])
+                 f"{u.output_tokens:,}", "free" if on_server(u) else format_usd(u.cost_usd), clock(u.elapsed_sec)])
         add(["Total", "", f"{r.input_tokens:,}", f"{r.cached_tokens:,}", f"{r.output_tokens:,}",
-             format_usd(r.cost_usd), ""], is_total=True)
+             "free" if free else format_usd(r.cost_usd), clock(sum(u.elapsed_sec for u in r.usage))], is_total=True)
         hh = table.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        from parameter_extractor.gui.widgets import style_rows
-        style_rows(table)
-        _full_height(table)
+        total_row = table.rowCount() - 1
+        _fit_height(table, extra={total_row: 10})
         sec.body.addWidget(table)
+        wall = _wall_time(saved)
+        if wall:
+            line = (f"The times add up the steps; several run at once, so the run took {wall} from start to finish "
+                    f"(including the figure review).")
+            sec.body.addWidget(_label(line, size=12, muted=True))
+            self.texts.append(line)
         self._add(sec)
 
-        notes = (f"Costs are estimates from Anthropic's list prices as of {prices_checked} (the API reports tokens, "
-                 f"not charges); your invoice is the authority. RUMMAGED {version}. Check every value against the "
-                 f"paper, flagged ones first.")
+        notes = ("Run on a model server: nothing to pay. " if free else
+                 f"Costs are estimates from Anthropic's list prices as of {prices_checked} (the API reports tokens, "
+                 f"not charges); your invoice is the authority. ") + \
+            f"RUMMAGED {version}. Check every value against the paper, flagged ones first."
         self._add(_label(notes, size=11, muted=True), notes)
         self.column.addStretch(1)
 
 
-def _full_height(table: QTableWidget) -> None:
-    """A short table that shows all its rows (the page scrolls, not the table)."""
-    table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-    table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+def _table(headers: List[str]) -> QTableWidget:
+    """A read-only list in the app's row style (widgets.style_rows)."""
+    from parameter_extractor.gui.widgets import style_rows
+    table = QTableWidget(0, len(headers))
+    table.setHorizontalHeaderLabels(headers)
+    table.verticalHeader().setVisible(False)
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+    table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    table.setShowGrid(False)
+    table.setWordWrap(False)
+    style_rows(table)
+    return table
+
+
+def _fit_height(table: QTableWidget, max_rows: int = 0, extra: Optional[Dict[int, int]] = None) -> None:
+    """Its height follows its rows (the page scrolls, not the table); past `max_rows` rows it scrolls itself.
+    `extra`: row -> pixels added to that row's height (the total)."""
+    table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if max_rows else
+                                     Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def fit(*_):
-        rows = sum(table.rowHeight(r) for r in range(table.rowCount()))
+        for row, add in (extra or {}).items():
+            if row < table.rowCount():
+                want = table.verticalHeader().defaultSectionSize() + add
+                if table.rowHeight(row) != want:
+                    table.setRowHeight(row, want)
+        shown = range(min(table.rowCount(), max_rows) if max_rows else table.rowCount())
+        rows = sum(table.rowHeight(r) for r in shown)
         bar = table.horizontalScrollBar().sizeHint().height() if table.horizontalScrollBar().isVisible() else 0
         table.setFixedHeight(rows + table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth() + bar + 2)
     table.verticalHeader().sectionResized.connect(fit)
     if getattr(table, "_refit_timer", None) is not None:
         table._refit_timer.timeout.connect(fit)
     fit()
+
+
+def _wall_time(saved: dict) -> str:
+    """'12:05': run_summary.json's start to finish."""
+    from datetime import datetime
+    try:
+        seconds = (datetime.fromisoformat(saved["finished"]) - datetime.fromisoformat(saved["started"])).total_seconds()
+    except Exception:
+        return ""
+    return clock(seconds) if seconds > 0 else ""

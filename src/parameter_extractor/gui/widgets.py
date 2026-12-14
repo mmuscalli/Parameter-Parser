@@ -335,3 +335,61 @@ def fit_to_screen(window: QWidget, width: int, height: int, margin: int = 24) ->
     h = max(min(height, area.height() - 2 * margin - title), 160)
     window.resize(w, h)
     window.move(area.center() - QPoint(w // 2, (h + title) // 2))
+
+
+class ClampedText(QWidget):
+    """Read-only, selectable text that shows at most `lines` lines and scrolls past them (the user, 2026-12-13: a
+    figure's caption read from the PDF can run on for a page). Short text takes only its own height.
+    `setText` / `text` as a QLabel's."""
+
+    def __init__(self, text: str = "", lines: int = 4, parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QFrame, QSizePolicy, QTextEdit
+        self.lines = lines
+        self.view = QTextEdit(readOnly=True)
+        self.view.setFrameShape(QFrame.Shape.NoFrame)
+        self.view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.view.viewport().setAutoFillBackground(False)
+        self.view.setStyleSheet("QTextEdit { background: transparent; }")
+        self.view.document().setDocumentMargin(0)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.view)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        self._text = text or ""
+        self.view.setPlainText(self._text)
+        self._fit()
+
+    def text(self) -> str:
+        return self._text
+
+    def setFont(self, font) -> None:
+        self.view.setFont(font)
+        self._fit()
+
+    def setStyleSheet(self, sheet: str) -> None:
+        self.view.setStyleSheet("QTextEdit { background: transparent; " + sheet + " }")
+        self._fit()
+
+    def _fit(self) -> None:
+        doc = self.view.document()
+        width = max(100, self.view.viewport().width() or self.width() or 600)
+        doc.setTextWidth(width)
+        doc.documentLayout().documentSize()            # laid out at this width
+        total = 0                                     # the laid-out lines: their own height, whole lines only
+        block = doc.begin()
+        while block.isValid():
+            total += max(1, block.layout().lineCount())
+            block = block.next()
+        height = doc.size().height()
+        line = height / max(1, total)
+        shown = min(total, self.lines)
+        self.setFixedHeight(int(round(shown * line)) + (2 if shown == total else 0))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
