@@ -320,6 +320,11 @@ unvalued. On eder1994 (2026-11-10) the same model had filled them. Fix: all four
 (LOCAL_REQUIRED, `par` rules), and a whole-number setting with no value is never written as 0. In general,
 whenever a step's answer has optional fields that carry the value, check a local run's raw answers for them: a
 default that parses (0, '') is silent.
+Checked live the same day (`scripts/check_local_model.py --retry RUN --step analysis`, the 3090, thinking off, 64 s):
+every setting has its value. Analysis columns went from 3 to 19, with the voltages in kV, laser intensity 75:85 %,
+laser shots 1000, shot sets 5 and spot volume 2 µL. Left for the model: ion polarity named `ionization`; the 40 °C
+incubation no longer listed. (The retry also asked experimental_conditions again: the script runs without the
+registry, so that step's `other` categories differ from the app run's and its request fingerprint didn't match.)
 
 ## Checklist for trying another model
 
