@@ -95,10 +95,15 @@ def _pump(app, t=0.2):
         time.sleep(0.02)
 
 
+def test_every_kind_is_in_one_section():
+    listed = [k for _sid, _title, kinds in fs.SECTIONS for k in kinds]
+    assert sorted(listed) == sorted(fs.CATALOGUE), set(listed) ^ set(fs.CATALOGUE)
+
+
 def test_the_flags_window():
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
-    from parameter_extractor.gui.flags_window import FlagsWindow, GROUP_ROLE, KIND_ROLE
+    from parameter_extractor.gui.flags_window import FlagsWindow, SECTION_ROLE, KIND_ROLE
     fs.save([fs.cautious()], fs.BUILT_IN)
     w = FlagsWindow()
     w.show()
@@ -106,9 +111,15 @@ def test_the_flags_window():
     assert w.profile().built_in and not w.delete_btn.isEnabled() and w.read_only_note.isVisible()
     kinds = [w.table.item(r, 0).data(KIND_ROLE) for r in range(w.table.rowCount())]
     assert set(k for k in kinds if k) == set(fs.CATALOGUE)                  # every kind, once
-    groups = [w.table.item(r, 0).data(GROUP_ROLE) for r in range(w.table.rowCount())
-              if w.table.item(r, 0).data(GROUP_ROLE)]
-    assert groups[-1] == fs.PAPER_GROUP and groups[0] == "reuse"
+    sections = [w.table.item(r, 0).data(SECTION_ROLE) for r in range(w.table.rowCount())
+                if w.table.item(r, 0).data(SECTION_ROLE)]
+    assert sections == [sid for sid, _t, _k in fs.SECTIONS]
+    # one line per flag (no heading line repeating a one-flag group); its Things to check heading in its own column
+    assert len(kinds) == len(fs.CATALOGUE) + len(fs.SECTIONS)
+    row = next(r for r in range(w.table.rowCount()) if w.table.item(r, 0).data(KIND_ROLE) == "reused_answer")
+    assert w.table.item(row, w.C_GROUP).text() == fs.group_titles()["reuse"]
+    row = next(r for r in range(w.table.rowCount()) if w.table.item(r, 0).data(KIND_ROLE) == "out_of_range")
+    assert w.table.item(row, w.C_SETTINGS).text().startswith("3 conditions")
     combo = w.table.cellWidget(1, w.C_SHOWN).findChild(type(w.group_combo))
     assert not combo.isEnabled()                                              # the built-in one: read-only
     w.new_btn.click()
@@ -124,12 +135,15 @@ def test_the_flags_window():
     box.setCurrentIndex(box.findData("hidden"))
     box.activated.emit(box.currentIndex())
     assert w.profile().shown("value_range") == "hidden"
-    # a group's line sets every flag of it
-    g = next(r for r in range(w.table.rowCount()) if w.table.item(r, 0).data(GROUP_ROLE) == "fits")
+    row = next(r for r in range(w.table.rowCount()) if w.table.item(r, 0).data(KIND_ROLE) == "value_range")
+    assert w.table.item(row, 0).font().italic()                               # a hidden flag: muted italics
+    # a section's line sets every flag of it
+    g = next(r for r in range(w.table.rowCount()) if w.table.item(r, 0).data(SECTION_ROLE) == "exoplanets")
     box = w.table.cellWidget(g, w.C_SHOWN).findChild(type(w.group_combo))
     box.setCurrentIndex(box.findData("note"))
     box.activated.emit(box.currentIndex())
-    assert all(w.profile().shown(k) == "note" for k in ("fit_model", "multimodal", "other_estimates"))
+    assert all(w.profile().shown(k) == "note" for k in ("fit_model", "multimodal", "other_estimates",
+                                                         "archive_check", "archive_match"))
     # words, a new group and a condition
     w._select_kind("out_of_range")
     w.label_edit.setText("Odd value")

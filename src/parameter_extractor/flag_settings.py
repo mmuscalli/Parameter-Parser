@@ -212,6 +212,32 @@ CATALOGUE: Dict[str, Kind] = {k.id: k for k in [
        "Estimates by another method, each kept."),
 ]}
 
+# ---- the Flag settings window's sections: kinds of flag by what they are about (the user, 2026-12-14: the window
+# listed each Things to check group with its flags under it -- most groups hold one flag of nearly the same words, so
+# every line came twice). A group is where Things to check lists a flag; a section is only the window's order.
+SECTIONS: List[Tuple[str, str, Tuple[str, ...]]] = [
+    ("values", "Values and their quotes",
+     ("low_confidence", "out_of_range", "value_not_read", "unit_conversion", "value_range", "conflicting_values",
+      "quote_unrelated", "identity_not_quoted", "ambiguous_paper_wide_species", "ambiguous_name", "not_a_compound",
+      "concentration_not_stated", "pass_disagreement")),
+    ("assumed", "Assumed and calculated values",
+     ("assumed_value", "assumed_default", "assumed_shared", "method_differs", "derived_value", "not_calculated",
+      "for_solution", "duplicate_removed", "lookup_unavailable")),
+    ("rows", "Rows and the row plan",
+     ("plan_mismatch", "plan_merged", "set_no_values", "set_gap", "no_starting_composition", "paper_summary",
+      "summary_mixed", "possible_duplicate", "cited_data", "no_results")),
+    ("tables_figures", "The paper's tables and figures",
+     ("table_check", "table_not_found", "label_compound", "repeated_result", "table_compound", "figure_axis",
+      "figure_series", "figure_problem", "auto_digitized")),
+    ("scope", "New variables and the run's scope",
+     ("new_variable", "term_not_found", "scope", "parameter_check")),
+    ("source", "Where the answers came from",
+     ("paper_source", "reused_answer", "local_model", "other_assistant", "analysis")),
+    ("exoplanets", "Exoplanets",
+     ("archive_check", "archive_match", "fit_model", "multimodal", "other_estimates")),
+]
+
+
 CONDITIONS: Dict[str, Condition] = {c.key: c for c in [
     Condition("low_confidence.below", "low_confidence", "Flag values whose confidence is below", "high",
               choices=("high", "medium"), help="'high': values the model gave 'medium' or 'low' confidence are "

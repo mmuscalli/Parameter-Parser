@@ -4,8 +4,10 @@ group, and the conditions that decide when some are raised -- as flag profiles, 
 (flag_settings.py), like the Models window's model profiles.
 
 Left: the profiles (the built-in 'Cautious' first, read-only; New / Duplicate / Delete; the one in use marked, "Use
-for runs"). Right: the flags by group, one line each with how it's shown (Listed / Listed as a note / Hidden); a group's
-line sets all of its flags at once. Under the list: the selected flag's words, group, what raises it and its
+for runs"). Right: the flags by section (flag_settings.SECTIONS: what they are about), one line each -- its words, the
+Things to check heading it is listed under, how it's shown (Listed / Listed as a note / Hidden) and its conditions; a
+section's banded line sets all of its flags at once. (Until 2026-12-14 the list went by Things to check heading, a line
+for the heading and one for each flag: most headings hold one flag of nearly the same words, so lines came in pairs.) Under the list: the selected flag's words, group, what raises it and its
 conditions, each with its built-in value. Save writes <app data>/flag_profiles.json; the window never opens another.
 """
 from __future__ import annotations
@@ -14,7 +16,7 @@ import copy
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMessageBox, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem,
@@ -24,12 +26,12 @@ from parameter_extractor import flag_settings as fs
 from parameter_extractor.gui.widgets import clear_cell_widgets, fit_to_screen, in_cell, mute, style_rows
 
 KIND_ROLE = Qt.ItemDataRole.UserRole + 1
-GROUP_ROLE = Qt.ItemDataRole.UserRole + 2
+SECTION_ROLE = Qt.ItemDataRole.UserRole + 2
 MIXED = "mixed"
 
 
 class FlagsWindow(QDialog):
-    C_NAME, C_SHOWN, C_CHANGED = range(3)
+    C_NAME, C_GROUP, C_SHOWN, C_SETTINGS = range(4)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -159,17 +161,18 @@ class FlagsWindow(QDialog):
         mute(self.read_only_note)
         v.addWidget(self.read_only_note)
         split = QSplitter(Qt.Orientation.Vertical)
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Flag", "Shown", ""])
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Flag", "Things to check lists it under", "Shown", "Conditions"])
         self.table.verticalHeader().setVisible(False)
         style_rows(self.table)
         head = self.table.horizontalHeader()
         head.setSectionResizeMode(self.C_NAME, QHeaderView.ResizeMode.Stretch)
+        head.setSectionResizeMode(self.C_GROUP, QHeaderView.ResizeMode.Stretch)
         head.setSectionResizeMode(self.C_SHOWN, QHeaderView.ResizeMode.Fixed)
-        head.setSectionResizeMode(self.C_CHANGED, QHeaderView.ResizeMode.Fixed)
+        head.setSectionResizeMode(self.C_SETTINGS, QHeaderView.ResizeMode.Fixed)
         head.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.table.setColumnWidth(self.C_SHOWN, 230)
-        self.table.setColumnWidth(self.C_CHANGED, 90)
+        self.table.setColumnWidth(self.C_SHOWN, 190)
+        self.table.setColumnWidth(self.C_SETTINGS, 120)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -215,7 +218,7 @@ class FlagsWindow(QDialog):
         group_row.addWidget(self.new_group_edit, 1)
         group_row.addWidget(self.new_group_btn)
         self.form.addRow("Its words:", self.label_edit)
-        self.form.addRow("Listed under:", group_row)
+        self.form.addRow("Things to check heading:", group_row)
         v.addLayout(self.form)
         self.conditions_box = QFormLayout()
         self.conditions_box.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -252,42 +255,30 @@ class FlagsWindow(QDialog):
         self.use_btn.setEnabled(p.id != self.active)
         self._fill_table()
 
-    def _groups(self, p: fs.Profile) -> List[tuple]:
-        """[(group id, title, [kind ids])] in Things to check's order, the empty ones left out."""
-        members: Dict[str, List[str]] = {}
-        for kid in fs.CATALOGUE:
-            members.setdefault(p.group(kid), []).append(kid)
-        return [(gid, title, members[gid]) for gid, title in p.all_groups().items() if members.get(gid)]
-
     def _fill_table(self) -> None:
         p = self.profile()
         editable = not p.built_in
         self._loading = True
         clear_cell_widgets(self.table)
+        self.table.clearSpans()
         self.table.setRowCount(0)
-        bold = QFont(self.font())
-        bold.setBold(True)
-        for gid, title, kinds in self._groups(p):
-            r = self.table.rowCount()
-            self.table.insertRow(r)
-            item = QTableWidgetItem(f"{title}  ({len(kinds)})")
-            item.setFont(bold)
-            item.setData(GROUP_ROLE, gid)
-            self.table.setItem(r, self.C_NAME, item)
-            self.table.setCellWidget(r, self.C_SHOWN, in_cell(self._shown_combo(
-                {p.shown(k) for k in kinds}, editable, lambda v, ks=tuple(kinds): self._set_shown(ks, v))))
-            self.table.setItem(r, self.C_CHANGED, QTableWidgetItem(""))
-            for kid in sorted(kinds, key=lambda k: p.label(k).lower()):
+        titles = p.all_groups()
+        for sid, title, kinds in fs.SECTIONS:
+            self._section_row(sid, title, kinds, p, editable)
+            for kid in kinds:
                 r = self.table.rowCount()
                 self.table.insertRow(r)
-                item = QTableWidgetItem("      " + p.label(kid))
+                item = QTableWidgetItem(p.label(kid))
                 item.setData(KIND_ROLE, kid)
                 item.setToolTip(fs.kind(kid).description)
                 self.table.setItem(r, self.C_NAME, item)
+                group = QTableWidgetItem(titles.get(p.group(kid), p.group(kid)))
+                group.setToolTip("The heading Things to check lists this flag under")
+                self.table.setItem(r, self.C_GROUP, group)
                 self.table.setCellWidget(r, self.C_SHOWN, in_cell(self._shown_combo(
                     {p.shown(kid)}, editable, lambda v, k=kid: self._set_shown((k,), v))))
-                changed = QTableWidgetItem("changed" if self._kind_changed(p, kid) else "")
-                self.table.setItem(r, self.C_CHANGED, changed)
+                self.table.setItem(r, self.C_SETTINGS, QTableWidgetItem())
+                self._style_kind_row(r, p, kid)
         self._loading = False
         n_hidden = sum(p.shown(k) == "hidden" for k in fs.CATALOGUE)
         n_notes = sum(p.shown(k) == "note" for k in fs.CATALOGUE)
@@ -296,6 +287,71 @@ class FlagsWindow(QDialog):
                              + (f" {len(p.conditions)} condition(s) changed." if p.conditions else ""))
         self._filter()
         self._select_kind(self._kind or next(iter(fs.CATALOGUE)))
+
+    def _section_row(self, sid: str, title: str, kinds, p: fs.Profile, editable: bool) -> None:
+        """A section's line: its title on a band across the list, and a box that sets all of its flags at once."""
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        band = self._band()
+        bold = QFont(self.font())
+        bold.setBold(True)
+        bold.setPointSizeF(bold.pointSizeF() * 1.05)
+        item = QTableWidgetItem(f"{title}   ·   {len(kinds)} flags")
+        item.setFont(bold)
+        item.setData(SECTION_ROLE, sid)
+        item.setFlags(Qt.ItemFlag.ItemIsEnabled)                      # not selectable
+        self.table.setItem(r, self.C_NAME, item)
+        self.table.setSpan(r, self.C_NAME, 1, 2)
+        combo = self._shown_combo({p.shown(k) for k in kinds}, editable,
+                                  lambda v, ks=tuple(kinds): self._set_shown(ks, v))
+        combo.setToolTip(f"How every flag of '{title}' is shown")
+        holder = in_cell(combo)
+        holder.setAutoFillBackground(True)
+        pal = holder.palette()
+        pal.setBrush(holder.backgroundRole(), band)
+        holder.setPalette(pal)
+        self.table.setCellWidget(r, self.C_SHOWN, holder)
+        for c in (self.C_NAME, self.C_GROUP, self.C_SETTINGS):
+            cell = self.table.item(r, c) or QTableWidgetItem()
+            cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            cell.setBackground(band)
+            if self.table.item(r, c) is None:
+                self.table.setItem(r, c, cell)
+
+    def _band(self) -> QBrush:
+        """A section's band: the list's background 30 % of the way to the accent colour (alternateBase is a
+        glaring light grey on some dark palettes), so it reads on every theme."""
+        pal = self.palette()
+        base = pal.base().color()
+        high = pal.accent().color() if hasattr(pal, "accent") else pal.highlight().color()  # macOS: grey highlight
+        mix = lambda a, b: round(a + (b - a) * 0.30)                                        # when inactive
+        return QBrush(QColor(mix(base.red(), high.red()), mix(base.green(), high.green()),
+                             mix(base.blue(), high.blue())))
+
+    def _style_kind_row(self, r: int, p: fs.Profile, kid: str) -> None:
+        """A flag's line: hidden flags in muted italics; its group and conditions in the secondary colour, a change
+        to the flag in bold."""
+        muted = self.palette().placeholderText()
+        hidden = p.shown(kid) == "hidden"
+        name = self.table.item(r, self.C_NAME)
+        f = QFont(self.font())
+        f.setItalic(hidden)
+        name.setFont(f)
+        name.setForeground(muted if hidden else self.palette().text())
+        self.table.item(r, self.C_GROUP).setForeground(muted)
+        n = sum(c.kind == kid for c in fs.CONDITIONS.values())
+        changed = self._kind_changed(p, kid)
+        words = [f"{n} condition{'s' if n != 1 else ''}"] if n else []
+        if changed:
+            words.append("changed")
+        cell = self.table.item(r, self.C_SETTINGS)
+        cell.setText(" · ".join(words) or "—")
+        bold = QFont(self.font())
+        bold.setBold(changed)
+        cell.setFont(bold)
+        cell.setForeground(self.palette().text() if changed else muted)
+        cell.setToolTip("Changed from the built-in settings" if changed else
+                        ("Select the flag to set its conditions below" if n else "No conditions to set"))
 
     def _shown_combo(self, values: set, editable: bool, on_change) -> QComboBox:
         combo = QComboBox()
@@ -316,21 +372,22 @@ class FlagsWindow(QDialog):
 
     def _filter(self) -> None:
         text = self.find_edit.text().strip().lower()
-        group_row, group_has = None, False
+        section_row, section_has = None, False
         for r in range(self.table.rowCount()):
             item = self.table.item(r, self.C_NAME)
-            if item.data(GROUP_ROLE):
-                if group_row is not None:
-                    self.table.setRowHidden(group_row, not group_has)
-                group_row, group_has = r, not text or text in item.text().lower()
+            if item.data(SECTION_ROLE):
+                if section_row is not None:
+                    self.table.setRowHidden(section_row, not section_has)
+                section_row, section_has = r, False
                 continue
             kid = item.data(KIND_ROLE)
-            match = not text or text in item.text().lower() or text in kid or \
-                text in fs.kind(kid).description.lower()
+            match = not text or any(text in t for t in (
+                item.text().lower(), kid, fs.kind(kid).description.lower(),
+                self.table.item(r, self.C_GROUP).text().lower()))
             self.table.setRowHidden(r, not match)
-            group_has = group_has or match
-        if group_row is not None:
-            self.table.setRowHidden(group_row, not group_has)
+            section_has = section_has or match
+        if section_row is not None:
+            self.table.setRowHidden(section_row, not section_has)
 
     # ---- one flag ----------------------------------------------------------------------------------------------------
 
@@ -457,8 +514,8 @@ class FlagsWindow(QDialog):
         for r in range(self.table.rowCount()):
             item = self.table.item(r, self.C_NAME)
             if item is not None and item.data(KIND_ROLE) == kid:
-                item.setText("      " + p.label(kid))
-                self.table.item(r, self.C_CHANGED).setText("changed" if self._kind_changed(p, kid) else "")
+                item.setText(p.label(kid))
+                self._style_kind_row(r, p, kid)
         self.detail_title.setText(p.label(kid))
         self.reset_kind_btn.setEnabled(self._kind_changed(p, kid))
 
