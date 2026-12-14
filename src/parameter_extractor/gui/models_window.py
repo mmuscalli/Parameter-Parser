@@ -109,6 +109,9 @@ def _step_label(name: str) -> str:
         return name
 
 
+_BACKGROUND: set = set()        # tasks without a window to wait for them (Ollama checks), held until they end
+
+
 class _Task(QThread):
     """A slow job (a download, a fit check) off the window's thread; `run_fn(progress, cancel)` -> result."""
     progress = Signal(float, float, str)      # done, total (0: unknown), text -- bytes: float (an int is 32-bit)
@@ -541,13 +544,15 @@ class ModelsWindow(QDialog):
         self._installed: List[str] = []
         self._ollama_ok = False
         self._setup_seen = False
+        self._check_gen = 0
+        self._checks: List[_Task] = []
         return page
 
     def _setup_shown(self) -> None:
-        if self._hardware is None:
-            from parameter_extractor import hardware
-            self._hardware = hardware.detect()
-        self.hw_label.setText(self._hardware.describe())
+        if self._hardware is not None:
+            self.hw_label.setText(self._hardware.describe())
+        else:
+            self.hw_label.setText("Looking at this computer…")
         if not self._setup_seen:
             self._setup_seen = True
             self._where_changed()
@@ -572,20 +577,58 @@ class ModelsWindow(QDialog):
         self._check_ollama()
 
     def _check_ollama(self) -> None:
+        """Whether Ollama answers at the setup's address, and its models -- off the window's thread (an address where
+        nothing answers takes seconds); the first time also what this computer's GPU can hold. A newer check
+        replaces an older one's answer."""
         url = self.setup_url()
+        need_hw = self._hardware is None
+        self._check_gen += 1
+        gen = self._check_gen
+        self._ollama_ok = False
+        if not url and not need_hw:
+            self._installed = []
+            self.ollama_status.setText("Enter the other computer's address.")
+            self._fill_advice()
+            return
+        self.ollama_status.setText(f"Checking {url}…" if url else "Enter the other computer's address.")
+        self.ollama_check_btn.setEnabled(False)
+        self._advice_picked()
+
+        def job(_progress, _cancel):
+            from parameter_extractor import hardware
+            hw = hardware.detect() if need_hw else None
+            version = model_setup.server_version(url) if url else None
+            return gen, hw, url, version, (model_setup.installed(url) if version is not None else [])
+        task = _Task(job)                       # no parent: kept in _BACKGROUND until it ends, even past the window
+        task.done.connect(self._ollama_checked)
+        _BACKGROUND.add(task)
+        task.finished.connect(lambda t=task: _BACKGROUND.discard(t))
+        self._checks.append(task)
+        task.start()
+
+    def _ollama_checked(self, result) -> None:
+        gen, hw, url, version, installed = result
+        if hw is not None and self._hardware is None:
+            self._hardware = hw
+            self.hw_label.setText(hw.describe())
+        if gen != self._check_gen:              # the address changed since: its own check answers
+            return
+        self.ollama_check_btn.setEnabled(True)
+        self._ollama_ok = version is not None
+        self._installed = installed if self._ollama_ok else []
         if not url:
-            self._ollama_ok, self._installed = False, []
             self.ollama_status.setText("Enter the other computer's address.")
         else:
-            version = model_setup.server_version(url)
-            self._ollama_ok = version is not None
-            self._installed = model_setup.installed(url) if self._ollama_ok else []
             self.ollama_status.setText(
                 f"<b style='color:{themes.css('ok')}'>●</b> Ollama {version} is "
                 f"running at {url}" + (f" with {len(self._installed)} model(s)." if self._installed else
                                        ", with no models yet.") if self._ollama_ok else
                 f"<b>○</b> Nothing answers at {url}. Is Ollama installed and open?")
         self._fill_advice()
+
+    def checking(self) -> bool:
+        """An Ollama check still running (tests wait on it)."""
+        return any(t.isRunning() for t in self._checks)
 
     def _fill_advice(self) -> None:
         gpu = self.gpu_gb()
@@ -1521,4 +1564,10 @@ class ModelsWindow(QDialog):
             if row.task is not None:
                 row.task.cancel.set()
                 row.task.wait(3000)
+        for task in self._checks:              # a check still waiting on an address: it ends on its own, unheard
+            try:
+                task.done.disconnect(self._ollama_checked)
+            except (RuntimeError, TypeError):
+                pass
+        self._checks = []
         super().done(result)

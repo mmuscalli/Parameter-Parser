@@ -27,6 +27,7 @@ class FakeOllama:
     def __init__(self, fits_up_to=65536, pull_error=""):
         self.installed, self.loaded, self.posts = ["gemma3:12b"], [], []
         self.fits_up_to, self.pull_error = fits_up_to, pull_error
+        self.slow = 0.0                  # seconds before /api/version answers (an address that hangs)
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -35,6 +36,7 @@ class FakeOllama:
 
             def do_GET(self):
                 if self.path == "/api/version":
+                    time.sleep(server.slow)
                     body = {"version": "0.99.1"}
                 elif self.path == "/api/tags":
                     body = {"models": [{"name": n} for n in server.installed]}
@@ -189,6 +191,15 @@ def test_temperature_by_step():
     assert temperature_for({}, "kinetics") is None and temperature_for(None, "kinetics") is None
 
 
+def _wait(app, m, limit=10):
+    """Until the window's Ollama check has answered (it runs off the window's thread)."""
+    end = time.time() + limit
+    _pump(app, 0.05)
+    while m.checking() and time.time() < end:
+        _pump(app, 0.05)
+    _pump(app, 0.05)
+
+
 def _pump(app, t=0.3):
     end = time.time() + t
     while time.time() < end:
@@ -220,7 +231,7 @@ def test_the_setup_page_and_the_walkthroughs():
             with patch.dict(model_setup.local_models.DEFAULT_URLS, {"ollama": server.url}):
                 m = ModelsWindow(store=store, keys=_Keys(), tab="setup", hardware=hw)
                 m.show()
-                _pump(app)
+                _wait(app, m)
                 assert m._page == "setup" and "Apple M2" in m.hw_label.text()
                 assert "0.99.1" in m.ollama_status.text() and m._installed == ["gemma3:12b"]
                 assert m.chosen_advice() == "gpt-oss:20b"                         # the best that fits 18.6 GB
@@ -233,7 +244,19 @@ def test_the_setup_page_and_the_walkthroughs():
                 m.other_url.setText(server.url.replace("http://", ""))
                 assert m.setup_url() == server.url
                 m.other_gpu.setValue(24)
+                # an address that answers slowly: the window stays usable, the setup waits for the answer
+                slow = FakeOllama()
+                slow.slow = 2.0
+                m.other_url.setText(slow.url)
+                started = time.time()
                 m._check_ollama()
+                assert time.time() - started < 0.5 and m.checking()
+                assert "Checking" in m.ollama_status.text() and not m.setup_btn.isEnabled()
+                assert not m.ollama_check_btn.isEnabled()
+                m.other_url.setText(server.url.replace("http://", ""))
+                m._check_ollama()
+                _wait(app, m)                               # changed before the slow one answered: this one counts
+                assert m._ollama_ok and server.url in m.ollama_status.text() and m.ollama_check_btn.isEnabled()
                 assert m.chosen_advice() == "gpt-oss:20b"                         # kept: the user's pick stays
                 for r in range(m.advice_table.rowCount()):
                     if m.advice_table.item(r, 0).text() == "gemma3:27b":
@@ -283,9 +306,17 @@ def test_the_setup_page_and_the_walkthroughs():
                 assert len(models_tours.page_steps(m, "profile")) < len(models_tours._profile(m)) + 1
                 branch = models_tours.setup_branch_steps(m)
                 assert branch[-1].title == "Save" and branch[-1].targets()
+                m.other_url.setText(slow.url)
+                m._check_ollama()                           # closed while a check waits: it ends unheard
                 m.save()
                 saved = json.loads((Path(tmp) / "model_profiles.json").read_text())
                 assert m.chosen_profile in saved["profiles"]
+                from parameter_extractor.gui import models_window
+                end = time.time() + 5
+                while models_window._BACKGROUND and time.time() < end:
+                    _pump(app, 0.1)
+                assert not models_window._BACKGROUND
+                slow.close()
     finally:
         server.close()
 
