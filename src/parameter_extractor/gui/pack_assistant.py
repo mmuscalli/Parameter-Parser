@@ -54,7 +54,8 @@ HELP = [
 
 def _note(text: str = "", indent: int = 0) -> QLabel:
     label = QLabel(text, wordWrap=True)
-    label.setStyleSheet(f"color: palette(placeholder-text); margin-left: {indent}px;")
+    from parameter_extractor.gui.widgets import style_own
+    style_own(label, f"color: palette(placeholder-text); margin-left: {indent}px;")
     label.setTextFormat(Qt.TextFormat.RichText)
     return label
 

@@ -21,6 +21,7 @@ import re
 import threading
 from typing import Callable, Dict, List, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea,
@@ -110,7 +111,7 @@ class FigureReviewDialog(QDialog):
         self.header = QLabel()
         self.header.setStyleSheet("font-size: 15px; font-weight: 600;")
         self.bg_status = QLabel()
-        self.bg_status.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.bg_status)
         self.stack = QStackedWidget()
 
         # page 0: choose
@@ -137,7 +138,7 @@ class FigureReviewDialog(QDialog):
         drow.addWidget(self.skip_rest_btn)
         dv.addLayout(drow)
         self.choose_hint = QLabel()
-        self.choose_hint.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.choose_hint)
         dv.addWidget(self.choose_hint)
         self.stack.addWidget(decide)
 
@@ -168,7 +169,7 @@ class FigureReviewDialog(QDialog):
         self.wait_title.setStyleSheet("font-size: 15px; font-weight: 600;")
         self.wait_text = QLabel(alignment=Qt.AlignmentFlag.AlignCenter, wordWrap=True)
         self.wait_list = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
-        self.wait_list.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.wait_list)
         self.wait_thumbs = QHBoxLayout()           # the figures still to digitize, small
         self.wait_thumbs.setSpacing(14)
         for w in (self.wait_title, self.wait_text):
@@ -323,7 +324,7 @@ class FigureReviewDialog(QDialog):
                 small.setDevicePixelRatio(dpr)
                 pic.setPixmap(small)
             name = QLabel(c.figure_id, alignment=Qt.AlignmentFlag.AlignCenter)
-            name.setStyleSheet("color: palette(placeholder-text);")
+            mute(name)
             box = QWidget()
             bl = QVBoxLayout(box)
             bl.setContentsMargins(0, 0, 0, 0)

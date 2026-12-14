@@ -131,6 +131,8 @@ def test_the_step_strip_follows_a_run():
     view.finish(True)
     assert view.strip.node("assemble").state == DONE and view.strip.node("kinetics").state == LEFT_OUT
     assert "Took" in view.line.text() and not view.strip._animating()
+    view.finish(True, took=545)                       # the run's saved start to finish: the Summary's Total too
+    assert view.line.text().startswith("Took 9:05 from start to finish"), view.line.text()
     view.close()
 
 

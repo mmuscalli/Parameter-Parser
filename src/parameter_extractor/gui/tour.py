@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView,
@@ -153,7 +154,7 @@ class _Bubble(QFrame):
         v.setContentsMargins(16, 14, 16, 12)
         v.setSpacing(8)
         self.counter = QLabel()
-        self.counter.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.counter)
         self.title = QLabel(wordWrap=True)
         self.title.setStyleSheet("font-size: 14pt; font-weight: 700;")
         self.text = QLabel(wordWrap=True)

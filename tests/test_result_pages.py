@@ -106,8 +106,11 @@ def test_the_summary_keeps_the_open_buttons():
     text = view.toPlainText()
     for want in ("Riggi2023", "Minerals", "2 things to check", "Fig. 3: skipped", "Not added  Foo",
                  "Solution chemistry", "RUMMAGED 0.7.22", "Models: qwen3.8:27b", "Free a local model",
-                 "Total  ", "1:01", "took 11:47 from start to finish", "nothing to pay"):
+                 "Total  ", "11:47", "the run's 11:47 from start to finish", "add up to more (1:01)",
+                 "nothing to pay"):
         assert want in text, (want, text)
+    assert rp.wall_seconds({"started": "2026-12-13T22:51:48", "finished": "2026-12-13T23:03:35"}) == 707
+    assert rp.wall_seconds(Path("/nonexistent")) == 0.0
     tiles = view.findChildren(rp._Tile)
     flags = next(t for t in tiles if "things to check" in t.text)
     from PySide6.QtCore import QEvent, QPointF, Qt
@@ -165,6 +168,42 @@ def test_a_digitized_figure_is_cut_around_what_was_read():
         fig.figure_bbox = [195, 320, 300, 450]
         assert crop_box(fig, 1800, 2500) == figure_area_box(fig, 1800, 2500)
 
+
+
+def test_a_muted_label_s_tooltip_keeps_the_theme_s_colours():
+    """A style sheet without a selector reached the label's tooltip too: the estimate under Extract data showed its
+    tooltip in the muted colour, faint on Art Deco (the user, 2026-12-14). widgets.mute / style_own keep it out."""
+    import time as _time
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QPalette
+    from PySide6.QtWidgets import QLabel, QToolTip
+    from parameter_extractor.gui import themes
+    from parameter_extractor.gui.widgets import mute, style_own
+    app = QApplication.instance()
+    themes.apply(app, "art_deco")
+    try:
+        label = QLabel("About no charge")
+        mute(label)
+        big = QLabel("Total")
+        style_own(big, "font-size: 20px; color: palette(placeholder-text);")
+        for w in (label, big):
+            w.show()
+            QToolTip.showText(w.mapToGlobal(QPoint(2, 2)), "how it was estimated", w)
+            end = _time.time() + 0.5
+            tips = []
+            while _time.time() < end and not tips:
+                app.processEvents()
+                tips = [t for t in app.topLevelWidgets() if t.metaObject().className() == "QTipLabel"]
+                _time.sleep(0.02)
+            assert tips
+            tip = tips[0]
+            assert tip.palette().color(tip.foregroundRole()) == app.palette().color(QPalette.ColorRole.ToolTipText)
+            assert tip.font().pixelSize() != 20
+            assert w.palette().color(w.foregroundRole()) == app.palette().color(QPalette.ColorRole.PlaceholderText)
+            QToolTip.hideText()
+            w.close()
+    finally:
+        themes.apply(app, themes.DEFAULT)
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

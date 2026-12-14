@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QBrush
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
@@ -30,7 +31,7 @@ OUTCOME_WORDS = {"repaired": "Repaired", "flagged": "Flagged", "silent": "Not no
 
 def _note(text: str) -> QLabel:
     label = QLabel(text, wordWrap=True)
-    label.setStyleSheet("color: palette(placeholder-text);")
+    mute(label)
     return label
 
 
@@ -108,7 +109,7 @@ class PackCheckWindow(QDialog):
         opts.addWidget(QLabel("columns, compounds and figure panels each, a run"))
         opts.addStretch(1)
         self.status = QLabel()
-        self.status.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.status)
         # a long progress line ('... named as another compound in one set') must not widen the window
         from PySide6.QtWidgets import QSizePolicy
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)

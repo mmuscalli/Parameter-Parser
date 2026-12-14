@@ -8,6 +8,7 @@ attribute names: key_edit, out_edit, pubchem_box ...); closing the dialog only h
 """
 from __future__ import annotations
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
@@ -51,7 +52,7 @@ class SettingsDialog(QDialog):
 
         models_note = QLabel("Which models read a paper, and local or hosted model servers, are set up in the "
                              "<b>Models</b> menu (Model profiles…, Connections…).", wordWrap=True)
-        models_note.setStyleSheet("color: palette(placeholder-text);")
+        mute(models_note)
         layout.addWidget(models_note)
 
         keys = QGroupBox("Accounts")
@@ -66,7 +67,7 @@ class SettingsDialog(QDialog):
         form.addRow("NASA ADS API token:", _row(self.ads_edit, self.show_ads_box))
         form.addRow("", self.remember_ads_box)
         ads_note = QLabel(ADS_HELP, wordWrap=True)
-        ads_note.setStyleSheet("color: palette(placeholder-text);")
+        mute(ads_note)
         form.addRow("", ads_note)
         layout.addWidget(keys)
 

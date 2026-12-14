@@ -16,6 +16,7 @@ instrument families) are groups of their vocabulary's items: unticking some NARR
 from __future__ import annotations
 from typing import Dict, List, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QStyledItemDelegate,
                                QTreeWidget,
@@ -61,7 +62,7 @@ class ParameterPanel(QWidget):
         self.tree.itemChanged.connect(self._item_changed)
         layout.addWidget(self.tree, 1)
         self.always_label = QLabel(wordWrap=True)
-        self.always_label.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.always_label)
         layout.addWidget(self.always_label)
         self._filling = False
 

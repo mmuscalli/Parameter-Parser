@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
@@ -42,7 +43,7 @@ class OpenResultsDialog(QDialog):
         v.addWidget(QLabel("<span style='font-size: 15pt'><b>Open a results folder</b></span>"))
         where = QLabel(f"Runs and queues in {self.results} -- grouped by data pack, newest first. A queue's papers are "
                        f"under it.", wordWrap=True)
-        where.setStyleSheet("color: palette(placeholder-text);")
+        mute(where)
         v.addWidget(where)
         self.filter = QLineEdit(placeholderText="Filter by paper, folder name or data pack")
         self.filter.setClearButtonEnabled(True)
@@ -62,7 +63,7 @@ class OpenResultsDialog(QDialog):
         self.tree.currentItemChanged.connect(lambda item, _p: self._selection(item))
         v.addWidget(self.tree, 1)
         self.empty = QLabel(wordWrap=True)
-        self.empty.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.empty)
         v.addWidget(self.empty)
 
         row = QHBoxLayout()

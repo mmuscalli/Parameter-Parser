@@ -41,7 +41,7 @@ class ExpandingLineEdit(QLineEdit):
         layout = QVBoxLayout(dialog)
         if self._hint:
             hint = QLabel(self._hint, wordWrap=True)
-            hint.setStyleSheet("color: palette(placeholder-text);")
+            mute(hint)
             layout.addWidget(hint)
         editor = QPlainTextEdit(self.text())
         editor.setReadOnly(self.isReadOnly() or not self.isEnabled())
@@ -284,6 +284,19 @@ class _RefitOnShow(QObject):
             obj._refit_pending = False
             obj._refit_timer.start()
         return False
+
+
+def style_own(widget, rules: str) -> None:
+    """A widget's own look (`rules`: 'color: ...; font-size: ...;') that its tooltip doesn't take. A style sheet
+    without a selector reaches the tooltip too -- a muted label's tooltip came out in the muted colour, faint on Art
+    Deco (the user, 2026-12-14) -- so the rules go to the widgets marked with the `ownStyle` property only."""
+    widget.setProperty("ownStyle", True)
+    widget.setStyleSheet(f'*[ownStyle="true"] {{ {rules} }}')
+
+
+def mute(widget) -> None:
+    """Secondary text in the palette's placeholder colour (its tooltip as every other)."""
+    style_own(widget, "color: palette(placeholder-text);")
 
 
 def style_rows(table: QTableWidget, delegate: "RowSeparatorDelegate" = None) -> None:

@@ -23,6 +23,7 @@ from __future__ import annotations
 import threading
 from typing import Callable, Dict, List, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QBrush, QDesktopServices, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
@@ -85,7 +86,7 @@ SAME = "Same"                                  # a step row's settings that foll
 
 def _hint(text: str = "") -> QLabel:
     label = QLabel(text, wordWrap=True)
-    label.setStyleSheet("color: palette(placeholder-text);")
+    mute(label)
     label.setOpenExternalLinks(True)
     return label
 

@@ -15,6 +15,7 @@ import html
 import re
 from typing import Callable, List, Optional, Tuple
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
                                QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QTextBrowser, QToolButton,
@@ -45,7 +46,7 @@ def _title(text: str) -> QLabel:
 
 def _muted(text: str = "") -> QLabel:
     label = QLabel(text, wordWrap=True, textFormat=Qt.TextFormat.RichText)
-    label.setStyleSheet("color: palette(placeholder-text);")
+    mute(label)
     return label
 
 

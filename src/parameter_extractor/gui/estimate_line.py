@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 from typing import Callable, Dict, List, Tuple
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QLabel
 
@@ -23,7 +24,7 @@ class EstimateLine(QLabel):
     def __init__(self, config: Callable, items: Callable[[], List], busy: Callable[[], bool], parent=None):
         super().__init__(parent, wordWrap=True)
         self._config, self._items, self._busy = config, items, busy
-        self.setStyleSheet("color: palette(placeholder-text);")
+        mute(self)
         self._known: Dict[Tuple[str, float], object] = {}       # (path, modified) -> PaperInfo
         self._reading = False
         self._timer = QTimer(self, singleShot=True, interval=400, timeout=self._update)

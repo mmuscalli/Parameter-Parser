@@ -33,6 +33,7 @@ from html import escape
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QObject, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
@@ -484,7 +485,7 @@ class FlaggedValuesWindow(QDialog):
         v.addLayout(head)
         self.howto = QLabel("Select a value for its flags and the table or figure it came from. Double-click a value "
                             "to correct it, or select several and change them together.", wordWrap=True)
-        self.howto.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.howto)
         v.addWidget(self.howto)
         self.note_label = QLabel(wordWrap=True)      # what the last change / undo did (hidden while empty)
         self.note_label.setStyleSheet("color: palette(link);")

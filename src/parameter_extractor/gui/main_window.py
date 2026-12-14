@@ -21,6 +21,7 @@ from typing import List, Optional
 import html
 import re
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
@@ -400,7 +401,7 @@ class MainWindow(QMainWindow):
         head.addWidget(self.packs_btn)
         head.addSpacing(12)
         self.pack_description = QLabel()
-        self.pack_description.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.pack_description)
         self.pack_description.setMinimumWidth(100)
         head.addWidget(self.pack_description, 1)
         v.addLayout(head)
@@ -892,7 +893,7 @@ class MainWindow(QMainWindow):
         self.status.setTextFormat(Qt.TextFormat.RichText)
         self.status.linkActivated.connect(self._status_link)
         self.privacy_note = QLabel(PRIVACY_NOTE, wordWrap=True)
-        self.privacy_note.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.privacy_note)
         # W4: what the run will cost and take, before it starts (estimate.py)
         from parameter_extractor.gui.estimate_line import EstimateLine
         self.estimate_line = EstimateLine(self.current_config, self.run_items, lambda: self._busy, self)
@@ -1786,7 +1787,8 @@ class MainWindow(QMainWindow):
             return
         QApplication.restoreOverrideCursor()
         self.progress.setValue(self.progress.maximum())
-        self.run_view.finish(True)
+        from parameter_extractor.gui.result_pages import wall_seconds
+        self.run_view.finish(True, took=wall_seconds(result.run_dir))
         n_flags = len(result.paper_flags) + sum(len(f) for f in result.row_flags.values())
         n_fig_rows = sum(f["points"] for f in result.figures)
         self.status.setText(f"Done: {len(result.rows)} rows extracted"

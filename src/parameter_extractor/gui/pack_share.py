@@ -11,6 +11,7 @@ import html
 from pathlib import Path
 from typing import Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel, QLineEdit,
@@ -29,7 +30,7 @@ def _remembered_text(c: dict) -> str:
 
 def _note(text: str) -> QLabel:
     label = QLabel(text, wordWrap=True)
-    label.setStyleSheet("color: palette(placeholder-text);")
+    mute(label)
     return label
 
 

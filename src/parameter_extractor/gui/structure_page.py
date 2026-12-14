@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton,
@@ -139,7 +140,7 @@ def _section(title: str, hint: str, help_text: str) -> QWidget:
     v.addLayout(row)
     if hint:
         note = QLabel(hint, wordWrap=True)
-        note.setStyleSheet("color: palette(placeholder-text);")
+        mute(note)
         v.addWidget(note)
     return w
 
@@ -248,7 +249,7 @@ class StructurePage(QWidget):
         add.addWidget(self.remove_column_btn)
         v.addLayout(add)
         self.fill_note = QLabel(wordWrap=True)
-        self.fill_note.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.fill_note)
         v.addWidget(self.fill_note)
         v.addSpacing(6)
         # advanced: how many levels a paper's record may have (the user, 2026-11-18: four by default, an override)

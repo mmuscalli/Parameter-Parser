@@ -44,6 +44,7 @@ from __future__ import annotations
 import re
 from typing import Callable, List, Optional, Tuple
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSettings, Qt, Signal
 from PySide6.QtGui import (QBrush, QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPen,
                            QPixmap, QShortcut)
@@ -108,7 +109,7 @@ class _NoteLabel(QLabel):
 
 def _muted(text: str) -> QLabel:
     label = QLabel(text)
-    label.setStyleSheet("color: palette(placeholder-text);")
+    mute(label)
     return label
 
 
@@ -483,7 +484,7 @@ class DigitizerWidget(QWidget):
         arow.addStretch(1)
         v.addLayout(arow)
         self.auto_status = _NoteLabel()
-        self.auto_status.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.auto_status)
         v.addWidget(self.auto_status)
 
         # where the values go: column, unit multiplier and rounding per axis, as one grid
@@ -527,7 +528,7 @@ class DigitizerWidget(QWidget):
             cgrid.addWidget(mult, r, 2)
             cgrid.addWidget(rounding, r, 3)
             hint = _NoteLabel()                   # shown only when it has something to say
-            hint.setStyleSheet("color: palette(placeholder-text);")
+            mute(hint)
             self.var_hints[axis] = hint
             cgrid.addWidget(hint, r + 1, 1, 1, 3)
             self.var_widgets[axis] = (combo, mult)
@@ -694,7 +695,7 @@ class DigitizerWidget(QWidget):
         frow.addStretch(1)
         v.addLayout(frow)
         self.points_status = _NoteLabel()
-        self.points_status.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.points_status)
         v.addWidget(self.points_status)
 
         v.addWidget(_section("Points", "The selected series' points, as read off the axes (before the multiplier "

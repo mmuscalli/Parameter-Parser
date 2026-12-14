@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QStyledItemDelegate, QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel,
@@ -75,7 +76,7 @@ class CategoriesDialog(QDialog):
         self.table.itemChanged.connect(self._on_item_changed)
         layout.addWidget(self.table, 1)
         self.note = QLabel(wordWrap=True)
-        self.note.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.note)
         layout.addWidget(self.note)
 
         buttons = QHBoxLayout()

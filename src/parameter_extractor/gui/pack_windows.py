@@ -20,6 +20,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtCore import QSize
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QPalette
@@ -111,7 +112,7 @@ def _disclosure(title: str, box: QWidget = None, bold: bool = True):
 
 def _hint(text: str) -> QLabel:
     label = QLabel(text, wordWrap=True)
-    label.setStyleSheet("color: palette(placeholder-text);")
+    mute(label)
     return label
 
 
@@ -352,7 +353,7 @@ class NewPackDialog(QDialog):
         dv = QVBoxLayout(self.draft_box)
         dv.setContentsMargins(0, 0, 0, 0)
         note = QLabel(DRAFT_HELP, wordWrap=True)
-        note.setStyleSheet("color: palette(placeholder-text);")
+        mute(note)
         dv.addWidget(note)
         self.papers = PaperListPanel()
         self.papers.setMinimumHeight(170)
@@ -365,7 +366,7 @@ class NewPackDialog(QDialog):
         self.run_papers_btn.setToolTip("The papers in the main window's list: surveying the papers you'll extract "
                                        "gives the pack a column for what they report.")
         self.cost_label = QLabel()
-        self.cost_label.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.cost_label)
         row.addWidget(self.run_papers_btn)
         row.addWidget(self.cost_label, 1)
         dv.addLayout(row)

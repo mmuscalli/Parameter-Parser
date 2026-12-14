@@ -19,6 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QDialog, QHBoxLayout, QHeaderView,
@@ -167,7 +168,7 @@ class RegistryDialog(QDialog):
 
         bottom = QHBoxLayout()
         where = QLabel(f"Stored in: {self.path}")
-        where.setStyleSheet("color: palette(placeholder-text);")
+        mute(where)
         where.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         bottom.addWidget(where, 1)
         bottom.addWidget(QPushButton("Open folder", clicked=self._open_folder))

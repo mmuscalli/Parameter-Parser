@@ -11,6 +11,7 @@ import html
 from pathlib import Path
 from typing import List
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QHeaderView, QLabel,
                                QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout)
@@ -23,7 +24,7 @@ WRITE, ADD, NAME, COLUMN, PAPERS, ROWS, EXAMPLES = range(7)
 
 def _note(text: str) -> QLabel:
     label = QLabel(text, wordWrap=True)
-    label.setStyleSheet("color: palette(placeholder-text);")
+    mute(label)
     return label
 
 

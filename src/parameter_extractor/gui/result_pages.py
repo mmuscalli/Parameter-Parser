@@ -16,6 +16,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass, field
+import json
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -49,7 +50,8 @@ def _label(text: str = "", size: float = 0, weight: int = 0, muted: bool = False
     if muted:
         style.append("color: palette(placeholder-text);")
     if style:
-        label.setStyleSheet(" ".join(style))
+        from parameter_extractor.gui.widgets import style_own
+        style_own(label, " ".join(style))
     if selectable:
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     return label
@@ -446,7 +448,7 @@ class SummaryView(_Column):
                     open_tab: Optional[Callable[[str], None]] = None) -> None:
         """`opened`: the line about a run opened from its folder; `variables`: (what, name, detail) rows about values
         beyond the data pack and data from other papers; `open_tab("flags" | "rows")`: a tile's click."""
-        import json
+
         try:
             saved = json.loads((Path(r.run_dir) / "run_summary.json").read_text())
         except Exception:                       # a run still being written, or an older folder
@@ -593,18 +595,23 @@ class SummaryView(_Column):
                 (" (reused from the earlier run)" if getattr(u, "reused", False) else "")
             add([step_label(u.stage), model, f"{u.prompt_tokens:,}", f"{u.cache_read_tokens:,}",
                  f"{u.output_tokens:,}", "free" if on_server(u) else format_usd(u.cost_usd), clock(u.elapsed_sec)])
+        # the Time total is the run's start to finish, as the main window's "Took" line: the steps' own times overlap
+        # (side by side, or waiting in turn at a model server), so their sum said more than the run took (the user,
+        # 2026-12-14: 24:23 here, "Took 9:05" there)
+        steps_sum = sum(u.elapsed_sec for u in r.usage)
+        wall = wall_seconds(saved)
         add(["Total", "", f"{r.input_tokens:,}", f"{r.cached_tokens:,}", f"{r.output_tokens:,}",
-             "free" if free else format_usd(r.cost_usd), clock(sum(u.elapsed_sec for u in r.usage))], is_total=True)
+             "free" if free else format_usd(r.cost_usd), clock(wall if wall else steps_sum)], is_total=True)
         hh = table.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         total_row = table.rowCount() - 1
         _fit_height(table, extra={total_row: 10})
         sec.body.addWidget(table)
-        wall = _wall_time(saved)
         if wall:
-            line = (f"The times add up the steps; several run at once, so the run took {wall} from start to finish "
-                    f"(including the figure review).")
+            line = (f"Total time: the run's {clock(wall)} from start to finish (the figure review included). A step's "
+                    f"time counts from when it was asked, its wait included; the steps run side by side, or wait "
+                    f"in turn at a model server, so their times add up to more ({clock(steps_sum)}).")
             sec.body.addWidget(_label(line, size=12, muted=True))
             self.texts.append(line)
         self._add(sec)
@@ -654,11 +661,13 @@ def _fit_height(table: QTableWidget, max_rows: int = 0, extra: Optional[Dict[int
     fit()
 
 
-def _wall_time(saved: dict) -> str:
-    """'12:05': run_summary.json's start to finish."""
+def wall_seconds(saved) -> float:
+    """run_summary.json's start to finish in seconds (0 when unknown); `saved`: its contents, or the run's folder."""
     from datetime import datetime
     try:
+        if not isinstance(saved, dict):
+            saved = json.loads((Path(saved) / "run_summary.json").read_text())
         seconds = (datetime.fromisoformat(saved["finished"]) - datetime.fromisoformat(saved["started"])).total_seconds()
     except Exception:
-        return ""
-    return clock(seconds) if seconds > 0 else ""
+        return 0.0
+    return max(seconds, 0.0)

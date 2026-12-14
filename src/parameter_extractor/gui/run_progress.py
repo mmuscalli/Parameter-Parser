@@ -555,8 +555,9 @@ class RunProgress(QWidget):
                 label = label or name
         return Node(name, label, QColor(color) if color is not None else QColor(self._neutral))
 
-    def finish(self, ok: bool) -> None:
-        """The run ended: every step done (ok), or left as it stood."""
+    def finish(self, ok: bool, took: float = 0.0) -> None:
+        """The run ended: every step done (ok), or left as it stood. `took`: the run's saved start to finish
+        (run_summary.json), so this line and the Summary's Total agree; else the time this strip measured."""
         now = time.monotonic()
         if ok:
             for n in self.strip.nodes():
@@ -572,7 +573,8 @@ class RunProgress(QWidget):
         self._tick.stop()
         self.bar.setActive(False)
         self.strip.changed()
-        self.line.setText(f"Took {clock(now - self.started)}." if ok and self.started else "")
+        self.line.setText(f"Took {clock(took or now - self.started)} from start to finish (the Summary lists each "
+                          f"step's time)." if ok and (took or self.started) else "")
         self._sync()
 
     def stop(self) -> None:

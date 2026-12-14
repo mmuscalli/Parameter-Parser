@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 from typing import List
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout
@@ -108,7 +109,7 @@ class ExportDone(QDialog):
             notes = QLabel("<b>Good to know</b><ul style='margin-left: -20px'>" +
                            "".join(f"<li>{c}</li>" for c in CAVEATS) + "</ul>", wordWrap=True,
                            textFormat=Qt.TextFormat.RichText)
-            notes.setStyleSheet("color: palette(placeholder-text);")
+            mute(notes)
             v.addWidget(notes)
         if problems:
             v.addWidget(QLabel("Not prepared:\n" + "\n".join(f"  • {n}: {why}" for n, why in problems), wordWrap=True))

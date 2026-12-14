@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
+from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QPushButton, QSpinBox, QVBoxLayout, QWidget)
@@ -40,7 +41,7 @@ class CategoryPanel(QWidget):
         self.title.setStyleSheet("font-size: 15px; font-weight: bold;")
         v.addWidget(self.title)
         self.origin = QLabel(wordWrap=True)
-        self.origin.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.origin)
         v.addWidget(self.origin)
         self.body = QWidget()
         form = QFormLayout(self.body)
@@ -71,7 +72,7 @@ class CategoryPanel(QWidget):
             form.addRow(text, w)
         v.addWidget(self.body)
         self.note = QLabel(wordWrap=True)
-        self.note.setStyleSheet("color: palette(placeholder-text);")
+        mute(self.note)
         v.addWidget(self.note)
         buttons = QHBoxLayout()
         self.remove_btn = QPushButton("Remove this kind of value",
