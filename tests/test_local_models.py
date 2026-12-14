@@ -524,7 +524,7 @@ def test_text_values_a_local_model_must_give():
     found = analysis
     walk(local_models.answer_schema(AnalysisResult))
     found = walk_into
-    assert analysis and not any(analysis)      # not in the analysis step's settings: qwen then wrote numbers as text
+    assert analysis and all(analysis)          # analysis settings too, with v / hi / u (2026-12-14; numbers as text are read)
     # the sample (planet) of a row: qwen3.8:27b left it out on teng2023 -> every value counted for the whole system
     from parameter_extractor.stages.optional import load_specs as _specs
     _, planet = _specs(pf.pack("exoplanets"))["planet_parameters"].models()
@@ -583,6 +583,46 @@ def test_analysis_numbers_given_as_text():
     finally:
         packs.activate("prebiotic_chemistry")
 
+
+
+def test_analysis_settings_left_without_values():
+    """qwen3.8:27b on Riggi2023 (2026-12-14) gave each analysis setting only its name and quote: the value fields
+    defaulted to 0, and the whole-number ones were written as 0 ('Shots Per Set 1000' -> 0). Servers are now asked
+    for all four value fields; a whole-number setting with no value is flagged as unvalued, never written as 0.
+    Claude's schema is unchanged."""
+    import json as _json
+    from parameter_extractor.calculators.analysis_columns import apply_analysis
+    from parameter_extractor.schemas.analysis import AnalysisResult
+    from parameter_extractor.api_client import model_facing_schema
+    from anthropic.lib._parse._transform import transform_schema
+    sent = local_models.answer_schema(AnalysisResult)
+    setting = sent["$defs"]["AnalysisSetting"]
+    assert {"par", "q", "src", "c", "v", "hi", "u", "txt"} <= set(setting["required"]), setting["required"]
+    claude = model_facing_schema(transform_schema(AnalysisResult))
+    assert set(claude["$defs"]["AnalysisSetting"]["required"]) == {"par", "q", "src", "c"}
+    packs.activate(pf.linked("prebiotic_chemistry", "analysis").id)
+    try:
+        from parameter_extractor.registry import VariableRegistry
+        from parameter_extractor.schemas.row_schema import ExtractedRow
+        raw = {"methods": [{"tech": "MALDI-TOF-MS", "nm": "MALDI-TOF MS", "set": "", "settings": [
+            {"par": "laser-shots", "q": "Shots Per Set 1000", "src": "Table 2", "c": "high"},
+            {"par": "shot-sets", "q": "Sets of Shots Per Sample 5", "src": "Table 2", "c": "high"},
+            {"par": "ion-source-1-voltage", "q": "Ion Source 1 19 kV", "src": "Table 2", "c": "high"},
+            {"par": "laser-intensity", "v": 75, "hi": 85, "u": "%", "txt": "", "q": "75-85%", "src": "Table 2",
+             "c": "high"},
+            {"par": "laser-shots", "v": 0, "hi": 0, "u": "", "txt": "1000", "q": "Shots Per Set 1000",
+             "src": "Table 2", "c": "high"}]}], "notes": ""}
+        result = AnalysisResult.model_validate(_json.loads(_json.dumps(raw)))
+        row = ExtractedRow(full_id="001001001", set_id="001001", sample_id="001", entry_number=1,
+                           set_type="Independent", paper_title="t", authors=[], year_published=2023,
+                           journal_published="j", experiment_type="", solution_type="")
+        _, flags = apply_analysis([row], result, VariableRegistry(None), lambda s, p: [row.full_id])
+        written = {k: v for k, v in row.extra.items() if k.startswith("analysis_")}
+        assert all(v not in (0, "0") for v in written.values()), written
+        assert any(v == 1000 for v in written.values()), written          # given as text: read
+        assert any("shot-sets" in m and "Shots Per Sample 5" in m for _, m in flags), flags
+    finally:
+        packs.activate("prebiotic_chemistry")
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

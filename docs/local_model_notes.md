@@ -311,6 +311,16 @@ qwen3.8:27b's 99.5% in 4.3 min. The 900 s stall is unexplained (seen once).
 broken-off answer (the retry sampled too); a second time, an extraction step is left out and flagged ("the server
 sent nothing within its time limit, twice"), the paper's other steps kept. The paper details still stop the run.
 
+### 21. Optional value fields left out: analysis settings all 0 (2026-12-14)
+
+qwen3.8:27b on Riggi2023 (three runs, temperature 0, the same answer each time) gave every analysis setting only
+the required `par` / `q` / `src` / `c`, and left out `v`, `hi`, `u` and `txt`. Every value took its default 0:
+Table 2's "Shots Per Set 1000" was written as laser-shots = 0, and the settings with units were dropped as
+unvalued. On eder1994 (2026-11-10) the same model had filled them. Fix: all four are required for servers
+(LOCAL_REQUIRED, `par` rules), and a whole-number setting with no value is never written as 0. In general,
+whenever a step's answer has optional fields that carry the value, check a local run's raw answers for them: a
+default that parses (0, '') is silent.
+
 ## Checklist for trying another model
 
 1. Measure the context that fits on the GPU; don't use the reported maximum.

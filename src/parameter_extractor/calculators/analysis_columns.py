@@ -66,6 +66,8 @@ def _value(setting, spec: Optional[av.Setting]):
     printed = (setting.unit or "").strip()
     if spec is not None and not spec.unit:            # a text (or whole-number) setting
         if spec.integer:
+            if not text and not setting.value:        # no value given (a local model leaving the fields out,
+                return "", "", False, "", ""          # 2026-12-14): not a count of 0 -- flagged as unvalued
             n = whole_number(text) if text else (int(setting.value) if float(setting.value).is_integer() else None)
             if n is None:
                 return (text or f"{setting.value:g}"), "", False, "", "isn't one whole number -- kept as printed"

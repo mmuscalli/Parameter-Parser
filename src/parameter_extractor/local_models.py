@@ -354,14 +354,20 @@ def _system_text(system_prompt) -> str:
 # Local runs are free, so the grammar makes them required; Claude's requests are unchanged. Each rule: (field, the
 # property an object must also have for the rule to apply).
 # - `txt` in configurable steps' values (objects with `col`, each parameter declared text or number): qwen3.8:27b named
-#   experiment_type / solution_type but left the text out (eder1994, 2026-11-10; 84 values). NOT in the analysis
-#   step's settings, where nothing says which are text: required there, qwen wrote every number as text, units lost.
+#   experiment_type / solution_type but left the text out (eder1994, 2026-11-10; 84 values).
+# - `v` / `hi` / `u` / `txt` in the analysis step's settings (objects with `par`): with none required qwen left all
+#   four out on Riggi2023 (2026-12-14: every setting 0). `txt` alone required (2026-11-10) made it write numbers as
+#   text ('200', '0.35'), which analysis_columns._NUMBER_AS_TEXT now reads; all four required, it has a place for each.
 # - `sample` wherever an answer names a set and a sample: qwen3.8:27b left it out of every planet row (teng2023,
 #   2026-11-10), so each value counted for the whole system -- planet c got planet b's numbers, joint-fit rows the
 #   RV fit's (168 archive differences).
 # - `mode` / `meth` in configurable steps' values: qwen gave teng2023 Table 4's prograde / retrograde inclinations as
 #   plain second values (no `mode`), so they read as conflicts instead of posterior modes.
-LOCAL_REQUIRED = (("txt", "col"), ("sample", "set"), ("mode", "col"), ("meth", "col"))
+LOCAL_REQUIRED = (("txt", "col"), ("sample", "set"), ("mode", "col"), ("meth", "col"),
+                  # an analysis setting's value (schemas/analysis.py requires only par / q / src / c, Claude fills
+                  # the rest): qwen3.8:27b left all four out and every setting came back 0 -- Riggi2023 Table 2's
+                  # 1000 shots per set written as 0 (the user, 2026-12-14)
+                  ("v", "par"), ("hi", "par"), ("u", "par"), ("txt", "par"))
 
 
 def _require_local_fields(node):

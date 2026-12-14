@@ -384,7 +384,9 @@ def test_digitize_a_figure_by_clicking():
         assert "Fig. 3" in dlg.header.text()
         dlg.skip_btn.click()                                  # skip Fig. 3
         assert "Fig. 5" in dlg.header.text()
-        dlg.digitize_btn.click()
+        dlg.digitize_btn.click()                              # the overview: Fig. 5's card, suggestions in
+        assert dlg.stack.currentWidget() is dlg.overview_page and dlg.cards["Fig. 5"].state == "ready"
+        dlg.cards["Fig. 5"].button.click()
         ed = dlg.editor
         assert bridge.requests == ["Fig. 5"]
         assert [s.label for s in ed.fig.series] == ["Na+ [plus]", "K+ [open circle]"]   # suggestions applied
@@ -408,7 +410,9 @@ def test_digitize_a_figure_by_clicking():
         assert ed.points_table.item(0, 0).text() == "20" and ed.points_table.item(0, 1).text() == "0.4"
         _pump(); _screenshot(dlg, "4_digitizer")
 
-        dlg._save(confirm=False)
+        dlg._save(confirm=False)                              # the last one: back to the overview
+        assert dlg.stack.currentWidget() is dlg.overview_page and dlg.cards["Fig. 5"].state == "done"
+        dlg.finish_btn.click()
         assert dlg.result() == dlg.DialogCode.Accepted
         assert dlg.skipped == ["Fig. 3"] and [d.figure_id for d in dlg.digitized] == ["Fig. 5"]
 
@@ -437,11 +441,13 @@ def test_choose_every_figure_first_then_digitize():
         assert dlg.editor is None and "Fig. 3" in dlg.header.text() and dlg.stack.currentIndex() == 0
         assert "so far: Fig. 1" in dlg.choose_hint.text()
         dlg.skip_btn.click()                                  # Fig. 3: skip
-        dlg.digitize_btn.click()                              # Fig. 5: digitize -> now the digitizer opens
+        dlg.digitize_btn.click()                              # Fig. 5: digitize -> now the overview
         assert bridge.requests == ["Fig. 1", "Fig. 5"]       # prefetched when chosen
+        assert dlg.stack.currentWidget() is dlg.overview_page and list(dlg.cards) == ["Fig. 1", "Fig. 5"]
+        dlg.cards["Fig. 1"].button.click()
         assert dlg.stack.currentIndex() == 1 and dlg.editor.fig.figure_id == "Fig. 1"
         assert "1 of 2 chosen" in dlg.header.text()
-        dlg.cancel_digitizing_btn.click()                     # changed my mind about Fig. 1
+        dlg.cancel_digitizing_btn.click()                     # changed my mind about Fig. 1: on to Fig. 5
         assert dlg.editor.fig.figure_id == "Fig. 5" and "2 of 2 chosen" in dlg.header.text()
         dlg.reject()                                          # closing: Fig. 5 not done -> skipped
         assert sorted(dlg.skipped) == ["Fig. 1", "Fig. 3", "Fig. 5"] and dlg.digitized == []
@@ -456,9 +462,10 @@ class HeldPlans:
     def deliver(self, fid, plan): self.waiting.pop(fid)(plan)
 
 
-def test_digitizing_waits_for_suggestions_and_opens_the_ready_figure_first():
-    """The user, 2026-12-13: no editor before any chosen figure's suggestions are in (a waiting page with "Start
-    without suggestions"); the figure whose suggestions arrive first opens first."""
+def test_the_overview_of_the_chosen_figures():
+    """The user, 2026-12-14: after choosing, an overview of the chosen figures (cards: waiting, ready, done) that
+    nothing leaves by itself; ◀ / ▶ and 'Back to the overview' in the editor, work kept while moving; saving goes
+    on to the next figure whose suggestions are in, else back to the overview; Finish digitizing ends it."""
     if not PDF.is_file():
         print(f"SKIP: needs {PDF}"); return
     plan = FigurePlan(figure_id="x", is_data_plot=True, plot_kind="scatter", duplicates_tabulated_data=False,
@@ -467,25 +474,60 @@ def test_digitizing_waits_for_suggestions_and_opens_the_ready_figure_first():
         figures = [f for f in find_figures(str(PDF), Path(tmp)) if f.number in (1, 3, 5)]
         bridge = HeldPlans()
         dlg = FigureReviewDialog(figures, ["duration_hr"], plan_bridge=bridge)
+        dlg.open_when_ready.setChecked(False)
+        dlg.resize(1300, 850)
         dlg.show(); _pump()
         dlg.digitize_btn.click(); dlg.digitize_btn.click(); dlg.digitize_btn.click()     # Figs. 1, 3, 5
-        assert dlg.waiting and dlg.editor is None and dlg.stack.currentWidget() is dlg.wait_page
-        assert "Fig. 1" in dlg.start_now_btn.text() and "Fig. 5" in dlg.wait_list.text()
-        _pump(); _screenshot(dlg, "4b_waiting_for_suggestions")
-        bridge.deliver("Fig. 5", plan)                        # Fig. 5's come first: it opens first
-        assert not dlg.waiting and dlg.editor.fig.figure_id == "Fig. 5" and "1 of 3 chosen" in dlg.header.text()
-        bridge.deliver("Fig. 3", plan)                        # ready while Fig. 5 is open
-        dlg.cancel_digitizing_btn.click()
-        assert dlg.editor.fig.figure_id == "Fig. 3"           # ready, so before Fig. 1
-        dlg.cancel_digitizing_btn.click()
-        assert dlg.waiting and "Fig. 1" in dlg.wait_list.text()
-        dlg.start_now_btn.click()                             # don't wait
-        assert dlg.editor.fig.figure_id == "Fig. 1" and "3 of 3 chosen" in dlg.header.text()
-        bridge.deliver("Fig. 1", plan)                        # arrives later: offered in the editor
-        assert dlg.editor.fig.plan is not None
-        dlg.cancel_digitizing_btn.click()
+        assert dlg.stack.currentWidget() is dlg.overview_page and dlg.editor is None
+        assert [c.state for c in dlg.cards.values()] == ["waiting"] * 3
+        assert "Start without" in dlg.cards["Fig. 1"].button.text() and "Fig. 1, Fig. 3, Fig. 5" in dlg.finish_note.text()
+        bridge.deliver("Fig. 5", plan)                        # arrives: marked, nothing opens
+        _pump(); _screenshot(dlg, "4b_overview")
+        assert dlg.stack.currentWidget() is dlg.overview_page and dlg.cards["Fig. 5"].state == "ready"
+        assert "1 ready" in dlg.overview_summary.text()
+        dlg.cards["Fig. 1"].button.click()                    # start one without its suggestions
+        assert dlg.editor.fig.figure_id == "Fig. 1" and dlg.prev_btn.isEnabled() is False
+        assert "Fig. 3" in dlg.next_btn.text()
+        ed1 = dlg.editor
+        dlg.next_btn.click()                                  # ▶ Fig. 3: Fig. 1's editor is kept
+        assert dlg.editor.fig.figure_id == "Fig. 3" and "Fig. 1" in dlg.prev_btn.text()
+        dlg.prev_btn.click()
+        assert dlg.editor is ed1
+        dlg.overview_btn.click()
+        assert dlg.stack.currentWidget() is dlg.overview_page
+        bridge.deliver("Fig. 1", plan)                        # offered in its (kept) editor
+        assert ed1.fig.plan is not None
+        dlg.cards["Fig. 1"].button.click()
+        dlg._save(confirm=False)                              # saved: on to the next one ready -- Fig. 5
+        assert dlg.editor.fig.figure_id == "Fig. 5"
+        dlg._save(confirm=False)                              # Fig. 3 still waiting: back to the overview
+        assert dlg.stack.currentWidget() is dlg.overview_page
+        assert [dlg.cards[k].state for k in ("Fig. 1", "Fig. 3", "Fig. 5")] == ["done", "waiting", "done"]
+        dlg.open_when_ready.setChecked(True)                  # asked to: the next to arrive opens
+        bridge.deliver("Fig. 3", plan)
+        assert dlg.editor is not None and dlg.editor.fig.figure_id == "Fig. 3"
+        dlg.overview_btn.click()
+        dlg.finish_btn.click()
         assert dlg.result() == dlg.DialogCode.Accepted
-        assert sorted(dlg.skipped) == ["Fig. 1", "Fig. 3", "Fig. 5"]
+        assert [d.figure_id for d in dlg.digitized] == ["Fig. 1", "Fig. 5"] and dlg.skipped == ["Fig. 3"]
+        dlg.open_when_ready.setChecked(False)
+
+
+def test_one_chosen_figure_fills_the_overview():
+    """One figure: a wide card, the picture beside its details, using the window's width."""
+    if not PDF.is_file():
+        print(f"SKIP: needs {PDF}"); return
+    with tempfile.TemporaryDirectory() as tmp:
+        figures = [f for f in find_figures(str(PDF), Path(tmp)) if f.number == 5]
+        dlg = FigureReviewDialog(figures, ["duration_hr"], plan_bridge=HeldPlans())
+        dlg.resize(1300, 850)
+        dlg.show(); _pump()
+        dlg.digitize_btn.click(); _pump()
+        card = dlg.cards["Fig. 5"]
+        assert card._wide and card.width() > 0.8 * dlg.cards_scroll.viewport().width()
+        assert card.picture.width() > 500
+        _screenshot(dlg, "4c_overview_one_figure")
+        dlg.reject()
 
 
 def test_equations_tab_shows_found_equations():
