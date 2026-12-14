@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QFormLayout, QFrame,
                                QGridLayout,
                                QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSplitter,
+                               QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
                                QTabWidget, QToolButton,
                                QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -298,6 +298,7 @@ DRAFT_HELP = ("The app surveys the papers -- what each one reports (Claude Haiku
 
 class _DraftSignals(QObject):
     progress = Signal(int, int, str)
+    activity = Signal(object)          # run_context.ProgressEvent of a request (gui/run_progress.JobStatus)
     done = Signal(object)              # DraftResult or an Exception
 
 
@@ -402,10 +403,13 @@ class NewPackDialog(QDialog):
         of.addRow(self.tidy_box)
         of.addRow(self.compounds_box)
         dv.addWidget(options)
-        self.draft_progress = QProgressBar(visible=False, textVisible=False)
+        from parameter_extractor.gui.run_progress import JobStatus, ProgressBar
+        self.draft_progress = ProgressBar(visible=False)
         self.draft_status = QLabel(wordWrap=True)
+        self.draft_job = JobStatus(bar=self.draft_progress)   # the requests' activity and a clock while it works
         dv.addWidget(self.draft_progress)
         dv.addWidget(self.draft_status)
+        dv.addWidget(self.draft_job)
         layout.addWidget(self.draft_box, 1)
         self.error = QLabel(wordWrap=True)
         self.error.setStyleSheet(f"color: {LEVEL_COLORS['error'].name()};")
@@ -500,6 +504,7 @@ class NewPackDialog(QDialog):
         self._signals = _DraftSignals()
         self._signals.progress.connect(self._draft_progress)
         self._signals.done.connect(self._draft_done)
+        self._signals.activity.connect(self.draft_job.activity)
         self._set_drafting(True)
         description = self.desc_edit.toPlainText()
         compounds, tidy, passes = self.compounds_box.isChecked(), self.tidy_box.isChecked(), self.passes_combo.currentData()
@@ -511,10 +516,12 @@ class NewPackDialog(QDialog):
                 pubchem = PubChem(config.pubchem_cache_path or default_pubchem_cache_path()) \
                     if config.use_pubchem else None
                 # compounds are set up whenever the draft links the chemistry step; the box asks for it anyway
-                result = pack_drafting.draft_pack(items, pack_id, label, description, config,
-                                                  on_progress=self._signals.progress.emit, cancel_event=self._cancel,
-                                                  passes=passes, tidy=tidy, compounds=True if compounds else None,
-                                                  pubchem=pubchem)
+                from parameter_extractor.run_context import activity_for
+                with activity_for(self._cancel, self._signals.activity.emit):
+                    result = pack_drafting.draft_pack(items, pack_id, label, description, config,
+                                                      on_progress=self._signals.progress.emit,
+                                                      cancel_event=self._cancel, passes=passes, tidy=tidy,
+                                                      compounds=True if compounds else None, pubchem=pubchem)
                 if pubchem is not None:
                     pubchem.save()
             except BaseException as e:           # shown in the dialog
@@ -528,8 +535,10 @@ class NewPackDialog(QDialog):
                   self.create_btn, self.compounds_box, self.tidy_box, self.passes_combo):
             w.setEnabled(not on)
         self.papers.set_locked(on)
-        self.draft_progress.setVisible(on)
-        self.draft_progress.setRange(0, 0)
+        if on:
+            self.draft_job.start()
+        else:
+            self.draft_job.stop()
 
     def _draft_progress(self, done: int, total: int, message: str) -> None:
         self.draft_progress.setRange(0, max(total, 1))

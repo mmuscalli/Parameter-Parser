@@ -94,6 +94,8 @@ class FocusedRun(QObject):
         self._worker.done.connect(self._on_done)
         m.progress.setRange(0, max(len(items), 1))
         m.progress.setValue(0)
+        m.progress.setActive(True)
+        m.run_view.stop()
         m.status.setText(f"Searching {len(items)} paper(s) for {', '.join(columns)}…")
         self._thread.start()
 
@@ -213,6 +215,8 @@ class QueueRun(QObject):
             self._paper_changed(paper)
         m.progress.setRange(0, len(self.queue.papers))
         m.progress.setValue(0)
+        m.progress.setActive(True)
+        m.run_view.stop()
         m.status.setText(f"Reading {len(self.queue.papers)} paper(s)…")
         self.queue.start()
         self._timer.start()

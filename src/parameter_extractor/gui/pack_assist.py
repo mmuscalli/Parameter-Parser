@@ -18,7 +18,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QHBoxLayout, QHeaderView, QLabel, QMessageBox, QProgressBar, QPushButton, QTableWidget,
+                               QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from parameter_extractor.gui.widgets import style_rows, fit_to_screen
@@ -148,9 +148,13 @@ class CompoundSetupDialog(QDialog):
 
 # ---- additions -----------------------------------------------------------------------------------------------------
 
+from parameter_extractor.gui.run_progress import JobStatus, ProgressBar  # noqa: E402
+from parameter_extractor.run_context import activity_for  # noqa: E402
+
 class _Signals(QObject):
     progress = Signal(int, int, str)
     done = Signal(object)
+    activity = Signal(object)          # run_context.ProgressEvent of a request (gui/run_progress.JobStatus)
 
 
 KIND_LABELS = {"parameter": "Parameter", "stage": "New step", "category": "New category", "rule": "Rule",
@@ -192,11 +196,13 @@ class AdditionsDialog(QDialog):
                                  "(pH -> initial_pH, reaction temperature -> initial_temperature_C, ...), local.")
         self.tidy_box.setChecked(QSettings().value("draft/tidy_names", True, type=bool))
         row.addWidget(self.tidy_box)
-        self.progress = QProgressBar(visible=False, textVisible=False)
+        self.progress = ProgressBar(visible=False)
         row.addWidget(self.progress, 1)
         v.addLayout(row)
         self.status = _hint("")
         v.addWidget(self.status)
+        self.job = JobStatus(bar=self.progress)          # the requests' activity and a clock while it works
+        v.addWidget(self.job)
         self.table = _table(["Suggestion", "Type", "Details", "Papers", "Why"])
         self.table.setColumnWidth(0, 250)
         self.table.setColumnWidth(1, 100)
@@ -225,10 +231,10 @@ class AdditionsDialog(QDialog):
         self._signals = _Signals()
         self._signals.progress.connect(self._on_progress)
         self._signals.done.connect(self._on_done)
+        self._signals.activity.connect(self.job.activity)
         self.run_btn.setEnabled(False)
         self.papers.set_locked(True)
-        self.progress.setVisible(True)
-        self.progress.setRange(0, 0)
+        self.job.start()
 
         passes, tidy = self.passes_combo.currentData(), self.tidy_box.isChecked()
         QSettings().setValue("draft/survey_passes", passes)
@@ -236,9 +242,10 @@ class AdditionsDialog(QDialog):
 
         def work():
             try:
-                result = pack_drafting.suggest_additions(self.folder, items, config,
-                                                         on_progress=self._signals.progress.emit,
-                                                         cancel_event=self._cancel, passes=passes, tidy=tidy)
+                with activity_for(self._cancel, self._signals.activity.emit):
+                    result = pack_drafting.suggest_additions(self.folder, items, config,
+                                                             on_progress=self._signals.progress.emit,
+                                                             cancel_event=self._cancel, passes=passes, tidy=tidy)
             except BaseException as e:
                 result = e
             self._signals.done.emit(result)
@@ -253,7 +260,7 @@ class AdditionsDialog(QDialog):
         self._cancel = None
         self.run_btn.setEnabled(True)
         self.papers.set_locked(False)
-        self.progress.setVisible(False)
+        self.job.stop()
         if isinstance(result, BaseException):
             from parameter_extractor.errors import RunCancelledError
             self.status.setText("Cancelled." if isinstance(result, RunCancelledError) else str(result))
@@ -337,11 +344,13 @@ class ModuleDraftDialog(QDialog):
         self.passes_combo.setCurrentIndex(max(0, self.passes_combo.findData(
             QSettings().value("draft/survey_passes", 2, type=int))))
         row.addWidget(self.passes_combo)
-        self.progress = QProgressBar(visible=False, textVisible=False)
+        self.progress = ProgressBar(visible=False)
         row.addWidget(self.progress, 1)
         v.addLayout(row)
         self.status = _hint("")
         v.addWidget(self.status)
+        self.job = JobStatus(bar=self.progress)          # the requests' activity and a clock while it works
+        v.addWidget(self.job)
         self.table = _table(["Module", "Values", "Evidence words", "Papers", "Checks"])
         self.table.horizontalHeaderItem(2).setToolTip("The module's step runs for papers that use these words (at "
                                                       "least three times); drafts link the module from them.")
@@ -372,18 +381,20 @@ class ModuleDraftDialog(QDialog):
         self._signals = _Signals()
         self._signals.progress.connect(self._on_progress)
         self._signals.done.connect(self._on_done)
+        self._signals.activity.connect(self.job.activity)
         self.run_btn.setEnabled(False)
         self.papers.set_locked(True)
-        self.progress.setVisible(True)
-        self.progress.setRange(0, 0)
+        self.job.start()
         passes = self.passes_combo.currentData()
         QSettings().setValue("draft/survey_passes", passes)
         cache = default_registry_path().parent / "survey_cache"
 
         def work():
             try:
-                result = module_drafting.draft_modules(items, config, on_progress=self._signals.progress.emit,
-                                                       cancel_event=self._cancel, passes=passes, survey_cache=cache)
+                with activity_for(self._cancel, self._signals.activity.emit):
+                    result = module_drafting.draft_modules(items, config, on_progress=self._signals.progress.emit,
+                                                           cancel_event=self._cancel, passes=passes,
+                                                           survey_cache=cache)
             except BaseException as e:
                 result = e
             self._signals.done.emit(result)
@@ -398,7 +409,7 @@ class ModuleDraftDialog(QDialog):
         self._cancel = None
         self.run_btn.setEnabled(True)
         self.papers.set_locked(False)
-        self.progress.setVisible(False)
+        self.job.stop()
         if isinstance(result, BaseException):
             from parameter_extractor.errors import RunCancelledError
             self.status.setText("Cancelled." if isinstance(result, RunCancelledError) else str(result))

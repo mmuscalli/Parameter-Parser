@@ -233,6 +233,16 @@ def _source_colors(steps: List[Step], pal: QPalette) -> Dict[str, QColor]:
     return out
 
 
+def step_nodes(pack, palette: Optional[QPalette] = None) -> List[Tuple[str, str, QColor]]:
+    """(step name, its Map label, its Map colour) for each model step, in the Map's order -- the run's step strip
+    (gui/run_progress.py) draws the same steps in the same colours."""
+    from PySide6.QtWidgets import QApplication
+    pal = palette or QApplication.palette()
+    s = structure_of(pack)
+    colors = _source_colors(s.steps, pal)
+    return [(st.name, st.label, QColor(colors.get(st.source, pal.color(QPalette.ColorRole.Text)))) for st in s.steps]
+
+
 def _mix(a: QColor, b: QColor, t: float) -> QColor:
     return QColor(int(a.red() * (1 - t) + b.red() * t), int(a.green() * (1 - t) + b.green() * t),
                   int(a.blue() * (1 - t) + b.blue() * t))

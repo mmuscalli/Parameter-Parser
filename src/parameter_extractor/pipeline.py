@@ -860,7 +860,7 @@ def _collect(ctx: RunContext, running: dict) -> dict:
     run on without finishing far more often than Claude, and the paper's other steps are kept (2026-12-10)."""
     by_future = {f: name for name, f in running.items()}
     pending = set(running)
-    ctx.note("parallel", f"Extracting in parallel: {_names(pending)}")
+    ctx.stages_started(list(running), f"Extracting in parallel: {_names(pending)}")
     results = {}
     for future in as_completed(by_future):
         name = by_future[future]
@@ -878,7 +878,7 @@ def _collect(ctx: RunContext, running: dict) -> dict:
                    f"an output cap for this step in its model profile may help)")
             message = f"{stage_label(name)}: left out -- {why}. The step's columns are empty for this paper."
             ctx.server_flags = list(getattr(ctx, "server_flags", None) or []) + [message]
-            ctx.step(name, message)
+            ctx.step(name, message, state="left_out")
             continue
         pending.discard(name)
         ctx.step(name, f"{stage_label(name)} done"

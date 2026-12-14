@@ -39,6 +39,14 @@ from parameter_extractor.paper_source import PaperItem, run_name
 DIRECT_PARALLEL, BATCH_PARALLEL = 3, 12
 
 
+def _step_text(event) -> str:
+    """A queued paper's step line: the step, or what its request is doing (activity events, about once a second)."""
+    if event.kind == "activity":
+        from parameter_extractor.run_context import activity_text
+        return activity_text(event)
+    return event.message
+
+
 @dataclass
 class QueuedPaper:
     item: PaperItem
@@ -160,7 +168,7 @@ class PaperQueue:
                 self._set(paper, "reading", "Reading the paper")
                 try:
                     paper.extraction = read_paper(paper.item, self._config_for(paper), cancel_event=self.cancel_event,
-                                                  on_progress=lambda e, p=paper: self._set(p, step=e.message))
+                                                  on_progress=lambda e, p=paper: self._set(p, step=_step_text(e)))
                 except RunCancelledError:
                     self._set(paper, "cancelled")
                     paper.extracted.set()
@@ -213,7 +221,7 @@ class PaperQueue:
                     while not self._warmed.wait(1.0):
                         if self.cancel_event.is_set():
                             raise RunCancelledError()
-            paper.extraction.ctx.on_progress = lambda e, p=paper: self._set(p, step=e.message)
+            paper.extraction.ctx.on_progress = lambda e, p=paper: self._set(p, step=_step_text(e))
             extract_steps(paper.extraction)
             self._set(paper, "extracted", "Extracted -- waiting to be assembled")
         except RunCancelledError:

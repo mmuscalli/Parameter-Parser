@@ -1,0 +1,168 @@
+"""A run's progress display (the user, 2026-12-13: a step of minutes on a local model should show it's still moving):
+the requests' activity events (throttled; a job's listener by its cancel event), the step strip in the data pack Map's
+colours, the line under it, the app's progress bar, and a drafting window's live line. No API calls."""
+import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
+import os
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from parameter_extractor import packs  # noqa: E402
+from parameter_extractor.config.run_config import RunConfig  # noqa: E402
+from parameter_extractor.run_context import (ProgressEvent as E, RunContext, activity_for, activity_text,  # noqa: E402
+                                             report_activity)
+
+app = QApplication.instance() or QApplication([])
+
+
+def _pump(t=0.2):
+    end = time.time() + t
+    while time.time() < end:
+        app.processEvents()
+        time.sleep(0.02)
+
+
+def _ctx(tmp, **kw):
+    return RunContext(config=RunConfig.from_settings(api_key="x", output_dir=Path(tmp)), run_dir=Path(tmp) / "run",
+                      total_steps=5, **kw)
+
+
+def test_activity_is_throttled_and_reaches_the_job():
+    with tempfile.TemporaryDirectory() as tmp:
+        got = []
+        ctx = _ctx(tmp, on_progress=got.append)
+        for n in range(50):                       # a stream of pieces: one event a second, a change at once
+            ctx.activity("chemistry", "writing", n)
+        ctx.activity("chemistry", "done")
+        ctx.activity("kinetics", "reading")
+        assert [(e.stage, e.state) for e in got] == [("chemistry", "writing"), ("chemistry", "done"),
+                                                     ("kinetics", "reading")]
+        assert all(e.kind == "activity" and e.where == "run" for e in got)
+        assert activity_text(E(1, 5, "chemistry", "", kind="activity", state="writing", tokens=1240),
+                             "Solution chemistry") == "Solution chemistry: writing the answer (~1,240 tokens)"
+        # a job's own contexts (pack drafting) reach the window listening to the job's cancel event, only then
+        cancel, other, heard = threading.Event(), threading.Event(), []
+        with activity_for(cancel, heard.append):
+            report_activity(_ctx(tmp, cancel_event=cancel), "pack_survey", "reading")
+            report_activity(_ctx(tmp, cancel_event=other), "pack_survey", "reading")
+        report_activity(_ctx(tmp, cancel_event=cancel), "pack_survey", "writing", 10)
+        assert [e.state for e in heard] == ["reading"]
+        report_activity(object(), "x", "reading")    # a stand-in context: nothing happens
+
+        def broken(_e):
+            raise RuntimeError("a display that fails")
+        _ctx(tmp, on_progress=broken).activity("chemistry", "reading")   # never stops the request
+
+
+def test_the_step_strip_follows_a_run():
+    from parameter_extractor.gui.run_progress import DONE, LEFT_OUT, PENDING, ProgressBar, RunProgress
+    from parameter_extractor.gui.structure_canvas import step_nodes
+    pack = packs.activate("prebiotic_chemistry")
+    bar = ProgressBar()
+    view = RunProgress(bar)
+    view.resize(900, 200)
+    view.start(pack)
+    view.show()
+    names = [n.name for g in view.strip.groups for n in g]
+    mapped = step_nodes(pack, view.palette())
+    assert names[:3] == ["parse", "structure_planner", "metadata"] and names[-1] == "assemble"
+    assert set(names[3:-1]) == {n for n, _l, _c in mapped} - {"structure_planner", "metadata"}
+    colors = {n: c.name() for n, _l, c in mapped}
+    assert view.strip.node("chemistry").color.name() == colors["chemistry"]       # the Map's colours
+    assert view.strip.node("experimental_conditions").color.name() == colors["experimental_conditions"]
+    view.event_in(E(1, 6, "parse", "Reading the paper"))
+    view.event_in(E(2, 6, "structure_planner", "Planning"))
+    assert view.strip.node("parse").state == DONE and view.strip.node("structure_planner").state == "running"
+    assert view.strip.node("metadata").state == "running"                        # asked alongside the plan
+    view.event_in(E(2, 6, "structure_planner", "", kind="activity", state="writing", tokens=300))
+    assert "Row plan" in view.text() and "~300 tokens" in view.text() and "Step 2 of 6" in view.text()
+    view.event_in(E(3, 6, "metadata", "Bibliographic metadata done"))
+    view.event_in(E(3, 6, "parallel", "Extracting in parallel", kind="stages",
+                    stages=("experimental_conditions", "chemistry", "kinetics", "term_search")))
+    middle = [n.name for n in view.strip.groups[2]]
+    assert middle == ["experimental_conditions", "chemistry", "kinetics", "term_search"], middle   # what runs
+    assert view.strip.node("structure_planner").state == DONE and view.strip.node("metadata").state == DONE
+    view.event_in(E(3, 6, "kinetics", "", kind="activity", state="queued"))
+    view.event_in(E(3, 6, "chemistry", "", kind="activity", state="reading"))
+    view.event_in(E(3, 6, "chemistry", "", kind="activity", state="done"))      # a request ended: not the step
+    assert view.strip.node("chemistry").state == "reading"
+    assert "waiting for the model server" in view.text()
+    view.event_in(E(4, 6, "kinetics", "Kinetics: left out -- broke off twice", state="left_out"))
+    view.event_in(E(4, 6, "kinetics", "", kind="activity", state="writing", tokens=9))   # late: ignored
+    assert view.strip.node("kinetics").state == LEFT_OUT
+    view.event_in(E(5, 6, "chemistry", "Solution chemistry done"))
+    view.event_in(E(5, 6, "repair", "", kind="activity", state="writing", tokens=50))    # outside the strip
+    assert "repair" in view.extra and "~50 tokens" in view.text()
+    view.event_in(E(6, 6, "assemble", "Assembling rows"))
+    assert all(n.state != PENDING for n in view.strip.groups[2]) and view.strip.node("assemble").state == "running"
+    assert bar.maximum() == 6 and bar.value() == 5
+    _pump()
+    assert view.strip.height() >= view.strip.CHIP_H and view.strip._placed      # laid out and drawn
+    view.strip.grab()
+    view.finish(True)
+    assert view.strip.node("assemble").state == DONE and view.strip.node("kinetics").state == LEFT_OUT
+    assert "Took" in view.line.text() and not view.strip._animating()
+    view.close()
+
+
+def test_a_quiet_local_step_says_so():
+    from parameter_extractor.gui.run_progress import ProgressBar, RunProgress
+    view = RunProgress(ProgressBar())
+    view.start(packs.activate("prebiotic_chemistry"))
+    view.event_in(E(2, 6, "structure_planner", "Planning"))
+    view.event_in(E(2, 6, "structure_planner", "", kind="activity", state="reading"))
+    view.last_event -= 200                          # nothing for over three minutes
+    assert "No word from the model for 3:" in view.text()
+
+
+def test_the_bar():
+    from parameter_extractor.gui.run_progress import ProgressBar, clock
+    bar = ProgressBar(minimum=0, maximum=4)
+    seen = []
+    bar.valueChanged.connect(seen.append)
+    bar.setValue(2)
+    bar.setValue(2)
+    bar.setValue(9)
+    assert seen == [2, 4] and bar.fraction() == 1.0 and not bar._animating()      # full: still
+    bar.setRange(0, 0)
+    assert bar.indeterminate() and bar._animating()
+    bar.setActive(False)
+    assert not bar._animating()
+    bar.show()
+    bar.setActive(True)
+    _pump(0.15)
+    assert bar._timer.isActive()
+    bar.hide()
+    assert not bar._timer.isActive()                # no frames while hidden
+    assert clock(75) == "1:15" and clock(3725) == "1:02:05"
+
+
+def test_a_drafting_window_shows_its_requests():
+    from parameter_extractor.gui.run_progress import JobStatus
+    job = JobStatus()
+    job.start()
+    assert job.bar.isVisibleTo(job) and job.bar.indeterminate()
+    job.activity(E(0, 1, "pack_survey", "", kind="activity", state="writing", tokens=800, where="smith2020"))
+    job.activity(E(0, 1, "pack_survey", "", kind="activity", state="reading", where="jones2021"))
+    assert job.live.text().startswith("smith2020: writing the answer (~800 tokens) · 1 more under way")
+    job.activity(E(0, 1, "pack_survey", "", kind="activity", state="done", where="smith2020"))
+    assert job.live.text().startswith("jones2021: reading the paper")
+    job.progress(1, 3)
+    assert job.bar.maximum() == 3 and job.bar.value() == 1
+    job.stop()
+    assert not job.isVisible() and not job.bar._animating()
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print(f"PASS: {name}")
+    print("All run progress tests passed.")

@@ -30,7 +30,7 @@ from pydantic import BaseModel, ValidationError
 
 from parameter_extractor import errors
 from parameter_extractor.pricing import request_cost
-from parameter_extractor.run_context import RunContext, StageUsage
+from parameter_extractor.run_context import RunContext, StageUsage, report_activity
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -258,14 +258,22 @@ def _send(ctx: RunContext, *, model: str, system_prompt: str, content, response_
         if tool:
             return _from_tool_call(message, tool[0], response_model)
         return _from_json_text(message, response_model)
+    stage = getattr(_streamed, "stage", "step")
+    report_activity(ctx, stage, "reading")                   # progress display only (RunContext.activity): never sent
     with ctx.client.messages.stream(**request) as stream:
         chunks = []
+        written = 0                                  # characters of answer (and thinking) so far: ~4 a token
         try:
             for event in stream:                     # kept so a broken answer can be saved
                 piece = getattr(event, "partial_json", None) if event.type == "input_json" else (
                     getattr(event, "text", None) if event.type == "text" else None)
                 if piece:
                     chunks.append(piece)
+                    written += len(piece)
+                    report_activity(ctx, stage, "writing", written // 4)
+                elif event.type == "thinking":
+                    written += len(getattr(event, "thinking", "") or "")
+                    report_activity(ctx, stage, "thinking", written // 4)
         finally:
             _streamed.text = "".join(chunks)
         message = stream.get_final_message()
@@ -398,6 +406,7 @@ def _send_batch(ctx: RunContext, request: dict):
     collector on the context (ctx.batch_collector), the request joins other threads' requests."""
     import uuid
     stage = getattr(_streamed, "stage", "step")
+    report_activity(ctx, stage, "queued")                    # a batch: waiting for Anthropic's batch to finish
     collector = getattr(ctx, "batch_collector", None)
     if collector is not None:
         message, _streamed.batch_id = collector.submit(request, stage, ctx.cancel_event)
@@ -557,10 +566,13 @@ def _send_mapping_errors(ctx: RunContext, stage: str, model: str, **kwargs):
         return exchange.answer(ctx, stage, kwargs["system_prompt"], kwargs["content"], kwargs["response_model"])
     credits = lambda detail: errors.OutOfCreditsError(stage, detail, _finished_steps(ctx), getattr(ctx, "run_dir", None))
     try:
-        if getattr(ctx.config, "is_local", False):     # a model on the user's own server (local_models.py)
-            from parameter_extractor import local_models
-            return local_models.send(ctx, stage, model, **kwargs)
-        return _send_resuming(ctx, stage, model, **kwargs)
+        try:
+            if getattr(ctx.config, "is_local", False):     # a model on the user's own server (local_models.py)
+                from parameter_extractor import local_models
+                return local_models.send(ctx, stage, model, **kwargs)
+            return _send_resuming(ctx, stage, model, **kwargs)
+        finally:
+            report_activity(ctx, stage, "done")         # progress display: this request has ended (or failed)
     except _BatchRequestError as e:
         if _out_of_credits(0, e.kind, e.message):
             raise credits(e.message) from None

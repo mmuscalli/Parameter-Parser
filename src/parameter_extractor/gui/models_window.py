@@ -27,7 +27,7 @@ from PySide6.QtCore import QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QBrush, QDesktopServices, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog,
-                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
                                QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -143,7 +143,8 @@ class _TaskRow(QWidget):
         super().__init__()
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
-        self.bar = QProgressBar(textVisible=False)
+        from parameter_extractor.gui.run_progress import ProgressBar
+        self.bar = ProgressBar()
         self.bar.setMaximumWidth(260)
         self.text = _hint()
         self.stop = QPushButton("Stop", clicked=self._stop)
@@ -545,6 +546,7 @@ class ModelsWindow(QDialog):
         self._ollama_ok = False
         self._setup_seen = False
         self._check_gen = 0
+        self._conn_gen = 0
         self._checks: List[_Task] = []
         return page
 
@@ -599,11 +601,16 @@ class ModelsWindow(QDialog):
             hw = hardware.detect() if need_hw else None
             version = model_setup.server_version(url) if url else None
             return gen, hw, url, version, (model_setup.installed(url) if version is not None else [])
-        task = _Task(job)                       # no parent: kept in _BACKGROUND until it ends, even past the window
-        task.done.connect(self._ollama_checked)
+        self._background(job, self._ollama_checked)
+
+    def _background(self, job: Callable, slot: Callable) -> None:
+        """A short question to a server off the window's thread; `slot(result)` gets the answer on it. Kept in
+        _BACKGROUND until it ends, even past the window (closed: the answer goes unheard)."""
+        task = _Task(job)
+        task.done.connect(slot)
         _BACKGROUND.add(task)
         task.finished.connect(lambda t=task: _BACKGROUND.discard(t))
-        self._checks.append(task)
+        self._checks = [t for t in self._checks if t.isRunning()] + [task]
         task.start()
 
     def _ollama_checked(self, result) -> None:
@@ -627,7 +634,7 @@ class ModelsWindow(QDialog):
         self._fill_advice()
 
     def checking(self) -> bool:
-        """An Ollama check still running (tests wait on it)."""
+        """An Ollama check or a Test connection still running (tests wait on it)."""
         return any(t.isRunning() for t in self._checks)
 
     def _fill_advice(self) -> None:
@@ -1174,7 +1181,7 @@ class ModelsWindow(QDialog):
         rv = QVBoxLayout(page)
         rv.setContentsMargins(0, 0, 8, 0)
         rv.setSpacing(12)
-        self.test_btn = QPushButton("Test connection", clicked=self.test_connection)
+        self.test_btn = QPushButton("Test connection", clicked=lambda: self.test_connection())
         self.test_btn.setToolTip("Ask the server for its models: new ones are added to the list below.")
         self.remove_server_btn = QPushButton("Remove server", clicked=self.remove_server)
         self.anthropic_info = _hint(
@@ -1459,31 +1466,56 @@ class ModelsWindow(QDialog):
         return local_models.LocalSettings(kind=conn.kind, url=conn.url, timeout_sec=conn.timeout_sec,
                                           parallel=conn.parallel, api_key=self.conn_key_edit.text().strip())
 
-    def test_connection(self) -> bool:
-        """Asks the server for its models; keeps the settings of models already listed, adds the new ones."""
+    def test_connection(self, note: str = "") -> bool:
+        """Asks the server for its models, off the window's thread; the answer keeps the settings of models already
+        listed and adds the new ones. `note`: shown instead of the count when it answers. False: nothing to ask (Claude's
+        page)."""
         conn = self._conn()
         if conn is None or conn.is_anthropic:
             return False
         self._commit_connection()
-        try:
-            found = local_models.list_models(self._server_settings(conn))
-        except Exception as e:                         # shown, never raised: the window stays usable
-            self.conn_status.setText(str(e))
-            return False
+        settings, cid = self._server_settings(conn), conn.id
+        self._conn_gen += 1
+        gen = self._conn_gen
+        self.conn_status.setText(f"Asking {conn.url or 'the server'} for its models…")
+        self.test_btn.setEnabled(False)
+
+        def job(_progress, _cancel):
+            try:
+                return gen, cid, local_models.list_models(settings), "", note
+            except Exception as e:                     # shown, never raised: the window stays usable
+                return gen, cid, None, str(e), note
+        self._background(job, self._connection_tested)
+        return True
+
+    def _connection_tested(self, result) -> None:
+        gen, cid, found, error, note = result
+        if gen != self._conn_gen:                      # asked again since: that answer counts
+            return
+        self.test_btn.setEnabled(True)
+        conn = self.store.connection(cid)
+        if conn is None:
+            return
+        shown = self._page == "server" and self._conn_id == cid
+        if found is None:
+            if shown:
+                self.conn_status.setText(error)
+            return
         for m in found:
             if m["name"] not in conn.models:
                 context = min(local_models.DEFAULT_CONTEXT, m["max_context"] or local_models.DEFAULT_CONTEXT)
                 a = model_setup.advice(m["name"])
                 conn.models[m["name"]] = mp.ServerModel(context=context, vision=bool(m["vision"]),
                                                         thinking=a.thinking if a else "model")
+        if not shown:
+            return
         names = {m["name"] for m in found}
         self._loading = True
         self._fill_models(conn, maxima={m["name"]: m["max_context"] for m in found},
                           missing={n for n in conn.models if n not in names})
         self._loading = False
-        self.conn_status.setText(f"Connected: {len(found)} model(s) on the server." if found else
-                                 "Connected, but the server has no models yet: Download a model… below.")
-        return True
+        self.conn_status.setText(note or (f"Connected: {len(found)} model(s) on the server." if found else
+                                          "Connected, but the server has no models yet: Download a model… below."))
 
     def download_model(self, name: Optional[str] = None) -> None:
         conn = self._conn()
@@ -1501,8 +1533,7 @@ class ModelsWindow(QDialog):
         self.server_task.start(
             _Task(lambda progress, cancel: model_setup.pull(url, name, lambda d, t, s: progress(d, t, s), cancel),
                   self),
-            lambda _r: (self.test_connection(), self.conn_status.setText(f"{name} is downloaded. Check fit finds the "
-                                                                          f"context that fits.")),
+            lambda _r: self.test_connection(note=f"{name} is downloaded. Check fit finds the context that fits."),
             lambda message: self.conn_status.setText(message))
 
     def check_fit(self) -> None:
@@ -1566,7 +1597,7 @@ class ModelsWindow(QDialog):
                 row.task.wait(3000)
         for task in self._checks:              # a check still waiting on an address: it ends on its own, unheard
             try:
-                task.done.disconnect(self._ollama_checked)
+                task.done.disconnect()
             except (RuntimeError, TypeError):
                 pass
         self._checks = []

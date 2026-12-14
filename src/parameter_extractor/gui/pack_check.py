@@ -16,7 +16,7 @@ from typing import List, Optional
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QBrush
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QSpinBox, QTableWidget,
+                               QHBoxLayout, QHeaderView, QLabel, QPushButton, QSpinBox, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from parameter_extractor import pack_check
@@ -114,7 +114,8 @@ class PackCheckWindow(QDialog):
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         opts.addWidget(self.status)
-        self.progress = QProgressBar()
+        from parameter_extractor.gui.run_progress import ProgressBar
+        self.progress = ProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setMaximumWidth(140)
         self.progress.setVisible(False)

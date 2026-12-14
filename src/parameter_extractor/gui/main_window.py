@@ -25,7 +25,7 @@ from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
-    QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
     QFrame, QMenu, QScrollArea, QSplitter, QToolButton, QWidgetAction,
     QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
@@ -846,7 +846,11 @@ class MainWindow(QMainWindow):
         self.retry_btn.setToolTip("Search again only the papers whose result was 'Couldn't search' (e.g. arXiv was "
                                   "busy), with the same parameters.")
         self.retry_btn.setHidden(True)
-        self.progress = QProgressBar(minimum=0, maximum=6, value=0, textVisible=False)
+        from parameter_extractor.gui.run_progress import ProgressBar, RunProgress
+        self.progress = ProgressBar(minimum=0, maximum=6, value=0)
+        self.progress.setActive(False)
+        # a paper's steps in its data pack Map's colours and what the step under way is doing (gui/run_progress.py)
+        self.run_view = RunProgress(self.progress)
         self.status = QLabel(START_TEXT, wordWrap=True)
         buttons = QHBoxLayout()
         buttons.addWidget(_step("5", "Run", "Press the button: the papers are read and the values extracted. You "
@@ -872,6 +876,7 @@ class MainWindow(QMainWindow):
         col.addLayout(buttons)
         col.addWidget(self.estimate_line)
         col.addWidget(self.settings_hint)
+        col.addWidget(self.run_view)
         col.addWidget(self.status)
         col.addWidget(self.privacy_note)
         return col
@@ -1413,6 +1418,8 @@ class MainWindow(QMainWindow):
         self._set_inputs_enabled(False)
         self.cancel_btn.setEnabled(True)
         self.progress.setValue(0)
+        from parameter_extractor import packs
+        self.run_view.start(packs.current())
         self.status.setText(f"Starting on {pdf.name if isinstance(pdf, Path) else pdf}…")
         self._thread.start()
 
@@ -1422,6 +1429,7 @@ class MainWindow(QMainWindow):
             "Queue finished" if self.queue_run.summary else "Search finished",
             re.sub(r"<[^>]+>", "", self.status.text())[:200]))
         self.cancel_btn.setEnabled(False)
+        self.progress.setActive(False)
         self.skip_figures_btn.setHidden(True)
         failed = self.focused_run.failed_items() if self.focused_run.result is not None else []
         self.retry_btn.setText(f"Retry failed papers ({len(failed)})")
@@ -1497,10 +1505,14 @@ class MainWindow(QMainWindow):
             self.status.setText("Cancelling — stopping after the current step finishes…")
         self.cancel_btn.setEnabled(False)
 
-    def _on_progress(self, step: int, total: int, message: str) -> None:
-        self.progress.setMaximum(total)
-        self.progress.setValue(step - 1)
-        self.status.setText(f"Step {step} of {total}: {message}…")
+    def _on_progress(self, event) -> None:
+        """A run_context.ProgressEvent of the paper's run: the step strip and its line follow every event (requests'
+        activity too, about once a second a step); the status line only the steps and notes."""
+        self.run_view.event_in(event)
+        if event.kind == "activity":
+            return
+        step, total, message = event.step, event.total_steps, event.message
+        self.status.setText(message)
         if self._review is not None:
             self._review.set_background_status(f"Text extraction: step {step} of {total} ({message})")
 
@@ -1544,6 +1556,7 @@ class MainWindow(QMainWindow):
         return box.clickedButton() is resume_btn
 
     def _on_failed(self, message: str) -> None:
+        self.run_view.finish(False)
         self.status.setText("The run stopped with an error.")
         self.notifier.notify("The run stopped with an error", message[:200])
         self._stopped_dir = self._resumable()
@@ -1557,6 +1570,7 @@ class MainWindow(QMainWindow):
                                 "(only the missing steps are asked).")
 
     def _on_cancelled(self) -> None:
+        self.run_view.finish(False)
         self._stopped_dir = self._resumable()
         self.status.setText("Run cancelled. Partial outputs were kept in the run folder."
                             + (" <a href='resume'>Resume it</a> (only the missing steps are asked)."
@@ -1724,7 +1738,7 @@ class MainWindow(QMainWindow):
 
     def _finish(self, extraction: Extraction, digitized, skipped) -> None:
         # the worker that reported progress so far is gone; report the last step here
-        extraction.ctx.on_progress = lambda e: self._on_progress(e.step, e.total_steps, e.message)
+        extraction.ctx.on_progress = self._on_progress
         review = self._review_new_variables
         if self._resume_old is not None:          # variables decided in the earlier run's review: decided again
             from parameter_extractor.resume import review_with_saved
@@ -1756,6 +1770,7 @@ class MainWindow(QMainWindow):
             return
         QApplication.restoreOverrideCursor()
         self.progress.setValue(self.progress.maximum())
+        self.run_view.finish(True)
         n_flags = len(result.paper_flags) + sum(len(f) for f in result.row_flags.values())
         n_fig_rows = sum(f["points"] for f in result.figures)
         self.status.setText(f"Done: {len(result.rows)} rows extracted"

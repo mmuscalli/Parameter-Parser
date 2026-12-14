@@ -23,7 +23,7 @@ from typing import Optional
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QFormLayout,
                                QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QStackedWidget,
+                               QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from parameter_extractor import packs
@@ -67,6 +67,7 @@ def _section(text: str) -> QLabel:
 
 class _Signals(QObject):
     progress = Signal(int, int, str)
+    activity = Signal(object)            # run_context.ProgressEvent of a request (gui/run_progress.JobStatus)
     done = Signal(str, object)           # what finished ('survey' / 'design'), its result or an Exception
 
 
@@ -130,12 +131,15 @@ class NewPackAssistant(QDialog):
         v.addWidget(self.pages, 1)
         for build in (self._papers_page, self._start_page, self._columns_page, self._ready_page):
             self.pages.addWidget(build())
-        self.progress_bar = QProgressBar(visible=False, textVisible=False)
+        from parameter_extractor.gui.run_progress import JobStatus, ProgressBar
+        self.progress_bar = ProgressBar(visible=False)
         self.status = _note()
+        self.job = JobStatus(bar=self.progress_bar)     # the requests' activity and a clock while it works
+        self._signals.activity.connect(self.job.activity)
         self.error = QLabel(wordWrap=True)
         from parameter_extractor.gui import themes
         self.error.setStyleSheet(f"color: {themes.MARKS['error'].name()};")
-        for w in (self.progress_bar, self.status, self.error):
+        for w in (self.progress_bar, self.status, self.job, self.error):
             v.addWidget(w)
         row = QHBoxLayout()
         self.cancel_btn = QPushButton("Cancel", clicked=self._cancel_clicked)
@@ -322,8 +326,10 @@ class NewPackAssistant(QDialog):
         self.error.setText("")
 
     def _busy(self, on: bool, message: str = "") -> None:
-        self.progress_bar.setVisible(on)
-        self.progress_bar.setRange(0, 0)
+        if on:
+            self.job.start()
+        else:
+            self.job.stop()
         self.status.setText(message)
         for b in (self.next_btn, self.back_btn):
             b.setEnabled(not on)
@@ -575,9 +581,13 @@ class NewPackAssistant(QDialog):
         self._cancel = threading.Event()
         self._busy(True, message)
 
+        cancel = self._cancel
+
         def work():
+            from parameter_extractor.run_context import activity_for
             try:
-                result = fn()
+                with activity_for(cancel, self._signals.activity.emit):
+                    result = fn()
             except BaseException as e:           # shown in the window
                 result = e
             self._signals.done.emit(what, result)

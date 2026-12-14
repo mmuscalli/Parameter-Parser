@@ -119,7 +119,7 @@ def _local(server: FakeServer, model: str, vision: bool, parallel: int = 1, thin
 
 
 def _run(server, model, vision, out, parallel=1, thinking="model", reasoning=None, caps=None, timeout=30,
-         temperatures=None):
+         temperatures=None, events=None):
     from parameter_extractor.pipeline import run_pipeline
     cfg = RunConfig.from_settings(api_key="", output_dir=out, provider="local", model_profile="Local standard",
                                   local=_local(server, model, vision, parallel, thinking, reasoning, caps, timeout,
@@ -127,7 +127,7 @@ def _run(server, model, vision, out, parallel=1, thinking="model", reasoning=Non
                                   use_pubchem=False,
                                   registry_path=None)
     try:
-        return run_pipeline(PDF, cfg)
+        return run_pipeline(PDF, cfg, on_progress=events.append if events is not None else None)
     finally:
         packs.activate("prebiotic_chemistry")
 
@@ -139,8 +139,13 @@ def test_ollama_run_reproduces_the_reference():
     server = FakeServer("ollama")
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            result = _run(server, "fake:12b", vision=True, out=Path(tmp))
+            events = []
+            result = _run(server, "fake:12b", vision=True, out=Path(tmp), events=events)
             assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text(), pf.why_replay_differs()
+            # the requests' own progress (the run display): waiting its turn, the prompt read, the answer streamed
+            chem = [e.state for e in events if e.kind == "activity" and e.stage == "chemistry"]
+            assert chem[:3] == ["queued", "reading", "writing"] and chem[-1] == "done", chem
+            assert any(e.kind == "stages" and "chemistry" in e.stages for e in events)
             assert any(f.kind == "local_model" and "fake:12b" in f.message for f in result.paper_flags)
             summary = json.loads((result.run_dir / "run_summary.json").read_text())
             assert summary["provider"] == "local" and summary["estimated_cost_usd"] == 0
@@ -282,7 +287,14 @@ def test_models_window_sets_up_a_local_run():
             m = ModelsWindow(w, store=w._model_store(), keys=keys, tab="connections")
             m.add_server("ollama", name="Local server")
             m.url_edit.setText(server.url)
-            assert m.test_connection() and m._conn().models and list(m._conn().models) == ["fake:12b"]
+            assert m.test_connection() and not m.test_btn.isEnabled() and "Asking" in m.conn_status.text()
+            end = time.time() + 10
+            while m.checking() and time.time() < end:            # answered off the window's thread
+                app.processEvents()
+                time.sleep(0.02)
+            app.processEvents()
+            assert m._conn().models and list(m._conn().models) == ["fake:12b"] and m.test_btn.isEnabled()
+            assert "Connected: 1 model" in m.conn_status.text()
             assert m._model_cell(0, 2, QCheckBox).isChecked()                        # vision from /api/show
             m.new_profile(m._conn_id, label="Local 1")
             row = m.step_widgets

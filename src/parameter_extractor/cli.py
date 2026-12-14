@@ -35,6 +35,8 @@ from parameter_extractor.run_context import ProgressEvent
 
 
 def print_progress(event: ProgressEvent) -> None:
+    if event.kind == "activity":               # a request's own progress, once a second: for windows, not the log
+        return
     print(f"[{event.step}/{event.total_steps}] {event.message}...", flush=True)
 
 

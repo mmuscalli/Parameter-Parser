@@ -528,14 +528,18 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
             body["reasoning_effort"] = thinking
         path = "/chat/completions"
 
+    from parameter_extractor.run_context import report_activity
     gate = _gate(local)
     cancel = getattr(ctx, "cancel_event", None)
-    while not gate.acquire(timeout=0.5):              # waiting for the server's other requests
+    report_activity(ctx, stage, "queued")             # progress display only: waiting for the server's other requests
+    while not gate.acquire(timeout=0.5):
         if cancel is not None and cancel.is_set():
             raise errors.RunCancelledError()
     try:
+        report_activity(ctx, stage, "reading")        # the server reads the prompt: nothing comes back until it has
         primed = _prime(local, path, body, stage, model, cancel) if paper_first and _primes(local) else None
-        raw, stop, usage, timing = _stream(local, path, body, stage, model, cancel)
+        raw, stop, usage, timing = _stream(local, path, body, stage, model, cancel,
+                                           on_piece=lambda state, n: report_activity(ctx, stage, state, n))
     finally:
         gate.release()
     if primed is not None and timing:
@@ -553,10 +557,12 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
         server_timing=dict(timing, estimated_prompt_tokens=prompt_tokens) if timing else None)
 
 
-def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str, cancel) -> tuple:
+def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str, cancel,
+            on_piece=None) -> tuple:
     """POST a streamed request on a helper thread (so Cancel works while the server reads a long prompt);
     returns (answer text, stop reason, (input tokens, output tokens), the server's timings in seconds -- Ollama:
-    load, read (prompt evaluation), write (generation), total; {} when the server reports none)."""
+    load, read (prompt evaluation), write (generation), total; {} when the server reports none). `on_piece(state,
+    tokens)`: each streamed piece, "thinking" or "writing", with the pieces so far (about a token each)."""
     req = urllib.request.Request(_endpoint(local, path), data=json.dumps(body).encode(),
                                  headers=_headers(local, stage))
     pieces: "queue.Queue" = queue.Queue()
@@ -574,6 +580,7 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
 
     threading.Thread(target=worker, daemon=True, name=f"local-{stage}").start()
     chunks, stop, usage, timing = [], "end_turn", [0, 0], {}
+    pieces_seen = 0
     while True:
         try:
             kind, item = pieces.get(timeout=0.5)
@@ -614,7 +621,11 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
             data = json.loads(line)
             if data.get("error"):
                 raise errors.ApiRequestError(f"Ollama returned an error during the '{stage}' step: {data['error']}")
-            chunks.append((data.get("message") or {}).get("content") or "")
+            message = data.get("message") or {}
+            chunks.append(message.get("content") or "")
+            if on_piece is not None and (message.get("content") or message.get("thinking")):
+                pieces_seen += 1
+                on_piece("writing" if message.get("content") else "thinking", pieces_seen)
             if data.get("done"):
                 stop = "max_tokens" if data.get("done_reason") == "length" else "end_turn"
                 usage = [data.get("prompt_eval_count") or 0, data.get("eval_count") or 0]
@@ -631,7 +642,12 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
                 raise errors.ApiRequestError(f"The local model server returned an error during the '{stage}' "
                                              f"step: {data['error']}")
             for choice in data.get("choices") or []:
-                chunks.append((choice.get("delta") or {}).get("content") or "")
+                delta = choice.get("delta") or {}
+                chunks.append(delta.get("content") or "")
+                if on_piece is not None and (delta.get("content") or delta.get("reasoning_content")
+                                             or delta.get("reasoning")):
+                    pieces_seen += 1
+                    on_piece("writing" if delta.get("content") else "thinking", pieces_seen)
                 if choice.get("finish_reason") == "length":
                     stop = "max_tokens"
             if data.get("usage"):

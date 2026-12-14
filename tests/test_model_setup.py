@@ -39,6 +39,7 @@ class FakeOllama:
                     time.sleep(server.slow)
                     body = {"version": "0.99.1"}
                 elif self.path == "/api/tags":
+                    time.sleep(server.slow)
                     body = {"models": [{"name": n} for n in server.installed]}
                 elif self.path == "/api/ps":
                     body = {"models": server.loaded}
@@ -319,6 +320,36 @@ def test_the_setup_page_and_the_walkthroughs():
                 slow.close()
     finally:
         server.close()
+
+
+def test_test_connection_off_the_windows_thread():
+    """Test connection asks the server in the background: the window answers at once; a newer test's answer counts;
+    nothing there -> the error in the page."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from parameter_extractor.gui.models_window import ModelsWindow
+    slow = FakeOllama()
+    slow.slow = 1.5
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = mp.ModelStore(Path(tmp) / "model_profiles.json")
+            m = ModelsWindow(store=store, keys=_Keys(), tab="profiles",
+                             hardware=hardware.Hardware("mac", "Apple M2", 24, 18.6, "apple"))
+            m.show()
+            m.add_server("ollama", name="Slow server")
+            m.url_edit.setText(slow.url)
+            started = time.time()
+            assert m.test_connection()
+            assert time.time() - started < 0.5 and m.checking() and not m.test_btn.isEnabled()
+            _wait(app, m)
+            assert "Connected: 1 model" in m.conn_status.text() and "gemma3:12b" in m._conn().models
+            m.url_edit.setText("http://127.0.0.1:9")                # nothing there
+            m.test_connection()
+            _wait(app, m)
+            assert m.test_btn.isEnabled() and "Connected" not in m.conn_status.text() and m.conn_status.text()
+            m.reject()
+    finally:
+        slow.close()
 
 
 def test_the_main_tour_offers_a_local_model():

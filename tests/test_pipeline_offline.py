@@ -106,7 +106,10 @@ def test_replay_reproduces_committed_csv():
 
         # metadata runs alongside the structure step, then conditions and chemistry together;
         # each is reported as it finishes, so their order varies -- the step count doesn't
-        steps = [e for e in events if e.stage != "parallel"]
+        steps = [e for e in events if e.kind == "step"]      # notes and the requests' activity events aside
+        assert any(e.kind == "stages" and "chemistry" in e.stages for e in events)
+        assert all(e.kind != "activity" or e.state in ("queued", "reading", "thinking", "writing", "done")
+                   for e in events)
         # how many steps depends on what the pack runs for eder1994 (the kinetics step since 2026-11-03, the analysis
         # step since 2026-11-07 -- recorded before they existed, so replayed as finding nothing; any step a module
         # linked later brings): counted from the run, then checked for its rules

@@ -18,7 +18,7 @@ from parameter_extractor.pipeline import extract
 
 
 class PipelineWorker(QObject):
-    progress = Signal(int, int, str)   # step, total_steps, message
+    progress = Signal(object)          # run_context.ProgressEvent (steps, notes, requests' activity)
     figures_found = Signal(object)     # pipeline.Extraction, partly filled: figures can be reviewed now
     succeeded = Signal(object)         # pipeline.Extraction
     failed = Signal(str)               # message written for the user
@@ -44,7 +44,7 @@ class PipelineWorker(QObject):
         from parameter_extractor.gui.error_log import latest_run_dir, record
         started = time.time()
         run_dir = lambda: latest_run_dir(self.config.output_dir, self.pdf_path, started)
-        progress = lambda e: self.progress.emit(e.step, e.total_steps, e.message)
+        progress = self.progress.emit
         try:
             if self.config.resume_from:              # resume / rebuild: answers reused, figures from that run
                 from parameter_extractor.resume import extract_again
