@@ -241,6 +241,9 @@ class ModelsWindow(QDialog):
         self._loading = False
         self._fits: Dict[tuple, str] = {}       # (connection, model) -> the last fit check, as text
         self._rows: List[tuple] = []            # the steps table: (key, "role" | "step")
+        # steps added by hand in this window, per profile: their rows stay while still empty (2026-12-14: adding a
+        # second step dropped the first one's row when it wasn't one of the pack's steps)
+        self._added_steps: Dict[str, List[str]] = {}
         self.page_tour = None
 
         v = QVBoxLayout(self)
@@ -996,6 +999,7 @@ class ModelsWindow(QDialog):
         t.setRowCount(0)
         steps = self._step_names()
         steps += [s for s in mp.steps_of_their_own(p) if s not in steps]
+        steps += [s for s in self._added_steps.get(p.id, []) if s not in steps]
         roles = dict(mp.ROLES)
         order = [("structure_planner", "role"), ("metadata", "role"), ("*", "role")] + \
             [(s, "step") for s in steps] + [("figure_planner", "role"), ("equations", "role")]
@@ -1053,9 +1057,8 @@ class ModelsWindow(QDialog):
         if step in mp.NOT_STEPS or self.row_of(step) >= 0:
             return
         self._commit_profile()
-        p.reasoning.setdefault(step, "")              # a row of its own, empty until set
+        self._added_steps.setdefault(p.id, []).append(step)     # a row of its own, empty until set
         self._fill_steps(self.store.connection(p.connection), p)
-        p.reasoning = {k: v for k, v in p.reasoning.items() if v}
 
     def _steps_now(self) -> Dict[str, tuple]:
         """{key: (model, reasoning, temperature or None, cap)} from the steps table."""

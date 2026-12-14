@@ -344,6 +344,8 @@ def test_models_window_sets_up_a_local_run():
                 m.add_step_row(step)
             m.add_step_row("my_step")
             assert m.row_of("my_step") > m.row_of("*")
+            # every row added by hand stays while still empty, a step of the pack or not (2026-12-14)
+            assert all(m.row_of(s) >= 0 for s in ("chemistry", "kinetics", "analysis", "my_step"))
             box = row("chemistry")["reasoning"]
             box.setCurrentIndex(box.findData("high"))              # a step of its own: reasoning only
             row("kinetics")["model"].setCurrentText("fake:12b")    # a step of its own: model only
