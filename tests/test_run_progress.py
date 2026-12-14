@@ -136,8 +136,8 @@ def test_the_step_strip_follows_a_run():
 
 def test_the_figure_review_shows_the_steps_and_when_suggestions_come():
     """The user, 2026-12-13: the digitizer covers the main window -- the figure review shows the same steps, smaller,
-    and where the figure suggestions are expected: a model server answers in turn, so suggestions asked while steps
-    wait come after those steps; asked before the steps, before them."""
+    and where the figure suggestions are expected: a model server answers the steps under way first, then the
+    suggestions before every step still waiting (local_models.URGENT_STAGES)."""
     from parameter_extractor.gui.run_progress import DONE, ProgressBar, RunProgress
     view = RunProgress(ProgressBar())
     view.start(packs.activate("prebiotic_chemistry"))
@@ -163,12 +163,13 @@ def test_the_figure_review_shows_the_steps_and_when_suggestions_come():
     view.event_in(E(3, 6, "figure_planner", "", kind="activity", state="done"))
     view.suggestions(1, 1)
     assert view.suggest.state == DONE and "1 of 1 arrived" in view.describe_node(view.suggest)
-    # a second figure asked while the steps wait at the server: after them
+    # a second figure asked while one step is answered and another waits: between them
     view.event_in(E(3, 6, "experimental_conditions", "", kind="activity", state="reading"))
     time.sleep(0.01)
     view.suggestions(2, 1)
     middle = [n.name for n in mirror.strip.groups[2]]
-    assert middle.index("figure_planner") > middle.index("chemistry"), middle
+    assert middle.index("experimental_conditions") < middle.index("figure_planner") < middle.index("chemistry"), \
+        middle
     tip = view.describe_node(view.suggest)
     assert "1 of 2 arrived" in tip and "first" in tip, tip
     assert "Step 3 of 6" in mirror.line.text(), mirror.line.text()

@@ -69,6 +69,27 @@ def test_finds_all_eder1994_figures():
         assert all(Path(f.crop_image).is_file() and Path(f.page_image).is_file() for f in figs)
 
 
+PAPERS = Path(__file__).resolve().parents[2] / "Paper Files" / "Test Paper List"
+
+
+def test_full_width_figure_starts_below_the_paragraph_above():
+    """A full-width figure under a paragraph whose lines cross the page's middle starts below that paragraph, not at
+    the page's top (Riggi2023 p. 7, Fig. 2); a paragraph that would leave a thin strip leaves the area as it was, so
+    no figure is lost or cut short (kazemi2021 p. 3, 2026-12-13)."""
+    import pdfplumber
+    from parameter_extractor.ingestion.figure_finder import _find_on_page
+    riggi, kazemi = PAPERS / "Riggi2023.pdf", PAPERS / "Organics in target/files/1126/kazemi2021.pdf"
+    for pdf in (riggi, kazemi):
+        if not pdf.is_file():
+            print(f"SKIP: needs {pdf}"); return
+    with pdfplumber.open(riggi) as doc:
+        fig2 = [c for c in _find_on_page(doc.pages[6], 6) if c["number"] == 2][0]["figure_bbox"]
+    assert 200 < fig2[1] < 300 and fig2[3] - fig2[1] > 300, fig2
+    with pdfplumber.open(kazemi) as doc:
+        fig1 = [c for c in _find_on_page(doc.pages[2], 2) if c["number"] == 1]
+    assert fig1 and fig1[0]["figure_bbox"][1] < 40, fig1
+
+
 def test_calibration_level_rotated_and_log():
     p = _panel()
     assert pixel_to_data(p, 250, 350) == (15.0, 0.6)

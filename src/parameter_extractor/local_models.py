@@ -283,15 +283,51 @@ def list_models(local: LocalSettings) -> List[dict]:
             for m in _get_json(local, "/models").get("data", [])]
 
 
-_gates: Dict[tuple, threading.Semaphore] = {}
+# requests someone is waiting for at the screen go first: figure suggestions (the digitizer waits on them) were
+# behind every queued step on a one-at-a-time server, minutes on a slow model (the user, 2026-12-13)
+URGENT_STAGES = frozenset({"figure_planner"})
+
+
+class _Gate:
+    """`slots` requests at a time; waiting ones go in order, urgent ones (URGENT_STAGES) before the rest. Only the
+    order changes, never a request."""
+
+    def __init__(self, slots: int):
+        self.free = slots
+        self._cond = threading.Condition()
+        self._waiting: List[tuple] = []
+        self._seq = 0
+
+    def acquire(self, urgent: bool = False, cancel=None) -> None:
+        with self._cond:
+            self._seq += 1
+            me = (0 if urgent else 1, self._seq)
+            self._waiting.append(me)
+            try:
+                while not (self.free > 0 and min(self._waiting) == me):
+                    if cancel is not None and cancel.is_set():
+                        raise errors.RunCancelledError()
+                    self._cond.wait(0.5)
+                self.free -= 1
+            finally:
+                self._waiting.remove(me)
+                self._cond.notify_all()
+
+    def release(self) -> None:
+        with self._cond:
+            self.free += 1
+            self._cond.notify_all()
+
+
+_gates: Dict[tuple, _Gate] = {}
 _gates_lock = threading.Lock()
 
 
-def _gate(local: LocalSettings) -> threading.Semaphore:
+def _gate(local: LocalSettings) -> _Gate:
     """Requests to one server wait for each other (local servers answer `parallel` at a time)."""
     key = (local.url.rstrip("/"), max(1, int(local.parallel or 1)))
     with _gates_lock:
-        return _gates.setdefault(key, threading.Semaphore(key[1]))
+        return _gates.setdefault(key, _Gate(key[1]))
 
 
 def _text_and_images(content) -> tuple:
@@ -532,9 +568,7 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
     gate = _gate(local)
     cancel = getattr(ctx, "cancel_event", None)
     report_activity(ctx, stage, "queued")             # progress display only: waiting for the server's other requests
-    while not gate.acquire(timeout=0.5):
-        if cancel is not None and cancel.is_set():
-            raise errors.RunCancelledError()
+    gate.acquire(urgent=stage in URGENT_STAGES, cancel=cancel)
     try:
         report_activity(ctx, stage, "reading")        # the server reads the prompt: nothing comes back until it has
         primed = _prime(local, path, body, stage, model, cancel) if paper_first and _primes(local) else None

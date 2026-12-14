@@ -226,6 +226,44 @@ def test_parallel_requests_and_listing():
         server.close()
 
 
+def test_figure_suggestions_go_first_at_the_server():
+    """One request at a time: queued steps go in order, but figure suggestions (the digitizer waits on them) go
+    before every step still waiting; a cancelled run stops waiting (2026-12-13)."""
+    import time as _time
+    gate = local_models._Gate(1)
+    order, started = [], []
+
+    def ask(name, urgent):
+        started.append(name)
+        gate.acquire(urgent=urgent)
+        order.append(name)
+        _time.sleep(0.05)
+        gate.release()
+    gate.acquire()                                             # a step the server is answering
+    threads = []
+    for name, urgent in (("step1", False), ("step2", False), ("suggestions", True), ("step3", False)):
+        threads.append(threading.Thread(target=ask, args=(name, urgent)))
+        threads[-1].start()
+        while name not in started:
+            _time.sleep(0.01)
+        _time.sleep(0.05)                                      # queued in this order
+    gate.release()
+    for t in threads:
+        t.join(5)
+    assert order == ["suggestions", "step1", "step2", "step3"], order
+    assert "figure_planner" in local_models.URGENT_STAGES
+    gate.acquire()
+    cancel = threading.Event()
+    cancel.set()
+    try:
+        gate.acquire(cancel=cancel)
+        raise AssertionError("expected a cancellation")
+    except errors.RunCancelledError:
+        pass
+    gate.release()
+    assert gate.free == 1 and not gate._waiting
+
+
 def test_profiles_settings_and_refusals():
     local = {"profiles": {"Fast": {"*": "small", "structure_planner": "big"}}}
     cfg = RunConfig.from_settings(api_key="", output_dir=Path("."), provider="local", model_profile="Fast", local=local)

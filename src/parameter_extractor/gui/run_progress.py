@@ -673,19 +673,12 @@ class RunProgress(QWidget):
                 n.state, n.ended = "queued", 0.0
 
     def ahead_of_suggestions(self) -> List[Node]:
-        """The steps a model server answers before the figure suggestions: those under way at it, and those waiting
-        that were asked first (its requests wait in turn: local_models._gate)."""
+        """The steps a model server answers before the figure suggestions: only those under way at it -- waiting
+        steps let the suggestions go first (local_models.URGENT_STAGES, 2026-12-13)."""
         s = self.suggest
         if s is None or s.state not in WORKING:
             return []
-        out = []
-        for n in self.strip.nodes():
-            if n.state == "queued":            # waiting too: first if it was asked first
-                if s.state == "queued" and n.since and n.since <= s.since:
-                    out.append(n)
-            elif n.state in WORKING:           # being answered now
-                out.append(n)
-        return out
+        return [n for n in self.strip.nodes() if n.state in WORKING and n.state != "queued"]
 
     def timeline(self) -> List[List[Node]]:
         """The strip's groups with the figure suggestions placed where they are expected: among the extraction steps

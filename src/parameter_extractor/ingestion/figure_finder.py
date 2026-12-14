@@ -31,6 +31,7 @@ CAPTION_RE = re.compile(r"^(?:Fig(?:ure)?|FIG(?:URE)?)\.?([A-RT-Z]?)(\d{1,2})(?!
 # in a supplement: 'Figure S1' (or the supplement's own 'Figure 1')
 SI_CAPTION_RE = re.compile(r"^(?:Fig(?:ure)?|FIG(?:URE)?)\.?(S?)(\d{1,2})(?![\d(])")
 MIN_FIGURE_HEIGHT = 30.0    # points; a smaller area means the "caption" wasn't one
+TIGHTENED_MIN_HEIGHT = 100.0  # points; a paragraph above a caption only moves its top when this much is left
 RENDER_SCALE = 3.0          # 216 dpi: enough to click points accurately
 LINE_TOLERANCE = 3.0        # points; words closer than this vertically share a line
 SIDE_MARGIN = 6.0
@@ -102,6 +103,35 @@ def _caption_text(lines: List[dict]) -> str:
 
 def _is_body_line(line: dict, col_width: float) -> bool:
     return (line["x1"] - line["x0"]) >= 0.55 * col_width and len(line["compact"]) >= 30
+
+
+_WORD = re.compile(r"[A-Za-z][A-Za-z'’-]+[.,;:)]?")
+
+
+def _prose(line: dict, width: float) -> bool:
+    """A line of running text across the text's width: long, and mostly words (tick values and axis titles aren't)."""
+    words = line["words"]
+    return (len(line["compact"]) >= 30 and line["x1"] - line["x0"] >= 0.5 * width and len(words) >= 6
+            and sum(bool(_WORD.fullmatch(w["text"])) for w in words) >= 0.6 * len(words))
+
+
+def _paragraph_above(words: List[dict], cap_top: float, caption_re) -> Optional[float]:
+    """The bottom of the nearest paragraph above a full-width caption, read on whole lines (Riggi2023 p. 8: the body
+    text sits right of the middle, so the column halves of its lines were too short to count as body text and Fig.
+    3's area ran to the top of the page, 2026-12-13). Two prose lines in a row, closely spaced: one long line inside
+    a figure (a legend) doesn't stop it -- better a figure with some text than one cut short."""
+    if not words:
+        return None
+    width = max(w["x1"] for w in words) - min(w["x0"] for w in words)
+    above = sorted((l for l in _group_lines(words) if l["bottom"] <= cap_top - 1), key=lambda l: l["bottom"],
+                   reverse=True)
+    for i, l in enumerate(above):
+        if caption_re.match(l["compact"]):
+            return l["bottom"]
+        if i + 1 < len(above) and _prose(l, width) and _prose(above[i + 1], width) \
+                and l["top"] - above[i + 1]["bottom"] < 1.2 * (l["bottom"] - l["top"]):
+            return l["bottom"]
+    return None
 
 
 def _with_its_image(bbox, page):
@@ -192,6 +222,11 @@ def _find_on_page(page, page_no: int, caption_re=CAPTION_RE) -> List[dict]:
             if _is_body_line(l, col_width if l in lines[col] else page.width) or caption_re.match(l["compact"]):
                 top = l["bottom"] + 3
                 break
+        else:
+            if col == "full":                # nothing stopped it: whole lines may (a paragraph across the middle)
+                bottom = _paragraph_above(words, cap_top, caption_re)
+                if bottom is not None and cap_top - 1 - (bottom + 3) >= TIGHTENED_MIN_HEIGHT:
+                    top = bottom + 3         # else the area as it was: never lose a figure or cut one short
         cap["figure_bbox"] = (max(cx0 + (SIDE_MARGIN if col == "right" else 20), 0.0), top,
                               min(cx1 - (SIDE_MARGIN if col == "left" else 20), page.width), cap_top - 1)
         if cap["figure_bbox"][3] - cap["figure_bbox"][1] < MIN_FIGURE_HEIGHT:

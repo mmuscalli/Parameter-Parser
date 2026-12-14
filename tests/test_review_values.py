@@ -54,6 +54,40 @@ def test_the_review_opens_without_errors():
     assert d.problems() == [], d.problems()                                  # nothing refused by default
 
 
+def test_remember_all_at_once():
+    """One box ticks or unticks Remember for every variable (the heading too), skips assumed values, shows a mixed
+    state, and is the next review's default (the user, 2026-12-13)."""
+    from PySide6.QtCore import Qt
+    from parameter_extractor.gui.variable_review import REMEMBER_COL, VariableReviewDialog
+    from parameter_extractor.ingestion.new_variables import VariableGroup
+    from parameter_extractor.registry import VariableRegistry
+    assumed = VariableGroup(kind="assumed_value", name="initial_temperature_C", alias_name="t @ s",
+                            proposed_column="initial_temperature_C",
+                            values=[NewVariable(kind="assumed_value", name="initial_temperature_C", value=130,
+                                                set_label="s", origin="methodology (assumed)")])
+    groups = group_new_variables([_param("mass accuracy", "2"), _param("signal resolution m/Δm", "250")]) + [assumed]
+    d = VariableReviewDialog(groups, [], VariableRegistry(None))
+    plain = [b for b, g in zip(d.remember_boxes, d.groups) if g.kind != "assumed_value"]
+    held = [b for b, g in zip(d.remember_boxes, d.groups) if g.kind == "assumed_value"]
+    assert all(b.isChecked() for b in plain) and d.remember_all.checkState() == Qt.CheckState.Checked
+    d.remember_all.click()                                                   # untick all
+    assert not any(b.isChecked() for b in plain) and d.remember_all.checkState() == Qt.CheckState.Unchecked
+    plain[0].setChecked(True)
+    assert d.remember_all.checkState() == Qt.CheckState.PartiallyChecked
+    d.remember_all.click()                                                   # mixed -> all
+    assert all(b.isChecked() for b in plain)
+    d.table.horizontalHeader().sectionClicked.emit(REMEMBER_COL)            # the heading toggles too
+    assert not any(b.isChecked() for b in plain) and not any(b.isChecked() for b in held)
+    d._accept_suggestions()
+    assert not any(x.remember for x in d.decisions())
+    d2 = VariableReviewDialog(groups, [], VariableRegistry(None))           # the choice carries over
+    assert not any(b.isChecked() for b in d2.remember_boxes)
+    d2.set_remember_all(True)
+    d3 = VariableReviewDialog(groups, [], VariableRegistry(None))
+    assert all(b.isChecked() for b, g in zip(d3.remember_boxes, d3.groups) if g.kind != "assumed_value")
+    assert not any(b.isChecked() for b, g in zip(d3.remember_boxes, d3.groups) if g.kind == "assumed_value")
+
+
 def test_a_buried_message_box_comes_back_on_top():
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QDialog, QMessageBox

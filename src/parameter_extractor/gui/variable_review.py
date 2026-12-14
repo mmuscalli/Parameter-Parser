@@ -32,7 +32,7 @@ has one switch per source above its values (e.g. leave out Fig. 3's readings). U
 from __future__ import annotations
 from typing import List
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDialog, QHBoxLayout,
                                QHeaderView, QLabel, QMessageBox, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
@@ -50,6 +50,7 @@ KIND_LABELS = {"species": "Species", "parameter": "Experimental parameter", "fig
                "assumed_value": "ASSUMED value (not stated in the paper)"}
 COLS = ["Variable", "Type", "Values", "Example", "Similar existing", "Add as", "Column", "Data type", "Remember"]
 ACTION_COL, COLUMN_COL, DTYPE_COL, REMEMBER_COL = 5, 6, 7, 8
+REMEMBER_KEY = "variable_review/remember"     # QSettings: the last "Remember for later papers" choice
 INCLUDE_COL = 5                    # in the values table
 # a new column's suggested data type, from its category's format (variable_categories.py)
 CATEGORY_TYPE = {"number": "number", "text": "text"}
@@ -142,7 +143,8 @@ class VariableReviewDialog(QDialog):
             dtype.setToolTip("What the column holds. Values are converted to it ('triplicate' -> 3 for a whole "
                              "number); a value that can't be is marked below and must be edited first.")
             remember = QCheckBox()
-            remember.setChecked(g.kind != "assumed_value")
+            remember.setChecked(g.kind != "assumed_value" and self._remember_default())
+            remember.toggled.connect(lambda _on: self._sync_remember_all())
             remember.setEnabled(False)
             if g.kind == "assumed_value":     # a guess is decided per paper: never remembered
                 remember.setToolTip("Assumed values are never remembered for later papers.")
@@ -195,12 +197,24 @@ class VariableReviewDialog(QDialog):
         buttons = QHBoxLayout()
         self.suggest_btn = QPushButton("Add all as suggested", clicked=self._accept_suggestions)
         self.none_btn = QPushButton("Don't add any", clicked=self._add_none)
+        # tick / untick the Remember column at once (the user, 2026-12-13: testing, every variable added and none
+        # remembered); the header does the same. The choice is kept for the next paper.
+        self.remember_all = QCheckBox("Remember for later papers")
+        self.remember_all.setToolTip("Tick or untick Remember for every variable (clicking the Remember heading "
+                                     "does the same). Assumed values are never remembered. Kept for the next "
+                                     "paper.")
+        self.remember_all.clicked.connect(lambda _c: self.set_remember_all(not self._all_remembered()))
+        self.table.horizontalHeader().sectionClicked.connect(
+            lambda col: col == REMEMBER_COL and self.set_remember_all(not self._all_remembered()))
         buttons.addWidget(self.suggest_btn)
+        buttons.addSpacing(12)
+        buttons.addWidget(self.remember_all)
         buttons.addStretch(1)
         buttons.addWidget(self.none_btn)
         self.build_btn = QPushButton("Build dataset", clicked=self._finish, default=True)
         buttons.addWidget(self.build_btn)
         layout.addLayout(buttons)
+        self._sync_remember_all()
         if groups:
             self.table.selectRow(self._table_row[0])
             self._show_values(0)
@@ -296,6 +310,40 @@ class VariableReviewDialog(QDialog):
     def _refresh_preview(self, row: int) -> None:
         if row == self._shown:
             self._show_values(row)
+
+    # ---- Remember, all at once ----
+    @staticmethod
+    def _remember_default() -> bool:
+        return QSettings().value(REMEMBER_KEY, True, type=bool)
+
+    def _rememberable(self) -> List[QCheckBox]:
+        return [b for b, g in zip(self.remember_boxes, self.groups) if g.kind != "assumed_value"]
+
+    def _all_remembered(self) -> bool:
+        boxes = self._rememberable()
+        return bool(boxes) and all(b.isChecked() for b in boxes)
+
+    def set_remember_all(self, on: bool) -> None:
+        """Remember ticked (or not) for every variable that can be remembered; kept as the next paper's default."""
+        for b in self._rememberable():
+            b.blockSignals(True)
+            b.setChecked(on)
+            b.blockSignals(False)
+        QSettings().setValue(REMEMBER_KEY, on)
+        self._sync_remember_all()
+
+    def _sync_remember_all(self) -> None:
+        if not hasattr(self, "remember_all"):
+            return
+        boxes = self._rememberable()
+        n = sum(b.isChecked() for b in boxes)
+        state = (Qt.CheckState.Checked if boxes and n == len(boxes) else
+                 Qt.CheckState.Unchecked if n == 0 else Qt.CheckState.PartiallyChecked)
+        self.remember_all.blockSignals(True)
+        self.remember_all.setTristate(state == Qt.CheckState.PartiallyChecked)
+        self.remember_all.setCheckState(state)
+        self.remember_all.blockSignals(False)
+        self.remember_all.setEnabled(bool(boxes))
 
     def _accept_suggestions(self) -> None:
         """Suggested columns for new variables -- but assumed values stay "Don't add":
