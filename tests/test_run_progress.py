@@ -134,6 +134,53 @@ def test_the_step_strip_follows_a_run():
     view.close()
 
 
+def test_the_figure_review_shows_the_steps_and_when_suggestions_come():
+    """The user, 2026-12-13: the digitizer covers the main window -- the figure review shows the same steps, smaller,
+    and where the figure suggestions are expected: a model server answers in turn, so suggestions asked while steps
+    wait come after those steps; asked before the steps, before them."""
+    from parameter_extractor.gui.run_progress import DONE, ProgressBar, RunProgress
+    view = RunProgress(ProgressBar())
+    view.start(packs.activate("prebiotic_chemistry"))
+    mirror = view.mirror()
+    mirror.resize(700, 80)
+    mirror.show()
+    nodes = lambda: [n.name for g in mirror.strip.groups for n in g]   # noqa: E731
+    assert mirror.strip.nodes()[0] is view.strip.nodes()[0]              # the same nodes: the same states, colours
+    assert mirror.strip.CHIP_H < view.strip.CHIP_H
+    assert nodes()[-2:] == ["figure_planner", "assemble"]                 # not asked yet: after the steps
+    assert "asked for each figure" in view.describe_node(view.suggest)
+    view.event_in(E(1, 6, "parse", "Reading"))
+    view.event_in(E(2, 6, "structure_planner", "Planning"))
+    view.suggestions(1, 0)                                                 # asked during the row plan
+    assert view.suggest.state == "queued"
+    view.event_in(E(3, 6, "metadata", "done"))
+    view.event_in(E(3, 6, "parallel", "", kind="stages", stages=("experimental_conditions", "chemistry")))
+    view.event_in(E(3, 6, "experimental_conditions", "", kind="activity", state="queued"))
+    view.event_in(E(3, 6, "chemistry", "", kind="activity", state="queued"))
+    middle = [n.name for n in mirror.strip.groups[2]]
+    assert middle[0] == "figure_planner", middle                           # asked first: answered first
+    view.event_in(E(3, 6, "figure_planner", "", kind="activity", state="writing", tokens=80))
+    view.event_in(E(3, 6, "figure_planner", "", kind="activity", state="done"))
+    view.suggestions(1, 1)
+    assert view.suggest.state == DONE and "1 of 1 arrived" in view.describe_node(view.suggest)
+    # a second figure asked while the steps wait at the server: after them
+    view.event_in(E(3, 6, "experimental_conditions", "", kind="activity", state="reading"))
+    time.sleep(0.01)
+    view.suggestions(2, 1)
+    middle = [n.name for n in mirror.strip.groups[2]]
+    assert middle.index("figure_planner") > middle.index("chemistry"), middle
+    tip = view.describe_node(view.suggest)
+    assert "1 of 2 arrived" in tip and "first" in tip, tip
+    assert "Step 3 of 6" in mirror.line.text(), mirror.line.text()
+    mirror.grab()
+    view.finish(True)
+    assert mirror.strip.node("assemble").state == DONE and view.strip.node("figure_planner") is None
+    mirror.deleteLater()
+    _pump(0.1)
+    view.suggestions(2, 2)                                                 # its window gone: no error
+    assert view.suggest.state == DONE
+
+
 def test_a_quiet_local_step_says_so():
     from parameter_extractor.gui.run_progress import ProgressBar, RunProgress
     view = RunProgress(ProgressBar())

@@ -977,35 +977,24 @@ class MainWindow(QMainWindow):
                               "samples. Select one to see everything recorded for it, and where each value came from; "
                               "double-click a value to correct it.")
 
-        # captured figures and labelled equations, at a glance (rich text: images + captions)
-        self.figures_view = QTextBrowser(placeholderText="Figures found in the paper appear here.")
-        self.figures_view.setOpenExternalLinks(False)
+        # figures, tables and labelled equations as cards (gui/result_pages.py, 2026-12-13)
+        from parameter_extractor.gui.result_pages import CardList, SummaryView
+        self.figures_view = CardList("Figures found in the paper appear here.")
         tabs.addTab(self.figures_view, "Figures")
         tabs.setTabToolTip(3, "The paper's figures, and the ones you digitized (values read off the plot).")
-        self.tables_view = QTextBrowser(placeholderText="Tables found in the paper appear here.")
-        self.tables_view.setOpenExternalLinks(False)
+        self.tables_view = CardList("Tables found in the paper appear here.")
         tabs.addTab(self.tables_view, "Tables")
         tabs.setTabToolTip(4, "The paper's tables as images, to compare the extracted values with.")
-        self.equations_view = QTextBrowser(placeholderText="Equations the authors label, e.g. '(1)' or "
-                                                           "'Eq. 2', appear here.")
-        self.equations_view.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.equations_view = CardList("Equations the authors label, e.g. '(1)' or 'Eq. 2', appear here.")
         tabs.addTab(self.equations_view, "Equations")
         tabs.setTabToolTip(5, "Equations the authors number or name.")
 
-        summary = QWidget()
-        s_layout = QVBoxLayout(summary)
-        self.summary_text = QTextBrowser()
         self.open_folder_btn = QPushButton("Open results folder", enabled=False,
                                            clicked=lambda: self._open(self._last_run_dir))
         self.open_csv_btn = QPushButton("Open CSV", enabled=False,
                                         clicked=lambda: self._open(self._last_csv))
-        s_buttons = QHBoxLayout()
-        s_buttons.addWidget(self.open_folder_btn)
-        s_buttons.addWidget(self.open_csv_btn)
-        s_buttons.addStretch(1)
-        s_layout.addWidget(self.summary_text)
-        s_layout.addLayout(s_buttons)
-        tabs.addTab(summary, "Summary")
+        self.summary_text = SummaryView([self.open_folder_btn, self.open_csv_btn])
+        tabs.addTab(self.summary_text, "Summary")
         tabs.setTabToolTip(6, "What the run did and cost, and where the files were saved.")
 
         # a focused search's results: one row per paper and object, a column per parameter (focused_results.csv)
@@ -1537,10 +1526,7 @@ class MainWindow(QMainWindow):
         self.run_view.event_in(event)
         if event.kind == "activity":
             return
-        step, total, message = event.step, event.total_steps, event.message
-        self.status.setText(message)
-        if self._review is not None:
-            self._review.set_background_status(f"Text extraction: step {step} of {total} ({message})")
+        self.status.setText(event.message)          # the figure review shows the steps (RunMirror)
 
     def _on_figures_found(self, extraction: Extraction) -> None:
         """The PDF has been read and has figures: start the review now, while the
@@ -1553,7 +1539,9 @@ class MainWindow(QMainWindow):
                                           plan_bridge=bridge, parent=self,
                                           auto_digitize=extraction.ctx.config.auto_digitize_figures)
         self._review.finished.connect(self._on_review_closed)
-        self._review.set_background_status("Text extraction running in the background…")
+        # the run's steps in the review too, smaller (the digitizer covers this window; the user, 2026-12-13)
+        self._review.attach_progress(self.run_view.mirror())
+        self._review.suggestions_changed.connect(self.run_view.suggestions)
         self._review.show()
         self._update_run_enabled()
 
@@ -2528,96 +2516,45 @@ class MainWindow(QMainWindow):
         muted = self.palette().color(self.palette().ColorRole.PlaceholderText).name()
         self.flag_details.setHtml(details_style(muted) + flag_message_html(flag.message) + quote + source)
 
-    @staticmethod
-    def _image_html(path: str, max_width: int = 900) -> str:
-        """An <img> no wider than max_width (QTextBrowser shows images at full size)."""
-        from PySide6.QtGui import QImageReader
-        size = QImageReader(path).size()
-        width = min(size.width(), max_width) if size.isValid() else max_width
-        return f"<img src='{QUrl.fromLocalFile(path).toString()}' width={width}>"
-
     def _fill_figures(self, result) -> None:
+        from parameter_extractor.gui.result_pages import figure_cards
         figures = result.figures
         self.tabs.setTabText(self.tabs.indexOf(self.figures_view), f"Figures ({len(figures)})")
         if not figures:
-            self.figures_view.setHtml("<p>No figures were found in this paper.</p>")
+            self.figures_view.set_message("No figures were found in this paper.")
             return
-        status_text = {"digitized": "digitized", "skipped": "skipped", "not digitized": "not digitized"}
-        parts = []
-        for f in figures:
-            image = f.get("annotated_image") or f.get("image")
-            if f["status"].startswith("digitized"):
-                detail = (f" &middot; {f['series']} series, {f['points']} points "
-                          f"({'found' if f['status'] != 'digitized' else 'clicked'} points marked)")
-            elif f.get("reason"):                   # left out by automatic reading (2026-11-29)
-                detail = f" &middot; not read automatically: {html.escape(f['reason'])}"
-            else:
-                detail = ""
-            parts.append(
-                f"<h3>{html.escape(f['figure_id'])}"
-                + (f" <span style='font-weight:normal;color:gray'>(page {f['page']})</span>" if f.get("page") else "")
-                + f"</h3><p><b>{status_text.get(f['status'], f['status'])}</b>{detail}</p>"
-                + (f"<p>{self._image_html(image)}</p>" if image else
-                   f"<p style='color:gray'>({html.escape(f['image_note'])})</p>" if f.get("image_note") else "")
-                + (f"<p style='color:gray'>{html.escape(re.sub(r' ?[(]cid:[0-9]+[)]', '', f['caption']))}</p>"
-                   if f.get("caption") else "")                    # (cid:N): a PDF glyph with no text
-                + "<hr>")
-        self.figures_view.setHtml("".join(parts))
+        self.figures_view.set_cards("", figure_cards(figures, getattr(result, "rows", None)))
 
     def _fill_tables(self, result) -> None:
+        from parameter_extractor.gui.result_pages import table_cards
         tables = getattr(result, "tables", []) or []
         self.tabs.setTabText(self.tabs.indexOf(self.tables_view), f"Tables ({len(tables)})")
         if not tables:
-            self.tables_view.setHtml(
-                "<p>No table images. Tables are cropped from the paper's table pages when "
-                "&ldquo;Save table and figure images&rdquo; is on (Options); a paper read from arXiv text "
-                "has none.</p>")
+            self.tables_view.set_message(
+                "No table images. Tables are cropped from the paper's table pages when &ldquo;Save table and "
+                "figure images&rdquo; is on (Options); a paper read from arXiv text has none.")
             return
-        parts = ["<p style='color:gray'>Crops of the paper's tables, for checking values and flags "
-                 "(&ldquo;Where: Table 2&rdquo; in a cell's hover text). The values themselves were read from "
-                 "the full page images.</p>"]
-        for t in tables:
-            parts.append(f"<h3>{html.escape(t['table_id'])} "
-                         f"<span style='font-weight:normal;color:gray'>(page {html.escape(str(t['page_label']))})"
-                         f"</span></h3>"
-                         + (f"<p>{self._image_html(t['image'])}</p>" if Path(t["image"]).is_file() else "")
-                         + (f"<p style='color:gray'>{html.escape(t['caption'])}</p>" if t.get("caption") else "")
-                         + "<hr>")
-        self.tables_view.setHtml("".join(parts))
+        self.tables_view.set_cards(
+            "Crops of the paper's tables, for checking values and flags (&ldquo;Where: Table 2&rdquo; in a cell's "
+            "hover text). The values themselves were read from the full page images.",
+            table_cards(tables, getattr(result, "rows", None)))
 
     def _fill_equations(self, result) -> None:
+        from parameter_extractor.gui.result_pages import equation_cards
         equations = result.equations
         self.tabs.setTabText(self.tabs.indexOf(self.equations_view), f"Equations ({len(equations)})")
         if not equations:
-            self.equations_view.setHtml(
-                "<p>No labelled equations found. Only equations the authors number or name "
-                "(&ldquo;(1)&rdquo;, &ldquo;Eq. 2&rdquo;) are collected; reaction schemes drawn as images "
-                "are figures.</p>")
+            self.equations_view.set_message(
+                "No labelled equations found. Only equations the authors number or name (&ldquo;(1)&rdquo;, "
+                "&ldquo;Eq. 2&rdquo;) are collected; reaction schemes drawn as images are figures.")
             return
         converted = any(e.latex for e in equations)
-        parts = [] if converted else [
-            "<p style='color:gray'>Tick &ldquo;Convert labelled equations to LaTeX&rdquo; before a run to "
-            "get each one as LaTeX as well (one small API call).</p>"]
-        for e in equations:
-            parts.append(f"<h3>Equation ({html.escape(e.label)}) "
-                         f"<span style='font-weight:normal;color:gray'>page {e.page}</span></h3>"
-                         f"<p>{self._image_html(e.image)}</p>")
-            if e.latex:
-                parts.append(f"<p><b>LaTeX</b> (select to copy):</p><pre>{html.escape(e.latex)}</pre>")
-            if e.latex_note:
-                parts.append(f"<p style='color:gray'>{html.escape(e.latex_note)}</p>")
-            parts.append("<hr>")
-        self.equations_view.setHtml("".join(parts))
+        self.equations_view.set_cards(
+            "" if converted else "Tick &ldquo;Convert labelled equations to LaTeX&rdquo; before a run to get each "
+                                 "one as LaTeX as well (one small API call).",
+            equation_cards(equations))
 
     def _fill_summary(self, result) -> None:
-        usage_rows = "".join(
-            f"<tr><td>{STEP_LABELS.get(u.stage) or stage_label(u.stage)}</td>"
-            f"<td>{u.model}{' (batch, half price)' if getattr(u, 'batch', False) else ''}"
-            f"{' (reused from the earlier run)' if getattr(u, 'reused', False) else ''}</td>"
-            f"<td align=right>{u.prompt_tokens:,}</td><td align=right>{u.cache_read_tokens:,}</td>"
-            f"<td align=right>{u.output_tokens:,}</td>"
-            f"<td align=right>{format_usd(u.cost_usd)}</td><td align=right>{u.elapsed_sec:.0f} s</td></tr>"
-            for u in result.usage)
         opened = ""
         if getattr(result, "opened", False):
             from parameter_extractor import packs
@@ -2625,71 +2562,36 @@ class MainWindow(QMainWindow):
             made = [f"data pack: {html.escape(run_pack.manifest.label if run_pack else result.pack)}"] if result.pack \
                 else []
             made += [f"made by version {html.escape(result.app_version)}"] if result.app_version else []
-            missing = "".join(f"<li>{html.escape(n)}</li>" for n in result.opened_notes)
-            opened = (f"<p style='color:gray'>An earlier run, opened from its folder"
-                      f"{' (' + '; '.join(made) + ')' if made else ''}. Nothing was asked of the model again.</p>" + (f"<p>Parts of this folder couldn't be shown:</p><ul>{missing}</ul>"
-                                       if missing else ""))
-        self.summary_text.setHtml(f"""
-            <h3>{result.paper_id}</h3>{opened}
-            <p><b>{len(result.rows)}</b> rows extracted &middot;
-               <b>{len(result.paper_flags)}</b> thing(s) to check &middot;
-               <b>{len(result.row_flags)}</b> row(s) marked for checking &middot;
-               estimated cost <b>{format_usd(result.cost_usd)}</b></p>
-            {self._new_variables_html(result)}
-            <p>Results folder: <code>{result.run_dir}</code><br>
-               Dataset (CSV): <code>{result.csv_path.name}</code> (one row per sample) &middot;
-               <code>{result.observations_path.name if result.observations_path else ""}</code>
-               (one value per line, with where each came from)</p>
-            {self._figures_html(result)}
-            <h4>Cost of each step</h4>
-            <p style='color:gray'>Text is measured in tokens (about 3/4 of a word each). "Cached" text was re-read at a
-               tenth of the price.</p>
-            <table cellspacing=0 cellpadding=4 border=1>
-              <tr><th>Step</th><th>Model</th><th>Text read (tokens)</th><th>of which cached</th><th>Text written (tokens)</th>
-                  <th>Est. cost (USD)</th><th>Time</th></tr>
-              {usage_rows}
-              <tr><td colspan=2><b>Total</b></td><td align=right><b>{result.input_tokens:,}</b></td>
-                  <td align=right><b>{result.cached_tokens:,}</b></td>
-                  <td align=right><b>{result.output_tokens:,}</b></td>
-                  <td align=right><b>{format_usd(result.cost_usd)}</b></td><td></td></tr>
-            </table>
-            <p style="color:gray">Costs are estimates from Anthropic's list prices as of {PRICES_CHECKED}
-            (the API reports tokens, not charges); your invoice is the authority. Cached input -- the
-            paper, sent once and reused by the later steps -- costs 5-10% of the normal input price.</p>
-            <p style="color:gray">RUMMAGED {__version__}. Every value should be
-            checked against the paper; flagged items first.</p>""")
+            missing = "; ".join(html.escape(n) for n in result.opened_notes)
+            opened = (f"An earlier run, opened from its folder{' (' + '; '.join(made) + ')' if made else ''}. "
+                      f"Nothing was asked of the model again."
+                      + (f"<br>Parts of this folder couldn't be shown: {missing}." if missing else ""))
+        self.summary_text.show_result(
+            result, step_label=lambda name: STEP_LABELS.get(name) or stage_label(name), format_usd=format_usd,
+            version=__version__, prices_checked=PRICES_CHECKED, opened=opened,
+            variables=self._variable_lines(result))
 
     @staticmethod
-    def _new_variables_html(result) -> str:
-        parts = []
+    def _variable_lines(result) -> list:
+        """(heading, html) lines for the Summary's Variables and sources."""
+        lines = []
         cited = [f for f in result.paper_flags if f.kind == "cited_data"]
         if cited:
             n_rows = sum(1 for r in result.rows if r.original_data_reference)
-            parts.append(f"<p><b>Note:</b> {n_rows} row(s) in {len(cited)} set(s)/figure(s) are data "
-                         f"reproduced from other publications (see <code>original_data_reference</code> "
-                         f"and the Things to check tab).</p>")
+            lines.append(("From other publications:", f"{n_rows} row(s) in {len(cited)} set(s)/figure(s) reproduce "
+                          f"other publications' data (see <code>original_data_reference</code> and Things to "
+                          f"check)."))
         if result.accepted_variables:
-            items = "".join(f"<li>{html.escape(a['name'])} &rarr; <code>{html.escape(a['column'])}</code> "
-                            f"({html.escape(a['how'])})</li>" for a in result.accepted_variables)
-            parts.append(f"<h4>Variables beyond the template</h4><ul>{items}</ul>")
+            items = "; ".join(f"{html.escape(a['name'])} &rarr; <code>{html.escape(a['column'])}</code> "
+                              f"({html.escape(a['how'])})" for a in result.accepted_variables)
+            lines.append(("Variables beyond the template:", items))
         names = sorted({v.name for v in result.new_variables})
         if names:
-            parts.append(f"<p>Not added: {html.escape(', '.join(names))} "
-                         f"(kept in <code>new_variables.json</code>).</p>")
+            lines.append(("", f"Not added: {html.escape(', '.join(names))} (kept in "
+                              f"<code>new_variables.json</code>)."))
         if result.unfound_terms:
-            parts.append(f"<p>Searched for but not stated in the paper: "
-                         f"{html.escape('; '.join(result.unfound_terms))}.</p>")
-        return "".join(parts)
-
-    @staticmethod
-    def _figures_html(result) -> str:
-        if not result.figures:
-            return ""
-        items = "".join(
-            f"<li>{f['figure_id']}: {f['status']}"
-            + (f" ({f['series']} series, {f['points']} points)" if f["status"].startswith("digitized") else "")
-            + "</li>" for f in result.figures)
-        return f"<h4>Figures</h4><ul>{items}</ul>"
+            lines.append(("Searched for but not stated in the paper:", html.escape('; '.join(result.unfound_terms))))
+        return lines
 
     @staticmethod
     def _open(path: Path) -> None:

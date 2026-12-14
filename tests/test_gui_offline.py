@@ -59,7 +59,8 @@ class SkipAllFigures(QObject):
     choose): opens, notes whether the extraction was still running at that
     point, then skips every figure a moment later."""
     finished = Signal(int)
-    seen, opened_while_extracting, statuses = [], None, []
+    suggestions_changed = Signal(int, int)
+    seen, opened_while_extracting, statuses, mirror = [], None, [], None
     close_after_ms = 300
 
     def __init__(self, figures, columns, plan_bridge=None, parent=None, **_):
@@ -69,6 +70,7 @@ class SkipAllFigures(QObject):
         self.window, self.digitized, self.skipped = parent, [], [f.figure_id for f in figures]
         self._visible = False
     def set_background_status(self, text): SkipAllFigures.statuses.append(text)
+    def attach_progress(self, widget): SkipAllFigures.mirror = widget
     def isVisible(self): return self._visible
     def show(self):
         self._visible = True
@@ -163,7 +165,9 @@ def test_full_run_fills_results():
         assert "Done: 42 rows" in w.status.text(), w.status.text()
         assert SkipAllFigures.seen == ["Fig. 1", "Fig. 2", "Fig. 3", "Fig. 4", "Fig. 5"]
         assert SkipAllFigures.opened_while_extracting, "figure review should open during extraction"
-        assert any("step" in t for t in SkipAllFigures.statuses), SkipAllFigures.statuses
+        mirror = SkipAllFigures.mirror           # the run's steps in the review (run_progress.RunMirror)
+        assert mirror is not None and mirror.strip.nodes()[0].name == "parse"
+        assert any(n.name == "figure_planner" for n in mirror.strip.nodes())
         assert "Fig. 3: skipped" in w.summary_text.toPlainText()
         assert w.rows_table.rowCount() == 42
         header_items = [w.rows_table.horizontalHeaderItem(i) for i in range(w.rows_table.columnCount())]
@@ -194,7 +198,7 @@ def test_full_run_fills_results():
 
         figures_tab = w.tabs.indexOf(w.figures_view)
         assert w.tabs.tabText(figures_tab) == "Figures (5)"
-        assert "Fig. 3" in w.figures_view.toPlainText() and "skipped" in w.figures_view.toPlainText()
+        assert "Fig. 3" in w.figures_view.toPlainText() and "skipped" in w.figures_view.toPlainText().lower()
         assert "image not kept" in w.figures_view.toPlainText()          # skipped figures' images removed
         assert w.tabs.tabText(w.tabs.indexOf(w.tables_view)) == "Tables (3)"          # eder1994's Tables 1-3
         assert "Table 2" in w.tables_view.toPlainText()
@@ -840,6 +844,7 @@ class SkipReview(QObject):
         self.figures, self.digitized, self.skipped = figures, [], [f.figure_id for f in figures]
     def setWindowTitle(self, title): SkipReview.opened.append(title)
     def set_background_status(self, text): pass
+    def attach_progress(self, widget): pass
     def show(self): QTimer.singleShot(50, lambda: self.finished.emit(0))
 
 

@@ -74,6 +74,9 @@ class PlanBridge(QObject):
 
 
 class FigureReviewDialog(QDialog):
+    # how many figures' suggestions were asked, and how many have arrived (the run's timeline shows them)
+    suggestions_changed = Signal(int, int)
+
     def __init__(self, figures: List[FigureCandidate], template_columns: List[str],
                  plan_bridge: Optional[PlanBridge] = None, parent=None, auto_digitize: bool = False,
                  notes: Optional[Dict[str, str]] = None):
@@ -152,12 +155,23 @@ class FigureReviewDialog(QDialog):
         top.addWidget(self.header, 1)
         top.addWidget(self.bg_status)
         layout.addLayout(top)
+        self.progress_slot = QVBoxLayout()          # the run's steps (attach_progress), under the title
+        self.progress_slot.setContentsMargins(0, 0, 0, 4)
+        layout.addLayout(self.progress_slot)
         layout.addWidget(self.stack, 1)
         self._next()
 
     def set_background_status(self, text: str) -> None:
         """Shows how the text extraction running alongside this review is doing."""
         self.bg_status.setText(text)
+
+    def attach_progress(self, widget: QWidget) -> None:
+        """The run's steps under the title (run_progress.RunMirror: the main window's step strip, smaller, with
+        where the figure suggestions are expected) -- the digitizer covers the main window."""
+        self.progress_slot.addWidget(widget)
+
+    def _suggestions_changed(self) -> None:
+        self.suggestions_changed.emit(len(self._plans) + len(self._plan_requests), len(self._plans))
 
     # ---- pass 1: choose ----------------------------------------------------------
 
@@ -255,6 +269,7 @@ class FigureReviewDialog(QDialog):
         def done(kind, value, fid=f.figure_id):
             self._plans[fid] = (kind, value)
             self._plan_requests.pop(fid, None)
+            self._suggestions_changed()
             if self.editor is not None and self.editor.fig.figure_id == fid:
                 if kind == "plan" and self.auto_digitize and self.editor._untouched() \
                         and fid not in self._auto_reasons and self._try_auto(self.figure, value):
@@ -263,6 +278,7 @@ class FigureReviewDialog(QDialog):
                 self._apply_plan(fid)
         self._plan_requests[f.figure_id] = self.bridge.request(
             f, lambda plan: done("plan", plan), lambda msg: done("error", msg))
+        self._suggestions_changed()
 
     def _apply_plan(self, figure_id: str) -> None:
         kind, value = self._plans[figure_id]

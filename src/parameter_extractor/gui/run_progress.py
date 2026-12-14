@@ -8,6 +8,9 @@ tell whether it got stuck or is still progressing").
   in the order they run. Read → row plan and paper details → the extraction steps (in parallel) → the dataset, with
   arrows between the groups. The step under way is lit and pulses. A done step gets a tick, and a step a server left
   out gets a cross.
+- `RunMirror`: the same steps, smaller, in another window (the figure review: The user, 2026-12-13, the digitizer covers
+  the main window), with a "Figure suggestions" chip placed where they are expected: a model server answers its
+  requests in turn, so suggestions asked while steps wait for it come after those steps.
 - `Activity`: what each request is doing, from the requests themselves (RunContext.activity, about once a second
   per step): waiting for the model server, reading the paper, thinking, writing (~N tokens). With a clock, so a
   long step shows it is still moving.
@@ -215,6 +218,7 @@ class ProgressBar(_Animated):
 PENDING, RUNNING, DONE, LEFT_OUT = "pending", "running", "done", "left_out"
 WORKING = ("queued", "reading", "thinking", "writing", RUNNING)     # states of a step under way
 SEQUENTIAL = ("parse", "structure_planner", "assemble", "triage")   # their step event is their start
+SUGGESTIONS = "figure_planner"      # the figure suggestions' requests (stages/figure_planner.py)
 SHORT = {"parse": "Read the paper", "structure_planner": "Row plan", "metadata": "Paper details",
          "assemble": "Build the dataset", "triage": "Screening"}
 
@@ -229,6 +233,7 @@ class Node:
     since: float = 0.0                  # when it started (monotonic); 0: not yet
     ended: float = 0.0
     note: str = ""                      # the step's last message (a left-out step: why)
+    marker: str = "dot"                 # "diamond": not a step of the pack (the figure suggestions)
 
 
 @dataclass
@@ -245,16 +250,19 @@ class StepStrip(_Animated):
     ARROW_W = 22
     MAX_LABEL = 150
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, compact: bool = False):
         super().__init__(parent)
         self.groups: List[List[Node]] = []
         self._placed: List[_Placed] = []
         self._arrows: List[QPointF] = []
         self._panels: List[QRectF] = []
+        self.describer = describe           # a chip's tool tip
+        if compact:                         # another window's copy: smaller chips, the same colours
+            self.CHIP_H, self.GAP, self.ARROW_W, self.MAX_LABEL = 20, 4, 18, 120
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._font = QFont(self.font())
-        self._font.setPointSizeF(max(9.0, self.font().pointSizeF() * 0.9))
+        self._font.setPointSizeF(max(8.5 if compact else 9.0, self.font().pointSizeF() * (0.82 if compact else 0.9)))
         self._bold = QFont(self._font)
         self._bold.setBold(True)
 
@@ -285,7 +293,7 @@ class StepStrip(_Animated):
     # ---- layout ----
     def _chip_width(self, node: Node) -> float:
         fm = QFontMetricsF(self._bold)
-        return min(fm.horizontalAdvance(node.label), self.MAX_LABEL) + 34
+        return min(fm.horizontalAdvance(node.label), self.MAX_LABEL) + self.CHIP_H + 10
 
     def _layout(self, width: float) -> tuple:
         """(placed chips, arrows, panels, height) at `width` -- pure: Qt asks heightForWidth at trial widths, and
@@ -385,11 +393,18 @@ class StepStrip(_Animated):
             p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, radius, radius)
         # the colour dot (the Map's colour): a tick when done, a cross when left out
-        c = QPointF(r.left() + 13, r.center().y())
+        half = r.height() / 2
+        c = QPointF(r.left() + half + 1, r.center().y())
         p.setPen(Qt.PenStyle.NoPen)
         dot = col if state != PENDING else _mix(col, window, 0.55)
         p.setBrush(dot if state != LEFT_OUT else themes.MARKS["error"])
-        p.drawEllipse(c, 6, 6)
+        size = 6 if r.height() >= 24 else 5.2
+        if node.marker == "diamond":          # not one of the pack's steps
+            d = size + 1
+            p.drawPolygon([QPointF(c.x(), c.y() - d), QPointF(c.x() + d, c.y()), QPointF(c.x(), c.y() + d),
+                           QPointF(c.x() - d, c.y())])
+        else:
+            p.drawEllipse(c, size, size)
         mark = QColor(window) if dot.lightness() > 140 and not dark else QColor(255, 255, 255)
         if dot.lightness() > 170:
             mark = QColor(30, 30, 30)
@@ -416,8 +431,9 @@ class StepStrip(_Animated):
         p.setFont(font)
         p.setPen(text if state != PENDING else muted)
         fm = QFontMetricsF(font)
-        label = fm.elidedText(node.label, Qt.TextElideMode.ElideRight, r.width() - 30)
-        p.drawText(QRectF(r.left() + 24, r.top(), r.width() - 28, r.height()),
+        left = 2 * half + 0
+        label = fm.elidedText(node.label, Qt.TextElideMode.ElideRight, r.width() - left - 6)
+        p.drawText(QRectF(r.left() + left, r.top(), r.width() - left - 4, r.height()),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)
 
     # ---- hovering: what the step is doing ----
@@ -426,7 +442,7 @@ class StepStrip(_Animated):
         self._place()
         for placed in self._placed:
             if placed.rect.contains(pos):
-                QToolTip.showText(event.globalPosition().toPoint(), describe(placed.node), self)
+                QToolTip.showText(event.globalPosition().toPoint(), self.describer(placed.node), self)
                 return
         QToolTip.hideText()
 
@@ -471,6 +487,10 @@ class RunProgress(QWidget):
         self.step_text = ""
         self.last_event = 0.0
         self.extra: Dict[str, Node] = {}          # requests outside the strip (repairs, figure suggestions)
+        self.suggest: Optional[Node] = None       # the figure suggestions (shown in mirrors, RunMirror)
+        self.asked = self.arrived = 0
+        self._asked_at: List[float] = []          # when each figure's suggestions were asked (in turn)
+        self._mirrors: List["RunMirror"] = []
         self.setVisible(False)
 
     # ---- a run ----
@@ -488,6 +508,11 @@ class RunProgress(QWidget):
         self.strip.set_groups([[self._node("parse")], [self._node(n) for n in first],
                                [self._node(n) for n in later], [self._node("assemble")]])
         self.extra = {}
+        self.suggest = Node(SUGGESTIONS, "Figure suggestions", _accent(self), marker="diamond")
+        self.extra[SUGGESTIONS] = self.suggest
+        self.asked = self.arrived = 0
+        self._asked_at = []
+        self._mirrors = []                        # an earlier paper's figure review: no longer followed
         self.started = self.last_event = time.monotonic()
         self.step_text = "Starting…"
         self.bar.setActive(True)
@@ -525,6 +550,7 @@ class RunProgress(QWidget):
         self.bar.setActive(False)
         self.strip.changed()
         self.line.setText(f"Took {clock(now - self.started)}." if ok and self.started else "")
+        self._sync()
 
     def stop(self) -> None:
         """Hidden (another kind of run: a queue, a search)."""
@@ -545,6 +571,8 @@ class RunProgress(QWidget):
             if e.state == "done":
                 if e.stage in self.extra:      # a request outside the strip has ended
                     node.state, node.ended = DONE, now
+                    if node is self.suggest:
+                        self._suggest_state(now)
                     self._refresh()
                 return
             if not node.since:
@@ -599,9 +627,91 @@ class RunProgress(QWidget):
         node.state = LEFT_OUT if left_out else DONE
         node.since, node.ended, node.note = node.since or now, now, note
 
+    # ---- the figure suggestions (the figure review asks them; RunMirror shows them) ----
+    def suggestions(self, asked: int, arrived: int) -> None:
+        """How many figures' suggestions were asked and have arrived (FigureReviewDialog.suggestions_changed)."""
+        now = time.monotonic()
+        self._asked_at += [now] * max(0, asked - len(self._asked_at))
+        self.asked, self.arrived = asked, arrived
+        self._suggest_state(now)
+        self._refresh()
+
+    def _suggest_state(self, now: float) -> None:
+        n = self.suggest
+        if n is None:
+            return
+        if not self.asked:
+            n.state = PENDING
+        elif self.arrived >= self.asked:
+            n.state, n.ended = DONE, n.ended or now
+        else:                                  # the oldest one still to come: its wait (requests go in turn)
+            n.since = self._asked_at[min(self.arrived, len(self._asked_at) - 1)] if self._asked_at else now
+            if n.state in (PENDING, DONE):     # its request's own activity says more when it comes
+                n.state, n.ended = "queued", 0.0
+
+    def ahead_of_suggestions(self) -> List[Node]:
+        """The steps a model server answers before the figure suggestions: those under way at it, and those waiting
+        that were asked first (its requests wait in turn: local_models._gate)."""
+        s = self.suggest
+        if s is None or s.state not in WORKING:
+            return []
+        out = []
+        for n in self.strip.nodes():
+            if n.state == "queued":            # waiting too: first if it was asked first
+                if s.state == "queued" and n.since and n.since <= s.since:
+                    out.append(n)
+            elif n.state in WORKING:           # being answered now
+                out.append(n)
+        return out
+
+    def timeline(self) -> List[List[Node]]:
+        """The strip's groups with the figure suggestions placed where they are expected: among the extraction steps
+        (they run alongside them), after the steps a model server answers first; before the row plan's answer,
+        at the start of the steps; not asked yet, at their end."""
+        groups = [list(g) for g in self.strip.groups]
+        s = self.suggest
+        if s is None or len(groups) < 4:
+            return groups
+        mid = groups[2]
+        if s.state == PENDING:
+            groups[2] = mid + [s]
+            return groups
+        ahead = set(id(n) for n in self.ahead_of_suggestions())
+        first = [n for n in mid if n.state in (DONE, LEFT_OUT) or id(n) in ahead]
+        groups[2] = first + [s] + [n for n in mid if n not in first]
+        return groups
+
+    def describe_node(self, node: Node) -> str:
+        if node is not self.suggest:
+            return describe(node)
+        if not self.asked:
+            return "Figure suggestions: asked for each figure you choose to digitize"
+        got = f"{self.arrived} of {self.asked} arrived"
+        if node.state == DONE:
+            return f"Figure suggestions: {got}"
+        ahead = [n.label for n in self.ahead_of_suggestions()]
+        if node.state == "queued" and ahead:
+            return f"Figure suggestions: {got} · the model server answers {', '.join(ahead)} first"
+        return describe(node).replace("Figure suggestions:", f"Figure suggestions ({got}):", 1)
+
+    def mirror(self, parent=None) -> "RunMirror":
+        """A smaller copy of the display for another window (the figure review); it follows this one."""
+        m = RunMirror(self, parent)
+        self._mirrors.append(m)
+        m.sync()
+        return m
+
+    def _sync(self) -> None:
+        for m in list(self._mirrors):
+            try:
+                m.sync()
+            except RuntimeError:               # its window has gone
+                self._mirrors.remove(m)
+
     # ---- the line under the strip ----
     def _refresh(self) -> None:
         self.line.setText(self.text())
+        self._sync()
 
     def text(self) -> str:
         """'Step 4 of 9 · Solution chemistry: writing the answer (~1,240 tokens), 2:41 · 3 more under way · 12:05'"""
@@ -636,6 +746,31 @@ class RunProgress(QWidget):
                      f"reads a long paper for minutes before it writes anything. The run stops by itself if the "
                      f"server's time limit passes.</span>")
         return line
+
+
+class RunMirror(QWidget):
+    """The run's steps in another window (the figure review), smaller: the same nodes and colours, the figure
+    suggestions placed where they are expected, and the live line. RunProgress keeps it up to date."""
+
+    def __init__(self, run: "RunProgress", parent=None):
+        super().__init__(parent)
+        self.run = run
+        self.strip = StepStrip(self, compact=True)
+        self.strip.describer = run.describe_node
+        self.line = QLabel(wordWrap=True)
+        self.line.setTextFormat(Qt.TextFormat.RichText)
+        f = self.line.font()
+        f.setPointSizeF(f.pointSizeF() * 0.9)
+        self.line.setFont(f)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(2)
+        lay.addWidget(self.strip)
+        lay.addWidget(self.line)
+
+    def sync(self) -> None:
+        self.strip.set_groups(self.run.timeline())
+        self.line.setText(self.run.text())
 
 
 class Activity:
