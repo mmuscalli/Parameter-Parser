@@ -126,7 +126,8 @@ def test_a_second_pack_runs_end_to_end():
             header = list(rows[0])
             # identifiers, the shared Metadata block, then the pack's columns no category claims (Other), in
             # template order (column_order.py)
-            assert header[:4] == ["entry_number", "full_id", "set_id", "sample_id"] and header[4] == "paper_title"
+            assert header[:5] == ["entry_number", "full_id", "set_id", "sample_id", "row_type"] \
+                and header[5] == "paper_title"
             assert [c for c in header if c in ("pl_name", "hostname", "pl_orbper", "pl_bmassj", "st_mass")] == \
                 ["pl_name", "hostname", "pl_orbper", "pl_bmassj", "st_mass"]
             assert [r["pl_orbper"] for r in rows] == ["326.03", "323.6", "1000.0"]          # one row per planet

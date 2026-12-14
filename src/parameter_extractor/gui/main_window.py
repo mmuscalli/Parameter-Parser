@@ -57,7 +57,6 @@ MARK_TEXT = themes.MARKS["mark_text"]             # text on those
 SHOWN_ROLE = Qt.ItemDataRole.UserRole + 2   # a cell's value as shown (what a correction changes)
 FLAG_KEY_ROLE = Qt.ItemDataRole.UserRole + 1  # an entry of Things to check: its key (corrections.flag_key)
 # the value checks against labels, tables and figures (calculators/value_checks.py): one group in Things to check
-VALUE_CHECK_KINDS = ("label_compound", "repeated_result", "table_compound", "figure_axis", "figure_series")
 GROUP_TINT = themes.MARKS["group_tint"]      # every other block of columns (category), faint in either theme
 MAX_COLUMN_WIDTH = 260
 # Rows tab column order: identify the row, then the measured data, then the
@@ -261,6 +260,13 @@ class MainWindow(QMainWindow):
         models_menu.addAction(self.model_connections_action)
         models_menu.addSeparator()
         models_menu.addAction(self.model_setup_action)
+        # what's flagged and how it's listed (flag_settings.py, 2026-12-14): profiles shared by every pack and model
+        self.flags_menu = QMenu("Flags", self)           # placed after Data Packs (below)
+        self.flag_settings_action = QAction("Flag settings…", self, triggered=lambda: self.open_flag_settings())
+        self.flag_settings_action.setToolTip("Every kind of flag: how it's listed, its words and group, and the "
+                                             "conditions that raise it -- as profiles")
+        self.flags_menu.aboutToShow.connect(lambda: self._fill_flags_menu())
+        self._fill_flags_menu()
         # one menu for everything about research areas (the user, 2026-11-07: the Variables and Data Packs menus
         # overlapped). Two layers: what a pack DEFINES (its window: columns, compounds, analysis methods, stages,
         # rules, formulas) and what YOU taught the app in reviews (accepted columns, synonyms, compound names,
@@ -311,6 +317,7 @@ class MainWindow(QMainWindow):
         packs_menu.addSeparator()
         packs_menu.addAction(self.remove_pack_action)
         packs_menu.addAction(self.packs_folder_action)
+        self.menuBar().addMenu(self.flags_menu)
         help_menu = self.menuBar().addMenu("Help")
         self.getting_started_action = QAction("Getting started…", self, triggered=self.show_getting_started)
         help_menu.addAction(self.getting_started_action)
@@ -854,6 +861,37 @@ class MainWindow(QMainWindow):
                     self.profile_combo.setCurrentIndex(i)
         return window
 
+    def _fill_flags_menu(self) -> None:
+        """Flags: Flag settings…, then the profiles to choose the one in use."""
+        from parameter_extractor import flag_settings
+        menu = self.flags_menu
+        menu.clear()
+        menu.addAction(self.flag_settings_action)
+        menu.addSeparator()
+        group = QActionGroup(menu)
+        group.setExclusive(True)
+        active = flag_settings.active_id()
+        for profile in flag_settings.profiles():
+            action = QAction(profile.name, menu, checkable=True, checked=profile.id == active)
+            action.triggered.connect(lambda _c=False, pid=profile.id: self._use_flag_profile(pid))
+            group.addAction(action)
+            menu.addAction(action)
+
+    def _use_flag_profile(self, profile_id: str) -> None:
+        from parameter_extractor import flag_settings
+        flag_settings.save(flag_settings.profiles(), profile_id)
+        self._refresh_flags()
+
+    def open_flag_settings(self):
+        """Flags > Flag settings… (gui/flags_window.py). Things to check follows a saved change at once. Returns the
+        window, closed."""
+        from parameter_extractor.gui.flags_window import FlagsWindow
+        window = FlagsWindow(self)
+        window.exec()
+        if window.saved:
+            self._refresh_flags()
+        return window
+
     def open_settings(self) -> None:
         self.settings_dialog.show()
         self.settings_dialog.raise_()
@@ -944,6 +982,12 @@ class MainWindow(QMainWindow):
         self.flags_tree.itemChanged.connect(self._flag_checked)        # W2: tick an entry once you've dealt with it
         self.unchecked_only_box = QCheckBox("Show only the entries not checked yet")
         self.unchecked_only_box.toggled.connect(lambda _on: self._apply_flag_filter())
+        # flags of kinds the flag profile hides (flag_settings.py): kept, shown on request
+        self.hidden_flags_box = QCheckBox("Show hidden flags")
+        self.hidden_flags_box.setToolTip("Flags of kinds your flag profile hides (Flags > Flag settings…). They are "
+                                         "kept with the run; tick to list them too.")
+        self.hidden_flags_box.setVisible(False)
+        self.hidden_flags_box.toggled.connect(lambda _on: self._refresh_flags())
         self.flags_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.flags_tree.currentItemChanged.connect(self._show_flag_details)
         self.flag_details = QTextBrowser(placeholderText="Select a flag to see the full "
@@ -954,6 +998,7 @@ class MainWindow(QMainWindow):
         ft.setContentsMargins(0, 0, 0, 0)
         flags_row = QHBoxLayout()
         flags_row.addWidget(self.unchecked_only_box)
+        flags_row.addWidget(self.hidden_flags_box)
         flags_row.addStretch(1)
         self.review_flagged_btn = QPushButton("Review flagged values…", clicked=self.review_flagged_values)
         self.review_flagged_btn.setToolTip("Only the rows with a flagged value, the flagged values highlighted; select "
@@ -2266,91 +2311,24 @@ class MainWindow(QMainWindow):
             tree.addTopLevelItem(group)
             group.setExpanded(False)          # collapsed until the user opens a category
 
-        cited_flags = [f for f in result.paper_flags if f.kind == "cited_data"]
-        new_var_flags = [f for f in result.paper_flags if f.kind == "new_variable"]
-        archive_flags = [f for f in result.paper_flags if f.kind in ("archive_check", "archive_match")]
-        derived_flags = [f for f in result.paper_flags if f.kind == "derived_value"]
-        composition_flags = [f for f in result.paper_flags if f.kind == "no_starting_composition"]
-        shared_flags = [f for f in result.paper_flags if f.kind == "assumed_shared"]
-        differs_flags = [f for f in result.paper_flags if f.kind == "method_differs"]
-        set_gap_flags = [f for f in result.paper_flags if f.kind == "set_gap"]
-        for_solution_flags = [f for f in result.paper_flags if f.kind == "for_solution"]
-        plan_flags = [f for f in result.paper_flags if f.kind == "plan_mismatch"]
-        summary_flags = [f for f in result.paper_flags if f.kind == "paper_summary"]
-        repeat_flags = [f for f in result.paper_flags if f.kind == "duplicate_removed"]
-        fit_flags = [f for f in result.paper_flags if f.kind in ("fit_model", "multimodal", "other_estimates")]
-        identity_flags = [f for f in result.paper_flags if f.kind == "identity_not_quoted"]
-        source_flags = [f for f in result.paper_flags if f.kind == "paper_source"]
-        scope_flags = [f for f in result.paper_flags if f.kind == "scope"]
-        vote_flags = [f for f in result.paper_flags if f.kind == "pass_disagreement"]
-        auto_fig_flags = [f for f in result.paper_flags if f.kind == "auto_digitized"]
-        analysis_flags = [f for f in result.paper_flags if f.kind == "analysis"]
-        reuse_flags = [f for f in result.paper_flags if f.kind == "reused_answer"]
-        table_flags = [f for f in result.paper_flags if f.kind == "table_check"]
-        not_found_flags = [f for f in result.paper_flags if f.kind == "table_not_found"]
-        unrelated_flags = [f for f in result.paper_flags if f.kind == "quote_unrelated"]
-        structure_flags = [f for f in result.paper_flags if f.kind in VALUE_CHECK_KINDS]
-        other_paper_flags = [f for f in result.paper_flags
-                             if f.kind not in ("new_variable", "cited_data", "derived_value", "duplicate_removed",
-                                               "archive_check", "archive_match", "fit_model",
-                                               "multimodal", "other_estimates", "identity_not_quoted",
-                                               "paper_source", "pass_disagreement", "auto_digitized",
-                                               "analysis", "scope", "reused_answer", "table_check",
-                                               "table_not_found", "quote_unrelated", "no_starting_composition",
-                                               "assumed_shared", "method_differs", "set_gap", "for_solution", "plan_mismatch", "paper_summary", "set_no_values",
-                                               *VALUE_CHECK_KINDS)]
-        if reuse_flags:
-            add_group("Reused from an earlier run", reuse_flags)
-        if table_flags:
-            add_group("Table values a second reading disagrees with", table_flags)
-        if unrelated_flags:
-            add_group("Quotes that don't contain their value", unrelated_flags)
-        if not_found_flags:
-            add_group("Table values not found in their row of a second reading", not_found_flags)
-        if scope_flags:
-            add_group("Scope of this run (compounds / instrument families)", scope_flags)
-        if source_flags:
-            add_group("Where the text came from", source_flags)
-        if cited_flags:
-            add_group("Data reproduced from other publications", cited_flags)
-        if new_var_flags:
-            add_group("New variables not added to the CSV", new_var_flags)
-        if derived_flags:
-            add_group("Calculated by the app (not stated in the paper)", derived_flags)
-        if composition_flags:
-            add_group("Products without a starting composition", composition_flags)
-        if shared_flags:
-            add_group("Filled in from the other experiments (assumed shared)", shared_flags)
-        if differs_flags:
-            add_group("Differs between experiments (not filled in)", differs_flags)
-        if set_gap_flags:
-            add_group("Starting compounds missing on some rows of a set", set_gap_flags)
-        if for_solution_flags:
-            add_group("Conditions given for a starting solution", for_solution_flags)
-        if plan_flags:
-            add_group("Tables probably read incompletely", plan_flags)
-        if structure_flags:
-            add_group("Values that don't fit the paper's labels, tables or figures", structure_flags)
-        if summary_flags:
-            add_group("One row for the whole paper (no table or figure rows)", summary_flags)
-        if archive_flags:
-            add_group("Checked against the NASA Exoplanet Archive", archive_flags)
-        if identity_flags:
-            add_group("Species identified without being named in the quote", identity_flags)
-        if fit_flags:
-            add_group("How the values were obtained (fitting models)", fit_flags)
-        if analysis_flags:
-            add_group("Analysis methods (techniques and instrument settings)", analysis_flags)
-        if repeat_flags:
-            add_group("Left out as repeats of the solution chemistry", repeat_flags)
-        if vote_flags:
-            add_group("Passes disagreed (value kept by vote)", vote_flags)
-        if auto_fig_flags:
-            add_group("Figures digitized automatically (check their points)", auto_fig_flags)
-        if other_paper_flags:
-            add_group("Whole paper", other_paper_flags)
+        # grouped as the flag profile in use says (flag_settings.py: the app's groups, in their order, the profile's
+        # own before Whole paper); kinds it hides are left out unless "Show hidden flags" is ticked
+        from parameter_extractor import flag_settings
+        profile = flag_settings.get()
+        hidden_too = self.hidden_flags_box.isChecked()
+        all_flags = [*result.paper_flags, *(f for fs in result.row_flags.values() for f in fs)]
+        n_hidden = len(all_flags) - len(flag_settings.visible(all_flags, profile))
+        self.hidden_flags_box.setText(f"Show hidden flags ({n_hidden})" if n_hidden else "Show hidden flags")
+        self.hidden_flags_box.setVisible(bool(n_hidden))
+        by_group: dict = {}
+        for f in flag_settings.visible(result.paper_flags, profile, hidden_too):
+            by_group.setdefault(profile.group(f.kind), []).append(f)
+        for gid, title in profile.all_groups().items():
+            if by_group.get(gid):
+                add_group(title, by_group[gid])
         for row_id, flags in result.row_flags.items():
-            add_group(f"Row {row_id}", flags, row_id)
+            if (flags := flag_settings.visible(flags, profile, hidden_too)):
+                add_group(f"Row {row_id}", flags, row_id)
         if not result.paper_flags and not result.row_flags:
             tree.addTopLevelItem(QTreeWidgetItem(["Nothing was flagged."]))
         tree.resizeColumnToContents(2)
@@ -2380,6 +2358,12 @@ class MainWindow(QMainWindow):
             action.setChecked(action.data() == used)
         self._refresh_results()
         self.update()
+
+    def _refresh_flags(self) -> None:
+        """Things to check again (a flag profile changed, or hidden flags shown / hidden)."""
+        if self._shown_result is not None:
+            self._fill_flags(self._shown_result)
+            self._update_flags_title()
 
     def _refresh_results(self) -> None:
         """After corrections or ticks made elsewhere (the Flagged values window): both tabs again from the files."""

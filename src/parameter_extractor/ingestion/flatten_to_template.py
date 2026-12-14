@@ -351,7 +351,7 @@ def set_row_value(row: ExtractedRow, column: str, value, source: Optional[CellSo
         row.extra[column] = value
 
 
-_NOT_VALUE_FIELDS = {"full_id", "set_id", "sample_id", "set_type", "entry_number", "paper_doi",
+_NOT_VALUE_FIELDS = {"full_id", "set_id", "sample_id", "row_type", "set_type", "entry_number", "paper_doi",
                      "paper_title", "authors", "year_published", "journal_published",
                      "species_mM", "extra", "source_notes", "extraction_confidence"}
 
@@ -508,6 +508,8 @@ def build_rows(
     stage_values = [(spec, optional_values(spec, result, structure))
                     for spec, result in optional_results(optional, wet_dry)]
 
+    from parameter_extractor import row_types
+    types = row_types.of_pack()
     entry_number = 0
     has_experiments = any(getattr(p, "result_kind", "experiment") == "experiment" for p in structure.experiment_sets)
     for set_idx, pset in enumerate(structure.experiment_sets, start=1):
@@ -634,6 +636,9 @@ def build_rows(
                             source=v.source + (f" [{v.note}]" if v.note else "")))
             extra[DATA_LOCATION] = location(sample.source, pset.source_table_or_section)
             prov[DATA_LOCATION] = CellSource(origin="structure", source=sample.source or pset.source_table_or_section)
+            # every row's kind (row_types.py): its set's `rt` in a pack with several, else the pack's one
+            extra[row_types.COLUMN] = row_types.name_for(getattr(pset, "row_type", ""), types)
+            prov[row_types.COLUMN] = CellSource(origin="structure", source=pset.source_table_or_section)
             run = (getattr(sample, "run", "") or "").strip()
             if run:                     # one of several experiments in its set, each sampled more than once (step 4)
                 extra[RUN_COLUMN] = run

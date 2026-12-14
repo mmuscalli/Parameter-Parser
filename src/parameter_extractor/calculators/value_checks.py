@@ -31,6 +31,13 @@ TICK_TOLERANCE = 0.05            # of the calibrated span (linear) -- a misread 
 LOG_TICK_TOLERANCE = 0.15        # of the value (log axes: label positions are a few % off; a misread is x10)
 
 
+def _setting(key: str, _built_in):
+    """A condition of the flag profile in use (flag_settings.py); `_built_in`: the constant above, its default there
+    (named at the call so the value it replaces is read beside it)."""
+    from parameter_extractor.flag_settings import condition
+    return condition(key)
+
+
 def _number(v) -> Optional[float]:
     try:
         return float(v)
@@ -132,7 +139,7 @@ def repeated_results(rows) -> List[Flag]:
         by_set[r.set_id].append(row_to_template_dict(r))
     found: Dict[str, list] = defaultdict(list)
     for sid, records in by_set.items():
-        if len(records) < MIN_ROWS:
+        if len(records) < _setting("repeated_result.min_rows", MIN_ROWS):
             continue
         columns = {c for rec in records for c in rec
                    if c.startswith(("sampled_", "calculated_")) and _compound_of(c) and not RESULT_SUFFIX.search(c)}
@@ -258,7 +265,8 @@ def figure_checks(figures) -> List[Flag]:
                 if want is None:
                     continue
                 checked += 1
-                tol = (LOG_TICK_TOLERANCE * abs(want) if cal.log else TICK_TOLERANCE * span) + 1e-9
+                tol = (_setting("figure_axis.log_tolerance", LOG_TICK_TOLERANCE) * abs(want) if cal.log
+                       else _setting("figure_axis.tolerance", TICK_TOLERANCE) * span) + 1e-9
                 if abs(want - value) > tol:
                     wrong.append(f"the label {value:g} where the calibration gives {want:.3g}")
             if checked >= 2 and len(wrong) >= 2 and len(wrong) * 2 > checked:

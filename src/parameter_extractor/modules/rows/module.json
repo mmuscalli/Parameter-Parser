@@ -38,6 +38,10 @@
       "description": "the row's number within the paper"
     },
     {
+      "column": "row_type",
+      "description": "the kind of row: its row type's name (the pack's row types, Structure tab; one unless the pack declares more)"
+    },
+    {
       "column": "set_type",
       "description": "the set's type, from the row plan (Time Series, Independent, ...)"
     },
@@ -63,6 +67,7 @@
     "set_id": "the app writes and reads it by this name",
     "sample_id": "the app writes and reads it by this name",
     "entry_number": "the app writes and reads it by this name",
+    "row_type": "the app writes and reads it by this name",
     "set_type": "the app writes and reads it by this name",
     "run": "the app writes and reads it by this name",
     "original_data_reference": "the app writes and reads it by this name",

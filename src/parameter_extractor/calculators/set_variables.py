@@ -110,13 +110,18 @@ def add_set_variables(rows: List[ExtractedRow]) -> None:
                           src)
 
 
+def _min_rows() -> int:
+    from parameter_extractor.flag_settings import condition     # the flag profile's (3 built in)
+    return int(condition("set_gap.min_rows"))
+
+
 def set_gap_flags(rows: List[ExtractedRow]) -> List[Flag]:
     """One flag per set and compound: rows without a starting compound the set's other rows (2 or more) all give
     with one value. Rows reproduced from another paper are left out (they keep that paper's own reporting)."""
     flags: List[Flag] = []
     for set_id, members in _sets(rows).items():
         members = [r for r in members if not r.original_data_reference]
-        if len(members) < 3:
+        if len(members) < _min_rows():
             continue
         records = {r.full_id: row_to_template_dict(r) for r in members}
         compounds = list(dict.fromkeys(c for rec in records.values() for c in rec

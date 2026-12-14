@@ -42,6 +42,9 @@ def load_prompt(name: str, sections: dict = None, **placeholders: str) -> str:
     rules = pack.prompt_rules(name)
     # a run's own rule after the pack's (parameter_checks: the columns this run must answer for); none: as before
     check_rule = placeholders.pop("CHECK_RULE", "")
+    types_rule = placeholders.pop("ROW_TYPES_RULE", "")       # a pack with several kinds of row (row_types.py)
+    if types_rule:
+        rules = (rules.rstrip() + "\n" if rules.strip() else "") + f"- {types_rule}\n"
     if check_rule:
         rules = (rules.rstrip() + "\n" if rules.strip() else "") + f"- {check_rule}\n"
     placeholders = {"PACK_RULES": f"\nRules for this research area ({pack.label}):\n{rules.strip()}\n" if rules else "",

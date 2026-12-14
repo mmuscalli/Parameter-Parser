@@ -116,7 +116,7 @@ def plan_mismatch_flags(rows, structure, label_columns: Optional[dict]) -> List[
 # eval/accuracy_2026-11 rebuilt: these 2 flagged, both real).
 
 PLAN_ORIGINS = {"structure", "set structure", "metadata", "arXiv record", "CrossRef", "calculated", ""}
-_NOT_VALUES = {"entry_number", "full_id", "set_id", "sample_id", "set_type", "set_independent_variable",
+_NOT_VALUES = {"entry_number", "full_id", "set_id", "sample_id", "row_type", "set_type", "set_independent_variable",
                "set_independent_value", "is_last_sample", "is_max_peptide_yield", "source_notes", "data_location",
                "extraction_confidence", "result_basis", "result_type"}
 

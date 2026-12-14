@@ -174,14 +174,32 @@ def test_full_run_fills_results():
         headers = [h.data(Qt.ItemDataRole.UserRole) for h in header_items]
         assert "sampled_Gly-Gly_aq_%yield" in headers and "full_id" in headers
         assert w.flags_tree.topLevelItemCount() >= 1
+        # a flag profile hiding a kind: its flags leave Things to check, and come back on request (flag_settings.py)
+        from parameter_extractor import flag_settings
+        kind = w._shown_result.paper_flags[0].kind
+        before = w.flags_tree.topLevelItemCount()
+        assert not w.hidden_flags_box.isVisible()
+        flag_settings.save([flag_settings.cautious(), flag_settings.Profile("quiet", "Quiet",
+                                                                            kinds={kind: {"shown": "hidden"}})],
+                           "quiet")
+        w._refresh_flags()
+        listed = [f for g in range(w.flags_tree.topLevelItemCount()) for i in range(w.flags_tree.topLevelItem(g)
+                  .childCount()) if (f := w.flags_tree.topLevelItem(g).child(i).data(0, Qt.ItemDataRole.UserRole))]
+        assert not any(f.kind == kind for f in listed) and not w.hidden_flags_box.isHidden()
+        w.hidden_flags_box.setChecked(True)
+        assert w.flags_tree.topLevelItemCount() == before
+        w.hidden_flags_box.setChecked(False)
+        flag_settings.save([flag_settings.cautious()], flag_settings.BUILT_IN)
+        w._refresh_flags()
+        assert w.flags_tree.topLevelItemCount() == before
         # identifiers, then the categories' blocks: metadata ... starting species, then products (column_order.py)
-        assert headers[:6] == ["entry_number", "full_id", "set_id", "sample_id", "set_independent_variable",
-                               "set_independent_value"]                    # what each set varies (2026-11-17)
+        assert headers[:7] == ["entry_number", "full_id", "set_id", "sample_id", "row_type",
+                               "set_independent_variable", "set_independent_value"]   # what each set varies (2026-11-17)
         assert headers.index("paper_title") < headers.index("experiment_type") < headers.index("duration_hr") \
             < headers.index("initial_NaCl_aq_mM") < headers.index("sampled_Gly-Gly_aq_%yield") < headers.index("source_notes")
         bands = {label: (first, last) for label, first, last in w.rows_band.groups}
-        assert list(bands)[:3] == ["Row", "Metadata", "Experimental Methodology"] and bands["Row"] == (0, 5)
-        assert header_items[6].text() == "paper_title" and "Metadata" in header_items[6].toolTip()
+        assert list(bands)[:3] == ["Row", "Metadata", "Experimental Methodology"] and bands["Row"] == (0, 6)
+        assert header_items[7].text() == "paper_title" and "Metadata" in header_items[7].toolTip()
         tip = w.rows_table.item(0, headers.index("sampled_Gly-Gly_aq_%yield")).toolTip()
         assert tip.startswith("From: chemistry (high confidence)") and "Table 1" in tip, tip
         groups = [w.flags_tree.topLevelItem(i) for i in range(w.flags_tree.topLevelItemCount())]

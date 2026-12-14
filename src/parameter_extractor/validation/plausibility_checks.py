@@ -53,6 +53,8 @@ class Flag:
     # flag is made, from facts -- a step's 'medium' (not 'low') confidence; passes that disagreed but a majority
     # agreed. Kept and listed in Things to check like any flag; the Flagged values window shows them on request.
     minor: bool = False
+    # the flag profile in use hides this kind (flag_settings.py): kept in the file, not listed; None = shown
+    hidden: Optional[bool] = None
 
     def __post_init__(self):
         from parameter_extractor.schemas.common import NOTE_MAX_CHARS, QUOTE_MAX_CHARS, QUOTE_SEPARATOR_SAFE, capped
@@ -89,12 +91,14 @@ def check_row(
 ) -> List[Flag]:
     flags: List[Flag] = []
     out_of_range = lambda msg: flags.append(Flag("out_of_range", msg))
+    from parameter_extractor.flag_settings import condition     # the flag profile's range (-20 to 400 °C built in)
+    low, high = condition("out_of_range.temperature_min"), condition("out_of_range.temperature_max")
 
-    if row.initial_temperature_C is not None and not (-20 <= row.initial_temperature_C <= 400):
+    if row.initial_temperature_C is not None and not (low <= row.initial_temperature_C <= high):
         out_of_range(f"initial_temperature_C={row.initial_temperature_C} is outside a plausible "
                      f"range for an aqueous-phase prebiotic experiment -- check extraction.")
 
-    if row.sampled_temperature_C is not None and not (-20 <= row.sampled_temperature_C <= 400):
+    if row.sampled_temperature_C is not None and not (low <= row.sampled_temperature_C <= high):
         out_of_range(f"sampled_temperature_C={row.sampled_temperature_C} is outside a plausible range.")
 
     if row.initial_pressure_bar is not None and row.initial_pressure_bar < 0:
@@ -148,7 +152,9 @@ def check_concentrations(rows: List[ExtractedRow]) -> List[Flag]:
             cells.setdefault(column, []).append((row.full_id, highest, bool(src) and _FROM_AMOUNT in src.source))
     flags = []
     for column, found in cells.items():
-        over = [c for c in found if c[1] > MAX_AQUEOUS_MM]
+        from parameter_extractor.flag_settings import condition
+        limit = condition("out_of_range.max_aqueous_mM")      # MAX_AQUEOUS_MM built in
+        over = [c for c in found if c[1] > limit]
         if not over:
             continue
         also = [c for c in found if c not in over and c[2]] if any(c[2] for c in over) else []

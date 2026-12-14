@@ -169,6 +169,9 @@ class RunConfig:
     # F3 (2026-11-11): each value read from a table compared with a second reading of it (ingestion/table_check.py;
     # the arXiv text when online lookups are on and the paper is on arXiv, else the PDF's text layer): flags only
     table_check: bool = True
+    # the flag profile whose conditions the checks use and which marks flags as notes / hidden (flag_settings.py;
+    # 2026-12-14): '' = the one chosen in the Flags window (<app data>/flag_profiles.json)
+    flag_profile: str = ""
 
     def __post_init__(self) -> None:
         if self.provider == "local":

@@ -14,10 +14,13 @@ def prompt_text(paper_text: str, text_rows: bool = False, check: Sequence[str] =
     plan's columns this run answers for (parameter_checks)."""
     from parameter_extractor.packs import current
     from parameter_extractor.parameter_checks import planner_rule
+    from parameter_extractor import row_types
     units = current().manifest.units      # what the pack calls a set / a row (the shared prompt's slots)
+    types_rule = row_types.plan_rule(row_types.of_pack())     # '' with one kind of row: the prompt as before
     return load_prompt("structure_planner", sections={"TEXT_ROWS": text_rows}, PAPER_TEXT=paper_text,
                        SET_WORD=units.get("set", "set"), SAMPLE_WORD=units.get("sample", "sample"),
-                       **({"CHECK_RULE": planner_rule(check, current())} if check else {}))
+                       **({"CHECK_RULE": planner_rule(check, current())} if check else {}),
+                       **({"ROW_TYPES_RULE": types_rule} if types_rule else {}))
 
 
 def checks(config) -> tuple:
@@ -27,13 +30,44 @@ def checks(config) -> tuple:
     return asked_columns(config, planner_columns(current()))
 
 
+def type_ids() -> tuple:
+    """The pack's row types' ids when it has two or more (each set of the plan says which), else ()."""
+    from parameter_extractor import row_types
+    types = row_types.of_pack()
+    return tuple(t.id for t in types) if len(types) > 1 else ()
+
+
+def answer_format(check: tuple = (), types: tuple = None):
+    """StructurePlan, with a `checked` entry per column asked for, and a required `rt` per set when the pack has
+    several kinds of row (`types`: their ids; None = the current pack's)."""
+    return _answer_format(tuple(check), type_ids() if types is None else tuple(types))
+
+
 @lru_cache(maxsize=None)
-def answer_format(check: tuple = ()):
-    """StructurePlan, with a `checked` entry per column asked for."""
+def _answer_format(check: tuple, types: tuple):
+    Plan = StructurePlan
+    if types:
+        Plan = with_row_types(types)
     if not check:
-        return StructurePlan
+        return Plan
     from parameter_extractor.parameter_checks import with_checks
-    return with_checks(StructurePlan, list(check))
+    return with_checks(Plan, list(check))
+
+
+def with_row_types(types: tuple):
+    """StructurePlan whose sets each name their kind of row (`rt`, one of `types`, required)."""
+    from typing import List as _List, Literal
+    from pydantic import Field
+    from parameter_extractor.schemas.structure_plan import PlannedSet
+    Kind = Literal[tuple(types)]  # type: ignore[valid-type]
+    TypedSet = type("PlannedSet", (PlannedSet,), {
+        "__annotations__": {"row_type": Kind},
+        "row_type": Field(alias="rt", description="The kind of row this set's rows are (its id)."),
+        "__module__": PlannedSet.__module__})
+    return type("StructurePlan", (StructurePlan,), {
+        "__annotations__": {"experiment_sets": _List[TypedSet]},
+        "experiment_sets": Field(alias="sets"),
+        "__module__": StructurePlan.__module__})
 
 
 def run_structure_planner(

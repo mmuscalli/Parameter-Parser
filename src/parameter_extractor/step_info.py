@@ -28,7 +28,8 @@ DOCS = {
         "does": "Reads the whole paper, with images of its tables, and decides which results become the dataset's "
                 "rows and how they group into sets: each set (an experiment condition) with its type and what it "
                 "varies, each sample (a row) with its label and time point. Every other step fills the rows it plans.",
-        "columns": [("set_type", "the set's type (Time Series, Independent, ...)"),
+        "columns": [("row_type", "the kind of row (the pack's row types; one unless the pack declares more)"),
+                    ("set_type", "the set's type (Time Series, Independent, ...)"),
                     ("duration_hr", "each sample's time point in hours -- the Sample time module's column, when linked"),
                     ("run", "one experiment of several in a set, each sampled more than once"),
                     ("data_location", "where in the paper the row's data are"),

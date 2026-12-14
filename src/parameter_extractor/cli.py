@@ -123,6 +123,10 @@ def main() -> int:
     parser.add_argument("--equations-latex", action="store_true",
                         help="Convert the paper's labelled equations to LaTeX (one small extra API call); "
                              "they're found and cropped either way")
+    parser.add_argument("--flag-profile", default="", metavar="PROFILE",
+                        help="The flag profile (Flags > Flag settings… in the window; its id): its conditions decide "
+                             "some flags, and it marks kinds as notes or hidden (kept in plausibility_flags.json). "
+                             "Default: the one in use in the window, else the built-in 'cautious'.")
     parser.add_argument("--models", default=None, metavar="PROFILE",
                         help="The model profile (Models window; --list-models lists them): standard (Claude Sonnet 5.5, "
                              "the default, most accurate), balanced (Sonnet plans the rows, Claude Haiku 5.5 extracts; "
@@ -329,6 +333,7 @@ def main() -> int:
                  "include_supplements": not args.no_si,
                  "save_images": not args.no_images, "save_all_figure_images": args.all_figure_images,
                  "auto_digitize_figures": args.auto_figures, "table_check": not args.no_table_check,
+                 "flag_profile": args.flag_profile,
                  "pubchem_cache_path": default_pubchem_cache_path(), "arxiv_cache_dir": default_arxiv_cache_dir()}
     if args.ads_token is not None:
         overrides["ads_token"] = args.ads_token

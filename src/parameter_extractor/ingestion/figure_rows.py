@@ -37,7 +37,7 @@ from parameter_extractor.schemas.variables import NewVariable
 DIGITIZED = "digitized"
 # Template columns whose ExtractedRow field has a different name.
 _FIELD_FOR_COLUMN = {col: field for field, col in FIELD_TO_TEMPLATE.items()}
-_ID_FIELDS = {"full_id", "set_id", "sample_id", "set_type", "entry_number", "paper_doi",
+_ID_FIELDS = {"full_id", "set_id", "sample_id", "row_type", "set_type", "entry_number", "paper_doi",
               "paper_title", "authors", "year_published", "journal_published",
               "species_mM", "extra", "source_notes", "extraction_confidence"}
 
@@ -87,7 +87,7 @@ def _assign(fields: dict, species: dict, extra: dict, column: Optional[str], val
 
 
 # columns that can't be set per series, and category columns with fixed values
-NOT_CONDITIONS = {"full_id", "set_id", "sample_id", "set_type", "entry_number", "year_published",
+NOT_CONDITIONS = {"full_id", "set_id", "sample_id", "row_type", "set_type", "entry_number", "year_published",
                   "journal_published", "source_notes", "extraction_confidence", "original_data_reference"}
 CATEGORY_VALUES = {"experiment_type": ("Batch", "Flowthrough")}
 
@@ -431,6 +431,9 @@ def build_figure_rows(
                 )
                 extra[DATA_LOCATION] = location(fig.figure_id)
                 prov[DATA_LOCATION] = CellSource(origin=f"{fig.figure_id} (digitized)", source=where)
+                from parameter_extractor import row_types       # a figure's rows: the pack's usual kind of row
+                extra[row_types.COLUMN] = row_types.of_pack()[0].name
+                prov[row_types.COLUMN] = CellSource(origin=f"{fig.figure_id} (digitized)", source=where)
                 if fig.data_source:
                     prov["original_data_reference"] = CellSource(
                         origin=f"{fig.figure_id} (reproduces another publication's data)", source=where)

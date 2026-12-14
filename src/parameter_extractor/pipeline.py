@@ -740,7 +740,7 @@ def _summary_plan(structure):
 
 
 # what every row has whatever the paper says: which paper and where, not what was done
-_BOOKKEEPING = {"full_id", "set_id", "sample_id", "set_type", "entry_number", "paper_title", "paper_DOI", "author_list",
+_BOOKKEEPING = {"full_id", "set_id", "sample_id", "row_type", "set_type", "entry_number", "paper_title", "paper_DOI", "author_list",
                 "year_published", "journal_published", "paper_arxiv_id", "data_location", "source_notes",
                 "extraction_confidence", "is_last_sample", "is_max_peptide_yield"}
 
@@ -1350,8 +1350,12 @@ def finish(
     mixing += derive_from_ratios(ex.chemistry, set_labels) if pack.uses("molar_ratios") else []
     rows = build_rows(ex.metadata, ex.structure, ex.methodology, ex.chemistry, config.paper_prefix,
                       drop_below=config.confidence_drop_below, registry=registry, optional=ex.optional_list)
+    from parameter_extractor import flag_settings
+    flags_profile = flag_settings.use(config.flag_profile)   # its conditions, for this run's checks
     stage_flags = _pack_postprocess(pack, rows, ex, config)
-    thresholds = dict(flag_below=config.confidence_flag_below,
+    flag_below = (flags_profile.condition("low_confidence.below") if "low_confidence.below" in flags_profile.conditions
+                  else config.confidence_flag_below)          # the profile's level, else the run's setting
+    thresholds = dict(flag_below=flag_below,
                       drop_below=config.confidence_drop_below)
     paper_flags = check_extraction(ex.methodology, ex.chemistry, optional=ex.optional_list, **thresholds)
     paper_flags += _cited_data_flags(ex.structure)
@@ -1715,6 +1719,8 @@ def finish(
                                                      "source": o.source, "quote": o.quote, "set_id": o.set_id}
                                                     for o in observations),
                                                    set_labels=[s.set_label for s in ex.structure.experiment_sets]))
+    # the flag profile's notes and hidden kinds (flag_settings.py): marked, never dropped
+    flag_settings.apply(paper_flags, row_flags, flags_profile)
     flags_path = None
     if paper_flags or row_flags:
         flags_path = ctx.run_dir / "plausibility_flags.json"
@@ -1743,7 +1749,8 @@ def finish(
                    figures=sorted(figure_summary, key=lambda f: f["figure_id"]),
                    tables=ex.tables,
                    equations=[{"label": e.label, "page": e.page, "latex": e.latex} for e in ex.equations],
-                   **({"corrections_carried_over": len(carried)} if carried else {}))
+                   **({"corrections_carried_over": len(carried)} if carried else {}),
+                   **({"flag_profile": flags_profile.name} if not flags_profile.built_in else {}))
 
     return RunResult(paper_id=ex.paper_id, run_dir=ctx.run_dir, csv_path=csv_path, rows=rows, record_path=record_path,
                      paper_flags=paper_flags, row_flags=row_flags, usage=list(ctx.usage),

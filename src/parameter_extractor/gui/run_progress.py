@@ -274,6 +274,7 @@ class StepStrip(_Animated):
     CHIP_H = 24
     GAP = 6
     ARROW_W = 22
+    NOW_PAD = 8         # the panel behind the steps under way reaches this far past them
     MAX_LABEL = 150
 
     def __init__(self, parent=None, compact: bool = False):
@@ -287,7 +288,7 @@ class StepStrip(_Animated):
         self._panels: List[QRectF] = []
         self.describer = describe           # a chip's tool tip
         if compact:                         # another window's copy: smaller chips, the same colours
-            self.CHIP_H, self.GAP, self.ARROW_W, self.MAX_LABEL = 20, 4, 18, 120
+            self.CHIP_H, self.GAP, self.ARROW_W, self.MAX_LABEL, self.NOW_PAD = 20, 4, 18, 120, 6
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._font = QFont(self.font())
@@ -368,7 +369,7 @@ class StepStrip(_Animated):
         the chips' places for drawing and hovering must stay those at the strip's own width (2026-12-13: hovering
         the steps after a wrap at a trial width showed nothing)."""
         placed, arrows, panels = [], [], []
-        x, y, row_h = 0.0, 2.0, self.CHIP_H
+        x, y, row_h = 0.0, 4.0, self.CHIP_H
         zones = self.zones()
         for gi, (zone, group) in enumerate(zones):
             if gi:
@@ -376,22 +377,25 @@ class StepStrip(_Animated):
                     x, y = 0.0, y + row_h + self.GAP + 4
                 arrows.append(QPointF(x + self.ARROW_W / 2, y + self.CHIP_H / 2))
                 x += self.ARROW_W
+            # under way: a wider panel, so its tint shows around the chips (2026-12-14, the user: hard to see)
+            pad = self.NOW_PAD if zone == "now" else 3
+            x += pad - 3
             start = (x, y)
             for node in group:
                 w = self._chip_width(node)
                 if x + w > width and x > 0:
                     if len(group) > 1 or zone == "now":
-                        panels.append((QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP,
-                                              self.CHIP_H + 6), zone))
-                    x, y = 0.0, y + row_h + self.GAP + 4
+                        panels.append((QRectF(start[0] - pad, start[1] - 4, x - start[0] + 2 * pad - self.GAP,
+                                              self.CHIP_H + 8), zone))
+                    x, y = pad - 3, y + row_h + self.GAP + 4
                     start = (x, y)
                 placed.append(_Placed(node, QRectF(x, y, w, self.CHIP_H)))
                 x += w + self.GAP
             if len(group) > 1 or zone == "now":   # steps that run together / under way: a panel behind them
-                panels.append((QRectF(start[0] - 3, start[1] - 3, x - start[0] + 6 - self.GAP, self.CHIP_H + 6),
-                               zone))
-            x -= self.GAP
-        return placed, arrows, panels, (y + self.CHIP_H + 4 if zones else 0)
+                panels.append((QRectF(start[0] - pad, start[1] - 4, x - start[0] + 2 * pad - self.GAP,
+                               self.CHIP_H + 8), zone))
+            x += pad - 3 - self.GAP
+        return placed, arrows, panels, (y + self.CHIP_H + 5 if zones else 0)
 
     def _place(self) -> None:
         """The chips' places at the strip's own width (drawing, hovering)."""
@@ -450,8 +454,8 @@ class StepStrip(_Animated):
         for panel, zone in self._panels:
             p.setPen(Qt.PenStyle.NoPen)
             if zone == "now":             # under way: a panel in the accent colour, so it's found at a glance
-                p.setBrush(_mix(window, accent, 0.16 if dark else 0.10))
-                p.setPen(QPen(_mix(window, accent, 0.45), 1.0))
+                p.setBrush(_mix(window, accent, 0.30 if dark else 0.20))
+                p.setPen(QPen(_mix(window, accent, 0.75), 1.4))
             else:
                 p.setBrush(_mix(window, text, 0.05))
             p.drawRoundedRect(panel, 8, 8)

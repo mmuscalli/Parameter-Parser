@@ -110,7 +110,12 @@ KIND_LABELS = {
 
 
 def kind_label(kind: str) -> str:
-    return KIND_LABELS.get(kind, (kind or "flag").replace("_", " ").capitalize())
+    """A kind of flag in words: the flag profile's label when it renames it (flag_settings.py), else the app's."""
+    from parameter_extractor import flag_settings
+    profile = flag_settings.get()
+    if (profile.kinds.get(kind) or {}).get("label"):
+        return profile.label(kind)
+    return KIND_LABELS.get(kind) or flag_settings.kind(kind).label
 
 
 # "Calculated by the app" covers several things the app does to values (the user, 2026-12-02: a temperature from a row's
@@ -666,12 +671,15 @@ class FlaggedValuesWindow(QDialog):
         all_rows = {row.get("full_id", "") for row in self.rows}
         self.cell_flags: Dict[Tuple[str, str], List[Tuple[object, str]]] = {}
         self.everywhere: List[Tuple[object, str, List[str]]] = []
-        entries = [(f, "") for f in r.paper_flags] + [(f, rid) for rid, fs in r.row_flags.items() for f in fs]
+        from parameter_extractor import flag_settings       # kinds the flag profile hides: not listed (kept on file)
+        profile = flag_settings.get()
+        entries = [(f, "") for f in flag_settings.visible(r.paper_flags, profile)] + \
+                  [(f, rid) for rid, fs in r.row_flags.items() for f in flag_settings.visible(fs, profile)]
         values = {(row.get("full_id", ""), c): row.get(c, "") for row in self.rows for c in self.header}
         self.hidden_minor = set()
         for flag, rid in entries:
             key = corr.flag_key(flag, rid)
-            if getattr(flag, "minor", False) and not self.minor_box.isChecked():
+            if flag_settings.is_note(flag, profile) and not self.minor_box.isChecked():
                 self.hidden_minor.add(key)
                 continue
             cells = ft.targets(flag, index, rid)

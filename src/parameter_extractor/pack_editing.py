@@ -301,7 +301,7 @@ class PackDraft:
         seen += [f.get("column", "") for f in self.manifest.get("formulas", []) if f.get("column", "") not in seen]
         seen += [e["column"] for e in packs.common_columns() if e["column"] not in seen]
         from parameter_extractor.ingestion.flatten_to_template import OPTIONAL_PROVENANCE_COLUMNS, PROVENANCE_COLUMNS
-        row = ["entry_number", "full_id", "set_id", "sample_id", "set_type", "duration_hr", "duration_range_hr"]
+        row = ["entry_number", "full_id", "set_id", "sample_id", "row_type", "set_type", "duration_hr", "duration_range_hr"]
         seen += [c for c in row + PROVENANCE_COLUMNS + OPTIONAL_PROVENANCE_COLUMNS if c not in seen]
         return seen
 
@@ -468,6 +468,9 @@ def check(draft: PackDraft) -> List[Problem]:
     from parameter_extractor import record_tree
     declared = m.get("levels") or []
     for message in record_tree.check_levels(declared, int(m.get("level_limit") or 0)) if declared else []:
+        add("error", "Levels", message)
+    from parameter_extractor import row_types
+    for message in row_types.check(m.get("row_types") or []):
         add("error", "Levels", message)
     level_ids = [str(lv.get("id", "")) for lv in declared] or ["paper", "set", "sample"]
     placed = [(cat.get("id", ""), cat.get("level")) for cat in m.get("variable_categories", [])]

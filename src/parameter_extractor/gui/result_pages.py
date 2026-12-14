@@ -486,7 +486,8 @@ class SummaryView(_Column):
         n_sets = len({x.set_id for x in r.rows})
         figs = r.figures or []
         done = sum(1 for f in figs if str(f.get("status", "")).startswith("digitized"))
-        to_check = len(r.paper_flags)
+        from parameter_extractor import flag_settings     # what Things to check lists (hidden kinds aside)
+        to_check = len(flag_settings.visible(r.paper_flags))
         go = (lambda tab: (lambda: open_tab(tab))) if open_tab else (lambda tab: None)
         items = [(f"{len(r.rows):,}", "rows", "", None, ""),
                  (f"{n_sets:,}", "sets" if n_sets != 1 else "set", "", None, ""),

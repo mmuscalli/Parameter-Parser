@@ -66,6 +66,9 @@ class PlannedSet(BaseModel):
         description="Leave out for the paper's own experiments. 'field_sample' for natural samples analysed as found "
                     "(rocks, meteorites, environmental samples); 'model' for values the paper calculated or simulated "
                     "(a table of calculated equilibrium concentrations, a model's predictions).")
+    # the set's kind of row (row_types.py): asked only of packs with two or more types (stages/structure_planner
+    # answer_format puts a required `rt` in their answer format); never in the request otherwise
+    row_type: SkipJsonSchema[str] = Field("", alias="rt")
     samples: List[PlannedSample]
 
 
