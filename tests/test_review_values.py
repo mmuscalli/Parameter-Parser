@@ -113,6 +113,65 @@ def test_a_buried_message_box_comes_back_on_top():
     assert seen == [True, True]
 
 
+def _repeat(name, text, rows=("001001001",), value=None, unit=None):
+    from parameter_extractor.ingestion.new_variables import VariableGroup
+    v = NewVariable(kind="parameter", name=name, alias_name=name, proposed_column=concise_column_name(name),
+                    value_text=text, value=value, unit=unit, origin="methodology", row_ids=list(rows))
+    return VariableGroup(kind="parameter", name=name, alias_name=name, proposed_column=v.proposed_column, values=[v])
+
+
+def test_a_suggestion_a_step_already_wrote():
+    """2026-12-14 (the topic-module test run): the general conditions step offered values a module had written --
+    marked as repeats (suggested Don't add), in the column's unit, with a word of the name in the column's."""
+    from parameter_extractor.ingestion.new_variables import repeated_column
+    records = {"001001001": {"delta13C_permil": 8.0, "triplet_energy_kJ_mol": 274.052, "redox_potential_V": -1.5,
+                             "replicates": 8.0, "full_id": "001001001"},
+               "001001002": {"delta13C_permil": 38.0}}
+    assert repeated_column(_repeat("Ribose δ13C", "+8 ‰"), records) == "delta13C_permil"
+    assert repeated_column(_repeat("Ribose δ13C", "+38 ± 2 ‰", rows=("001001001", "001001002")),
+                           records) == "delta13C_permil"                 # on one of its rows
+    assert repeated_column(_repeat("TXO triplet energy", "65.5 kcal/mol"), records) == "triplet_energy_kJ_mol"
+    assert repeated_column(_repeat("Ar-TT+ reduction potential", "≈ −1.5 V vs SCE"), records) == "redox_potential_V"
+    assert repeated_column(_repeat("PTH potential", None, value=-1500, unit="mV"), records) == "redox_potential_V"
+    assert repeated_column(_repeat("stirring time", "8 h"), records) == ""          # 8, but no shared word
+    assert repeated_column(_repeat("Ribose δ13C", "+9 ‰"), records) == ""           # another value
+    assert repeated_column(_repeat("Ribose δ13C", "+8 ‰", rows=("001001009",)), records) == ""   # not its rows
+    assert repeated_column(_repeat("aryl triplet energy", "60-66 kcal/mol"), records) == ""      # a range
+    assert repeated_column(_repeat("Ribose δ13C", "not detected"), records) == ""
+
+
+def test_repeats_listed_last_and_similar_columns_first():
+    """The user, 2026-12-14: what the dataset already holds goes to the end, muted, under its own header, Don't add;
+    an Existing column's list starts with the similar columns, a separator, then the rest."""
+    from parameter_extractor.gui.variable_review import VariableReviewDialog
+    from parameter_extractor.registry import VariableRegistry
+    registry = VariableRegistry(None)
+    held = next(c for c in registry.known_columns() if "temperature" in c)  # a column of the app's pack
+    repeat = _repeat("Ribose δ13C", "+8 ‰")
+    repeat.duplicate_of, repeat.duplicate_why = held, "the same values on its rows"
+    fresh = _repeat("stirring speed", "300 rpm")
+    assert "stirring_agitation" in registry.known_columns()                 # the general lab column
+    dlg = VariableReviewDialog([repeat, fresh], [], registry)
+    assert dlg.groups == [fresh, repeat]                                   # the repeat last
+    header = dlg.category_headers()[-1]
+    assert header.startswith("Already in the dataset  (1)") and "Don't add" in header
+    item = dlg.table.item(dlg._table_row[1], 0)
+    assert item.font().italic() and f"already in {held} (the same values" in dlg.table.item(
+        dlg._table_row[1], 4).text()
+    dlg._accept_suggestions()
+    assert [d.action for d in dlg.decisions()] == ["new_column", "ignore"]
+    box = dlg.column_boxes[0]
+    top = dlg.similar_columns[0]
+    assert top and top[0] == "stirring_agitation", top
+    assert [box.itemText(i) for i in range(len(top))] == top and box.itemText(len(top)) == ""   # the separator
+    assert box.count() == len(set(dlg._columns) | set(top)) + 1             # every column once, + the separator
+    dlg.set_action(0, "ignore"); box.setCurrentText("stirring_speed")
+    dlg.set_action(0, "existing_column")                                    # picks the likeliest existing column
+    assert box.currentText() == "stirring_agitation"
+    assert dlg.column_boxes[1].itemText(0) == held             # the column that already holds it
+    dlg.reject()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

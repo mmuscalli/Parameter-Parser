@@ -42,6 +42,7 @@ class VariableGroup:
     values: List[NewVariable]
     category: str = ""             # variable_categories.py id: the review groups lines by it
     duplicate_of: str = ""         # a column that already records it (mark_duplicates): suggested "Don't add"
+    duplicate_why: str = ""        # why, for the review ('its rows name it', 'the same values on its rows')
 
     def __post_init__(self):
         self.category = self.category or _kind_category(self.kind)
@@ -303,7 +304,94 @@ def mark_duplicates(groups: List["VariableGroup"], rows) -> None:
                 rec = cache[i] = row_to_template_dict(by_id[i])
             named.append(rec.get(column))
         if all(n and _same_name(g.name, n) for n in named):
-            g.duplicate_of = column
+            g.duplicate_of, g.duplicate_why = column, "its rows name it"
+
+
+# ---- a suggestion whose values a step already wrote (2026-12-14, the topic-module test run: the general conditions
+# step offered 'ribose δ13C +8 ‰', 'Ar-TT+ reduction potential ≈ −1.5 V vs SCE', 'TXO triplet energy 65.5 kcal/mol'
+# as new columns while light_stable_isotopes, redox_potentials and photophysics had written the same values) ----
+
+_VALUE = re.compile(r"^\s*[~≈≃]?\s*(?P<num>[+\-−–]?\d+(?:[.,]\d+)?)\s*(?:(?:±|\+/-)\s*\d+(?:[.,]\d+)?\s*)?"
+                    r"(?P<unit>[^\s,;()]*)")
+_NAME_WORD = re.compile(r"[a-z0-9]+")
+_NOT_NAME_WORDS = {"the", "and", "for", "per", "with", "value", "values", "total", "mean", "average", "measured",
+                   "from", "sample", "samples"}
+_TOLERANCE = 1e-3
+
+
+def _number_and_unit(v: NewVariable) -> Optional[Tuple[float, str]]:
+    """The value's one number and its unit: the parsed value, else the text's leading number ('+21 ± 6‰', '≈ −1.5 V
+    vs SCE'). None for text, ranges and lists ('60-66 kcal/mol', '2 or 10 K/min')."""
+    if v.value is not None:
+        return float(v.value), v.unit or ""
+    text = v.value_text or ""
+    m = _VALUE.match(text)
+    if not m or re.search(r"\d\s*(?:-|–|to|or|and|,)\s*[+\-−]?\d", text[m.start("num"):]):
+        return None
+    return float(m.group("num").replace("−", "-").replace("–", "-").replace(",", ".")), m.group("unit")
+
+
+def _name_words(text: str) -> List[str]:
+    return [w for w in _NAME_WORD.findall(text.lower()) if len(w) >= 3 and w not in _NOT_NAME_WORDS]
+
+
+def _holds(column: str, cell, number: float, unit: str) -> bool:
+    """The cell is the number, in the column's unit when both units are known."""
+    from parameter_extractor.ingestion.observations import unit_for_column
+    from parameter_extractor.units import convert
+    if not isinstance(cell, (int, float)) or isinstance(cell, bool):
+        return False
+    target = unit_for_column(column)
+    if unit and target:
+        number = convert(number, unit, target)
+        if number is None:
+            return False
+    return abs(number - float(cell)) <= _TOLERANCE * max(abs(number), abs(float(cell)), 1e-9)
+
+
+def repeated_column(g: "VariableGroup", records: Dict[str, dict]) -> str:
+    """The column that already holds every value of `g` on one of the value's rows (in its unit), and whose name
+    shares a word with the suggestion's ('ribose δ13C' -> delta13C_permil: '13c'), or ''. The shared word keeps a
+    short number from matching an unrelated column by chance. `records`: row id -> {column: value}."""
+    from parameter_extractor.ingestion.observations import ROW_KEYS
+    words = _name_words(g.name) or _name_words(g.alias_name)
+    if not words or not g.values:
+        return ""
+    found = None
+    for v in g.values:
+        parsed = _number_and_unit(v)
+        if parsed is None or not v.row_ids:
+            return ""
+        here = set()
+        for rid in v.row_ids:
+            for column, cell in (records.get(rid) or {}).items():
+                if (column in ROW_KEYS or "_err" in column or column.endswith("_lim")
+                        or not any(w in column.lower().replace("_", "") for w in words)):
+                    continue
+                if _holds(column, cell, *parsed):
+                    here.add(column)
+        found = here if found is None else found & here
+        if not found:
+            return ""
+    return sorted(found)[0]
+
+
+def mark_repeated_values(groups: List["VariableGroup"], rows) -> None:
+    """A suggested parameter whose every value a step already wrote on its rows (repeated_column) gets
+    `duplicate_of`: the review lists it at the end and suggests "Don't add". Only marked, never dropped (the
+    stricter duplicates.drop_repeated_values drops; this one also catches short numbers and other units)."""
+    from parameter_extractor.ingestion.flatten_to_template import row_to_template_dict
+    by_id = {r.full_id: r for r in rows}
+    records: Dict[str, dict] = {}
+    for g in groups:
+        if g.kind != "parameter" or g.duplicate_of:
+            continue
+        for rid in {i for v in g.values for i in (v.row_ids or [])}:
+            if rid not in records and rid in by_id:
+                records[rid] = row_to_template_dict(by_id[rid])
+        column = repeated_column(g, records)
+        if column:
+            g.duplicate_of, g.duplicate_why = column, "the same values on its rows"
 
 
 def group_new_variables(new_vars: List[NewVariable]) -> List[VariableGroup]:

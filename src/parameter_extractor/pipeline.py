@@ -1524,8 +1524,9 @@ def finish(
         accepted.append({"name": v.name, "kind": v.kind, "column": column, "values": 1,
                          "how": "recognised from an earlier review", "category": v.category})
     groups = group_new_variables(pending)
-    from parameter_extractor.ingestion.new_variables import mark_duplicates
+    from parameter_extractor.ingestion.new_variables import mark_duplicates, mark_repeated_values
     mark_duplicates(groups, rows)
+    mark_repeated_values(groups, rows)
     unfound = _unfound_terms(ex.term_search)
     # suggestions off: only what the user asked about (search terms) and assumed values are reviewed
     unsuggested = [] if config.suggest_new_variables else [g for g in groups if not _always_reviewed(g)]

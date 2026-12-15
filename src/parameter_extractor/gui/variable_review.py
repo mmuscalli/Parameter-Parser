@@ -28,11 +28,18 @@ A compound found both in a table (or the text) and on a figure axis is ONE line 
 `_merge_figure_axes_into_compounds`), named with both sources; every value has an Include box, and such a line
 has one switch per source above its values (e.g. leave out Fig. 3's readings). Unticked values stay out of the CSV
 (kept as left out in new_variables.json).
+
+Suggestions the dataset already holds (`duplicate_of`: the rows' material, new_variables.mark_duplicates; values a
+step already wrote, mark_repeated_values) are listed last, under a header of their own, muted, suggested "Don't add"
+(the user, 2026-12-14: so they don't mix with the viable suggestions at a glance). A line's Column list starts with its
+similar existing columns, a separator, then every column; choosing "Existing column" picks the first of them.
 """
 from __future__ import annotations
+import re
 from typing import List
 
 from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDialog, QHBoxLayout,
                                QHeaderView, QLabel, QMessageBox, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
@@ -52,6 +59,7 @@ COLS = ["Variable", "Type", "Values", "Example", "Similar existing", "Add as", "
 ACTION_COL, COLUMN_COL, DTYPE_COL, REMEMBER_COL = 5, 6, 7, 8
 REMEMBER_KEY = "variable_review/remember"     # QSettings: the last "Remember for later papers" choice
 INCLUDE_COL = 5                    # in the values table
+REPEATS = "__repeats__"           # the header of the lines the dataset already holds
 # a new column's suggested data type, from its category's format (variable_categories.py)
 CATEGORY_TYPE = {"number": "number", "text": "text"}
 
@@ -74,6 +82,8 @@ class VariableReviewDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Review new variables")
         fit_to_screen(self, 1250, 760)
+        # what the dataset already holds goes last (its own header), the order otherwise kept
+        groups = [g for g in groups if not g.duplicate_of] + [g for g in groups if g.duplicate_of]
         self.groups, self.registry = groups, registry
         self._shown = -1
         self._columns = registry.known_columns()
@@ -94,8 +104,9 @@ class VariableReviewDialog(QDialog):
         headers = []                       # (table row, category id) of each category's header line
         self._table_row, self._group_at = [], {}
         for i, g in enumerate(groups):
-            if not headers or headers[-1][1] != g.category:
-                headers.append((i + len(headers), g.category))
+            key = REPEATS if g.duplicate_of else g.category
+            if not headers or headers[-1][1] != key:
+                headers.append((i + len(headers), key))
             self._table_row.append(i + len(headers))
             self._group_at[self._table_row[-1]] = i
         self.table = QTableWidget(len(groups) + len(headers), len(COLS))
@@ -105,11 +116,13 @@ class VariableReviewDialog(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.action_boxes, self.column_boxes, self.remember_boxes, self.type_boxes = [], [], [], []
+        self.similar_columns = []          # per line: the columns at the top of its Column list
+        muted = self.palette().color(QPalette.ColorRole.PlaceholderText)
         for r, g in enumerate(groups):
             t = self._table_row[r]
             example = next((_value_text(v) for v in g.values if _value_text(v)), "")
             notes = sorted({v.format_note for v in g.values if v.format_note})
-            similar = (f"already in {g.duplicate_of} (its rows name it)" if getattr(g, "duplicate_of", "")
+            similar = (f"already in {g.duplicate_of} ({g.duplicate_why or 'its rows name it'})" if g.duplicate_of
                        else self._similar(g))
             identity = next((v for v in g.values if v.pubchem_cid), None)
             sources = g.sources
@@ -125,12 +138,22 @@ class VariableReviewDialog(QDialog):
                                     "values. To keep only some, untick them (or a whole source) in the list below.")
                 if c == 0 and identity:
                     item.setToolTip(f"{text}\nPubChem: {identity.pubchem_title} (CID {identity.pubchem_cid})")
+                if g.duplicate_of:                       # already in the dataset: secondary
+                    item.setForeground(muted)
+                    font = item.font()
+                    font.setItalic(True)
+                    item.setFont(font)
                 self.table.setItem(t, c, item)
             action = QComboBox()
             for _, label in ACTIONS:
                 action.addItem(label)
             column = QComboBox(editable=True)
-            column.addItems(self._columns)
+            top = self._similar_columns(g)
+            self.similar_columns.append(top)
+            column.addItems(top)
+            if top:
+                column.insertSeparator(len(top))
+            column.addItems([c for c in self._columns if c not in top])
             completer = QCompleter(self._columns, column)
             completer.setFilterMode(Qt.MatchFlag.MatchContains)
             completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -169,7 +192,8 @@ class VariableReviewDialog(QDialog):
         self.table.setColumnWidth(COLUMN_COL, 260)
         self.table.verticalHeader().setVisible(False)       # numbers would count the header lines
         for row, category_id in headers:                    # after sizing: spanned text doesn't widen column 0
-            self._add_header(row, category_id, sum(1 for g in groups if g.category == category_id))
+            self._add_header(row, category_id, sum(1 for g in groups if (REPEATS if g.duplicate_of else g.category)
+                                                   == category_id))
 
         self.values_table = QTableWidget(0, 6)
         self.values_table.setHorizontalHeaderLabels(["Applies to", "Value (editable)", "Stored as", "Quote", "From",
@@ -222,9 +246,12 @@ class VariableReviewDialog(QDialog):
 
     def _add_header(self, row: int, category_id: str, count: int) -> None:
         """A category's header line across the table: its name, what belongs there, its format."""
-        category = by_id(category_id)
+        category = None if category_id == REPEATS else by_id(category_id)
         label = category.label if category else "Other"
         text = f"{label}  ({count})"
+        if category_id == REPEATS:
+            text = (f"Already in the dataset  ({count})   ·   suggested: Don't add   ·   a step already wrote these "
+                    "values, or the rows name them; add one only if it is a different quantity")
         if category and category.id not in ("figure", "assumed"):
             text += f"   ·   format: {category.format_rule()}"
         if category and category.description:
@@ -270,8 +297,30 @@ class VariableReviewDialog(QDialog):
         pool = vocabulary() if g.kind == "species" else self._columns
         return ", ".join(closest_names(g.name, pool, n=2))
 
+    def _similar_columns(self, g: VariableGroup) -> List[str]:
+        """Existing columns this line may belong to, best first: the one that already holds it, the columns named in
+        its 'Similar existing' hint, columns close to its name or proposed column (a compound's: those naming it)."""
+        out = [g.duplicate_of] if g.duplicate_of else []
+        if self.registry.is_known_column(g.proposed_column):
+            out.append(g.proposed_column)
+        if g.kind == "species":
+            for name in [g.name] + closest_names(g.name, vocabulary(), n=2):
+                out += [c for c in self._columns if f"_{name}_" in c][:3]
+        words = [w for w in re.findall(r"[a-z0-9]+", g.name.lower()) if len(w) >= 4]
+        if words:                          # columns sharing the most of its name's words, shorter first
+            scored = [(sum(w in c.lower() for w in words), c) for c in self._columns]
+            out += [c for n, c in sorted((x for x in scored if x[0]), key=lambda x: (-x[0], len(x[1])))[:3]]
+        out += closest_names(g.name, self._columns, n=3, cutoff=0.6)
+        out += closest_names(g.proposed_column, self._columns, n=3, cutoff=0.7)
+        known = set(self._columns)
+        return [c for c in dict.fromkeys(out) if c in known][:6]
+
     def _on_action(self, row: int, index: int) -> None:
         action = ACTIONS[index][0]
+        box = self.column_boxes[row]
+        if (action == "existing_column" and self.similar_columns[row]
+                and not self.registry.is_known_column(box.currentText().strip())):
+            box.setCurrentText(self.similar_columns[row][0])     # the likeliest existing column, ready to confirm
         self.column_boxes[row].setEnabled(action != "ignore")
         self.remember_boxes[row].setEnabled(action != "ignore" and self.groups[row].kind != "assumed_value")
         self._on_column(row)
@@ -353,7 +402,7 @@ class VariableReviewDialog(QDialog):
         for r, g in enumerate(self.groups):
             if g.kind == "assumed_value":
                 continue
-            if getattr(g, "duplicate_of", ""):   # the rows' material again (new_variables.mark_duplicates)
+            if g.duplicate_of:      # already in the dataset (new_variables.mark_duplicates / mark_repeated_values)
                 self.set_action(r, "ignore")
                 continue
             known = self.registry.is_known_column(g.proposed_column)
