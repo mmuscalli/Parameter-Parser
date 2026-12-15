@@ -1,0 +1,92 @@
+{
+  "name": "isotope_fractionation",
+  "label": "Isotope fractionation",
+  "description": "Extracts the isotope fractionation between substances or phases reported for each experiment or calculation.",
+  "origin": "isotope fractionation",
+  "schema_name": "IsotopeFractionationResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "fractionation factor",
+      "fractionation factors",
+      "isotope fractionation",
+      "isotopic fractionation",
+      "equilibrium fractionation",
+      "kinetic fractionation",
+      "kinetic isotope effect",
+      "enrichment factor",
+      "Rayleigh",
+      "1000 ln α",
+      "1000lnα"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the isotope fractionation between substances or phases reported for each experiment or calculation. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "fractionation_pair",
+      "description": "The two substances, phases or species the isotopes fractionate between, as 'A-B' (e.g. 'olivine-melt', 'CO2-H2O', 'product-reactant').",
+      "kind": "text"
+    },
+    {
+      "column": "fractionation_isotope_system",
+      "description": "The isotope ratio, as printed (e.g. '26Mg/24Mg', '13C/12C', 'D/H').",
+      "kind": "text"
+    },
+    {
+      "column": "fractionation_factor_alpha",
+      "description": "Fractionation factor α(A-B) = R(A) / R(B).",
+      "uncertainties": true
+    },
+    {
+      "column": "fractionation_thousand_ln_alpha_permil",
+      "description": "1000 ln α(A-B).",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "fractionation_Delta_permil",
+      "description": "Δ(A-B) = δA - δB.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "enrichment_factor_epsilon_permil",
+      "description": "Enrichment factor ε(A-B) = (α - 1) × 1000.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "fractionation_type",
+      "description": "Kind of fractionation.",
+      "kind": "text",
+      "choices": [
+        "equilibrium",
+        "kinetic",
+        "Rayleigh",
+        "mass-independent"
+      ]
+    },
+    {
+      "column": "fractionation_temperature_dependence",
+      "description": "The temperature dependence as printed (e.g. '1000 ln α = 3.02 × 10^6 / T^2 - 2.6').",
+      "kind": "text"
+    },
+    {
+      "column": "kinetic_isotope_effect",
+      "description": "Kinetic isotope effect k(light) / k(heavy) of the reaction (e.g. kH/kD); the reaction in `n`.",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "α and the kinetic isotope effect are plain numbers (`u` ''); 1000 ln α, Δ and ε in per mil (`u` '‰')."
+  ]
+}

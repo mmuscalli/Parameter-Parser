@@ -1,0 +1,81 @@
+{
+  "name": "vibrational_bands",
+  "label": "Vibrational band assignments (IR, Raman)",
+  "description": "Extracts the infrared and Raman bands and their assignments.",
+  "origin": "vibrational band assignments (ir, raman)",
+  "schema_name": "VibrationalBandsResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "cm−1",
+      "cm-1",
+      "stretching",
+      "bending",
+      "vibrational mode",
+      "vibrational modes",
+      "FTIR",
+      "FT-IR",
+      "infrared",
+      "Raman",
+      "absorption band",
+      "band strength",
+      "IR band",
+      "IR bands"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the infrared and Raman bands and their assignments. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "band_wavenumber_per_cm",
+      "description": "Position of the band.",
+      "unit": "cm-1",
+      "uncertainties": true
+    },
+    {
+      "column": "band_wavelength_um",
+      "description": "Position of the band as a wavelength, when the paper gives it so (astronomical spectra).",
+      "unit": "µm",
+      "uncertainties": true
+    },
+    {
+      "column": "vibrational_mode",
+      "description": "Assigned mode, as printed (e.g. 'ν3 asymmetric stretch', 'C=O stretch', 'amide I', 'C-H bend').",
+      "kind": "text"
+    },
+    {
+      "column": "band_assignment",
+      "description": "Molecule or functional group the band is assigned to (e.g. '13CO', 'ester C=O', 'O-H of water').",
+      "kind": "text"
+    },
+    {
+      "column": "band_intensity",
+      "description": "Intensity or shape, as printed (s, m, w, br, sh) or a relative value.",
+      "kind": "text"
+    },
+    {
+      "column": "vibrational_spectroscopy",
+      "description": "Which kind of spectrum the band is from.",
+      "kind": "text",
+      "choices": [
+        "infrared",
+        "Raman"
+      ]
+    },
+    {
+      "column": "band_strength_cm_per_molecule",
+      "description": "Integrated band strength A (used to turn band areas into column densities).",
+      "unit": "cm/molecule",
+      "uncertainties": true
+    }
+  ],
+  "rules": []
+}

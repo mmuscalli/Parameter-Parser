@@ -1,0 +1,91 @@
+{
+  "name": "redox_potentials",
+  "label": "Redox potentials",
+  "description": "Extracts the redox potentials of each couple the paper reports.",
+  "origin": "redox potentials",
+  "schema_name": "RedoxPotentialsResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "redox potential",
+      "reduction potential",
+      "oxidation potential",
+      "half-wave potential",
+      "E1/2",
+      "formal potential",
+      "standard potential",
+      "electrode potential",
+      "vs SCE",
+      "vs. SCE",
+      "vs SHE",
+      "vs. SHE",
+      "vs NHE",
+      "vs Ag/AgCl",
+      "Fc+/Fc",
+      "cyclic voltammetry",
+      "voltammogram"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the redox potentials of each couple the paper reports. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "redox_couple",
+      "description": "The couple or half-reaction, as printed (e.g. 'Am(VI)/Am(V)', 'Ar-TT+/Ar-TT•', 'O2/H2O', '*Ir(III)/Ir(II)' for an excited state).",
+      "kind": "text"
+    },
+    {
+      "column": "redox_potential_V",
+      "description": "The potential the paper reports for the couple.",
+      "unit": "V",
+      "uncertainties": true
+    },
+    {
+      "column": "potential_type",
+      "description": "Which potential it is.",
+      "kind": "text",
+      "choices": [
+        "standard",
+        "formal",
+        "half-wave",
+        "anodic peak",
+        "cathodic peak",
+        "onset",
+        "excited-state"
+      ]
+    },
+    {
+      "column": "potential_scale",
+      "description": "The reference electrode or scale the potential is given against, as printed ('SCE', 'SHE', 'NHE', 'Ag/AgCl (3 M KCl)', 'Fc+/Fc', 'RHE').",
+      "kind": "text"
+    },
+    {
+      "column": "electrons_transferred",
+      "description": "Electrons transferred in the half-reaction (n).",
+      "integer": true
+    },
+    {
+      "column": "peak_separation_mV",
+      "description": "Separation of the anodic and cathodic peaks (ΔEp) in cyclic voltammetry.",
+      "unit": "mV",
+      "uncertainties": true
+    },
+    {
+      "column": "potential_temperature_coefficient_mV_per_K",
+      "description": "Temperature coefficient of the potential (dE/dT).",
+      "unit": "mV/K",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "`u` 'V' or 'mV' only: the reference ('vs SCE') goes in potential_scale, never in the unit."
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "id": "nmr_signals",
+  "label": "NMR signal assignments",
+  "description": "Records signals in NMR spectra and their assignments: nucleus, chemical shift, multiplicity, coupling constant, integration, the atom or group assigned, and correlations from 2-D spectra.",
+  "covers": "Nucleus, chemical shift, multiplicity, coupling constant, integration, assignment and 2-D correlations -- not the spectrometer's settings (Analysis methods).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "chemical shift",
+      "chemical shifts",
+      "1H NMR",
+      "13C NMR",
+      "31P NMR",
+      "15N NMR",
+      "multiplicity",
+      "coupling constant",
+      "HSQC",
+      "HMBC",
+      "COSY",
+      "NOESY",
+      "DEPT"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "nmr_signals",
+      "table_order": 90,
+      "label": "NMR signals",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "NMR signals and their assignments."
+    }
+  ],
+  "category_columns": {
+    "nmr_signals": {
+      "columns": [
+        "nmr_nucleus",
+        "nmr_chemical_shift_ppm",
+        "nmr_multiplicity",
+        "nmr_coupling_constant_Hz",
+        "nmr_integration",
+        "nmr_assignment",
+        "nmr_correlations"
+      ]
+    }
+  },
+  "row_rules": [
+    "A table or list of NMR signals with their assignments: one row per signal, labelled by its assignment."
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "name": "photophysics",
+  "label": "Photophysics and quantum yields",
+  "description": "Extracts photophysical properties and quantum yields for each compound or photoreaction.",
+  "origin": "photophysics and quantum yields",
+  "schema_name": "PhotophysicsResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "quantum yield",
+      "quantum yields",
+      "excited state",
+      "excited-state",
+      "fluorescence lifetime",
+      "triplet energy",
+      "singlet",
+      "phosphorescence",
+      "Stern-Volmer",
+      "Stern–Volmer",
+      "molar absorption coefficient",
+      "molar extinction coefficient",
+      "absorption maximum",
+      "emission maximum",
+      "transient absorption",
+      "energy transfer",
+      "photocatalyst"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts photophysical properties and quantum yields for each compound or photoreaction. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "absorption_maximum_nm",
+      "description": "Wavelength of an absorption maximum (λmax) of the compound the row is about; the longest-wavelength band when several are given (the others in `n`).",
+      "unit": "nm",
+      "uncertainties": true
+    },
+    {
+      "column": "molar_absorption_coefficient_per_M_per_cm",
+      "description": "Molar absorption (extinction) coefficient ε at that maximum, or at the wavelength given in `n`.",
+      "unit": "M-1 cm-1",
+      "uncertainties": true
+    },
+    {
+      "column": "emission_maximum_nm",
+      "description": "Wavelength of the fluorescence or phosphorescence maximum.",
+      "unit": "nm",
+      "uncertainties": true
+    },
+    {
+      "column": "emission_quantum_yield",
+      "description": "Fluorescence or phosphorescence quantum yield (photons emitted per photon absorbed) as a fraction (45 % -> 0.45); which emission in `n`.",
+      "uncertainties": true
+    },
+    {
+      "column": "excited_state_lifetime_ns",
+      "description": "Lifetime of an excited state (fluorescence, triplet or transient lifetime); which state in `n`.",
+      "unit": "ns",
+      "uncertainties": true
+    },
+    {
+      "column": "singlet_energy_kJ_mol",
+      "description": "Energy of the lowest excited singlet state (E_S, E0,0).",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "triplet_energy_kJ_mol",
+      "description": "Energy of the lowest triplet state (E_T).",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "reaction_quantum_yield",
+      "description": "Quantum yield of the photoreaction: molecules converted or formed per photon absorbed, as a number (above 1 for a chain reaction); which reaction or product in `n`.",
+      "uncertainties": true
+    },
+    {
+      "column": "stern_volmer_constant_per_M",
+      "description": "Stern-Volmer quenching constant K_SV; the quencher in `n`.",
+      "unit": "M-1",
+      "uncertainties": true
+    },
+    {
+      "column": "quenching_rate_constant_per_M_per_s",
+      "description": "Bimolecular quenching rate constant k_q; the quencher in `n`.",
+      "unit": "M-1 s-1",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Redox potentials of ground or excited states (E1/2, E*red) are not recorded here: leave them out.",
+    "A quantum yield given in percent: give it as a fraction (`v` 0.45 for 45 %), `u` ''.",
+    "Energies in the unit printed (kcal/mol, kJ/mol, eV); the app converts."
+  ]
+}

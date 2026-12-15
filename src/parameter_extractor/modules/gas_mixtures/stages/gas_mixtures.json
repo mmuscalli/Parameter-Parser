@@ -1,0 +1,142 @@
+{
+  "name": "gas_mixtures",
+  "label": "Gas mixtures",
+  "description": "Extracts the composition of each experiment's starting gas mixture.",
+  "origin": "gas mixtures",
+  "schema_name": "GasMixturesResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "gas mixture",
+      "gas mixtures",
+      "partial pressure",
+      "partial pressures",
+      "mixing ratio",
+      "reducing atmosphere",
+      "neutral atmosphere",
+      "simulated atmosphere",
+      "early Earth atmosphere",
+      "primitive atmosphere"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the composition of each experiment's starting gas mixture. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "gas_mixture_composition",
+      "description": "The gas mixture as printed, with its proportions and total pressure (e.g. 'CH4:NH3:H2 2:2:1', '95% CO2 / 5% N2 at 1 bar', '200 mmHg CH4 + 200 mmHg NH3 + 100 mmHg H2').",
+      "kind": "text"
+    },
+    {
+      "column": "gas_CH4_mol_pct",
+      "description": "Share of methane (CH4) in the gas mixture (mole, volume or pressure percent).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_CH4_partial_pressure_bar",
+      "description": "Partial pressure of methane (CH4) in the gas mixture, as printed.",
+      "unit": "bar",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_NH3_mol_pct",
+      "description": "Share of ammonia (NH3) in the gas mixture (mole, volume or pressure percent).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_NH3_partial_pressure_bar",
+      "description": "Partial pressure of ammonia (NH3) in the gas mixture, as printed.",
+      "unit": "bar",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_H2_mol_pct",
+      "description": "Share of hydrogen (H2) in the gas mixture (mole, volume or pressure percent).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_H2_partial_pressure_bar",
+      "description": "Partial pressure of hydrogen (H2) in the gas mixture, as printed.",
+      "unit": "bar",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_N2_mol_pct",
+      "description": "Share of nitrogen (N2) in the gas mixture (mole, volume or pressure percent).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_N2_partial_pressure_bar",
+      "description": "Partial pressure of nitrogen (N2) in the gas mixture, as printed.",
+      "unit": "bar",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_CO2_mol_pct",
+      "description": "Share of carbon dioxide (CO2) in the gas mixture (mole, volume or pressure percent).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_CO2_partial_pressure_bar",
+      "description": "Partial pressure of carbon dioxide (CO2) in the gas mixture, as printed.",
+      "unit": "bar",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_CO_mol_pct",
+      "description": "Share of carbon monoxide (CO) in the gas mixture (mole, volume or pressure percent).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_CO_partial_pressure_bar",
+      "description": "Partial pressure of carbon monoxide (CO) in the gas mixture, as printed.",
+      "unit": "bar",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_H2O_mol_pct",
+      "description": "Share of water vapour (H2O) in the gas mixture (mole, volume or pressure percent).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_H2O_partial_pressure_bar",
+      "description": "Partial pressure of water vapour (H2O) in the gas mixture, as printed.",
+      "unit": "bar",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_H2S_mol_pct",
+      "description": "Share of hydrogen sulfide (H2S) in the gas mixture (mole, volume or pressure percent).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "gas_H2S_partial_pressure_bar",
+      "description": "Partial pressure of hydrogen sulfide (H2S) in the gas mixture, as printed.",
+      "unit": "bar",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Shares as printed (%, vol%, mol%, or a ratio turned into percent of the whole: 2:2:1 -> 40, 40, 20); partial pressures in the unit printed (mmHg, Torr, mbar, atm, Pa); the app converts.",
+    "Give a partial pressure only where the paper prints it; the app calculates the others from the shares and the total pressure.",
+    "The total pressure of the mixture goes in initial_pressure_bar."
+  ],
+  "open_ended": true,
+  "open_ended_hint": "ONLY other gases of the starting mixture (Ar, He, O2, HCN, SO2, ...): `nm` '<gas> mol %' or '<gas> partial pressure', `v` the value with its unit as printed."
+}

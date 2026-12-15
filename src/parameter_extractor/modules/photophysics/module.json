@@ -1,0 +1,58 @@
+{
+  "id": "photophysics",
+  "label": "Photophysics and quantum yields",
+  "description": "Records the photophysical properties of the compounds or photocatalysts a paper characterises and the quantum yields of its photoreactions: absorption and emission maxima, molar absorption coefficients, excited-state lifetimes and energies, emission and reaction quantum yields, and quenching constants.",
+  "covers": "Absorption and emission maxima, molar absorption coefficients, excited-state lifetimes, singlet and triplet energies, emission and reaction quantum yields, and Stern-Volmer and quenching constants -- not the light source (Light irradiation) and not redox potentials, excited-state ones included (Redox potentials).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "quantum yield",
+      "quantum yields",
+      "excited state",
+      "excited-state",
+      "fluorescence lifetime",
+      "triplet energy",
+      "singlet",
+      "phosphorescence",
+      "Stern-Volmer",
+      "Stern–Volmer",
+      "molar absorption coefficient",
+      "molar extinction coefficient",
+      "absorption maximum",
+      "emission maximum",
+      "transient absorption",
+      "energy transfer",
+      "photocatalyst"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "photophysics",
+      "level": "set",
+      "table_order": 79,
+      "label": "Photophysics",
+      "value_type": "number",
+      "model_assigns": true,
+      "description": "Absorption, emission, excited states and quantum yields of the compounds and photoreactions a paper characterises."
+    }
+  ],
+  "category_columns": {
+    "photophysics": {
+      "columns": [
+        "absorption_maximum_nm",
+        "molar_absorption_coefficient_per_M_per_cm",
+        "emission_maximum_nm",
+        "emission_quantum_yield",
+        "excited_state_lifetime_ns",
+        "singlet_energy_kJ_mol",
+        "triplet_energy_kJ_mol",
+        "reaction_quantum_yield",
+        "stern_volmer_constant_per_M",
+        "quenching_rate_constant_per_M_per_s"
+      ]
+    }
+  },
+  "row_rules": [
+    "A table of photophysical properties of several compounds or photocatalysts (absorption and emission maxima, lifetimes, quantum yields, excited-state energies): one row per compound, labelled by it."
+  ]
+}

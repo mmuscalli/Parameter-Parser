@@ -1,0 +1,59 @@
+{
+  "id": "vibrational_bands",
+  "label": "Vibrational band assignments (IR, Raman)",
+  "description": "Records bands in infrared and Raman spectra and their assignments: band position (wavenumber, or wavelength in astronomical spectra), the vibrational mode and the molecule or group, intensity and band strength.",
+  "covers": "Band wavenumber or wavelength, vibrational mode, assigned molecule or group, intensity, IR or Raman, and integrated band strength -- not the spectrometer's settings (Analysis methods).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "cm−1",
+      "cm-1",
+      "stretching",
+      "bending",
+      "vibrational mode",
+      "vibrational modes",
+      "FTIR",
+      "FT-IR",
+      "infrared",
+      "Raman",
+      "absorption band",
+      "band strength",
+      "IR band",
+      "IR bands"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "vibrational_bands",
+      "table_order": 89,
+      "label": "Vibrational bands",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Infrared and Raman bands and their assignments."
+    }
+  ],
+  "category_columns": {
+    "vibrational_bands": {
+      "columns": [
+        "band_wavenumber_per_cm",
+        "band_wavelength_um",
+        "vibrational_mode",
+        "band_assignment",
+        "band_intensity",
+        "vibrational_spectroscopy",
+        "band_strength_cm_per_molecule"
+      ]
+    }
+  },
+  "row_rules": [
+    "A table or list of bands with their assignments: one row per band, labelled by its assignment."
+  ],
+  "formulas": [
+    {
+      "column": "band_wavenumber_per_cm",
+      "expression": "10000 / band_wavelength_um",
+      "description": "the wavenumber from a band's wavelength; a wavenumber the paper prints is kept",
+      "if_present": "keep"
+    }
+  ]
+}

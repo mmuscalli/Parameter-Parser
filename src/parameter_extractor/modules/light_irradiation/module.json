@@ -1,0 +1,57 @@
+{
+  "id": "light_irradiation",
+  "label": "Light irradiation",
+  "description": "Records the light a photochemical experiment uses: source, wavelength, filters, power, irradiance, photon flux, light dose, irradiation time, distance and how the light was measured. Applies to UV / visible photochemistry, photocatalysis, photolysis and solar-simulator experiments.",
+  "covers": "The light source, irradiation wavelength, optical filters, lamp power, irradiance, photon flux, radiant exposure, irradiation time, source distance and actinometry -- not excited states or quantum yields (Photophysics) and not ionizing radiation (Ionizing radiation).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "UV lamp",
+      "mercury lamp",
+      "Hg lamp",
+      "xenon lamp",
+      "Xe lamp",
+      "LED",
+      "blue light",
+      "visible light",
+      "UV light",
+      "UV-C",
+      "photoreactor",
+      "actinometer",
+      "actinometry",
+      "solar simulator",
+      "irradiance",
+      "photon flux",
+      "photolysis",
+      "photochemical",
+      "photoredox"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "light_irradiation",
+      "level": "set",
+      "table_order": 41,
+      "label": "Light irradiation",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "The light source and irradiation conditions of photochemical experiments."
+    }
+  ],
+  "category_columns": {
+    "light_irradiation": {
+      "columns": [
+        "light_source",
+        "irradiation_wavelength_nm",
+        "optical_filter",
+        "lamp_power_W",
+        "irradiance_W_per_m2",
+        "photon_flux_einstein_per_s",
+        "radiant_exposure_J_per_cm2",
+        "irradiation_time_hr",
+        "source_distance_cm",
+        "actinometry"
+      ]
+    }
+  }
+}

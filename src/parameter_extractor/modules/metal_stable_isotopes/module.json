@@ -1,0 +1,66 @@
+{
+  "id": "metal_stable_isotopes",
+  "label": "Metal stable isotopes",
+  "description": "Records mass-dependent stable isotope compositions of metals and metalloids ('non-traditional' isotopes, measured by MC-ICP-MS or TIMS) with their reference standards. Applies to high-temperature geochemistry, cosmochemistry and metal biogeochemistry.",
+  "covers": "δ7Li, δ26Mg, δ30Si, δ44/40Ca, δ56Fe, δ65Cu, δ66Zn and δ98Mo (other systems offered in the review), given in delta, µ or ε notation, and their reference standards -- not H, C, N, O, S (Stable isotopes (H, C, N, O, S)) and not fractionation factors (Isotope fractionation).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "δ26Mg",
+      "δ44/40Ca",
+      "δ44Ca",
+      "δ56Fe",
+      "δ66Zn",
+      "δ65Cu",
+      "δ30Si",
+      "δ7Li",
+      "δ98Mo",
+      "μ26Mg",
+      "µ26Mg",
+      "μ25Mg",
+      "µ25Mg",
+      "Mg isotope",
+      "Ca isotope",
+      "Fe isotope",
+      "Zn isotope",
+      "Cu isotope",
+      "Si isotope",
+      "Li isotope",
+      "Mo isotope",
+      "Mg isotopic",
+      "MC-ICP-MS",
+      "DSM-3",
+      "SRM 915a",
+      "IRMM-014",
+      "JMC-Lyon",
+      "non-traditional stable isotope",
+      "metal stable isotopes"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "metal_stable_isotopes",
+      "level": "set",
+      "table_order": 82,
+      "label": "Metal stable isotopes",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "δ values of metals and metalloids, in per mil."
+    }
+  ],
+  "category_columns": {
+    "metal_stable_isotopes": {
+      "columns": [
+        "delta7Li_permil",
+        "delta26Mg_permil",
+        "delta30Si_permil",
+        "delta44_40Ca_permil",
+        "delta56Fe_permil",
+        "delta65Cu_permil",
+        "delta66Zn_permil",
+        "delta98Mo_permil",
+        "metal_isotope_reference_standards"
+      ]
+    }
+  }
+}

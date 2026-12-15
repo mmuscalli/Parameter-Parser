@@ -1,0 +1,55 @@
+{
+  "id": "light_stable_isotopes",
+  "label": "Stable isotopes (H, C, N, O, S)",
+  "description": "Records stable isotope compositions of hydrogen, carbon, nitrogen, oxygen and sulfur in delta notation, for a bulk sample, a fraction or a compound, with the reference standards. Applies to geochemistry, cosmochemistry, biogeochemistry and compound-specific isotope analysis.",
+  "covers": "δ2H (δD), δ13C, δ15N, δ18O, δ17O, δ34S, the mass-independent Δ17O and Δ33S, the material they were measured on and the reference standards (compound-specific values offered in the review) -- not metal isotopes (Metal stable isotopes) and not fractionation factors (Isotope fractionation).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "δ13C",
+      "δ15N",
+      "δD",
+      "δ2H",
+      "δ18O",
+      "δ34S",
+      "Δ17O",
+      "VPDB",
+      "PDB",
+      "VSMOW",
+      "SMOW",
+      "VCDT",
+      "IRMS",
+      "isotope ratio mass spectrometry",
+      "stable isotope",
+      "isotopic composition",
+      "isotope composition"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "light_stable_isotopes",
+      "level": "set",
+      "table_order": 81,
+      "label": "Stable isotopes (H, C, N, O, S)",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "δ values of hydrogen, carbon, nitrogen, oxygen and sulfur, in per mil."
+    }
+  ],
+  "category_columns": {
+    "light_stable_isotopes": {
+      "columns": [
+        "delta2H_permil",
+        "delta13C_permil",
+        "delta15N_permil",
+        "delta18O_permil",
+        "delta17O_permil",
+        "cap_Delta17O_permil",
+        "delta34S_permil",
+        "cap_Delta33S_permil",
+        "isotope_analysed_material",
+        "isotope_reference_standards"
+      ]
+    }
+  }
+}

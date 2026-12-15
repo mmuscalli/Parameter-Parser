@@ -1,0 +1,61 @@
+{
+  "id": "reaction_thermodynamics",
+  "label": "Reaction thermodynamics",
+  "description": "Records the thermodynamics of reactions and equilibria a paper measures or calculates: reaction Gibbs energy, enthalpy and entropy, equilibrium constants and pKa values, the reaction and the standard state -- including polymerization's ceiling temperature.",
+  "covers": "ΔrG, ΔrH, ΔrS, equilibrium constants (K and log K), measured pKa values, the reaction they describe, the standard state and ceiling temperatures -- not activation energies (Kinetics), not properties of one substance (Substance thermochemistry) and not electrode potentials (Redox potentials).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "Gibbs free energy",
+      "Gibbs energy",
+      "free energy change",
+      "ΔG",
+      "ΔH",
+      "ΔS",
+      "equilibrium constant",
+      "equilibrium constants",
+      "van 't Hoff",
+      "van't Hoff",
+      "exergonic",
+      "endergonic",
+      "thermodynamically favorable",
+      "thermodynamically favourable",
+      "ceiling temperature",
+      "pKa"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "reaction_thermodynamics",
+      "level": "set",
+      "table_order": 84,
+      "label": "Reaction thermodynamics",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Gibbs energies, enthalpies, entropies and equilibrium constants of reactions."
+    }
+  ],
+  "category_columns": {
+    "reaction_thermodynamics": {
+      "columns": [
+        "thermodynamic_reaction",
+        "reaction_gibbs_energy_kJ_mol",
+        "reaction_enthalpy_kJ_mol",
+        "reaction_entropy_J_per_mol_K",
+        "equilibrium_constant",
+        "log_equilibrium_constant",
+        "measured_pKa",
+        "standard_state",
+        "ceiling_temperature_C"
+      ]
+    }
+  },
+  "formulas": [
+    {
+      "column": "log_equilibrium_constant",
+      "expression": "log10(equilibrium_constant)",
+      "description": "log10 of K; a value the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    }
+  ]
+}

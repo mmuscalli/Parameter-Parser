@@ -1,0 +1,54 @@
+{
+  "id": "substance_thermochemistry",
+  "label": "Substance thermochemistry",
+  "description": "Records thermochemical properties of single substances: standard enthalpy and Gibbs energy of formation, standard molar entropy, heat capacity, and phase-transition temperatures and enthalpies. Applies to tabulated or measured data for compounds, minerals and materials.",
+  "covers": "ΔfH°, ΔfG°, S°, Cp, melting, boiling and decomposition temperatures, and enthalpies of fusion, vaporization and sublimation of one substance -- not reactions (Reaction thermodynamics) and not the thermal analysis scan itself (Thermal analysis).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "enthalpy of formation",
+      "heat of formation",
+      "standard molar entropy",
+      "heat capacity",
+      "melting point",
+      "boiling point",
+      "enthalpy of fusion",
+      "enthalpy of vaporization",
+      "enthalpy of sublimation",
+      "sublimation",
+      "triple point",
+      "thermochemical"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "substance_thermochemistry",
+      "level": "set",
+      "table_order": 85,
+      "label": "Substance thermochemistry",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Formation energies, entropies, heat capacities and phase transitions of single substances."
+    }
+  ],
+  "category_columns": {
+    "substance_thermochemistry": {
+      "columns": [
+        "thermochemistry_substance",
+        "formation_enthalpy_kJ_mol",
+        "formation_gibbs_energy_kJ_mol",
+        "standard_molar_entropy_J_per_mol_K",
+        "heat_capacity_J_per_mol_K",
+        "melting_point_C",
+        "boiling_point_C",
+        "decomposition_temperature_C",
+        "fusion_enthalpy_kJ_mol",
+        "vaporization_enthalpy_kJ_mol",
+        "sublimation_enthalpy_kJ_mol"
+      ]
+    }
+  },
+  "row_rules": [
+    "A table of properties of several substances (formation enthalpies, entropies, melting points): one row per substance, labelled by it."
+  ]
+}

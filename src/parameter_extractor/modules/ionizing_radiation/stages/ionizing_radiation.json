@@ -1,0 +1,119 @@
+{
+  "name": "ionizing_radiation",
+  "label": "Ionizing radiation",
+  "description": "Extracts the radiation source, dose and radiation chemical yields of each irradiation experiment.",
+  "origin": "ionizing radiation",
+  "schema_name": "IonizingRadiationResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "radiolysis",
+      "gamma radiolysis",
+      "gamma irradiation",
+      "gamma-irradiation",
+      "60Co",
+      "cobalt-60",
+      "absorbed dose",
+      "dose rate",
+      "G-value",
+      "G value",
+      "kGy",
+      "Gy",
+      "Mrad",
+      "electron beam",
+      "pulse radiolysis",
+      "proton irradiation",
+      "ion irradiation",
+      "Fricke",
+      "linear energy transfer",
+      "ionizing radiation",
+      "energetic electrons"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the radiation source, dose and radiation chemical yields of each irradiation experiment. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "radiation_type",
+      "description": "Kind of radiation as printed (gamma rays, X-rays, electrons, protons, alpha particles, heavy ions, neutrons, a mixed field).",
+      "kind": "text"
+    },
+    {
+      "column": "radiation_source",
+      "description": "Source or facility as printed (e.g. '60Co Gammacell 220', '137Cs', 'linear accelerator', 'Van de Graaff', 'self-radiolysis from 241Am decay').",
+      "kind": "text"
+    },
+    {
+      "column": "particle_energy_keV",
+      "description": "Energy of the radiation: photon energy or electron or ion beam energy.",
+      "unit": "keV",
+      "uncertainties": true
+    },
+    {
+      "column": "absorbed_dose_kGy",
+      "description": "Absorbed dose the sample received (for a dose series, the row's dose).",
+      "unit": "kGy",
+      "uncertainties": true
+    },
+    {
+      "column": "absorbed_dose_eV_per_molecule",
+      "description": "Absorbed dose per molecule of the target, when the paper gives the dose this way (astrochemistry); a dose per amu or per 16 u goes in `n` instead.",
+      "unit": "eV/molecule",
+      "uncertainties": true
+    },
+    {
+      "column": "dose_rate_Gy_per_s",
+      "description": "Dose rate during the irradiation.",
+      "unit": "Gy/s",
+      "uncertainties": true
+    },
+    {
+      "column": "beam_current_nA",
+      "description": "Current of an electron, proton or ion beam.",
+      "unit": "nA",
+      "uncertainties": true
+    },
+    {
+      "column": "particle_fluence_per_cm2",
+      "description": "Particles (electrons, protons, ions) delivered per area.",
+      "unit": "cm-2",
+      "uncertainties": true
+    },
+    {
+      "column": "linear_energy_transfer_keV_per_um",
+      "description": "Linear energy transfer (LET) of the radiation in the sample.",
+      "unit": "keV/µm",
+      "uncertainties": true
+    },
+    {
+      "column": "dosimetry_method",
+      "description": "How the dose was determined, as printed (Fricke dosimetry, alanine, ionization chamber, calculated with CASINO or SRIM ...).",
+      "kind": "text"
+    },
+    {
+      "column": "g_value_umol_per_J",
+      "description": "Radiation chemical yield (G-value) of the row's main product formed or reactant destroyed: amount per energy absorbed.",
+      "unit": "µmol/J",
+      "uncertainties": true
+    },
+    {
+      "column": "g_value_species",
+      "description": "Which species the G-value above is for and whether it is formed or destroyed, as printed (e.g. 'Am(V) formation', 'G(-glycine)').",
+      "kind": "text"
+    }
+  ],
+  "rules": [
+    "UV and visible light are not ionizing radiation: leave them out.",
+    "Doses, dose rates and G-values in the unit printed (Gy, kGy, Mrad, Gy min-1, kGy h-1, molecules/100 eV); the app converts."
+  ],
+  "open_ended": true,
+  "open_ended_hint": "ONLY further G-values of other species the paper gives as numbers: `nm` 'G(<species>)' (e.g. 'G(H2)', 'G(-Am(VI))'), `v` the number with its unit as printed. Not the experimental conditions."
+}

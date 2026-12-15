@@ -1,0 +1,108 @@
+{
+  "name": "electric_discharge",
+  "label": "Electric discharges",
+  "description": "Extracts the electric discharge settings of each discharge experiment.",
+  "origin": "electric discharges",
+  "schema_name": "ElectricDischargeResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "spark discharge",
+      "electric discharge",
+      "electrical discharge",
+      "spark",
+      "sparking",
+      "Tesla coil",
+      "corona discharge",
+      "silent discharge",
+      "glow discharge",
+      "arc discharge",
+      "Miller-Urey",
+      "Miller–Urey",
+      "lightning"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the electric discharge settings of each discharge experiment. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "discharge_type",
+      "description": "Kind of discharge as printed (spark, silent or corona, glow, arc, laser-induced plasma, simulated or volcanic lightning).",
+      "kind": "text"
+    },
+    {
+      "column": "discharge_device",
+      "description": "What produced the discharge, as printed (Tesla coil, high-voltage transformer, Marx generator, shock tube with a particle-laden jet ...).",
+      "kind": "text"
+    },
+    {
+      "column": "electrode_material",
+      "description": "Material of the electrodes (e.g. 'tungsten', 'platinum', 'copper').",
+      "kind": "text"
+    },
+    {
+      "column": "electrode_gap_mm",
+      "description": "Distance between the electrodes.",
+      "unit": "mm",
+      "uncertainties": true
+    },
+    {
+      "column": "discharge_voltage_kV",
+      "description": "Voltage applied across the electrodes (peak or as printed: which in `n`).",
+      "unit": "kV",
+      "uncertainties": true
+    },
+    {
+      "column": "discharge_current_mA",
+      "description": "Current of the discharge.",
+      "unit": "mA",
+      "uncertainties": true
+    },
+    {
+      "column": "discharge_frequency_Hz",
+      "description": "Repetition rate of the discharges or the frequency of the applied voltage.",
+      "unit": "Hz",
+      "uncertainties": true
+    },
+    {
+      "column": "discharge_power_W",
+      "description": "Power of the discharge or of its power supply.",
+      "unit": "W",
+      "uncertainties": true
+    },
+    {
+      "column": "energy_per_discharge_J",
+      "description": "Energy of one discharge (spark, pulse).",
+      "unit": "J",
+      "uncertainties": true
+    },
+    {
+      "column": "total_discharge_energy_kJ",
+      "description": "Energy delivered by all discharges together.",
+      "unit": "kJ",
+      "uncertainties": true
+    },
+    {
+      "column": "number_of_discharges",
+      "description": "How many discharges (sparks, pulses) were applied.",
+      "integer": true
+    },
+    {
+      "column": "discharge_duration_hr",
+      "description": "How long the discharge ran in all -- only when it differs from the row's time point (e.g. sparking stopped at 46.8 h, sampled at 95.8 h).",
+      "unit": "h",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Values of the gases (their composition, partial pressures) are not recorded here: leave them out."
+  ]
+}

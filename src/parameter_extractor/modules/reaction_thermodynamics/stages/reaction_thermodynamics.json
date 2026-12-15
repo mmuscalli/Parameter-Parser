@@ -1,0 +1,95 @@
+{
+  "name": "reaction_thermodynamics",
+  "label": "Reaction thermodynamics",
+  "description": "Extracts the thermodynamic quantities of each reaction or equilibrium the paper reports.",
+  "origin": "reaction thermodynamics",
+  "schema_name": "ReactionThermodynamicsResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "Gibbs free energy",
+      "Gibbs energy",
+      "free energy change",
+      "ΔG",
+      "ΔH",
+      "ΔS",
+      "equilibrium constant",
+      "equilibrium constants",
+      "van 't Hoff",
+      "van't Hoff",
+      "exergonic",
+      "endergonic",
+      "thermodynamically favorable",
+      "thermodynamically favourable",
+      "ceiling temperature",
+      "pKa"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the thermodynamic quantities of each reaction or equilibrium the paper reports. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "thermodynamic_reaction",
+      "description": "The reaction or equilibrium the values describe, as printed (at most 15 words; e.g. 'urea -> HNCO + NH3', 'MMA polymerization', 'Gly + Gly -> GlyGly + H2O').",
+      "kind": "text"
+    },
+    {
+      "column": "reaction_gibbs_energy_kJ_mol",
+      "description": "Gibbs energy of the reaction (ΔrG, ΔG°, ΔG°').",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "reaction_enthalpy_kJ_mol",
+      "description": "Enthalpy of the reaction (ΔrH, ΔH°; polymerization ΔHp).",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "reaction_entropy_J_per_mol_K",
+      "description": "Entropy of the reaction (ΔrS, ΔS°; polymerization ΔSp).",
+      "unit": "J/(mol K)",
+      "uncertainties": true
+    },
+    {
+      "column": "equilibrium_constant",
+      "description": "Equilibrium constant K (Keq, Ka, Kd, a binding constant ...) as a number; its definition and units in `n`.",
+      "uncertainties": true
+    },
+    {
+      "column": "log_equilibrium_constant",
+      "description": "log10 of the equilibrium constant, when the paper gives log K.",
+      "uncertainties": true
+    },
+    {
+      "column": "measured_pKa",
+      "description": "An acid dissociation constant as pKa; the group or equilibrium in `n`.",
+      "uncertainties": true
+    },
+    {
+      "column": "standard_state",
+      "description": "The standard state or conditions the values refer to, as printed (e.g. 'ΔG°′ at pH 7', '298.15 K, 1 bar', 'aqueous, 25 °C').",
+      "kind": "text"
+    },
+    {
+      "column": "ceiling_temperature_C",
+      "description": "Ceiling temperature of a polymerization (above it depolymerization is favoured).",
+      "unit": "°C",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Energies in the unit printed (kJ/mol, kcal/mol, J/mol; entropies J/(mol K), cal/(mol K)); the app converts.",
+    "Activation energies and barriers are kinetics, not thermodynamics: leave them out."
+  ],
+  "open_ended": true,
+  "open_ended_hint": "ONLY further thermodynamic quantities the paper gives as numbers for a reaction or equilibrium (ΔrCp, ΔV, the equilibrium monomer concentration, a binding free energy ...): `nm` the quantity and the reaction, `v` the number with its unit as printed."
+}

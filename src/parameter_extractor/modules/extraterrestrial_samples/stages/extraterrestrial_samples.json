@@ -1,0 +1,99 @@
+{
+  "name": "extraterrestrial_samples",
+  "label": "Extraterrestrial samples",
+  "description": "Extracts the identity and classification of each extraterrestrial sample analysed.",
+  "origin": "extraterrestrial samples",
+  "schema_name": "ExtraterrestrialSamplesResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "meteorite",
+      "carbonaceous chondrite",
+      "chondrite",
+      "CM chondrite",
+      "CI chondrite",
+      "CR chondrite",
+      "Murchison",
+      "Allende",
+      "Orgueil",
+      "Hayabusa2",
+      "OSIRIS-REx",
+      "Ryugu",
+      "Bennu",
+      "returned sample",
+      "micrometeorite",
+      "interplanetary dust",
+      "petrologic type",
+      "Antarctic meteorite"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the identity and classification of each extraterrestrial sample analysed. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "extraterrestrial_sample_name",
+      "description": "The meteorite's official name or the returned sample's designation, as printed (e.g. 'Murchison', 'NWA 801', 'LON 94101', 'Ryugu A0106', 'OREX-800107-183').",
+      "kind": "text"
+    },
+    {
+      "column": "sample_origin",
+      "description": "What the sample is.",
+      "kind": "text",
+      "choices": [
+        "meteorite fall",
+        "meteorite find",
+        "returned sample",
+        "micrometeorite",
+        "interplanetary dust particle",
+        "terrestrial analogue"
+      ]
+    },
+    {
+      "column": "mission_or_parent_body",
+      "description": "The mission and target body of a returned sample (e.g. 'Hayabusa2, Ryugu', 'OSIRIS-REx, Bennu'), or the parent body a meteorite is attributed to (e.g. 'Vesta').",
+      "kind": "text"
+    },
+    {
+      "column": "meteorite_group",
+      "description": "Chemical group or class (CI, CM, CR, CO, CV, H, L, LL, EH, eucrite, ureilite, 'C2-ungrouped' ...), as printed.",
+      "kind": "text"
+    },
+    {
+      "column": "petrologic_type",
+      "description": "Petrologic type with any subtype, as printed ('1', '2', '3.0', '2.7').",
+      "kind": "text"
+    },
+    {
+      "column": "shock_stage",
+      "description": "Shock stage (S1-S6) or another shock classification, as printed.",
+      "kind": "text"
+    },
+    {
+      "column": "weathering_grade",
+      "description": "Weathering grade (W0-W6; A, B, C for Antarctic meteorites), as printed.",
+      "kind": "text"
+    },
+    {
+      "column": "sample_portion",
+      "description": "Which part was analysed, as printed: an interior chip, the exterior or fusion crust, a powder, a particle or aggregate (with its chamber or touchdown site for returned samples).",
+      "kind": "text"
+    },
+    {
+      "column": "sample_mass_analysed_g",
+      "description": "Mass of the extraterrestrial material used for the analysis.",
+      "unit": "g",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "A classification printed together ('CM2', 'CR2.0'): the group in meteorite_group ('CM'), the type in petrologic_type ('2')."
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "name": "nmr_signals",
+  "label": "NMR signal assignments",
+  "description": "Extracts the NMR signals and their assignments.",
+  "origin": "nmr signal assignments",
+  "schema_name": "NmrSignalsResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "chemical shift",
+      "chemical shifts",
+      "1H NMR",
+      "13C NMR",
+      "31P NMR",
+      "15N NMR",
+      "multiplicity",
+      "coupling constant",
+      "HSQC",
+      "HMBC",
+      "COSY",
+      "NOESY",
+      "DEPT"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the NMR signals and their assignments. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "nmr_nucleus",
+      "description": "Nucleus observed (1H, 13C, 31P, 15N, 19F ...).",
+      "kind": "text"
+    },
+    {
+      "column": "nmr_chemical_shift_ppm",
+      "description": "Chemical shift δ of the signal (a range in the usual low:high form).",
+      "unit": "ppm",
+      "uncertainties": true
+    },
+    {
+      "column": "nmr_multiplicity",
+      "description": "Multiplicity, as printed (s, d, t, q, m, dd, br s ...).",
+      "kind": "text"
+    },
+    {
+      "column": "nmr_coupling_constant_Hz",
+      "description": "Coupling constant J (the largest; others in `n`).",
+      "unit": "Hz",
+      "uncertainties": true
+    },
+    {
+      "column": "nmr_integration",
+      "description": "Number of nuclei the signal integrates to (e.g. 2 for '2H')."
+    },
+    {
+      "column": "nmr_assignment",
+      "description": "Atom, group or position assigned, as printed (e.g. 'H-3', 'CH2 of ethylene glycol', 'C=O').",
+      "kind": "text"
+    },
+    {
+      "column": "nmr_correlations",
+      "description": "2-D correlations of the signal, as printed (e.g. 'HSQC to 121.3 ppm; HMBC to C-5').",
+      "kind": "text"
+    }
+  ],
+  "rules": []
+}

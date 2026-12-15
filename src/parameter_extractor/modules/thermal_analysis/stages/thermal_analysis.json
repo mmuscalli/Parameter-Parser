@@ -1,0 +1,102 @@
+{
+  "name": "thermal_analysis",
+  "label": "Thermal analysis (TGA, DSC)",
+  "description": "Extracts the thermal analysis settings and the events each scan shows.",
+  "origin": "thermal analysis (tga, dsc)",
+  "schema_name": "ThermalAnalysisResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "TGA",
+      "thermogravimetric",
+      "thermogravimetry",
+      "DSC",
+      "differential scanning calorimetry",
+      "DTA",
+      "heating rate",
+      "mass loss",
+      "weight loss",
+      "endothermic",
+      "exothermic",
+      "onset temperature",
+      "thermogram"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the thermal analysis settings and the events each scan shows. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "heating_rate_K_per_min",
+      "description": "Heating (or cooling) rate of the scan.",
+      "unit": "K/min",
+      "uncertainties": true
+    },
+    {
+      "column": "scan_start_temperature_C",
+      "description": "Temperature the scan starts at.",
+      "unit": "°C",
+      "uncertainties": true
+    },
+    {
+      "column": "scan_end_temperature_C",
+      "description": "Temperature the scan ends at.",
+      "unit": "°C",
+      "uncertainties": true
+    },
+    {
+      "column": "purge_gas",
+      "description": "Purge gas and its flow, as printed (e.g. 'N2, 50 mL/min', 'synthetic air').",
+      "kind": "text"
+    },
+    {
+      "column": "thermal_sample_mass_mg",
+      "description": "Mass of the sample in the pan.",
+      "unit": "mg",
+      "uncertainties": true
+    },
+    {
+      "column": "thermal_event",
+      "description": "The event the row is about (melting, dehydration, a mass-loss step, decomposition, glass transition ...), as printed.",
+      "kind": "text"
+    },
+    {
+      "column": "event_onset_temperature_C",
+      "description": "Onset temperature of the event.",
+      "unit": "°C",
+      "uncertainties": true
+    },
+    {
+      "column": "event_peak_temperature_C",
+      "description": "Peak temperature of the event (DSC or DTG peak).",
+      "unit": "°C",
+      "uncertainties": true
+    },
+    {
+      "column": "mass_loss_pct",
+      "description": "Mass lost in the event (or in all, say which in `n`).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "residual_mass_pct",
+      "description": "Mass left at the end of the scan.",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "event_heat_J_per_g",
+      "description": "Heat of the event per mass from the peak area (its sign as printed: endothermic or exothermic in `n`).",
+      "unit": "J/g",
+      "uncertainties": true
+    }
+  ],
+  "rules": []
+}

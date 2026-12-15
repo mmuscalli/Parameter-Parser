@@ -1,0 +1,105 @@
+{
+  "name": "light_stable_isotopes",
+  "label": "Stable isotopes (H, C, N, O, S)",
+  "description": "Extracts the stable isotope compositions (δ values) of each sample.",
+  "origin": "stable isotopes (h, c, n, o, s)",
+  "schema_name": "LightStableIsotopesResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "δ13C",
+      "δ15N",
+      "δD",
+      "δ2H",
+      "δ18O",
+      "δ34S",
+      "Δ17O",
+      "VPDB",
+      "PDB",
+      "VSMOW",
+      "SMOW",
+      "VCDT",
+      "IRMS",
+      "isotope ratio mass spectrometry",
+      "stable isotope",
+      "isotopic composition",
+      "isotope composition"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the stable isotope compositions (δ values) of each sample. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "delta2H_permil",
+      "description": "Isotope composition δ2H (δD) relative to VSMOW of the row's material.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta13C_permil",
+      "description": "Isotope composition δ13C relative to VPDB of the row's material.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta15N_permil",
+      "description": "Isotope composition δ15N relative to air N2 of the row's material.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta18O_permil",
+      "description": "Isotope composition δ18O (relative to VSMOW or VPDB: which in isotope_reference_standards) of the row's material.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta17O_permil",
+      "description": "Isotope composition δ17O of the row's material.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "cap_Delta17O_permil",
+      "description": "Isotope composition the mass-independent Δ17O (capital delta, the 17O excess) of the row's material.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta34S_permil",
+      "description": "Isotope composition δ34S relative to VCDT of the row's material.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "cap_Delta33S_permil",
+      "description": "Isotope composition the mass-independent Δ33S (capital delta) of the row's material.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "isotope_analysed_material",
+      "description": "What the δ values above were measured on, as printed: the bulk sample, a fraction ('insoluble organic matter', 'carbonate', 'water extract') or one compound ('glycine').",
+      "kind": "text"
+    },
+    {
+      "column": "isotope_reference_standards",
+      "description": "The standards the δ values are relative to, when the paper names them (e.g. 'VPDB; AIR; VSMOW').",
+      "kind": "text"
+    }
+  ],
+  "rules": [
+    "δ values in per mil: `u` '‰'. The standard goes in isotope_reference_standards, never in the unit.",
+    "Values for several compounds of one sample (compound-specific isotope analysis, e.g. δ13C of glycine, alanine and ribose): the parameters hold the bulk or main material's values; each compound's value goes in `other`."
+  ],
+  "open_ended": true,
+  "open_ended_hint": "ONLY δ values of single compounds or positions within one (compound-specific or intramolecular isotope analysis): `nm` '<compound> δ13C' (e.g. 'glycine δ13C', 'L-glutamic acid δ15N', 'glycine Cα δ13C'), `v` the value with '‰'. Not values for the bulk sample (those are the parameters)."
+}

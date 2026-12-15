@@ -1,0 +1,86 @@
+{
+  "name": "compartment_transport",
+  "label": "Compartment permeability and encapsulation",
+  "description": "Extracts encapsulation, permeability, release and partitioning for each compartment and cargo.",
+  "origin": "compartment permeability and encapsulation",
+  "schema_name": "CompartmentTransportResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "encapsulation efficiency",
+      "encapsulated",
+      "encapsulation",
+      "permeability",
+      "permeable",
+      "leakage",
+      "calcein",
+      "carboxyfluorescein",
+      "partition coefficient",
+      "molecular weight cut-off",
+      "cut-off",
+      "semipermeable",
+      "FRAP"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts encapsulation, permeability, release and partitioning for each compartment and cargo. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "cargo",
+      "description": "The molecule encapsulated, released, crossing or partitioning, as printed (e.g. 'calcein', 'FITC-dextran 70 kDa', 'glucose oxidase', 'RNA 10-mer').",
+      "kind": "text"
+    },
+    {
+      "column": "encapsulation_efficiency_pct",
+      "description": "Share of the cargo that ended up inside the compartments.",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "permeability_coefficient_cm_per_s",
+      "description": "Permeability coefficient of the membrane or shell for the cargo.",
+      "unit": "cm/s",
+      "uncertainties": true
+    },
+    {
+      "column": "molecular_weight_cutoff_kDa",
+      "description": "Largest molecular weight that passes the membrane or shell.",
+      "unit": "kDa",
+      "uncertainties": true
+    },
+    {
+      "column": "leakage_pct",
+      "description": "Share of the cargo that leaked or was released by the row's time.",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "release_half_time_hr",
+      "description": "Time for half the cargo to leak or be released.",
+      "unit": "h",
+      "uncertainties": true
+    },
+    {
+      "column": "partition_coefficient",
+      "description": "Concentration of the cargo inside the compartment (coacervate, droplet) over outside.",
+      "uncertainties": true
+    },
+    {
+      "column": "internal_diffusion_coefficient_um2_per_s",
+      "description": "Diffusion coefficient of the cargo inside the compartment or in its membrane (FRAP, FCS).",
+      "unit": "µm2/s",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Values in the unit printed (cm s-1, nm s-1; Da, kDa; s, min, h); the app converts."
+  ]
+}

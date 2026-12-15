@@ -1,0 +1,107 @@
+{
+  "name": "quantum_chemistry",
+  "label": "Quantum-chemical calculations",
+  "description": "Extracts the quantum-chemical methods and the computed energies for each structure or reaction step.",
+  "origin": "quantum-chemical calculations",
+  "schema_name": "QuantumChemistryResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "DFT",
+      "density functional",
+      "B3LYP",
+      "M06-2X",
+      "ωB97X-D",
+      "wB97X-D",
+      "PBE0",
+      "basis set",
+      "def2-TZVP",
+      "6-31G",
+      "6-311",
+      "Gaussian 16",
+      "ORCA",
+      "SMD",
+      "CPCM",
+      "transition state",
+      "GFN2-xTB",
+      "CREST",
+      "coupled cluster",
+      "ab initio"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the quantum-chemical methods and the computed energies for each structure or reaction step. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "qc_method",
+      "description": "Method or functional the energies were computed with, as printed (e.g. 'B3LYP-D3', 'M06-2X', 'DLPNO-CCSD(T)', 'GFN2-xTB').",
+      "kind": "text"
+    },
+    {
+      "column": "qc_basis_set",
+      "description": "Basis set for the energies (e.g. '6-311+G(d,p)', 'def2-TZVP').",
+      "kind": "text"
+    },
+    {
+      "column": "qc_geometry_level",
+      "description": "Method and basis set of the geometry optimizations when they differ (the part after '//' in 'M06-2X/6-311+G(d,p)//M06-2X/6-31G(d)').",
+      "kind": "text"
+    },
+    {
+      "column": "qc_dispersion_correction",
+      "description": "Dispersion correction, as printed (D3, D3(BJ), D4, none).",
+      "kind": "text"
+    },
+    {
+      "column": "qc_solvation_model",
+      "description": "Solvation model and solvent, as printed (e.g. 'SMD (water)', 'CPCM, toluene', 'gas phase').",
+      "kind": "text"
+    },
+    {
+      "column": "qc_software",
+      "description": "Program and version (e.g. 'Gaussian 16 C.01', 'ORCA 5.0').",
+      "kind": "text"
+    },
+    {
+      "column": "conformer_search",
+      "description": "How conformers were sampled, as printed (CREST, MacroModel, systematic ...).",
+      "kind": "text"
+    },
+    {
+      "column": "activation_free_energy_kJ_mol",
+      "description": "Computed free-energy barrier ΔG‡ of the step the row is about (from its transition state).",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "selectivity_free_energy_difference_kJ_mol",
+      "description": "ΔΔG‡ between competing transition states (the selectivity it predicts in `n`).",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "relative_free_energy_kJ_mol",
+      "description": "Computed free energy (or electronic energy: which in `n`) of the row's structure, intermediate or product relative to the paper's reference structure.",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "homo_lumo_gap_eV",
+      "description": "HOMO-LUMO gap of the row's structure.",
+      "unit": "eV",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Energies in the unit printed (kcal/mol, kJ/mol, hartree, eV); the app converts.",
+    "Methods of molecular dynamics (force fields, simulation lengths) are not recorded here: leave them out."
+  ]
+}

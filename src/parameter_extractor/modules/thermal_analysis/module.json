@@ -1,0 +1,62 @@
+{
+  "id": "thermal_analysis",
+  "label": "Thermal analysis (TGA, DSC)",
+  "description": "Records thermogravimetric and calorimetric scans and their results: technique, heating rate, temperature range, purge gas, sample mass; onset and peak temperatures, mass loss, residue and the heat of each event.",
+  "covers": "Heating rate, start and end temperatures, purge gas, sample mass, and each event's onset and peak temperature, mass loss, residue and heat per mass -- not tabulated substance properties (Substance thermochemistry).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "TGA",
+      "thermogravimetric",
+      "thermogravimetry",
+      "DSC",
+      "differential scanning calorimetry",
+      "DTA",
+      "heating rate",
+      "mass loss",
+      "weight loss",
+      "endothermic",
+      "exothermic",
+      "onset temperature",
+      "thermogram"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "thermal_analysis",
+      "level": "set",
+      "table_order": 86,
+      "label": "Thermal analysis",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Thermogravimetric and calorimetric scans and their events."
+    }
+  ],
+  "category_columns": {
+    "thermal_analysis": {
+      "columns": [
+        "heating_rate_K_per_min",
+        "scan_start_temperature_C",
+        "scan_end_temperature_C",
+        "purge_gas",
+        "thermal_sample_mass_mg",
+        "thermal_event",
+        "event_onset_temperature_C",
+        "event_peak_temperature_C",
+        "mass_loss_pct",
+        "residual_mass_pct",
+        "event_heat_J_per_g"
+      ]
+    }
+  },
+  "pack_parameters": [
+    {
+      "column": "analysis_method",
+      "description": "The analysis technique, as printed (TGA, DSC, DTA, TGA-DSC, TGA-MS ...).",
+      "kind": "text"
+    }
+  ],
+  "row_rules": [
+    "A thermal analysis scan with several events (mass-loss steps, DSC peaks) reported with their temperatures: one row per event, labelled by it."
+  ]
+}

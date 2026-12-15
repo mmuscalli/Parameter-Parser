@@ -6,6 +6,7 @@ windows (gui/pack_windows.py: New research area, the editor's tabs, read-only bu
 Run with: python tests/test_pack_editing.py
 """
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
+import html
 import json
 import os
 import sys
@@ -200,7 +201,7 @@ def test_windows():
         used = page.module_row_rules()[0]
         if "{{PACK_RULES}}" in own:
             assert "aren't used" not in page.note.text()
-            assert all(r in page.assembled("structure_planner") for _m, r in used)   # the modules' row rules too
+            assert all(html.escape(r) in page.assembled("structure_planner") for _m, r in used)   # the modules' row rules too (HTML)
         else:
             assert "aren't used" in page.note.text()
             assert "Rules for this research area" not in page.assembled("structure_planner")

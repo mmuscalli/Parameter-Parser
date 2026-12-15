@@ -1,0 +1,55 @@
+{
+  "id": "compartments",
+  "label": "Compartments and protocells",
+  "description": "Records self-assembled compartments and protocell models -- vesicles, polymersomes, coacervate droplets, proteinoid microspheres, microcapsules, emulsion droplets: their type, membrane or shell composition, how they were made, size and spread, lamellarity, membrane thickness, surface charge, critical aggregation concentration and stability.",
+  "covers": "Compartment type, membrane or shell composition, formation method, diameter, polydispersity, lamellarity, membrane thickness, zeta potential, critical aggregation concentration and stability -- not what crosses or stays inside them (Compartment permeability and encapsulation).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "vesicle",
+      "GUV",
+      "giant unilamellar",
+      "liposome",
+      "protocell",
+      "coacervate",
+      "polymersome",
+      "microcapsule",
+      "proteinoid",
+      "microsphere",
+      "micelle",
+      "critical aggregation concentration",
+      "critical vesicle concentration",
+      "critical micelle concentration",
+      "electroformation",
+      "thin-film hydration",
+      "lamellar"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "compartments",
+      "level": "set",
+      "table_order": 46,
+      "label": "Compartments",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "The kind, make-up, preparation and size of compartments and protocells."
+    }
+  ],
+  "category_columns": {
+    "compartments": {
+      "columns": [
+        "compartment_type",
+        "membrane_composition",
+        "formation_method",
+        "compartment_diameter_um",
+        "size_polydispersity_index",
+        "lamellarity",
+        "membrane_thickness_nm",
+        "zeta_potential_mV",
+        "critical_aggregation_concentration_mM",
+        "compartment_stability"
+      ]
+    }
+  }
+}

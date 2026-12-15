@@ -1,0 +1,56 @@
+{
+  "id": "isotope_fractionation",
+  "label": "Isotope fractionation",
+  "description": "Records isotope fractionation between two substances, phases or species: fractionation factors, 1000 ln α, Δ values, enrichment factors, kinetic isotope effects, whether the fractionation is at equilibrium or kinetic, and its temperature dependence. Applies to experimental, theoretical and natural fractionation studies.",
+  "covers": "Fractionation factors α and 1000 ln α, Δ (δA - δB) and ε between two phases or species, kinetic isotope effects, the type of fractionation and its temperature dependence -- not the δ values of samples (the stable isotope modules).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "fractionation factor",
+      "fractionation factors",
+      "isotope fractionation",
+      "isotopic fractionation",
+      "equilibrium fractionation",
+      "kinetic fractionation",
+      "kinetic isotope effect",
+      "enrichment factor",
+      "Rayleigh",
+      "1000 ln α",
+      "1000lnα"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "isotope_fractionation",
+      "level": "set",
+      "table_order": 83,
+      "label": "Isotope fractionation",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Isotope fractionation between substances or phases."
+    }
+  ],
+  "category_columns": {
+    "isotope_fractionation": {
+      "columns": [
+        "fractionation_pair",
+        "fractionation_isotope_system",
+        "fractionation_factor_alpha",
+        "fractionation_thousand_ln_alpha_permil",
+        "fractionation_Delta_permil",
+        "enrichment_factor_epsilon_permil",
+        "fractionation_type",
+        "fractionation_temperature_dependence",
+        "kinetic_isotope_effect"
+      ]
+    }
+  },
+  "formulas": [
+    {
+      "column": "fractionation_thousand_ln_alpha_permil",
+      "expression": "1000 * ln(fractionation_factor_alpha)",
+      "description": "1000 ln α from α; a value the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    }
+  ]
+}

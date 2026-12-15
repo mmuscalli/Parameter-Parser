@@ -1,0 +1,58 @@
+{
+  "id": "extraterrestrial_samples",
+  "label": "Extraterrestrial samples",
+  "description": "Records which extraterrestrial sample a row's values come from and what it is: meteorite name or returned-sample designation, its origin and mission, classification (group and petrologic type), shock stage, weathering grade, the portion analysed and its mass. Applies to meteorites, samples returned by missions, micrometeorites and interplanetary dust.",
+  "covers": "The sample's name, origin (fall, find, returned sample, micrometeorite, dust), mission or parent body, chemical group, petrologic type, shock stage, weathering grade, portion and mass analysed -- not what was measured in it (Solution chemistry, Stable isotopes).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "meteorite",
+      "carbonaceous chondrite",
+      "chondrite",
+      "CM chondrite",
+      "CI chondrite",
+      "CR chondrite",
+      "Murchison",
+      "Allende",
+      "Orgueil",
+      "Hayabusa2",
+      "OSIRIS-REx",
+      "Ryugu",
+      "Bennu",
+      "returned sample",
+      "micrometeorite",
+      "interplanetary dust",
+      "petrologic type",
+      "Antarctic meteorite"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "extraterrestrial_samples",
+      "level": "set",
+      "table_order": 30,
+      "label": "Extraterrestrial samples",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Which meteorite or returned sample the values come from, and its classification."
+    }
+  ],
+  "category_columns": {
+    "extraterrestrial_samples": {
+      "columns": [
+        "extraterrestrial_sample_name",
+        "sample_origin",
+        "mission_or_parent_body",
+        "meteorite_group",
+        "petrologic_type",
+        "shock_stage",
+        "weathering_grade",
+        "sample_portion",
+        "sample_mass_analysed_g"
+      ]
+    }
+  },
+  "row_rules": [
+    "Meteorites and samples returned by missions are field samples (rk 'field_sample'): each sample analysed is its own set, labelled by its name; procedural blanks, terrestrial soils and standards analysed alongside are sets of their own."
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "id": "electric_discharge",
+  "label": "Electric discharges",
+  "description": "Records the electric discharge an experiment applies: discharge type and device, electrodes and their gap, voltage, current, frequency, power, energy, number of discharges and how long it ran. Applies to spark, silent, glow and arc discharges, Miller-Urey-type experiments and laboratory lightning.",
+  "covers": "Discharge type and device, electrode material and gap, voltage, current, frequency, power, energy per discharge and in total, number of discharges and discharge duration -- not the gases (Gas mixtures).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "spark discharge",
+      "electric discharge",
+      "electrical discharge",
+      "spark",
+      "sparking",
+      "Tesla coil",
+      "corona discharge",
+      "silent discharge",
+      "glow discharge",
+      "arc discharge",
+      "Miller-Urey",
+      "Miller–Urey",
+      "lightning"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "electric_discharge",
+      "level": "set",
+      "table_order": 43,
+      "label": "Electric discharge",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "The discharges applied in spark, silent and lightning experiments."
+    }
+  ],
+  "category_columns": {
+    "electric_discharge": {
+      "columns": [
+        "discharge_type",
+        "discharge_device",
+        "electrode_material",
+        "electrode_gap_mm",
+        "discharge_voltage_kV",
+        "discharge_current_mA",
+        "discharge_frequency_Hz",
+        "discharge_power_W",
+        "energy_per_discharge_J",
+        "total_discharge_energy_kJ",
+        "number_of_discharges",
+        "discharge_duration_hr"
+      ]
+    }
+  }
+}

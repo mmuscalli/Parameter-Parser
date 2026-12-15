@@ -1,0 +1,49 @@
+{
+  "id": "compartment_transport",
+  "label": "Compartment permeability and encapsulation",
+  "description": "Records what crosses a compartment's boundary or stays inside it: the cargo, encapsulation efficiency, permeability coefficients, molecular-weight cut-off, leakage or release and its half-time, partition coefficients into coacervates or condensates, and diffusion inside.",
+  "covers": "Cargo, encapsulation efficiency, permeability coefficient, molecular-weight cut-off, leakage, release half-time, partition coefficient and internal diffusion coefficient -- not the compartments themselves (Compartments and protocells).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "encapsulation efficiency",
+      "encapsulated",
+      "encapsulation",
+      "permeability",
+      "permeable",
+      "leakage",
+      "calcein",
+      "carboxyfluorescein",
+      "partition coefficient",
+      "molecular weight cut-off",
+      "cut-off",
+      "semipermeable",
+      "FRAP"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "compartment_transport",
+      "level": "set",
+      "table_order": 80,
+      "label": "Compartment transport",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Encapsulation, permeability, release and partitioning of compartments."
+    }
+  ],
+  "category_columns": {
+    "compartment_transport": {
+      "columns": [
+        "cargo",
+        "encapsulation_efficiency_pct",
+        "permeability_coefficient_cm_per_s",
+        "molecular_weight_cutoff_kDa",
+        "leakage_pct",
+        "release_half_time_hr",
+        "partition_coefficient",
+        "internal_diffusion_coefficient_um2_per_s"
+      ]
+    }
+  }
+}

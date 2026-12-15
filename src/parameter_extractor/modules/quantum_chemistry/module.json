@@ -1,0 +1,62 @@
+{
+  "id": "quantum_chemistry",
+  "label": "Quantum-chemical calculations",
+  "description": "Records how electronic-structure calculations were done and what they give: method or functional, basis set, the levels for geometries and energies, dispersion correction, solvation model, software, conformer search; computed activation free energies, relative energies and orbital gaps.",
+  "covers": "Method or functional, basis set, geometry level, dispersion correction, solvation model, software, conformer search, and computed activation free energies, relative free energies and HOMO-LUMO gaps -- not molecular dynamics (Molecular dynamics simulations) and not reaction energies as such (Reaction thermodynamics).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "DFT",
+      "density functional",
+      "B3LYP",
+      "M06-2X",
+      "ωB97X-D",
+      "wB97X-D",
+      "PBE0",
+      "basis set",
+      "def2-TZVP",
+      "6-31G",
+      "6-311",
+      "Gaussian 16",
+      "ORCA",
+      "SMD",
+      "CPCM",
+      "transition state",
+      "GFN2-xTB",
+      "CREST",
+      "coupled cluster",
+      "ab initio"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "quantum_chemistry",
+      "level": "set",
+      "table_order": 48,
+      "label": "Quantum chemistry",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "The methods and results of quantum-chemical calculations."
+    }
+  ],
+  "category_columns": {
+    "quantum_chemistry": {
+      "columns": [
+        "qc_method",
+        "qc_basis_set",
+        "qc_geometry_level",
+        "qc_dispersion_correction",
+        "qc_solvation_model",
+        "qc_software",
+        "conformer_search",
+        "activation_free_energy_kJ_mol",
+        "selectivity_free_energy_difference_kJ_mol",
+        "relative_free_energy_kJ_mol",
+        "homo_lumo_gap_eV"
+      ]
+    }
+  },
+  "row_rules": [
+    "Values the paper calculated (structures, intermediates, transition states, reaction steps) are model results (rk 'model'): one row per structure or step it reports energies for, labelled by it."
+  ]
+}

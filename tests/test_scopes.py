@@ -112,7 +112,7 @@ def test_panel_scope_groups():
             fam.child(j).setCheckState(0, Qt.CheckState.Unchecked)
     assert panel.scopes() == {"analysis": ["nmr"]} and not panel.focused       # narrowed, still a full extraction
     assert "NMR" in panel.scope_summary()
-    assert all("nmr" not in c for c in panel.checked_columns())
+    assert all("analysis_nmr" not in c for c in panel.checked_columns())   # the analysis NMR settings
     panel.set_stage("chemistry", False)
     assert panel.optional_stage_choices()["chemistry"] == "off" and "chemistry" not in panel.scopes()
     panel.tick_all()

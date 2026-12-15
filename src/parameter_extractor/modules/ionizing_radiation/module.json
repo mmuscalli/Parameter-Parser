@@ -1,0 +1,64 @@
+{
+  "id": "ionizing_radiation",
+  "label": "Ionizing radiation",
+  "description": "Records the ionizing radiation an experiment applies and its chemical yields: radiation type and source, particle energy, absorbed dose and dose rate, beam current, fluence, linear energy transfer, dosimetry and radiation chemical yields (G-values). Applies to gamma radiolysis, electron, proton and ion irradiation, and pulse radiolysis.",
+  "covers": "Radiation type and source, particle energy, absorbed dose (Gy, or eV per molecule), dose rate, beam current, particle fluence, linear energy transfer, dosimetry and G-values -- not UV or visible light (Light irradiation) and not how an ice sample was made (Laboratory ice analogues).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "radiolysis",
+      "gamma radiolysis",
+      "gamma irradiation",
+      "gamma-irradiation",
+      "60Co",
+      "cobalt-60",
+      "absorbed dose",
+      "dose rate",
+      "G-value",
+      "G value",
+      "kGy",
+      "Gy",
+      "Mrad",
+      "electron beam",
+      "pulse radiolysis",
+      "proton irradiation",
+      "ion irradiation",
+      "Fricke",
+      "linear energy transfer",
+      "ionizing radiation",
+      "energetic electrons"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "ionizing_radiation",
+      "level": "set",
+      "table_order": 42,
+      "label": "Ionizing radiation",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "The radiation, dose and radiation chemical yields of irradiation experiments."
+    }
+  ],
+  "category_columns": {
+    "ionizing_radiation": {
+      "columns": [
+        "radiation_type",
+        "radiation_source",
+        "particle_energy_keV",
+        "absorbed_dose_kGy",
+        "absorbed_dose_eV_per_molecule",
+        "dose_rate_Gy_per_s",
+        "beam_current_nA",
+        "particle_fluence_per_cm2",
+        "linear_energy_transfer_keV_per_um",
+        "dosimetry_method",
+        "g_value_umol_per_J",
+        "g_value_species"
+      ]
+    }
+  },
+  "row_rules": [
+    "Irradiation experiments sampled at increasing absorbed dose: one row per dose, as for time points (the dose in the row's label)."
+  ]
+}

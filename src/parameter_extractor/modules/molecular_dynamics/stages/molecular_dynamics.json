@@ -1,0 +1,112 @@
+{
+  "name": "molecular_dynamics",
+  "label": "Molecular dynamics simulations",
+  "description": "Extracts the set-up of each molecular simulation and the free energies it gives.",
+  "origin": "molecular dynamics simulations",
+  "schema_name": "MolecularDynamicsResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "molecular dynamics",
+      "MD simulation",
+      "MD simulations",
+      "force field",
+      "CHARMM",
+      "AMBER",
+      "GROMACS",
+      "Martini",
+      "OPLS",
+      "NAMD",
+      "LAMMPS",
+      "coarse-grained",
+      "umbrella sampling",
+      "metadynamics",
+      "NPT",
+      "thermostat"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the set-up of each molecular simulation and the free energies it gives. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "md_force_field",
+      "description": "Force field and version, as printed (e.g. 'CHARMM36m', 'Martini 2.2 (scaled)', 'AMBER ff14SB / GAFF2').",
+      "kind": "text"
+    },
+    {
+      "column": "md_water_model",
+      "description": "Water model (TIP3P, SPC/E, Martini water ...).",
+      "kind": "text"
+    },
+    {
+      "column": "md_resolution",
+      "description": "Level of detail of the model.",
+      "kind": "text",
+      "choices": [
+        "all-atom",
+        "united-atom",
+        "coarse-grained"
+      ]
+    },
+    {
+      "column": "md_software",
+      "description": "Program and version (e.g. 'GROMACS 2021.4').",
+      "kind": "text"
+    },
+    {
+      "column": "md_system",
+      "description": "What was simulated, as printed: molecules and their numbers, membrane lipids, ions, box (e.g. '8 peptides in a POPC:POPG 3:1 bilayer, 150 mM NaCl').",
+      "kind": "text"
+    },
+    {
+      "column": "md_ensemble",
+      "description": "Ensemble with its thermostat and barostat, as printed (e.g. 'NPT, v-rescale, Parrinello-Rahman').",
+      "kind": "text"
+    },
+    {
+      "column": "md_temperature_K",
+      "description": "Temperature of the simulation.",
+      "unit": "K",
+      "uncertainties": true
+    },
+    {
+      "column": "md_time_step_fs",
+      "description": "Integration time step.",
+      "unit": "fs",
+      "uncertainties": true
+    },
+    {
+      "column": "md_simulated_time_ns",
+      "description": "Length of each production simulation.",
+      "unit": "ns",
+      "uncertainties": true
+    },
+    {
+      "column": "md_replicas",
+      "description": "Independent simulations (replicas) per system.",
+      "integer": true
+    },
+    {
+      "column": "md_enhanced_sampling",
+      "description": "Enhanced sampling method, as printed (umbrella sampling, metadynamics, REMD ...).",
+      "kind": "text"
+    },
+    {
+      "column": "md_free_energy_kJ_mol",
+      "description": "A free energy computed from the simulations (binding, transfer, or a PMF's depth or barrier: which in `n`).",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Times and energies in the unit printed (fs, ps, ns, µs; kJ/mol, kcal/mol); the app converts."
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "name": "mass_spectral_assignments",
+  "label": "Mass spectral assignments",
+  "description": "Extracts the ions each paper assigns in its mass spectra.",
+  "origin": "mass spectral assignments",
+  "schema_name": "MassSpectralAssignmentsResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "m/z",
+      "precursor ion",
+      "product ion",
+      "product ions",
+      "fragment ion",
+      "MS/MS",
+      "mass error",
+      "monoisotopic",
+      "MRM",
+      "SRM",
+      "molecular ion",
+      "base peak",
+      "adduct",
+      "identification confidence"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the ions each paper assigns in its mass spectra. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "observed_mz",
+      "description": "m/z observed for the ion the row is about (a plain number)."
+    },
+    {
+      "column": "calculated_mz",
+      "description": "Calculated (theoretical) m/z of the assigned ion."
+    },
+    {
+      "column": "ion_type",
+      "description": "Ion type or adduct, as printed ('[M+H]+', '[M-H]-', '[M+Na]+', 'M+•', a fragment).",
+      "kind": "text"
+    },
+    {
+      "column": "ion_charge",
+      "description": "Charge state z (its sign is in ion_type).",
+      "integer": true
+    },
+    {
+      "column": "assigned_formula",
+      "description": "Elemental formula assigned to the ion or the neutral molecule (which in `n`).",
+      "kind": "text"
+    },
+    {
+      "column": "assigned_species",
+      "description": "Compound, fragment or structure the ion is assigned to, as named.",
+      "kind": "text"
+    },
+    {
+      "column": "mass_error_ppm",
+      "description": "Mass error of the assignment.",
+      "unit": "ppm",
+      "uncertainties": true
+    },
+    {
+      "column": "product_ions",
+      "description": "Product (fragment) ions or the monitored transition, as printed (e.g. '89 -> 43, 71', 'm/z 104, 117').",
+      "kind": "text"
+    },
+    {
+      "column": "relative_intensity_pct",
+      "description": "Relative abundance of the ion (base peak 100).",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "identification_level",
+      "description": "Identification confidence level as printed (e.g. Schymanski level 1-5, MSI level).",
+      "kind": "text"
+    }
+  ],
+  "rules": [
+    "m/z values are plain numbers (`u` ''); a mass error in mDa goes in `n` instead."
+  ]
+}

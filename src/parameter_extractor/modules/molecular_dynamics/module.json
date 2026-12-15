@@ -1,0 +1,59 @@
+{
+  "id": "molecular_dynamics",
+  "label": "Molecular dynamics simulations",
+  "description": "Records how molecular simulations were set up and run and the free energies they give: force field, water model, resolution, software, simulated system, ensemble and coupling, temperature, time step, simulated time, replicas, enhanced sampling.",
+  "covers": "Force field, water model, all-atom or coarse-grained, software, system composition, ensemble with thermostat and barostat, temperature, time step, simulated time, replicas, enhanced sampling and computed free energies (PMF, binding) -- not quantum-chemical calculations (Quantum-chemical calculations).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "molecular dynamics",
+      "MD simulation",
+      "MD simulations",
+      "force field",
+      "CHARMM",
+      "AMBER",
+      "GROMACS",
+      "Martini",
+      "OPLS",
+      "NAMD",
+      "LAMMPS",
+      "coarse-grained",
+      "umbrella sampling",
+      "metadynamics",
+      "NPT",
+      "thermostat"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "molecular_dynamics",
+      "level": "set",
+      "table_order": 47,
+      "label": "Molecular dynamics",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "The set-up and results of molecular simulations."
+    }
+  ],
+  "category_columns": {
+    "molecular_dynamics": {
+      "columns": [
+        "md_force_field",
+        "md_water_model",
+        "md_resolution",
+        "md_software",
+        "md_system",
+        "md_ensemble",
+        "md_temperature_K",
+        "md_time_step_fs",
+        "md_simulated_time_ns",
+        "md_replicas",
+        "md_enhanced_sampling",
+        "md_free_energy_kJ_mol"
+      ]
+    }
+  },
+  "row_rules": [
+    "Simulated systems are model results (rk 'model'): one row per system or variant simulated, labelled by it."
+  ]
+}

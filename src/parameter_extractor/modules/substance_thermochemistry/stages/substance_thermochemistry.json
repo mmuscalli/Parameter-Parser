@@ -1,0 +1,105 @@
+{
+  "name": "substance_thermochemistry",
+  "label": "Substance thermochemistry",
+  "description": "Extracts the thermochemical properties of each substance the paper characterises.",
+  "origin": "substance thermochemistry",
+  "schema_name": "SubstanceThermochemistryResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "enthalpy of formation",
+      "heat of formation",
+      "standard molar entropy",
+      "heat capacity",
+      "melting point",
+      "boiling point",
+      "enthalpy of fusion",
+      "enthalpy of vaporization",
+      "enthalpy of sublimation",
+      "sublimation",
+      "triple point",
+      "thermochemical"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the thermochemical properties of each substance the paper characterises. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "thermochemistry_substance",
+      "description": "The substance and its phase the values are for, as printed (e.g. 'triuret (s)', 'urea (l)').",
+      "kind": "text"
+    },
+    {
+      "column": "formation_enthalpy_kJ_mol",
+      "description": "Standard enthalpy of formation ΔfH°.",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "formation_gibbs_energy_kJ_mol",
+      "description": "Standard Gibbs energy of formation ΔfG°.",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "standard_molar_entropy_J_per_mol_K",
+      "description": "Standard molar entropy S°.",
+      "unit": "J/(mol K)",
+      "uncertainties": true
+    },
+    {
+      "column": "heat_capacity_J_per_mol_K",
+      "description": "Molar heat capacity Cp (its temperature in `n`).",
+      "unit": "J/(mol K)",
+      "uncertainties": true
+    },
+    {
+      "column": "melting_point_C",
+      "description": "Melting point (or melting range).",
+      "unit": "°C",
+      "uncertainties": true
+    },
+    {
+      "column": "boiling_point_C",
+      "description": "Boiling point (its pressure in `n` when not 1 atm).",
+      "unit": "°C",
+      "uncertainties": true
+    },
+    {
+      "column": "decomposition_temperature_C",
+      "description": "Temperature at which the substance decomposes.",
+      "unit": "°C",
+      "uncertainties": true
+    },
+    {
+      "column": "fusion_enthalpy_kJ_mol",
+      "description": "Enthalpy of fusion ΔfusH.",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "vaporization_enthalpy_kJ_mol",
+      "description": "Enthalpy of vaporization ΔvapH.",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    },
+    {
+      "column": "sublimation_enthalpy_kJ_mol",
+      "description": "Enthalpy of sublimation ΔsubH.",
+      "unit": "kJ/mol",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Values in the unit printed (kJ/mol, kcal/mol, J/(mol K), cal/(mol K), K or °C); the app converts.",
+    "An event a thermal analysis scan shows (its onset and peak temperatures, mass loss) is not a tabulated property: leave it out unless the paper states it as the substance's melting or decomposition point."
+  ]
+}

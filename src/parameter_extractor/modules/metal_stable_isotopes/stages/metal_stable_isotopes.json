@@ -1,0 +1,112 @@
+{
+  "name": "metal_stable_isotopes",
+  "label": "Metal stable isotopes",
+  "description": "Extracts the metal stable isotope compositions of each sample.",
+  "origin": "metal stable isotopes",
+  "schema_name": "MetalStableIsotopesResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "δ26Mg",
+      "δ44/40Ca",
+      "δ44Ca",
+      "δ56Fe",
+      "δ66Zn",
+      "δ65Cu",
+      "δ30Si",
+      "δ7Li",
+      "δ98Mo",
+      "μ26Mg",
+      "µ26Mg",
+      "μ25Mg",
+      "µ25Mg",
+      "Mg isotope",
+      "Ca isotope",
+      "Fe isotope",
+      "Zn isotope",
+      "Cu isotope",
+      "Si isotope",
+      "Li isotope",
+      "Mo isotope",
+      "Mg isotopic",
+      "MC-ICP-MS",
+      "DSM-3",
+      "SRM 915a",
+      "IRMM-014",
+      "JMC-Lyon",
+      "non-traditional stable isotope",
+      "metal stable isotopes"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the metal stable isotope compositions of each sample. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "delta7Li_permil",
+      "description": "Isotope composition δ7Li of the row's sample.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta26Mg_permil",
+      "description": "Isotope composition δ26Mg (26Mg/24Mg) of the row's sample.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta30Si_permil",
+      "description": "Isotope composition δ30Si of the row's sample.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta44_40Ca_permil",
+      "description": "Isotope composition δ44/40Ca (or δ44/42Ca converted by the paper: which in `n`) of the row's sample.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta56Fe_permil",
+      "description": "Isotope composition δ56Fe of the row's sample.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta65Cu_permil",
+      "description": "Isotope composition δ65Cu of the row's sample.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta66Zn_permil",
+      "description": "Isotope composition δ66Zn of the row's sample.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "delta98Mo_permil",
+      "description": "Isotope composition δ98Mo of the row's sample.",
+      "unit": "‰",
+      "uncertainties": true
+    },
+    {
+      "column": "metal_isotope_reference_standards",
+      "description": "The standards the values are relative to, as printed (e.g. 'DSM-3', 'SRM 915a', 'IRMM-014', 'JMC-Lyon').",
+      "kind": "text"
+    }
+  ],
+  "rules": [
+    "Values in per mil: `u` '‰'. Values in µ notation (parts per million): `u` 'µ'; in ε notation (parts per 10,000): `u` 'ε' -- the app converts both to per mil.",
+    "Uncertainties as printed (2SD, 2SE: which in `n`)."
+  ],
+  "open_ended": true,
+  "open_ended_hint": "ONLY δ (or µ, ε) values of other metal or metalloid isotope systems (δ88Sr, δ138Ba, δ53Cr, δ238U, δ60Ni, ...): `nm` the system as printed (e.g. 'δ88/86Sr'), `v` the value with its unit."
+}

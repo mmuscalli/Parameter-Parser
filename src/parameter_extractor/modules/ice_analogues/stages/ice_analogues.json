@@ -1,0 +1,99 @@
+{
+  "name": "ice_analogues",
+  "label": "Laboratory ice analogues",
+  "description": "Extracts how each laboratory ice was made, processed and warmed up.",
+  "origin": "laboratory ice analogues",
+  "schema_name": "IceAnaloguesResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "ice analog",
+      "ice analogue",
+      "interstellar ice",
+      "interstellar ices",
+      "cometary ice",
+      "ices",
+      "cryostat",
+      "ultrahigh vacuum",
+      "UHV",
+      "TPD",
+      "temperature-programmed desorption",
+      "column density",
+      "deposited onto"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts how each laboratory ice was made, processed and warmed up. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "ice_composition",
+      "description": "The ice's composition with its mixing ratio, as printed (e.g. 'H2O:CH3OH:NH3 10:1:1', 'pure 13CO2').",
+      "kind": "text"
+    },
+    {
+      "column": "ice_substrate",
+      "description": "The cold substrate the ice was grown on (e.g. 'silver wafer', 'KBr window', 'CsI', 'gold-coated copper').",
+      "kind": "text"
+    },
+    {
+      "column": "deposition_temperature_K",
+      "description": "Temperature of the substrate while the ice was deposited.",
+      "unit": "K",
+      "uncertainties": true
+    },
+    {
+      "column": "processing_temperature_K",
+      "description": "Temperature the ice was held at while it was irradiated or otherwise processed, when it differs from the deposition temperature.",
+      "unit": "K",
+      "uncertainties": true
+    },
+    {
+      "column": "ice_thickness_nm",
+      "description": "Thickness of the ice.",
+      "unit": "nm",
+      "uncertainties": true
+    },
+    {
+      "column": "ice_column_density_per_cm2",
+      "description": "Column density of the ice or of its main component (molecules per area); which molecule in `n`.",
+      "unit": "cm-2",
+      "uncertainties": true
+    },
+    {
+      "column": "chamber_base_pressure_bar",
+      "description": "Base pressure of the vacuum chamber.",
+      "unit": "bar",
+      "uncertainties": true
+    },
+    {
+      "column": "warmup_rate_K_per_min",
+      "description": "Heating rate of the warm-up (temperature-programmed desorption).",
+      "unit": "K/min",
+      "uncertainties": true
+    },
+    {
+      "column": "warmup_final_temperature_K",
+      "description": "Temperature the warm-up ends at.",
+      "unit": "K",
+      "uncertainties": true
+    },
+    {
+      "column": "desorption_peak_temperature_K",
+      "description": "Temperature of a desorption peak in the warm-up; the molecule in `n`.",
+      "unit": "K",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Temperatures in the unit printed (K or °C); the app converts.",
+    "Pressures in the unit printed (Torr, mbar, Pa); the app converts."
+  ]
+}

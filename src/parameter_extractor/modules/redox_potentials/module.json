@@ -1,0 +1,52 @@
+{
+  "id": "redox_potentials",
+  "label": "Redox potentials",
+  "description": "Records electrode potentials of redox couples: standard, formal, half-wave and peak potentials, excited-state potentials of photocatalysts, the scale they are given against, electrons transferred, peak separation and temperature coefficient.",
+  "covers": "The redox couple, its potential and the kind of potential, the reference scale (vs SCE, SHE, Ag/AgCl, Fc+/Fc), electrons transferred, peak separation and the temperature coefficient dE/dT -- not the electrochemical cell's instrument settings (Analysis methods).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "redox potential",
+      "reduction potential",
+      "oxidation potential",
+      "half-wave potential",
+      "E1/2",
+      "formal potential",
+      "standard potential",
+      "electrode potential",
+      "vs SCE",
+      "vs. SCE",
+      "vs SHE",
+      "vs. SHE",
+      "vs NHE",
+      "vs Ag/AgCl",
+      "Fc+/Fc",
+      "cyclic voltammetry",
+      "voltammogram"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "redox_potentials",
+      "level": "set",
+      "table_order": 87,
+      "label": "Redox potentials",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Electrode potentials of redox couples and the scale they are given against."
+    }
+  ],
+  "category_columns": {
+    "redox_potentials": {
+      "columns": [
+        "redox_couple",
+        "redox_potential_V",
+        "potential_type",
+        "potential_scale",
+        "electrons_transferred",
+        "peak_separation_mV",
+        "potential_temperature_coefficient_mV_per_K"
+      ]
+    }
+  }
+}

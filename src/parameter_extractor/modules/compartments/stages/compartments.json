@@ -1,0 +1,98 @@
+{
+  "name": "compartments",
+  "label": "Compartments and protocells",
+  "description": "Extracts the kind, make-up, preparation and size of each compartment or protocell.",
+  "origin": "compartments and protocells",
+  "schema_name": "CompartmentsResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "vesicle",
+      "GUV",
+      "giant unilamellar",
+      "liposome",
+      "protocell",
+      "coacervate",
+      "polymersome",
+      "microcapsule",
+      "proteinoid",
+      "microsphere",
+      "micelle",
+      "critical aggregation concentration",
+      "critical vesicle concentration",
+      "critical micelle concentration",
+      "electroformation",
+      "thin-film hydration",
+      "lamellar"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the kind, make-up, preparation and size of each compartment or protocell. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "compartment_type",
+      "description": "Kind of compartment, as printed (e.g. 'GUV', 'LUV', 'multilamellar vesicle', 'coacervate droplet', 'polymersome', 'proteinoid microsphere', 'polysaccharide microcapsule').",
+      "kind": "text"
+    },
+    {
+      "column": "membrane_composition",
+      "description": "Amphiphiles, polymers or components making the membrane, shell or droplet, with ratios (e.g. 'POPC:cholesterol 7:3', 'PMOXA-b-PDMS', 'decanoic acid / decanol 2:1', 'poly-L-lysine / ATP').",
+      "kind": "text"
+    },
+    {
+      "column": "formation_method",
+      "description": "How the compartments were made, as printed (thin-film hydration, electroformation, extrusion through 100 nm pores, double-emulsion microfluidics, heating and cooling ...).",
+      "kind": "text"
+    },
+    {
+      "column": "compartment_diameter_um",
+      "description": "Mean or typical diameter (a DLS hydrodynamic diameter too).",
+      "unit": "µm",
+      "uncertainties": true
+    },
+    {
+      "column": "size_polydispersity_index",
+      "description": "Polydispersity index (DLS), or the coefficient of variation of size (which in `n`).",
+      "uncertainties": true
+    },
+    {
+      "column": "lamellarity",
+      "description": "Unilamellar, multilamellar, multivesicular, as printed.",
+      "kind": "text"
+    },
+    {
+      "column": "membrane_thickness_nm",
+      "description": "Thickness of the membrane or shell.",
+      "unit": "nm",
+      "uncertainties": true
+    },
+    {
+      "column": "zeta_potential_mV",
+      "description": "Zeta potential.",
+      "unit": "mV",
+      "uncertainties": true
+    },
+    {
+      "column": "critical_aggregation_concentration_mM",
+      "description": "Critical aggregation, vesicle or micelle concentration of the amphiphile (CAC, CVC, CMC); which in `n`.",
+      "unit": "mM",
+      "uncertainties": true
+    },
+    {
+      "column": "compartment_stability",
+      "description": "How long the compartments stayed intact, or the share intact after a time, as printed (e.g. '80 % intact after 4 days').",
+      "kind": "text"
+    }
+  ],
+  "rules": [
+    "Sizes in the unit printed (nm, µm); the app converts."
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "name": "light_irradiation",
+  "label": "Light irradiation",
+  "description": "Extracts the light source and irradiation conditions of each photochemical experiment.",
+  "origin": "light irradiation",
+  "schema_name": "LightIrradiationResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "UV lamp",
+      "mercury lamp",
+      "Hg lamp",
+      "xenon lamp",
+      "Xe lamp",
+      "LED",
+      "blue light",
+      "visible light",
+      "UV light",
+      "UV-C",
+      "photoreactor",
+      "actinometer",
+      "actinometry",
+      "solar simulator",
+      "irradiance",
+      "photon flux",
+      "photolysis",
+      "photochemical",
+      "photoredox"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the light source and irradiation conditions of each photochemical experiment. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "light_source",
+      "description": "The light source as named, with its type (e.g. 'low-pressure Hg lamp', '450 nm blue LEDs', '300 W Xe arc lamp', 'Nd:YAG laser', 'natural sunlight').",
+      "kind": "text"
+    },
+    {
+      "column": "irradiation_wavelength_nm",
+      "description": "Wavelength of the light used: the lamp's or LED's emission maximum, a laser line, or the centre of the band selected.",
+      "unit": "nm",
+      "uncertainties": true
+    },
+    {
+      "column": "optical_filter",
+      "description": "Filters, windows or a monochromator selecting the wavelengths, as printed (e.g. 'λ > 290 nm cut-off', 'Pyrex', 'quartz', '254 nm band-pass').",
+      "kind": "text"
+    },
+    {
+      "column": "lamp_power_W",
+      "description": "Rated or electrical power of the lamp, LED array or laser.",
+      "unit": "W",
+      "uncertainties": true
+    },
+    {
+      "column": "irradiance_W_per_m2",
+      "description": "Irradiance at the sample: radiant power per area (light intensity, power density).",
+      "unit": "W/m2",
+      "uncertainties": true
+    },
+    {
+      "column": "photon_flux_einstein_per_s",
+      "description": "Photon flux reaching or absorbed by the sample (photons or einsteins per time), e.g. from actinometry.",
+      "unit": "einstein/s",
+      "uncertainties": true
+    },
+    {
+      "column": "radiant_exposure_J_per_cm2",
+      "description": "Radiant exposure (light dose, fluence): energy delivered per area over the irradiation.",
+      "unit": "J/cm2",
+      "uncertainties": true
+    },
+    {
+      "column": "irradiation_time_hr",
+      "description": "Total time the sample was irradiated -- only when it differs from the row's time point (dark periods, irradiation stopped before sampling, light on/off cycles).",
+      "unit": "h",
+      "uncertainties": true
+    },
+    {
+      "column": "source_distance_cm",
+      "description": "Distance between the light source and the sample.",
+      "unit": "cm",
+      "uncertainties": true
+    },
+    {
+      "column": "actinometry",
+      "description": "How the light was measured, as printed: a chemical actinometer (e.g. 'potassium ferrioxalate') or a radiometer, photodiode or power meter.",
+      "kind": "text"
+    }
+  ],
+  "rules": [
+    "Gamma rays, X-rays and electron or ion beams are ionizing radiation, not light: leave them out.",
+    "A detector's or spectrometer's wavelength (absorbance, fluorescence or HPLC detection) is not the irradiation wavelength: leave it out.",
+    "Give each value in the unit printed (`u`); the app converts (mW cm-2 and W m-2, µeinstein s-1 and photons s-1, mJ cm-2 and J m-2)."
+  ]
+}

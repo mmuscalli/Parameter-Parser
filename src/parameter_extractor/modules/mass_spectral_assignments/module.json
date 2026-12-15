@@ -1,0 +1,54 @@
+{
+  "id": "mass_spectral_assignments",
+  "label": "Mass spectral assignments",
+  "description": "Records ions observed in mass spectra and what they are assigned to: observed and calculated m/z, ion type, charge, formula, mass error, fragment ions or monitored transitions, relative intensity and the identification confidence level.",
+  "covers": "Observed and calculated m/z, ion type (adduct), charge, assigned formula and species, mass error, product ions or transitions, relative intensity and identification level -- not the instrument settings (Analysis methods).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "m/z",
+      "precursor ion",
+      "product ion",
+      "product ions",
+      "fragment ion",
+      "MS/MS",
+      "mass error",
+      "monoisotopic",
+      "MRM",
+      "SRM",
+      "molecular ion",
+      "base peak",
+      "adduct",
+      "identification confidence"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "mass_spectral_assignments",
+      "table_order": 88,
+      "label": "Mass spectral assignments",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Ions in mass spectra and their assignments."
+    }
+  ],
+  "category_columns": {
+    "mass_spectral_assignments": {
+      "columns": [
+        "observed_mz",
+        "calculated_mz",
+        "ion_type",
+        "ion_charge",
+        "assigned_formula",
+        "assigned_species",
+        "mass_error_ppm",
+        "product_ions",
+        "relative_intensity_pct",
+        "identification_level"
+      ]
+    }
+  },
+  "row_rules": [
+    "A table or list of ions or identified compounds with their m/z (assignments, marker ions, transitions): one row per ion or compound, labelled by its assignment."
+  ]
+}

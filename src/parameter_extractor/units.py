@@ -57,6 +57,39 @@ _UNITS: Dict[str, Tuple[str, float]] = {
     "A": ("current", 1.0), "mA": ("current", 1e-3), "µA": ("current", 1e-6),
     "mV/s": ("scan_rate", 1.0), "V/s": ("scan_rate", 1000.0),
     "Å": ("length", 0.1), "µL/min": ("flow", 1e-3),
+    # the 2026-12 modules (the user: default modules drafted from textbooks and papers per topic) -- light and ionizing
+    # radiation, ices, isotopes, thermodynamics, simulations, compartments
+    "fs": ("time", 1 / 3.6e18), "ps": ("time", 1 / 3.6e15),
+    "MeV": ("energy", 1e6), "GeV": ("energy", 1e9),
+    "nA": ("current", 1e-9),
+    "Gy": ("absorbed_dose", 1.0), "kGy": ("absorbed_dose", 1e3), "MGy": ("absorbed_dose", 1e6),
+    "mGy": ("absorbed_dose", 1e-3), "krad": ("absorbed_dose", 10.0), "Mrad": ("absorbed_dose", 1e4),
+    "Gy/s": ("dose_rate", 1.0), "Gy/min": ("dose_rate", 1 / 60), "Gy/h": ("dose_rate", 1 / 3600),
+    "kGy/h": ("dose_rate", 1000 / 3600), "kGy/s": ("dose_rate", 1e3),
+    "µmol/J": ("radiation_yield", 1.0), "mol/J": ("radiation_yield", 1e6),
+    "molecules/100eV": ("radiation_yield", 0.103642688),     # 1 molecule per 100 eV = 0.1036 µmol/J
+    "cm-2": ("per_area", 1.0), "m-2": ("per_area", 1e-4),
+    "keV/µm": ("let", 1.0), "eV/nm": ("let", 1.0),
+    "einstein/s": ("photon_flux", 1.0), "µeinstein/s": ("photon_flux", 1e-6), "photons/s": ("photon_flux", 1 / 6.02214076e23),
+    "W/m2": ("irradiance", 1.0), "kW/m2": ("irradiance", 1e3), "mW/cm2": ("irradiance", 10.0),
+    "W/cm2": ("irradiance", 1e4), "µW/cm2": ("irradiance", 0.01),
+    "J/cm2": ("radiant_exposure", 1.0), "mJ/cm2": ("radiant_exposure", 1e-3), "J/m2": ("radiant_exposure", 1e-4),
+    "kJ/m2": ("radiant_exposure", 0.1),
+    "M-1cm-1": ("molar_absorptivity", 1.0), "m2/mol": ("molar_absorptivity", 10.0),
+    "M-1": ("inverse_concentration", 1.0), "mM-1": ("inverse_concentration", 1e3), "µM-1": ("inverse_concentration", 1e6),
+    "hartree": ("molar_energy", 2625.4996), "kcal/mol·": ("molar_energy", 4.184),
+    "J/(molK)": ("molar_entropy", 1.0), "cal/(molK)": ("molar_entropy", 4.184),
+    "J/g": ("specific_energy", 1.0), "kJ/g": ("specific_energy", 1e3), "kJ/kg": ("specific_energy", 1.0),
+    "cal/g": ("specific_energy", 4.184),
+    "K/min": ("heating_rate", 1.0), "°C/min": ("heating_rate", 1.0), "K/s": ("heating_rate", 60.0),
+    "K/h": ("heating_rate", 1 / 60), "°C/h": ("heating_rate", 1 / 60),
+    "mV/K": ("potential_temperature_coefficient", 1.0), "V/K": ("potential_temperature_coefficient", 1e3),
+    "µV/K": ("potential_temperature_coefficient", 1e-3),
+    "Da": ("molar_mass", 1.0), "kDa": ("molar_mass", 1e3), "MDa": ("molar_mass", 1e6), "g/mol": ("molar_mass", 1.0),
+    "kg/mol": ("molar_mass", 1e3),
+    "cm/s": ("velocity", 0.01),
+    "µm2/s": ("diffusivity", 1.0), "cm2/s": ("diffusivity", 1e8), "m2/s": ("diffusivity", 1e12),
+    "‰": ("isotope_delta", 1.0), "ε": ("isotope_delta", 0.1), "µ": ("isotope_delta", 1e-3),
 }
 
 # spellings seen in papers -> canonical unit (matched after normalise_unit_text)
@@ -111,6 +144,43 @@ _ALIASES = {
     "å": "Å", "angstrom": "Å", "angstroms": "Å", "a°": "Å",
     "gpa": "GPa", "j": "J", "joule": "J", "joules": "J", "kj": "kJ", "mj": "mJ",
     "m/s": "m/s", "ms-1": "m/s", "m/sec": "m/s", "km/s": "km/s", "kms-1": "km/s", "km/sec": "km/s",
+    # the 2026-12 modules
+    "femtoseconds": "fs", "picoseconds": "ps", "psec": "ps",
+    "gy": "Gy", "kgy": "kGy", "gray": "Gy", "kilogray": "kGy",
+    "gy/s": "Gy/s", "gys-1": "Gy/s", "gy/min": "Gy/min", "gymin-1": "Gy/min", "gy/h": "Gy/h", "gyh-1": "Gy/h",
+    "kgy/h": "kGy/h", "kgyh-1": "kGy/h", "kgy/s": "kGy/s", "kgys-1": "kGy/s",
+    "µmolj-1": "µmol/J", "umol/j": "µmol/J", "µmol/j": "µmol/J", "umolj-1": "µmol/J", "molj-1": "mol/J",
+    "molecules/100ev": "molecules/100eV", "molecule/100ev": "molecules/100eV", "molecules(100ev)-1": "molecules/100eV",
+    "molecule(100ev)-1": "molecules/100eV", "/100ev": "molecules/100eV", "(100ev)-1": "molecules/100eV",
+    "cm-2": "cm-2", "/cm2": "cm-2", "cm^-2": "cm-2", "particlescm-2": "cm-2", "ionscm-2": "cm-2",
+    "electronscm-2": "cm-2", "protonscm-2": "cm-2", "moleculescm-2": "cm-2", "ions/cm2": "cm-2",
+    "electrons/cm2": "cm-2", "molecules/cm2": "cm-2", "particles/cm2": "cm-2",
+    "kev/µm": "keV/µm", "kevµm-1": "keV/µm", "kev/um": "keV/µm", "ev/nm": "eV/nm", "evnm-1": "eV/nm",
+    "einsteins-1": "einstein/s", "einstein/s": "einstein/s", "µeinsteins-1": "µeinstein/s",
+    "µeinstein/s": "µeinstein/s", "ueinstein/s": "µeinstein/s", "mol/s(photons)": "einstein/s",
+    "photonss-1": "photons/s", "photons/s": "photons/s",
+    "wm-2": "W/m2", "w/m2": "W/m2", "kwm-2": "kW/m2", "kw/m2": "kW/m2", "mwcm-2": "mW/cm2", "mw/cm2": "mW/cm2",
+    "wcm-2": "W/cm2", "w/cm2": "W/cm2", "µwcm-2": "µW/cm2", "µw/cm2": "µW/cm2", "uw/cm2": "µW/cm2",
+    "jcm-2": "J/cm2", "j/cm2": "J/cm2", "mjcm-2": "mJ/cm2", "mj/cm2": "mJ/cm2", "jm-2": "J/m2", "j/m2": "J/m2",
+    "kjm-2": "kJ/m2", "kj/m2": "kJ/m2",
+    "lmol-1cm-1": "M-1cm-1", "l/mol/cm": "M-1cm-1", "dm3mol-1cm-1": "M-1cm-1", "l/(molcm)": "M-1cm-1",
+    "m2mol-1": "m2/mol",
+    "lmol-1": "M-1", "l/mol": "M-1", "dm3mol-1": "M-1",
+    "hartrees": "hartree", "eh": "hartree", "a.u.": "hartree",
+    "jmol-1k-1": "J/(molK)", "jk-1mol-1": "J/(molK)", "j/mol/k": "J/(molK)", "j/(molk)": "J/(molK)",
+    "j/(kmol)": "J/(molK)", "calmol-1k-1": "cal/(molK)", "calk-1mol-1": "cal/(molK)", "cal/mol/k": "cal/(molK)",
+    "cal/(molk)": "cal/(molK)", "e.u.": "cal/(molK)", "eu": "cal/(molK)",
+    "jg-1": "J/g", "j/g": "J/g", "kjg-1": "kJ/g", "kj/g": "kJ/g", "kjkg-1": "kJ/kg", "kj/kg": "kJ/kg",
+    "mj/mg": "J/g", "calg-1": "cal/g", "cal/g": "cal/g",
+    "kmin-1": "K/min", "k/min": "K/min", "°cmin-1": "°C/min", "°c/min": "°C/min", "degc/min": "°C/min",
+    "c/min": "°C/min", "ks-1": "K/s", "k/s": "K/s", "kh-1": "K/h", "k/h": "K/h", "°c/h": "°C/h", "°ch-1": "°C/h",
+    "mvk-1": "mV/K", "mv/k": "mV/K", "vk-1": "V/K", "v/k": "V/K", "µvk-1": "µV/K", "µv/k": "µV/K", "uv/k": "µV/K",
+    "da": "Da", "dalton": "Da", "daltons": "Da", "kda": "kDa", "kilodalton": "kDa", "kilodaltons": "kDa",
+    "gmol-1": "g/mol", "g/mol": "g/mol", "kgmol-1": "kg/mol", "kg/mol": "kg/mol",
+    "cms-1": "cm/s", "cm/s": "cm/s", "cm/sec": "cm/s",
+    "µm2s-1": "µm2/s", "µm2/s": "µm2/s", "um2/s": "µm2/s", "um2s-1": "µm2/s", "µm^2/s": "µm2/s",
+    "cm2s-1": "cm2/s", "cm2/s": "cm2/s", "m2s-1": "m2/s", "m2/s": "m2/s",
+    "permil": "‰", "permille": "‰", "‰": "‰", "o/oo": "‰", "epsilon": "ε", "εunits": "ε", "mu": "µ",
     "g/cm3": "g/cm3", "gcm-3": "g/cm3", "g/cm^3": "g/cm3", "g/cm**3": "g/cm3", "gcm**-3": "g/cm3", "g/ml": "g/mL", "kg/m3": "kg/m3", "kgm-3": "kg/m3",
 }
 
@@ -304,6 +374,9 @@ def convert(value: float, from_unit: str, to_unit: str, difference: bool = False
     if from_unit == to_unit:
         return value
     a, b = _UNITS.get(from_unit), _UNITS.get(to_unit)
+    if a is not None and b is not None and a[0] == "energy" and b[0] == "molar_energy":
+        # an energy per molecule (an excited state's or orbital gap's eV) per mole: 1 eV = 96.485 kJ/mol (2026-12)
+        return value * a[1] * 96.4853321 / b[1]
     if a is None or b is None or a[0] != b[0]:
         return None
     if a[0] == "temperature" and difference:

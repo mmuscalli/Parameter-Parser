@@ -1,0 +1,118 @@
+{
+  "id": "gas_mixtures",
+  "label": "Gas mixtures",
+  "description": "Records the starting gas mixture of an experiment -- a simulated atmosphere, a headspace of several gases, a reactive gas feed: its composition, each common gas's share and partial pressure, and the total pressure. Partial pressures are calculated from the shares and the total pressure where the paper gives those.",
+  "covers": "The composition of a starting gas mixture: the share (mol / vol %) and partial pressure of CH4, NH3, H2, N2, CO2, CO, H2O vapour and H2S (other gases offered in the review), and the total pressure -- not dissolved compounds (Solution chemistry) and not the discharge or radiation applied to the gases.",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "gas mixture",
+      "gas mixtures",
+      "partial pressure",
+      "partial pressures",
+      "mixing ratio",
+      "reducing atmosphere",
+      "neutral atmosphere",
+      "simulated atmosphere",
+      "early Earth atmosphere",
+      "primitive atmosphere"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "gas_mixtures",
+      "level": "set",
+      "table_order": 44,
+      "label": "Gas mixtures",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "The composition of experiments' starting gas mixtures."
+    }
+  ],
+  "category_columns": {
+    "gas_mixtures": {
+      "columns": [
+        "gas_mixture_composition",
+        "gas_CH4_mol_pct",
+        "gas_CH4_partial_pressure_bar",
+        "gas_NH3_mol_pct",
+        "gas_NH3_partial_pressure_bar",
+        "gas_H2_mol_pct",
+        "gas_H2_partial_pressure_bar",
+        "gas_N2_mol_pct",
+        "gas_N2_partial_pressure_bar",
+        "gas_CO2_mol_pct",
+        "gas_CO2_partial_pressure_bar",
+        "gas_CO_mol_pct",
+        "gas_CO_partial_pressure_bar",
+        "gas_H2O_mol_pct",
+        "gas_H2O_partial_pressure_bar",
+        "gas_H2S_mol_pct",
+        "gas_H2S_partial_pressure_bar"
+      ]
+    }
+  },
+  "pack_parameters": [
+    {
+      "column": "initial_pressure_bar",
+      "description": "Total pressure of the gas at the start of the experiment.",
+      "unit": "bar",
+      "uncertainties": true
+    }
+  ],
+  "formulas": [
+    {
+      "column": "gas_CH4_partial_pressure_bar",
+      "expression": "`gas_CH4_mol_pct` / 100 * initial_pressure_bar",
+      "description": "the methane's partial pressure from its share and the total pressure; a pressure the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    },
+    {
+      "column": "gas_NH3_partial_pressure_bar",
+      "expression": "`gas_NH3_mol_pct` / 100 * initial_pressure_bar",
+      "description": "the ammonia's partial pressure from its share and the total pressure; a pressure the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    },
+    {
+      "column": "gas_H2_partial_pressure_bar",
+      "expression": "`gas_H2_mol_pct` / 100 * initial_pressure_bar",
+      "description": "the hydrogen's partial pressure from its share and the total pressure; a pressure the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    },
+    {
+      "column": "gas_N2_partial_pressure_bar",
+      "expression": "`gas_N2_mol_pct` / 100 * initial_pressure_bar",
+      "description": "the nitrogen's partial pressure from its share and the total pressure; a pressure the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    },
+    {
+      "column": "gas_CO2_partial_pressure_bar",
+      "expression": "`gas_CO2_mol_pct` / 100 * initial_pressure_bar",
+      "description": "the carbon dioxide's partial pressure from its share and the total pressure; a pressure the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    },
+    {
+      "column": "gas_CO_partial_pressure_bar",
+      "expression": "`gas_CO_mol_pct` / 100 * initial_pressure_bar",
+      "description": "the carbon monoxide's partial pressure from its share and the total pressure; a pressure the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    },
+    {
+      "column": "gas_H2O_partial_pressure_bar",
+      "expression": "`gas_H2O_mol_pct` / 100 * initial_pressure_bar",
+      "description": "the water vapour's partial pressure from its share and the total pressure; a pressure the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    },
+    {
+      "column": "gas_H2S_partial_pressure_bar",
+      "expression": "`gas_H2S_mol_pct` / 100 * initial_pressure_bar",
+      "description": "the hydrogen sulfide's partial pressure from its share and the total pressure; a pressure the paper prints is kept and a different calculated one flagged",
+      "if_present": "check"
+    }
+  ],
+  "prompt_rules": {
+    "chemistry": [
+      "Gases of a starting gas mixture (its CH4, NH3, H2, N2, CO2, CO, water vapour, H2S) given as partial pressures or shares are recorded by the gas mixture step: leave them out here unless the paper gives a concentration."
+    ]
+  }
+}

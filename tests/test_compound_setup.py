@@ -145,24 +145,24 @@ def test_suggest_and_apply_additions():
                                                          uncertainty=False, where="table", example="80 °C")]
         common = dict(kind="number", category="conditions", choices=[], uncertainties=False, papers=2, reason="r")
         answer = PackAdditions(
-            parameters=[SuggestedParameter(stage="experimental_conditions", column="irradiation_wavelength", unit="nm",
-                                           description="UV wavelength.", **common),
+            parameters=[SuggestedParameter(stage="experimental_conditions", column="magnetic_field", unit="mT",
+                                           description="Applied magnetic field.", **common),
                         SuggestedParameter(stage="experimental_conditions", column="initial_temperature", unit="°C",
                                            description="already there", **common),
-                        SuggestedParameter(stage="photochemistry", column="photon_flux", unit="",
-                                           description="photon flux of the lamp", **common),
-                        SuggestedParameter(stage="photochemistry", column="lamp_power", unit="W",
-                                           description="lamp power", **common),
-                        SuggestedParameter(stage="photochemistry", column="irradiation_time", unit="h",
-                                           description="irradiation time under the lamp", **common),
+                        SuggestedParameter(stage="magnetism", column="field_gradient", unit="",
+                                           description="gradient of the applied field", **common),
+                        SuggestedParameter(stage="magnetism", column="coil_current", unit="A",
+                                           description="coil current", **common),
+                        SuggestedParameter(stage="magnetism", column="field_exposure_time", unit="h",
+                                           description="time in the field", **common),
                         SuggestedParameter(stage="buffers", column="buffer_pka", unit="",
                                            description="pKa of the buffer used in the experimental conditions",
                                            **common)],
-            new_stages=[SuggestedStage(name="photochemistry", label="Photochemistry", description="light",
+            new_stages=[SuggestedStage(name="magnetism", label="Magnetism", description="magnetic fields",
                                        per="sample", keywords=[]),                 # no trigger words given
                         SuggestedStage(name="buffers", label="Buffers", description="buffer chemistry",
                                        per="sample", keywords=["buffer"])],          # one parameter: too small
-            categories=[ProposedCategory(id="light", label="Light", description="irradiation", value_type="number")],
+            categories=[ProposedCategory(id="magnetic", label="Magnetic field", description="applied fields", value_type="number")],
             rules=[SuggestedRule(target="rows", rule="Dark controls are not rows.", reason="r"),
                    SuggestedRule(target="experimental_conditions", rule="Lamp power goes in other.", reason="r")],
             compounds=[SuggestedCompound(name="Tris", role="initial", papers=1, reason="buffer"),
@@ -177,8 +177,8 @@ def test_suggest_and_apply_additions():
             cfg = RunConfig(api_key="test", output_dir=Path(tmp) / "out", rasterize_table_pages=False)
             r = pack_drafting.suggest_additions(pack.folder, [pdf], cfg)
         kinds = [(s.kind, s.title) for s in r.suggestions]
-        assert ("parameter", "irradiation_wavelength_nm") in kinds and ("compound", "Tris") in kinds
-        assert ("stage", "Photochemistry") in kinds and ("category", "Light") in kinds
+        assert ("parameter", "magnetic_field_mT") in kinds and ("compound", "Tris") in kinds
+        assert ("stage", "Magnetism") in kinds and ("category", "Magnetic field") in kinds
         assert ("stage", "Buffers") not in kinds and any("stage buffers" in x for x in r.left_out)
         stage_of = {s.title: s.payload[0] for s in r.suggestions if s.kind == "parameter"}
         assert stage_of["buffer_pka"] in {"experimental_conditions", "kinetics", "wet_dry"}   # an existing stage
@@ -189,12 +189,12 @@ def test_suggest_and_apply_additions():
         done, problems = pack_drafting.apply_additions(pack.folder, r.suggestions, FakePubChem())
         d = PackDraft.load(pack.folder)
         cond = next(s for s in d.stages.values() if s["name"] == "experimental_conditions")
-        assert any(p["column"] == "irradiation_wavelength_nm" for p in cond["parameters"])
+        assert any(p["column"] == "magnetic_field_mT" for p in cond["parameters"])
         assert "Lamp power goes in other." in cond["rules"]
-        photo = next(s for s in d.stages.values() if s["name"] == "photochemistry")
+        photo = next(s for s in d.stages.values() if s["name"] == "magnetism")
         assert set(photo["trigger"]) == {"keywords"} and photo["trigger"]["keywords"]   # derived; never 'always'
-        assert [p["column"] for p in photo["parameters"]][:1] == ["photon_flux"]
-        assert any(c["id"] == "light" for c in d.manifest["variable_categories"])
+        assert [p["column"] for p in photo["parameters"]][:1] == ["field_gradient"]
+        assert any(c["id"] == "magnetic" for c in d.manifest["variable_categories"])
         assert "Tris" in d.species and d.cids_file["species"]["Tris"]["cid"] == 6503
         assert "initial_Tris_aq_mM" in d.columns
         own = (pack.folder / "prompts" / "structure_planner.md").read_text()      # the pack's own whole prompt:

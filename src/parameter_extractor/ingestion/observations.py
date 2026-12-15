@@ -58,7 +58,10 @@ _SUFFIX_UNITS = [
     (r"_nt$", "nt"),                                          # oligomer lengths in nucleotides
     (r"_ms$", "ms"), (r"_us$", "µs"), (r"_ns$", "ns"),        # short times (shock / pulse durations, 2026-11-09)
     (r"_nmol$", "nmol"), (r"_umol$", "µmol"), (r"_mmol$", "mmol"),   # amounts (product amounts in shock experiments)
+    (r"_permil$", "‰"),                                       # isotope delta values (2026-12 modules)
 ]
+# compound units whose slug the generic match below reads wrongly ('_per_M_per_cm' ends like cm-1, '_J_per_mol_K' like K)
+_COMPOUND_SUFFIXES = [(r"_per_M_per_cm$", "M-1cm-1"), (r"_per_M_per_s$", "M-1s-1"), (r"_J_per_mol_K$", "J/(molK)")]
 # a pH value column and its derived ones (initial_pH, initial_pH_err_plus, initial_pH_range); not a column that
 # only starts with the word, like pH_buffer (text: its value was refused as "isn't a number", 2026-11-03)
 _UNITLESS = re.compile(r"(^|_)pH($|_(err|range|alt|avg|mode|lim|prior)|_?\d)")
@@ -113,6 +116,11 @@ def unit_for_column(column: str) -> str:
     if re.search(r"(method|desc)$", column):
         return ""                                  # text about another column's value (initial_pH_alt1_method)
     column = re.sub(r"_err_(?:plus|minus)$", "", column)    # an uncertainty is in its value's unit
+    for pattern, unit in _COMPOUND_SUFFIXES:
+        if re.search(pattern, column):
+            return unit
+    if "_per_" in column and (unit := _unit_by_slug(column)):
+        return unit       # a whole compound unit first ('heating_rate_K_per_min' is K/min, not min; 2026-12 modules)
     if _UNITLESS.search(column):
         return "pH"
     for pattern, unit in _SUFFIX_UNITS:
