@@ -16,7 +16,12 @@
       "neutral atmosphere",
       "simulated atmosphere",
       "early Earth atmosphere",
-      "primitive atmosphere"
+      "primitive atmosphere",
+      "gas composition",
+      "headspace",
+      "water vapor",
+      "water vapour",
+      "methane"
     ],
     "min_hits": 3
   },

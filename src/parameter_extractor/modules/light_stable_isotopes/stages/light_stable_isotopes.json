@@ -98,8 +98,8 @@
   ],
   "rules": [
     "δ values in per mil: `u` '‰'. The standard goes in isotope_reference_standards, never in the unit.",
-    "Values for several compounds of one sample (compound-specific isotope analysis, e.g. δ13C of glycine, alanine and ribose): the parameters hold the bulk or main material's values; each compound's value goes in `other`."
+    "A compound's or fraction's own δ values (compound-specific isotope analysis) go in the parameters of its row, with the compound in isotope_analysed_material; when the rows are whole samples, a compound's value goes in `other`."
   ],
   "open_ended": true,
-  "open_ended_hint": "ONLY δ values of single compounds or positions within one (compound-specific or intramolecular isotope analysis): `nm` '<compound> δ13C' (e.g. 'glycine δ13C', 'L-glutamic acid δ15N', 'glycine Cα δ13C'), `v` the value with '‰'. Not values for the bulk sample (those are the parameters)."
+  "open_ended_hint": "ONLY δ values that no row's parameters can hold: positions within a compound (intramolecular, e.g. 'glycine Cα δ13C', 'glycine COOH δ13C'), or compounds when the rows are whole samples: `nm` '<compound> [position] δ13C', `v` the value with '‰'."
 }
