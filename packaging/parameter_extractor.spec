@@ -47,9 +47,13 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
+# an Intel build (packaging/build_macos.sh --arch x86_64): every binary must be x86_64, so a wrong wheel stops the
+# build instead of the app; the default build is the machine's own (arm64)
+TARGET_ARCH = os.environ.get("PE_TARGET_ARCH") or None
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
+    target_arch=TARGET_ARCH,
     name=APP_NAME,
     console=False,            # GUI app: no terminal window on Windows
     icon=str(ROOT / "packaging" / "icons" / ("app.ico" if sys.platform == "win32" else "app.icns")),
@@ -67,6 +71,9 @@ if sys.platform == "darwin":
             "CFBundleDisplayName": APP_NAME,
             "CFBundleShortVersionString": __version__,
             "NSHighResolutionCapable": True,
+            # the oldest macOS the bundle runs on: PySide6 6.11's own binaries are built for 15.0 (their wheels say
+            # 13, the files' LC_BUILD_VERSION says 15), on both processors (docs/platform_builds_2026-12.md)
+            "LSMinimumSystemVersion": "15.0",
             "NSRequiresAquaSystemAppearance": False,   # follow light/dark mode
             "CFBundleDocumentTypes": [{               # lets users drop PDFs on the Dock icon later
                 "CFBundleTypeName": "PDF document",

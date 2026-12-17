@@ -16,8 +16,10 @@ replace checking the values yourself.
 
 What you need
 -------------
-- A Mac with Apple silicon (M1 or later) and macOS 14 (Sonoma) or later.
-  Intel Macs aren't supported yet.
+- A Mac with macOS 15 (Sequoia) or later. There are two downloads: "arm64"
+  for Macs with Apple silicon (M1 or later), "x86_64" for Macs with an Intel
+  processor (Apple menu > About This Mac says which). The Intel version is new:
+  please mention it in anything you report.
 - An Anthropic API key (console.anthropic.com). A paper usually costs between
   $0.01 and $0.30; long papers with many tables can cost up to about $2. The
   app shows an estimate under the Run button before you start.

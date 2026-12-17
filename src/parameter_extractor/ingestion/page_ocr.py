@@ -45,7 +45,6 @@ Line = Tuple[str, Tuple[float, float, float, float]]          # text, (x0, top, 
 def recognize(image: Path) -> List[Line]:
     """The text lines Vision finds in an image, with their boxes (fractions of the image, top-left origin)."""
     import Quartz
-    import Vision
     from Foundation import NSURL
     src = Quartz.CGImageSourceCreateWithURL(NSURL.fileURLWithPath_(str(image)), None)
     if src is None:
@@ -53,12 +52,9 @@ def recognize(image: Path) -> List[Line]:
     img = Quartz.CGImageSourceCreateImageAtIndex(src, 0, None)
     if img is None:
         return []
-    request = Vision.VNRecognizeTextRequest.alloc().init()
-    request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
-    request.setUsesLanguageCorrection_(True)                   # prose; numbers are cleaned after (_clean)
-    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(img, None)
-    ok, _err = handler.performRequests_error_([request], None)
-    if not ok:
+    from parameter_extractor.ingestion.table_ocr import recognize_text
+    request = recognize_text(img, language_correction=True)    # prose; numbers are cleaned after (_clean)
+    if request is None:
         return []
     lines = []
     for obs in request.results() or []:

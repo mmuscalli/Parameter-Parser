@@ -13,19 +13,45 @@
 # keychain's "Always Allow" for the stored keys survives rebuilds.
 # Developer build (adds the developer-only handoff mode; never distribute it):
 #   PYTHON=../.venv/bin/python packaging/build_macos.sh --dev   -> dist/RUMMAGED Dev.app
+# Intel build (docs/platform_builds_2026-12.md; 2026-12-17), from an Apple silicon Mac under Rosetta, with the x86_64
+# environment ../.venv-x86_64 (python.org's universal2 Python, run as x86_64):
+#   packaging/build_macos.sh --arch x86_64   -> dist/x86_64/RUMMAGED.app, dist/RUMMAGED-<version>-macOS-x86_64.dmg
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NAME="RUMMAGED"          # the app is called RUMMAGED since 0.6.15 (was Parameter Extractor)
-if [[ "${1:-}" == "--dev" ]]; then
-  export PE_DEV_BUILD=1
-  NAME="RUMMAGED Dev"
+unset PE_DEV_BUILD
+TARGET=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dev) export PE_DEV_BUILD=1; NAME="RUMMAGED Dev" ;;
+    --arch) TARGET="${2:-}"; shift ;;
+    *) echo "Unknown option $1 (--dev, --arch x86_64)" >&2; exit 1 ;;
+  esac
+  shift
+done
+if [[ -n "$TARGET" && "$TARGET" != "x86_64" ]]; then
+  echo "--arch takes x86_64 (the Apple silicon build is the default)" >&2; exit 1
+fi
+if [[ -n "$TARGET" && -n "${PE_DEV_BUILD:-}" ]]; then
+  echo "The developer build is Apple silicon only." >&2; exit 1
+fi
+RUN=()                    # how Python is started: as itself, or as x86_64 under Rosetta
+DIST="dist"
+WORK="build"
+if [[ -n "$TARGET" ]]; then
+  RUN=(arch -x86_64)
+  DIST="dist/x86_64"      # beside the Apple silicon app, never in its place
+  WORK="build/x86_64"
+  export PE_TARGET_ARCH="x86_64"
 else
-  unset PE_DEV_BUILD
+  unset PE_TARGET_ARCH
 fi
 # the project's environment (../.venv, where pyinstaller and the app's packages are installed) unless PYTHON says
 # otherwise; then an activated environment; then python3
 if [[ -n "${PYTHON:-}" ]]; then
   PY="$PYTHON"
+elif [[ -n "$TARGET" ]]; then
+  PY="../.venv-x86_64/bin/python"
 elif [[ -x "../.venv/bin/python" ]]; then
   PY="../.venv/bin/python"
 elif [[ -n "${VIRTUAL_ENV:-}" ]]; then
@@ -33,25 +59,30 @@ elif [[ -n "${VIRTUAL_ENV:-}" ]]; then
 else
   PY="python3"
 fi
-if ! "$PY" -c "import PyInstaller" 2>/dev/null; then
+if ! "${RUN[@]+"${RUN[@]}"}" "$PY" -c "import PyInstaller" 2>/dev/null; then
   echo "PyInstaller isn't installed for $PY. Install the build tools into the project's environment:" >&2
   echo "  ../.venv/bin/pip install -e \".[gui,build]\"" >&2
   exit 1
 fi
-VERSION="$("$PY" -c 'import sys; sys.path.insert(0, "src"); import parameter_extractor as p; print(p.__version__)')"
-ARCH="$(uname -m)"
+VERSION="$("${RUN[@]+"${RUN[@]}"}" "$PY" -c 'import sys; sys.path.insert(0, "src"); import parameter_extractor as p; print(p.__version__)')"
+ARCH="${TARGET:-$(uname -m)}"
+if [[ -n "$TARGET" && "$("${RUN[@]}" "$PY" -c 'import platform; print(platform.machine())')" != "x86_64" ]]; then
+  echo "$PY doesn't run as x86_64 (it needs python.org's universal2 Python; see docs/platform_builds_2026-12.md)." >&2
+  exit 1
+fi
 
 # never replace an app that is running: it reads its code from the bundle as it goes, and a rebuilt bundle under it
 # fails later ("zlib.error ... unknown compression method" -- 2026-11-12, a run stuck at its last step).
 # ALLOW_RUNNING=1 overrides.
-if [[ -z "${ALLOW_RUNNING:-}" ]] && pgrep -f "$(pwd)/dist/${NAME}.app/Contents/MacOS/" >/dev/null 2>&1; then
-  echo "dist/${NAME}.app is running: quit it first (rebuilding under a running app breaks it)." >&2
+if [[ -z "${ALLOW_RUNNING:-}" ]] && pgrep -f "$(pwd)/${DIST}/${NAME}.app/Contents/MacOS/" >/dev/null 2>&1; then
+  echo "${DIST}/${NAME}.app is running: quit it first (rebuilding under a running app breaks it)." >&2
   exit 2
 fi
 
-"$PY" -m PyInstaller --noconfirm --clean --distpath dist --workpath build packaging/parameter_extractor.spec
+"${RUN[@]+"${RUN[@]}"}" "$PY" -m PyInstaller --noconfirm --clean --distpath "$DIST" --workpath "$WORK" \
+  packaging/parameter_extractor.spec
 
-APP="dist/${NAME}.app"
+APP="${DIST}/${NAME}.app"
 # the same signing identity on every build keeps the keychain's "Always Allow" for the stored API keys
 # (packaging/make_signing_identity.sh creates one); without it PyInstaller's ad-hoc signature stays
 SIGN_ID="${SIGN_IDENTITY:-Parameter Extractor Local Signing}"

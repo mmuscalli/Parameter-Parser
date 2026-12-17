@@ -35,11 +35,26 @@ def _clean(text: str) -> str:
     return re.sub(r"(?<=\d)[Oo](?=\d)", "0", text)
 
 
+def recognize_text(img, language_correction: bool):
+    """Vision's text recognition run on a CGImage: the finished request, or None. 'Accurate' first; when it fails,
+    'fast' (2026-12-17: the accurate model doesn't run for an x86_64 process under Rosetta -- performRequests returns
+    False -- while fast does; on Apple silicon accurate always succeeds, so nothing changes there)."""
+    import Vision
+    for level in (Vision.VNRequestTextRecognitionLevelAccurate, Vision.VNRequestTextRecognitionLevelFast):
+        request = Vision.VNRecognizeTextRequest.alloc().init()
+        request.setRecognitionLevel_(level)
+        request.setUsesLanguageCorrection_(language_correction)
+        handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(img, None)
+        ok, _err = handler.performRequests_error_([request], None)
+        if ok:
+            return request
+    return None
+
+
 def words(image: Path):
     """The recognized words of an image file, positioned in its pixels."""
     from parameter_extractor.ingestion.table_locate import Word
     import Quartz
-    import Vision
     from Foundation import NSURL
     src = Quartz.CGImageSourceCreateWithURL(NSURL.fileURLWithPath_(str(image)), None)
     if src is None:
@@ -48,12 +63,8 @@ def words(image: Path):
     if img is None:
         return []
     width, height = Quartz.CGImageGetWidth(img), Quartz.CGImageGetHeight(img)
-    request = Vision.VNRecognizeTextRequest.alloc().init()
-    request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
-    request.setUsesLanguageCorrection_(False)                 # numbers and units, not prose
-    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(img, None)
-    ok, _err = handler.performRequests_error_([request], None)
-    if not ok:
+    request = recognize_text(img, language_correction=False)  # numbers and units, not prose
+    if request is None:
         return []
 
     def box(bb):
