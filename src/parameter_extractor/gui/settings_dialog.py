@@ -89,6 +89,13 @@ class SettingsDialog(QDialog):
                                    "how the run went -- also when a run waits for your review of figures or new "
                                    "variables. Nothing while the window is in front.")
         form.addRow("", self.notify_box)
+        # a newer version (updates.py, gui/update_check.py; the user, 2026-12-17)
+        self.update_box = QCheckBox("Check for a new version when the app opens (at most once a day)")
+        self.update_box.setChecked(True)
+        self.update_box.setToolTip("Asks GitHub for the app's latest release; nothing about you or your papers is "
+                                   "sent. A newer version shows a line at the top of the window with its download. "
+                                   "Help > Check for updates… asks at any time.")
+        form.addRow("", self.update_box)
         layout.addWidget(files)
 
         # developer only (dev_features.py): never shown in public builds

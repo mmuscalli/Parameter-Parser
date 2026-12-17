@@ -10,6 +10,8 @@ A data pack travels as ONE file, `<name>.rummagedpack` (a zip archive):
                          variables and compounds, category edits (registry.py) -- so the receiver's runs write
                          those columns without asking again
     must_answer.json     optional: the sender's "Must answer" columns for the pack (parameter_checks.py)
+    flag_profile.json    optional: a flag profile to use with the pack (flag_sharing.py; the same content as a
+                         .rummagedflags file), checked on import and added beside the receiver's own profiles
 
 Importing checks the file before anything is written (only JSON, Markdown and text files, no paths outside the
 archive, a size limit; a pack the app can read; the app's own modules it needs present), then installs the pack in
@@ -54,6 +56,7 @@ class PackageInfo:
     remembered: Dict[str, int]                # counts: columns, names, compounds, categories
     must_answer: List[str]
     path: Optional[Path] = None
+    flag_profile: str = ""                    # the bundled flag profile's name ('' = none)
 
 
 @dataclass
@@ -68,6 +71,7 @@ class ImportResult:
     remembered_added: int = 0
     must_answer: int = 0
     problems: List[str] = field(default_factory=list)     # the pack check's errors and warnings
+    flag_profile: Optional[object] = None                 # flag_sharing.Imported, when its profile was added
 
 
 # ---- export -------------------------------------------------------------------------------------------------
@@ -103,8 +107,9 @@ def counts(remembered: dict) -> Dict[str, int]:
 
 
 def export_pack(pack_id: str, out_path: Path, remembered: bool = True, must_answer: bool = True,
-                registry_path: Optional[Path] = None) -> Path:
-    """Write the data pack `pack_id` to one file (`out_path`, given the .rummagedpack ending if it lacks it)."""
+                registry_path: Optional[Path] = None, flag_profile: str = "") -> Path:
+    """Write the data pack `pack_id` to one file (`out_path`, given the .rummagedpack ending if it lacks it), with
+    the user's flag profile `flag_profile` when one is given."""
     from parameter_extractor import __version__, modules, packs, parameter_checks
     pack = packs.available(include_template=True).get(pack_id)
     if pack is None:
@@ -117,12 +122,21 @@ def export_pack(pack_id: str, out_path: Path, remembered: bool = True, must_answ
     from parameter_extractor.registry import default_registry_path
     kept = _remembered(pack.id, registry_path or default_registry_path()) if remembered else {}
     marked = sorted(parameter_checks._load_markings().get(pack.id, [])) if must_answer else []
+    flags = None
+    if flag_profile:
+        from parameter_extractor import flag_sharing
+        try:
+            flags = flag_sharing.package(flag_profile)
+        except flag_sharing.FlagShareError as e:
+            raise PackShareError(str(e))
     manifest = {"format": FORMAT, "app": "RUMMAGED", "app_version": __version__,
                 "exported": time.strftime("%Y-%m-%d %H:%M"),
                 "pack": {"id": pack.id, "label": pack.label, "description": pack.manifest.description},
                 "modules": [{"id": m.id, "label": m.label} for m in own],
                 "app_modules": [m.id for m in linked if m not in own],
                 "remembered": counts(kept), "must_answer": marked}
+    if flags:
+        manifest["flag_profile"] = {"name": flags["profile"]["name"]}
     out_path.parent.mkdir(parents=True, exist_ok=True)
     partial = out_path.with_name(out_path.name + ".part")
     with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as z:
@@ -136,6 +150,8 @@ def export_pack(pack_id: str, out_path: Path, remembered: bool = True, must_answ
             z.writestr("remembered.json", json.dumps(kept, indent=2, ensure_ascii=False))
         if marked:
             z.writestr("must_answer.json", json.dumps(marked, indent=2))
+        if flags:
+            z.writestr("flag_profile.json", json.dumps(flags, indent=2, ensure_ascii=False))
     partial.replace(out_path)
     return out_path
 
@@ -152,7 +168,8 @@ def _safe_members(z: zipfile.ZipFile) -> List[zipfile.ZipInfo]:
                 or (name.parts and ":" in name.parts[0]):
             raise PackShareError(f"The file holds a path that isn't allowed ({info.filename}).")
         top = name.parts[0]
-        if len(name.parts) == 1 and top not in ("manifest.json", "remembered.json", "must_answer.json"):
+        if len(name.parts) == 1 and top not in ("manifest.json", "remembered.json", "must_answer.json",
+                                                        "flag_profile.json"):
             raise PackShareError(f"The file holds something a data pack doesn't have ({info.filename}).")
         if len(name.parts) > 1 and top not in ("pack", "modules"):
             raise PackShareError(f"The file holds something a data pack doesn't have ({info.filename}).")
@@ -191,7 +208,8 @@ def read_package(path: Path) -> PackageInfo:
     return PackageInfo(pack_id=p.get("id", ""), label=p.get("label", ""), description=p.get("description", ""),
                        app_version=m.get("app_version", ""), exported=m.get("exported", ""),
                        modules=m.get("modules", []), app_modules=m.get("app_modules", []),
-                       remembered=m.get("remembered", {}), must_answer=m.get("must_answer", []), path=Path(path))
+                       remembered=m.get("remembered", {}), must_answer=m.get("must_answer", []), path=Path(path),
+                       flag_profile=str((m.get("flag_profile") or {}).get("name") or ""))
 
 
 def missing_app_modules(info: PackageInfo) -> List[str]:
@@ -307,9 +325,11 @@ def _merge_remembered(kept: dict, pack_id: str, registry_path: Path) -> int:
 
 def import_pack(path: Path, new_id: Optional[str] = None, label: Optional[str] = None, replace: bool = False,
                 remembered: bool = True, must_answer: bool = True,
-                registry_path: Optional[Path] = None) -> ImportResult:
+                registry_path: Optional[Path] = None, flag_profile: bool = True,
+                use_flag_profile: bool = False) -> ImportResult:
     """Install the data pack in a .rummagedpack file. `new_id` (default: the pack's own) must be free, unless
-    `replace` and it is one of the user's packs (kept in pack_backups first). PackShareError when it can't."""
+    `replace` and it is one of the user's packs (kept in pack_backups first). A bundled flag profile is added beside
+    the user's own (`flag_profile`), and made the one in use with `use_flag_profile`. PackShareError when it can't."""
     from parameter_extractor import packs, parameter_checks
     from parameter_extractor.pack_editing import PackDraft, check
     from parameter_extractor.registry import default_registry_path
@@ -338,6 +358,15 @@ def import_pack(path: Path, new_id: Optional[str] = None, label: Optional[str] =
             packs.PackManifest.model_validate(manifest)
         except Exception as e:
             raise PackShareError(f"The data pack in the file can't be read by this version of the app ({e}).")
+        shared = None                                 # the flag profile checked before anything is written
+        if flag_profile and (unpacked / "flag_profile.json").is_file():
+            from parameter_extractor import flag_sharing
+            try:
+                shared = flag_sharing.check(json.loads((unpacked / "flag_profile.json").read_text()),
+                                            "The data pack's flag profile")
+            except (ValueError, flag_sharing.FlagShareError) as e:
+                raise PackShareError(str(e) if isinstance(e, flag_sharing.FlagShareError)
+                                     else "The data pack's flag profile can't be read.")
         result = ImportResult(pack_id=pack_id, label=(label or manifest.get("label") or pack_id).strip(),
                               folder=packs.user_packs_dir() / pack_id)
         _install_modules(unpacked, result)
@@ -363,6 +392,9 @@ def import_pack(path: Path, new_id: Optional[str] = None, label: Optional[str] =
             mine = parameter_checks._load_markings().get(pack_id, [])
             parameter_checks.set_marked(pack_id, list(mine) + list(info.must_answer))
             result.must_answer = len(info.must_answer)
+        if shared is not None:
+            from parameter_extractor import flag_sharing
+            result.flag_profile = flag_sharing.install(shared, use=use_flag_profile)
     try:
         result.problems = [f"{p.level}: {p.where}: {p.message}" for p in check(PackDraft.load(result.folder))
                            if p.level in ("error", "warning")]

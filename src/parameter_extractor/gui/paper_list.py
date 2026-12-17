@@ -14,6 +14,24 @@ from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHea
 ITEM_ROLE = Qt.ItemDataRole.UserRole
 
 
+EMPTY_TEXT = "Drop PDFs here, or use Add PDFs… below"
+
+
+class _PaperTable(QTableWidget):
+    """The papers; while it's empty, where they come from, written faintly in the middle (the user, 2026-12-17)."""
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self.rowCount():
+            return
+        from PySide6.QtGui import QPainter, QPalette
+        painter = QPainter(self.viewport())
+        painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+        painter.drawText(self.viewport().rect().adjusted(12, 0, -12, 0),
+                         int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), EMPTY_TEXT)
+        painter.end()
+
+
 class PaperListPanel(QWidget):
     changed = Signal()                 # papers added or removed
     message = Signal(str)              # something to tell the user (bad identifiers, papers added)
@@ -30,7 +48,7 @@ class PaperListPanel(QWidget):
                                 "can be pasted at once, separated by commas. PDFs can also be dropped on the window.")
         self.id_edit.returnPressed.connect(self.add_typed)
         layout.addWidget(self.id_edit)
-        self.table = QTableWidget(0, 2)
+        self.table = _PaperTable(0, 2)
         self.table.setHorizontalHeaderLabels(["Paper", "Status"])
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

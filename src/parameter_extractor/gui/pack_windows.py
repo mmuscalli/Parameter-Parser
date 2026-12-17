@@ -1526,7 +1526,9 @@ class PackEditor(QDialog):
                     ("Where it's recorded and filled in (Structure tab)", go("Structure"))]
         elif target.startswith("level:"):
             out.append(("Edit the levels and their words (Structure tab)", go("Structure")))
-        elif target == "calcs":
+        elif target.startswith("calcs:formulas"):
+            out.append(("Edit the formulas (Formulas tab)", go("Formulas")))
+        elif target.startswith("calcs"):
             out.append(("Choose the calculations (General tab)", go("General")))
         elif target == "paper":
             out.append(("What happens to each paper (Overview tab)", go("Overview")))

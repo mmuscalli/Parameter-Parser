@@ -37,16 +37,20 @@ def main() -> int:
 
     # a data pack file opened from the Finder (double-click: the app's document type) or given on the command line
     opened = PackFiles(app)
-    opened.paths += [Path(a) for a in sys.argv[1:] if a.lower().endswith(".rummagedpack")]
+    opened.paths += [Path(a) for a in sys.argv[1:] if a.lower().endswith(SHARED)]
 
     from parameter_extractor.gui.main_window import MainWindow  # after QApplication exists
     window = MainWindow()
     window.show()
     from PySide6.QtCore import QTimer
     QTimer.singleShot(500, window.start_tour_if_new)      # the guided tour, the first time (gui/tour.py)
+    QTimer.singleShot(4000, window.check_for_updates_quietly)   # a newer version? (gui/update_check.py)
     opened.window = window
     opened.deliver()
     return app.exec()
+
+
+SHARED = (".rummagedpack", ".rummagedflags")       # a data pack (pack_sharing.py), a flag profile (flag_sharing.py)
 
 
 class PackFiles(QObject):
@@ -59,7 +63,7 @@ class PackFiles(QObject):
         app.installEventFilter(self)
 
     def eventFilter(self, obj, event) -> bool:
-        if event.type() == QEvent.Type.FileOpen and event.file().lower().endswith(".rummagedpack"):
+        if event.type() == QEvent.Type.FileOpen and event.file().lower().endswith(SHARED):
             self.paths.append(Path(event.file()))
             self.deliver()
             return True
@@ -70,7 +74,7 @@ class PackFiles(QObject):
             return
         while self.paths:
             path = self.paths.pop(0)
-            QTimer.singleShot(0, lambda p=path: self.window.import_data_pack(p))
+            QTimer.singleShot(0, lambda p=path: self.window.open_shared_file(p))
 
 
 if __name__ == "__main__":

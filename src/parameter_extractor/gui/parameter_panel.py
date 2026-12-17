@@ -23,6 +23,12 @@ from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPus
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 STAGE_ROLE = Qt.ItemDataRole.UserRole          # on a group: the stage name; on a parameter: its column
+WHEN_RELEVANT = "only when the paper calls for it"
+# the panel's note: one line, the rest on request (the user, 2026-12-17: the panel looked daunting on large packs)
+HINT_SHORT = "Untick a step to skip it, or single values to search only for those."
+HINT_MORE = ("Everything ticked: the full dataset. Untick a whole step to skip it. Untick single values to search only "
+             "for those (quicker and cheaper). Unticking compounds or instrument families limits those steps to the "
+             "ones left ticked; unticking one of a compound's columns searches for its ticked columns.")
 
 
 class _StepSpacing(QStyledItemDelegate):
@@ -61,8 +67,11 @@ class ParameterPanel(QWidget):
         self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.tree.itemChanged.connect(self._item_changed)
         layout.addWidget(self.tree, 1)
-        self.always_label = QLabel(wordWrap=True)
+        self.always_label = QLabel(wordWrap=True, textFormat=Qt.TextFormat.RichText)
         mute(self.always_label)
+        self.always_label.setToolTip(HINT_MORE)
+        self.always_label.linkActivated.connect(lambda _link: self._show_hint(not self._hint_open))
+        self._hint_open = False
         layout.addWidget(self.always_label)
         self._filling = False
 
@@ -100,13 +109,13 @@ class ParameterPanel(QWidget):
             if t.name in built:                  # a vocabulary-built step: its items, not parameters
                 self._add_scope_group(built.pop(t.name), pack_id, t.label, t.conditional)
                 continue
-            label = t.label + (" (when the paper calls for it)" if t.conditional else "")
-            group = QTreeWidgetItem([label, t.description])
-            group.setData(0, STAGE_ROLE, t.name)
-            group.setToolTip(0, self._step_tip(t.name, t.description))
-            group.setToolTip(1, self._step_tip(t.name, t.description))
-            flags = group.flags() | Qt.ItemFlag.ItemIsUserCheckable
             stage_params = [p for p in params if p.group == t.label]
+            group = QTreeWidgetItem([t.label, _count(len(stage_params), "value", t.conditional)])
+            group.setData(0, STAGE_ROLE, t.name)
+            group.setToolTip(0, self._step_tip(t.name, t.description, t.conditional))
+            group.setToolTip(1, self._step_tip(t.name, t.description, t.conditional))
+            _quiet(group)
+            flags = group.flags() | Qt.ItemFlag.ItemIsUserCheckable
             if stage_params:
                 flags |= Qt.ItemFlag.ItemIsAutoTristate
             group.setFlags(flags & ~Qt.ItemFlag.ItemIsSelectable)
@@ -121,28 +130,34 @@ class ParameterPanel(QWidget):
                 item.setToolTip(1, p.description)
                 group.addChild(item)
             self.groups[t.name] = group
-        self.always_label.setText("Everything ticked: the full dataset. Untick a whole step to skip it. Untick single "
-                                  "values to search only for those (quicker and cheaper). Unticking compounds or "
-                                  "instrument families limits those steps to the ones left ticked; unticking one of "
-                                  "a compound's columns searches for its ticked columns.")
+        self._show_hint(self._hint_open)
         self.tree.resizeColumnToContents(0)
         self.tree.setColumnWidth(0, min(self.tree.columnWidth(0), 300))
         self._filling = False
         self._filter(self.filter_edit.text())
         self.changed.emit()
 
-    def _step_tip(self, step: str, description: str) -> str:
+    def _show_hint(self, full: bool) -> None:
+        """The note under the tree: one line, or the whole explanation ('More' / 'Less')."""
+        self._hint_open = full
+        text, link = (HINT_MORE, "Less") if full else (HINT_SHORT, "More")
+        self.always_label.setText(f"{text} <a href='more'>{link}</a>")
+
+    def _step_tip(self, step: str, description: str, conditional: bool = False) -> str:
         """A step's hover text: what it does, that it is one model request per paper, and where it comes from."""
         source = getattr(self, "_sources", {}).get(step, "this data pack")
-        return f"{description}\n\nOne request to the AI model for each paper it runs for; from {source}."
+        when = "Runs only when the paper calls for it (its words appear in it). " if conditional else ""
+        return f"{description}\n\n{when}One request to the AI model for each paper it runs for; from {source}."
 
     def _add_scope_group(self, group_def, pack_id: str, label: str = "", conditional: bool = False) -> None:
         """A vocabulary-built step: one child per vocabulary item (scopes.ScopeGroup)."""
-        title = (label or group_def.label) + (" (when the paper calls for it)" if conditional else "")
-        group = QTreeWidgetItem([title, group_def.description])
+        title = label or group_def.label
+        noun = {"chemistry": "compound", "analysis": "instrument family"}.get(group_def.step, "item")
+        group = QTreeWidgetItem([title, _count(len(group_def.items), noun, conditional)])
         group.setData(0, STAGE_ROLE, group_def.step)
-        group.setToolTip(0, self._step_tip(group_def.step, group_def.description))
-        group.setToolTip(1, self._step_tip(group_def.step, group_def.description))
+        group.setToolTip(0, self._step_tip(group_def.step, group_def.description, conditional))
+        group.setToolTip(1, self._step_tip(group_def.step, group_def.description, conditional))
+        _quiet(group)
         group.setFlags((group.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsAutoTristate)
                        & ~Qt.ItemFlag.ItemIsSelectable)
         on = self._settings.value(f"stages/{pack_id}/{group_def.step}", True, type=bool)
@@ -271,6 +286,22 @@ class ParameterPanel(QWidget):
                 visible += not hide
             g.setHidden(bool(t) and visible == 0 and t not in g.text(0).lower())
             g.setExpanded(bool(t) and visible > 0)
+
+
+def _count(n: int, noun: str, conditional: bool) -> str:
+    """A step row's second column: '14 values', '129 compounds · only when the paper calls for it' (the step's
+    description is its hover text)."""
+    plural = noun[:-1] + "ies" if noun.endswith("y") else noun + "s"
+    text = f"{n} {noun if n == 1 else plural}" if n else ""
+    return " · ".join(t for t in (text, WHEN_RELEVANT if conditional else "") if t)
+
+
+def _quiet(item: QTreeWidgetItem) -> None:
+    """A step row's second column in the muted text colour."""
+    from PySide6.QtGui import QPalette
+    from PySide6.QtWidgets import QApplication
+    colour = QApplication.palette().color(QPalette.ColorRole.PlaceholderText)
+    item.setForeground(1, colour)
 
 
 def _step_sources(pack) -> Dict[str, str]:

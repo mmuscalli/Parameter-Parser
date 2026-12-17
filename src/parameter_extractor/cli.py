@@ -229,6 +229,13 @@ def main() -> int:
                         help="Install the data pack in a .rummagedpack file and exit (under a new id when its own is "
                              "taken; --import-as ID chooses one)")
     parser.add_argument("--import-as", metavar="ID", default=None, help="The id for --import-pack")
+    parser.add_argument("--with-flag-profile", metavar="PROFILE", default="",
+                        help="With --export-pack: include one of your flag profiles (by id; see --flag-profile)")
+    # sharing flag profiles (flag_sharing.py; the user, 2026-12-17): one .rummagedflags file each way
+    parser.add_argument("--export-flag-profile", nargs=2, metavar=("PROFILE", "FILE"), default=None,
+                        help="Write one of your flag profiles (by id) to one .rummagedflags file to share, and exit")
+    parser.add_argument("--import-flag-profile", metavar="FILE", default=None,
+                        help="Add the flag profile in a .rummagedflags file beside yours, and exit")
     # checking a data pack's rules on the user's own runs (pack_check.py; the user, 2026-12-02)
     parser.add_argument("--check-pack", nargs="+", type=Path, metavar="FOLDER", default=None,
                         help="Rebuild these runs (or queues) from their saved answers with the data pack as it is now: "
@@ -247,11 +254,29 @@ def main() -> int:
         return 0 if all(not c.error for c in report.changes) else 1
     from parameter_extractor import packs
     from parameter_extractor.stages.optional import toggleable_stages
+    if args.export_flag_profile or args.import_flag_profile:
+        from parameter_extractor import flag_sharing
+        try:
+            if args.export_flag_profile:
+                out = flag_sharing.export_profile(args.export_flag_profile[0], Path(args.export_flag_profile[1]))
+                print(f"Flag profile '{args.export_flag_profile[0]}' written to {out}")
+            else:
+                done = flag_sharing.import_file(Path(args.import_flag_profile))
+                print(f"Flag profile '{done.name}' added as '{done.id}' (use it with --flag-profile {done.id})")
+                for x in done.left_out:
+                    print(f"  left out -- {x}")
+                for x in done.unusable_rules:
+                    print(f"  rule to finish -- {x}")
+        except flag_sharing.FlagShareError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
+        return 0
     if args.export_pack or args.import_pack:
         from parameter_extractor import pack_sharing
         try:
             if args.export_pack:
-                out = pack_sharing.export_pack(args.export_pack[0], Path(args.export_pack[1]))
+                out = pack_sharing.export_pack(args.export_pack[0], Path(args.export_pack[1]),
+                                               flag_profile=args.with_flag_profile)
                 print(f"Data pack '{args.export_pack[0]}' written to {out}")
             else:
                 info = pack_sharing.read_package(Path(args.import_pack))
@@ -259,7 +284,9 @@ def main() -> int:
                                                   new_id=args.import_as or pack_sharing.free_id(info.pack_id))
                 print(f"Data pack '{result.label}' installed as '{result.pack_id}' in {result.folder}"
                       + (f"; modules added: {', '.join(result.modules_added)}" if result.modules_added else "")
-                      + (f"; {result.remembered_added} remembered entries added" if result.remembered_added else ""))
+                      + (f"; {result.remembered_added} remembered entries added" if result.remembered_added else "")
+                      + (f"; flag profile '{result.flag_profile.name}' added as '{result.flag_profile.id}'"
+                         if result.flag_profile else ""))
                 for problem in result.problems:
                     print(f"  check -- {problem}")
                 print("  Its prompts and rules go with your papers' requests: look them over (Data Packs > Edit).")

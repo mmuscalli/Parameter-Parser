@@ -373,6 +373,9 @@ def _card_fill(pal: QPalette) -> QColor:
     return pal.color(QPalette.ColorRole.Base)
 
 
+CALC_GROUPS = [("calculations", "Calculations"), ("formulas", "Formulas")]   # the dropdowns under the steps
+
+
 def build_scene(pack, palette: Optional[QPalette] = None, opened: Optional[Set[str]] = None,
                 interactive: bool = True) -> QGraphicsScene:
     """The pack's structure (structure_of) drawn on a new scene; `scene.relations` {key: related keys} for hovering.
@@ -456,27 +459,52 @@ def build_scene(pack, palette: Optional[QPalette] = None, opened: Optional[Set[s
         d.curve(QPointF(paper_rect.right(), paper_rect.center().y()), QPointF(rect.left(), step_out[st.name].y()),
                 line, 1.0, tags={key})
         y += height + STEP_GAP
-    if s.calculations:                           # calculations: chips; opened, each with what it does
-        key = "calcs"
+    # on your computer: two dropdowns, calculations and formulas, closed at first (the user, 2026-12-17: the chips
+    # crowded the map of a large pack). Opened (key 'calcs:<group>'): a chip each; a chip clicked
+    # ('calcs:<group>:about'): each with what it does. An exported map draws them as they are on screen.
+    groups = [(gid, title, [(lbl.removeprefix("formula: ") if gid == "formulas" else lbl, src, what)
+                            for lbl, src, what in s.calculations if lbl.startswith("formula: ") == (gid == "formulas")])
+              for gid, title in CALC_GROUPS]
+    groups = [g for g in groups if g[2]]
+    if groups:
         y += 6
-        d.text("On your computer (no request, free)", COL_STEPS, y, muted, 10.5, True, key)
+        d.text("On your computer (no request, free)", COL_STEPS, y, muted, 10.5, True)
         y += 20
-        x = COL_STEPS
         chip_font = _font(10)
-        for label, source, what in s.calculations:
-            col = colors.get(source, text)
-            w = QFontMetricsF(chip_font).horizontalAdvance(label) + 18
-            if key in opened:
-                d.box(QRectF(COL_STEPS, y + 4, 7, 7), col, col, 3.5, key=key)
-                d.text(label, COL_STEPS + 14, y, text, 10, True, key)
-                y = d.lines(wrap(brief(what), sub_font, CALCS_W - 14, 2), COL_STEPS + 14, y + 15, muted, SUB_PT,
-                            False, key) + 5
+        for gid, title, items in groups:
+            key = f"calcs:{gid}"
+            is_open = key in opened
+            head = QRectF(COL_STEPS, y, STEP_W, 30)
+            d.box(head, card, line, 8, 1.0, dashed=True, key=key, body=True)
+            d.text("▾" if is_open else "▸", COL_STEPS + 10, y + 4, muted, 14, True, key)
+            name = d.text(title, COL_STEPS + 28, y + 6, text, NAME_PT, True, key)
+            dots_x = COL_STEPS + 28 + name.boundingRect().width() + 10
+            d.text(f"{len(items)}", dots_x, y + 7, muted, 10.5, False, key)
+            sources = list(dict.fromkeys(src for _l, src, _w in items))[:8]   # whose they are, as the steps' colours
+            for n, src in enumerate(reversed(sources)):
+                col = colors.get(src, text)
+                d.box(QRectF(head.right() - 16 - n * 10, y + 11, 7, 7), col, col, 3.5, key=key)
+            y += 30 + 6
+            if not is_open:
+                y += 2
                 continue
-            if x + w > COL_STEPS + CALCS_W and x > COL_STEPS:
-                x, y = COL_STEPS, y + 25
-            d.box(QRectF(x, y, w, 20), window, _mix(col, window, 0.35), 10, 1.0, dashed=True, key=key)
-            d.text(label, x + 9, y + 3, text, 10, key=key)
-            x += w + 5
+            about = f"{key}:about"
+            x = COL_STEPS + 10
+            for label, source, what in items:
+                col = colors.get(source, text)
+                if about in opened:
+                    d.box(QRectF(COL_STEPS + 10, y + 4, 7, 7), col, col, 3.5, key=about)
+                    d.text(label, COL_STEPS + 24, y, text, 10, True, about)
+                    y = d.lines(wrap(brief(what), sub_font, CALCS_W - 24, 2), COL_STEPS + 24, y + 15, muted, SUB_PT,
+                                False, about) + 5
+                    continue
+                w = QFontMetricsF(chip_font).horizontalAdvance(label) + 18
+                if x + w > COL_STEPS + CALCS_W and x > COL_STEPS + 10:
+                    x, y = COL_STEPS + 10, y + 25
+                d.box(QRectF(x, y, w, 20), window, _mix(col, window, 0.35), 10, 1.0, dashed=True, key=about)
+                d.text(label, x + 9, y + 3, text, 10, key=about)
+                x += w + 5
+            y += 8 if about in opened else 30
 
     # levels as lanes, the kinds of value in them
     y = top

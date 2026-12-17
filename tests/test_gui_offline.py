@@ -721,7 +721,8 @@ def test_stage_toggles():
         w.pack_combo.setCurrentIndex(w.pack_combo.findData(pre))
         groups = list(w.params.groups)                  # the core step first, then the area's switchable steps
         assert groups == _panel_steps(pre) and groups[0] == "chemistry" and "wet_dry" in groups
-        assert "when the paper calls for it" in w.params.groups["wet_dry"].text(0)
+        assert "when the paper calls for it" in w.params.groups["wet_dry"].text(1)       # a step's row: its count
+        assert "calls for it" not in w.params.groups["wet_dry"].text(0)
         w.pack_combo.setCurrentIndex(w.pack_combo.findData("exoplanets"))
         assert not w.params.stage_on("fit_models")                            # remembered for this area
         w.pack_combo.setCurrentIndex(w.pack_combo.findData(pre))

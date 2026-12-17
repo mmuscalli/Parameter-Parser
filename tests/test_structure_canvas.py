@@ -109,6 +109,36 @@ def test_clicking_opens_a_step_or_kind_in_place():
     assert brief("Reference names like 'Teng et al. 2023'. More.") == "Reference names like 'Teng et al. 2023'"
 
 
+def test_calculations_and_formulas_are_dropdowns():
+    """The user, 2026-12-17: the calculations under the steps as two dropdowns, closed at first; an exported map draws
+    them as they are on screen."""
+    from parameter_extractor.gui.structure_canvas import (KEY, StructureCanvas, build_scene, export_image,
+                                                          structure_of)
+    pack = packs.activate("prebiotic_chemistry")
+    s_calcs = structure_of(pack).calculations
+    assert any(c[0].startswith("formula: ") for c in s_calcs) and any(not c[0].startswith("formula: ") for c in s_calcs)
+    canvas = StructureCanvas(pack)
+
+    def texts(scene):
+        return {i.text() for i in scene.items() if hasattr(i, "text") and callable(i.text)}
+    calc = next(c[0] for c in s_calcs if not c[0].startswith("formula: "))
+    shut = texts(canvas.scene())
+    assert {"Calculations", "Formulas"} <= shut and calc not in shut              # closed: no chips
+    keys = {i.data(KEY) for i in canvas.scene().items()}
+    assert {"calcs:calculations", "calcs:formulas"} <= keys
+    canvas.toggle("calcs:calculations")
+    assert calc in texts(canvas.scene()) and "cycle_number" not in texts(canvas.scene())
+    canvas.toggle("calcs:formulas")
+    assert "cycle_number" in texts(canvas.scene())                                # 'formula: ' left off in its group
+    canvas.toggle("calcs:formulas:about")                                         # a chip clicked: what each does
+    assert len(texts(canvas.scene())) > len(texts(build_scene(pack, opened={"calcs:calculations", "calcs:formulas"})))
+    with tempfile.TemporaryDirectory() as tmp:
+        from PySide6.QtGui import QImage
+        closed = QImage(str(export_image(pack, Path(tmp) / "a.png", opened=set(), scale=1.0)))
+        opened = QImage(str(export_image(pack, Path(tmp) / "b.png", opened=set(canvas.opened), scale=1.0)))
+        assert opened.height() > closed.height()
+
+
 def test_the_pack_editor_has_a_map():
     from parameter_extractor.gui.pack_windows import PackEditor
     import shutil

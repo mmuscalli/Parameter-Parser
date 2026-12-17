@@ -14,7 +14,7 @@ from typing import Optional
 from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel, QLineEdit,
                                QMessageBox, QRadioButton, QVBoxLayout)
 
 from parameter_extractor import pack_sharing
@@ -73,6 +73,20 @@ class ExportDialog(QDialog):
         self.must_box.setEnabled(bool(marked))
         v.addWidget(self.remembered_box)
         v.addWidget(self.must_box)
+        # a flag profile to use with the pack (flag_sharing.py; the user, 2026-12-17)
+        from parameter_extractor import flag_settings
+        own = [p for p in flag_settings.profiles() if not p.built_in]
+        flag_row = QFormLayout()
+        self.flag_combo = QComboBox()
+        self.flag_combo.addItem("None", "")
+        for p in own:
+            self.flag_combo.addItem(p.name + ("  (in use)" if p.id == flag_settings.active_id() else ""), p.id)
+        self.flag_combo.setEnabled(bool(own))
+        self.flag_combo.setToolTip("One of your flag profiles, to travel with the data pack: the receiver can add "
+                                   "it beside their own and use it. (Flag settings… > Export… sends one alone.)")
+        flag_row.addRow("Flag profile to include:" if own else "Flag profile to include (you have none of your own):",
+                        self.flag_combo)
+        v.addLayout(flag_row)
         v.addWidget(_note("Nothing about your papers or runs goes in the file, and no keys."))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         buttons.addButton("Save as…", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -96,7 +110,8 @@ def export_pack(parent, pack_id: Optional[str]) -> Optional[Path]:
         return None
     try:
         out = pack_sharing.export_pack(pack.id, Path(path), remembered=dialog.remembered_box.isChecked(),
-                                       must_answer=dialog.must_box.isChecked())
+                                       must_answer=dialog.must_box.isChecked(),
+                                       flag_profile=dialog.flag_combo.currentData() or "")
     except (pack_sharing.PackShareError, OSError) as e:
         QMessageBox.warning(parent, "Export a data pack", f"The data pack wasn't exported: {e}")
         return None
@@ -162,6 +177,19 @@ class ImportDialog(QDialog):
         self.must_box.setChecked(True)
         v.addWidget(self.remembered_box)
         v.addWidget(self.must_box)
+        self.flags_box = QCheckBox(f"Add its flag profile '{info.flag_profile}' beside yours")
+        self.flags_box.setVisible(bool(info.flag_profile))
+        self.flags_box.setChecked(True)
+        self.flags_box.setToolTip("The flag settings the sender uses with this data pack (Flags > Flag settings…). "
+                                  "Yours are kept; a profile of the same name gets '(imported)'.")
+        self.use_flags_box = QCheckBox("and use it for new runs")
+        self.use_flags_box.setVisible(bool(info.flag_profile))
+        self.flags_box.toggled.connect(self.use_flags_box.setEnabled)
+        v.addWidget(self.flags_box)
+        flags_indent = QFormLayout()
+        flags_indent.setContentsMargins(24, 0, 0, 0)
+        flags_indent.addRow(self.use_flags_box)
+        v.addLayout(flags_indent)
         v.addWidget(_note("A data pack's prompts and rules go with your papers' requests to the model: look them "
                           "over in its editor (Rules, Steps) before the first run."))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
@@ -201,7 +229,9 @@ def import_pack(parent, path=None) -> Optional[str]:
     try:
         result = pack_sharing.import_pack(Path(path), new_id=dialog.pack_id, label=dialog.label_edit.text(),
                                           replace=dialog.replace, remembered=dialog.remembered_box.isChecked(),
-                                          must_answer=dialog.must_box.isChecked())
+                                          must_answer=dialog.must_box.isChecked(),
+                                          flag_profile=dialog.flags_box.isChecked(),
+                                          use_flag_profile=dialog.use_flags_box.isChecked())
     except (pack_sharing.PackShareError, OSError) as e:
         QMessageBox.warning(parent, title, f"The data pack wasn't imported: {e}")
         return None
@@ -214,6 +244,12 @@ def import_pack(parent, path=None) -> Optional[str]:
         lines.append(f"{result.remembered_added} remembered entr{'y' if result.remembered_added == 1 else 'ies'} added.")
     if result.replaced_backup:
         lines.append(f"Your earlier version was kept in {result.replaced_backup}.")
+    flags = result.flag_profile
+    if flags is not None:
+        lines.append(f"Flag profile '{flags.name}' added" + (" and in use for new runs" if dialog.use_flags_box.isChecked()
+                                                             else " (Flags menu to use it)") + ".")
+        result.problems += [f"flag profile: left out: {x}" for x in flags.left_out]
+        result.problems += [f"flag profile: rule to finish: {x}" for x in flags.unusable_rules]
     box = QMessageBox(QMessageBox.Icon.Information if not result.problems else QMessageBox.Icon.Warning,
                       "Data pack imported", "\n\n".join(lines), parent=parent)
     if result.problems:

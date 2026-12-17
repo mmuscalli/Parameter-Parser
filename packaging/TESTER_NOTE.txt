@@ -88,7 +88,9 @@ The text of each paper you run is sent to Anthropic's API to be read. Don't
 run papers you aren't allowed to share with an outside service. Otherwise only
 lookups leave your computer: compound names in PubChem, the paper's details in
 CrossRef or arXiv, and planets in the NASA Exoplanet Archive for the
-exoplanet pack (switchable in Settings).
+exoplanet pack (switchable in Settings). Once a day the app asks GitHub
+whether a newer version is out (nothing about you is sent; Settings turns it
+off, Help > Check for updates... asks at any time).
 
 
 Removing it

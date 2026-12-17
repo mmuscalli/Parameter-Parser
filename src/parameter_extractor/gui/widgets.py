@@ -406,3 +406,31 @@ class ClampedText(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._fit()
+
+
+class ElidedLabel(QLabel):
+    """One line of plain text that ends in '…' where it doesn't fit, its whole text on hover (the user, 2026-12-17: the
+    data pack's description ran off the window's edge mid-word). `setText` / `text` as a QLabel's (`text` whole)."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QSizePolicy
+        self._full = ""
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        self._full = text or ""
+        self._elide()
+
+    def text(self) -> str:
+        return self._full
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self) -> None:
+        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, max(self.width(), 0))
+        super().setText(shown)

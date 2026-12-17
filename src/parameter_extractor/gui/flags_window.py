@@ -103,6 +103,17 @@ class FlagsWindow(QDialog):
         for b in (self.new_btn, self.duplicate_btn, self.delete_btn):
             row.addWidget(b)
         v.addLayout(row)
+        # one profile as one file to share, or bundled with a data pack (flag_sharing.py; the user, 2026-12-17)
+        share = QHBoxLayout()
+        self.import_btn = QPushButton("Import…", clicked=lambda: self.import_profile())
+        self.import_btn.setToolTip("Add a flag profile someone sent you (a .rummagedflags file). It's added beside "
+                                   "yours; Save keeps it.")
+        self.export_btn = QPushButton("Export…", clicked=lambda: self.export_profile())
+        self.export_btn.setToolTip("Save this profile as one file to send (a .rummagedflags file): its flag "
+                                   "settings, conditions, groups and rules. A data pack's Export can include it too.")
+        share.addWidget(self.import_btn)
+        share.addWidget(self.export_btn)
+        v.addLayout(share)
         self.use_btn = QPushButton("Use for runs", clicked=lambda: self._use())
         self.use_btn.setToolTip(f"New runs use this profile's conditions and rules, and {THINGS} shows flags as it "
                                 f"says")
@@ -161,6 +172,62 @@ class FlagsWindow(QDialog):
         if self.active == p.id:
             self.active = fs.BUILT_IN
         self._list_profiles(select=self.active)
+
+    def import_profile(self, path=None) -> Optional[fs.Profile]:
+        """Import… : a .rummagedflags file read and checked, added to the list (Save keeps it)."""
+        from parameter_extractor import flag_sharing as share
+        from PySide6.QtWidgets import QFileDialog
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(self, "Import a flag profile", str(Path.home()),
+                                                  f"Flag profiles (*{share.SUFFIX});;All files (*)")
+            if not path:
+                return None
+        try:
+            shared = share.read_file(Path(path))
+        except share.FlagShareError as e:
+            QMessageBox.warning(self, "Import a flag profile", f"{Path(path).name} can't be imported.\n\n{e}")
+            return None
+        names = {p.name for p in self.profiles}
+        name, n = shared.name, 2
+        if name in names:
+            name = f"{shared.name} (imported)"
+            while name in names:
+                name, n = f"{shared.name} (imported {n})", n + 1
+        new = fs.Profile(fs.new_id(name, {p.id for p in self.profiles}), name, dict(shared.kinds),
+                         dict(shared.conditions), dict(shared.groups), [dict(r) for r in shared.rules])
+        self.profiles.append(new)
+        self._list_profiles(select=new.id)
+        notes = [f"'{name}' was added ({shared.summary()}). Save keeps it; 'Use for runs' makes it the one in use."]
+        if shared.left_out:
+            notes.append("Left out (this version can't use it): " + "; ".join(shared.left_out) + ".")
+        if shared.unusable_rules:
+            notes.append("Rules to finish before they're checked: " + "; ".join(shared.unusable_rules) + ".")
+        QMessageBox.information(self, "Flag profile imported", "\n\n".join(notes))
+        return new
+
+    def export_profile(self, path=None) -> Optional[Path]:
+        """Export… : the selected profile, as it is now, to one file."""
+        from parameter_extractor import flag_sharing as share
+        from PySide6.QtWidgets import QFileDialog
+        p = self.profile()
+        if p.built_in:
+            return None
+        if path is None:
+            name = "".join(ch for ch in p.name if ch not in '/\\:*?"<>|').strip() or p.id
+            start = Path.home() / "Desktop" if (Path.home() / "Desktop").is_dir() else Path.home()
+            path, _ = QFileDialog.getSaveFileName(self, "Export a flag profile", str(start / (name + share.SUFFIX)),
+                                                  f"Flag profiles (*{share.SUFFIX})")
+            if not path:
+                return None
+        try:
+            out = share.export_profile(p, Path(path))
+        except (share.FlagShareError, OSError) as e:
+            QMessageBox.warning(self, "Export a flag profile", f"The profile wasn't exported: {e}")
+            return None
+        QMessageBox.information(self, "Flag profile exported",
+                                f"'{p.name}' was written to:\n{out}\n\nThe other person opens it with Flags > "
+                                f"Import a flag profile…, the Import… button here, or by dropping it on the window.")
+        return out
 
     def _use(self) -> None:
         self.active = self.profile().id
@@ -530,6 +597,7 @@ class FlagsWindow(QDialog):
         self.delete_btn.setEnabled(editable)
         self.reset_profile_btn.setEnabled(editable and _flags_changed(p))
         self.use_btn.setEnabled(p.id != self.active)
+        self.export_btn.setEnabled(not p.built_in)
         self.new_rule_btn.setToolTip("A flag of your own: a test on the run's values, made from the checks the app "
                                      "already has" + ("" if editable else ". The built-in profile can't be changed: "
                                                       "a copy of it is made for the rule."))
@@ -1191,8 +1259,11 @@ def tour_steps(w: "FlagsWindow") -> list:
              rich("All these settings are kept as a profile, shared by every data pack and model.", [
                  ("Cautious (every flag)", "The app's own settings. It can't be changed."),
                  ("New / Duplicate", "Make a profile to change; Duplicate starts from the one selected."),
+                 ("Import… / Export…", "A profile as one file to send or receive; a data pack's export can "
+                                       "include one too."),
                  ("Use for runs", f"The profile new runs use, and that {THINGS} follows.")]),
-             targets=lambda: [w.profile_list, w.new_btn, w.duplicate_btn, w.delete_btn, w.use_btn]),
+             targets=lambda: [w.profile_list, w.new_btn, w.duplicate_btn, w.delete_btn, w.import_btn, w.export_btn,
+                              w.use_btn]),
         Step("The flags, by what they're about",
              rich("Every kind of flag the app raises, in sections. Click a section to open or close it.", [
                  ("Listed under", f"The heading {THINGS} lists the flag under."),

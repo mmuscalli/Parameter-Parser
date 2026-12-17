@@ -78,12 +78,23 @@ if sys.platform == "darwin":
                 "LSHandlerRank": "Owner",
                 "LSItemContentTypes": ["org.rummaged.datapack"],
                 "CFBundleTypeIconFile": "app.icns",
+            }, {                                      # a shared flag profile: double-click imports it (flag_sharing.py)
+                "CFBundleTypeName": "RUMMAGED flag profile",
+                "CFBundleTypeRole": "Editor",
+                "LSHandlerRank": "Owner",
+                "LSItemContentTypes": ["org.rummaged.flagprofile"],
+                "CFBundleTypeIconFile": "app.icns",
             }],
             "UTExportedTypeDeclarations": [{
                 "UTTypeIdentifier": "org.rummaged.datapack",
                 "UTTypeDescription": "RUMMAGED data pack",
                 "UTTypeConformsTo": ["public.data", "public.zip-archive"],
                 "UTTypeTagSpecification": {"public.filename-extension": ["rummagedpack"]},
+            }, {
+                "UTTypeIdentifier": "org.rummaged.flagprofile",
+                "UTTypeDescription": "RUMMAGED flag profile",
+                "UTTypeConformsTo": ["public.data", "public.json"],
+                "UTTypeTagSpecification": {"public.filename-extension": ["rummagedflags"]},
             }],
         },
     )

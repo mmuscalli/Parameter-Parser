@@ -93,8 +93,8 @@ def _step(number: str, title: str, tip: str) -> QLabel:
     return label
 
 
-PRIVACY_NOTE = ("Privacy and cost: each paper's text and table images are sent to Anthropic (or to your own model "
-                "server, if set up in Settings) to read the values; usage is billed to your API key.")
+PRIVACY_NOTE = ("Privacy and cost: each paper's text and table images go to Anthropic (or your own model server) to "
+                "read the values, billed to your API key.")
 
 
 STEP_LABELS = {"structure_planner": "Experiment structure", "metadata": "Bibliographic metadata",
@@ -180,6 +180,12 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         layout.addWidget(self.main_split)
         self.setCentralWidget(central)
+        # a newer version (gui/update_check.py): a line above everything, when the check at launch finds one
+        from parameter_extractor.gui import update_check
+        self.update_banner = update_check.attach_banner(layout, central)
+        self.update_checker = update_check.Checker(self)
+        self.update_checker.done.connect(self._update_checked)
+        self._update_asked = False
 
         quit_action = QAction("Quit", self, shortcut=QKeySequence.StandardKey.Quit,
                               triggered=self.close)
@@ -265,6 +271,10 @@ class MainWindow(QMainWindow):
         self.flag_settings_action = QAction("Flag settings…", self, triggered=lambda: self.open_flag_settings())
         self.flag_settings_action.setToolTip("Every kind of flag: how it's listed, its words and group, and the "
                                              "conditions that raise it -- as profiles")
+        self.import_flags_action = QAction("Import a flag profile…", self, triggered=lambda: self.import_flag_profile())
+        self.import_flags_action.setToolTip("Add a flag profile someone sent you (a .rummagedflags file; dropping it "
+                                            "on the window or double-clicking it works too). Flag settings… > "
+                                            "Export… sends one of yours.")
         self.flags_menu.aboutToShow.connect(lambda: self._fill_flags_menu())
         self._fill_flags_menu()
         # one menu for everything about research areas (the user, 2026-11-07: the Variables and Data Packs menus
@@ -331,6 +341,10 @@ class MainWindow(QMainWindow):
         self.report_action.setToolTip("Save one file to send to the developer: what happened, the app's version and "
                                       "error log, and a run's settings (no keys, no papers)")
         help_menu.addAction(self.report_action)
+        self.update_action = QAction("Check for updates…", self, triggered=lambda: self.check_for_updates())
+        self.update_action.setToolTip("Is a newer version out? Asks GitHub for the latest release (nothing about you "
+                                      "is sent) and offers its download for this computer.")
+        help_menu.addAction(self.update_action)
         self.about_action = QAction("About RUMMAGED", self, triggered=self.show_about)
         self.about_action.setMenuRole(QAction.MenuRole.AboutRole)      # macOS: in the app menu
         help_menu.addAction(self.about_action)
@@ -411,7 +425,8 @@ class MainWindow(QMainWindow):
         head.addWidget(self.edit_pack_btn)
         head.addWidget(self.packs_btn)
         head.addSpacing(12)
-        self.pack_description = QLabel()
+        from parameter_extractor.gui.widgets import ElidedLabel
+        self.pack_description = ElidedLabel()          # one line, '…' where it doesn't fit; all of it on hover
         mute(self.pack_description)
         self.pack_description.setMinimumWidth(100)
         head.addWidget(self.pack_description, 1)
@@ -500,6 +515,29 @@ class MainWindow(QMainWindow):
         if wanted:
             self.open_packs_window()
 
+    def check_for_updates(self) -> None:
+        """Help > Check for updates…: asks now and says what it found (gui/update_check.py)."""
+        self._update_asked = True
+        self.status_message("Checking for a new version…")
+        self.update_checker.start()
+
+    def check_for_updates_quietly(self) -> None:
+        """When the app opens (gui/app.py): the built app, once a day, if Settings allows; a newer version shows a
+        line at the top of the window, anything else nothing."""
+        from parameter_extractor.gui import update_check
+        if update_check.automatic_allowed():
+            self.update_checker.start()
+
+    def _update_checked(self, result) -> None:
+        from parameter_extractor.gui import update_check
+        self.update_checker.finish()
+        if self._update_asked:
+            self._update_asked = False
+            self.status_message(START_TEXT if not self._busy else "")
+            update_check.show_result(self, result)
+        else:
+            self.update_banner.show_result(result)
+
     def report_problem(self) -> None:
         """Help > Report a problem… (gui/report_problem.py): the last run's folder offered."""
         from parameter_extractor.gui.report_problem import ReportProblemDialog
@@ -571,7 +609,7 @@ class MainWindow(QMainWindow):
         pack = packs.available().get(self.pack_combo.currentData() or "")
         text = (pack.manifest.description or "") if pack else ""
         first = text.split(". ")[0].rstrip(".") + "." if text else ""
-        self.pack_description.setText(first if len(first) < 140 else first[:137] + "…")
+        self.pack_description.setText(first)
         self.pack_description.setToolTip(text)
 
     @staticmethod
@@ -877,7 +915,9 @@ class MainWindow(QMainWindow):
         from parameter_extractor import flag_settings
         menu = self.flags_menu
         menu.clear()
+        menu.setToolTipsVisible(True)
         menu.addAction(self.flag_settings_action)
+        menu.addAction(self.import_flags_action)
         menu.addSeparator()
         group = QActionGroup(menu)
         group.setExclusive(True)
@@ -892,6 +932,15 @@ class MainWindow(QMainWindow):
         from parameter_extractor import flag_settings
         flag_settings.save(flag_settings.profiles(), profile_id)
         self._refresh_flags()
+
+    def import_flag_profile(self, path=None) -> Optional[str]:
+        """Flags > Import a flag profile…, a dropped .rummagedflags, or one opened from the Finder (gui/flag_share.py)."""
+        from parameter_extractor.gui import flag_share
+        new = flag_share.import_profile(self, path)
+        if new:
+            self._fill_flags_menu()
+            self._refresh_flags()
+        return new
 
     def open_flag_settings(self):
         """Flags > Flag settings… (gui/flags_window.py). Things to check follows a saved change at once. Returns the
@@ -1081,6 +1130,8 @@ class MainWindow(QMainWindow):
         self.out_edit.setText(self._settings.value("output_dir", str(DEFAULT_OUTPUT_DIR)))
         self.pubchem_box.setChecked(self._settings.value("use_pubchem", True, type=bool))
         self.settings_dialog.notify_box.setChecked(self._settings.value("notify_when_done", True, type=bool))
+        from parameter_extractor.gui.update_check import AUTO_KEY
+        self.settings_dialog.update_box.setChecked(self._settings.value(AUTO_KEY, True, type=bool))
         saved_pack = self._settings.value("pack", "prebiotic_chemistry")
         index = self.pack_combo.findData(saved_pack)
         self.pack_combo.setCurrentIndex(index if index >= 0 else self.pack_combo.findData("prebiotic_chemistry"))
@@ -1166,6 +1217,8 @@ class MainWindow(QMainWindow):
             self._settings.setValue(f"focused/{self.pack_combo.currentData()}/plan_rows", self.plan_box.isChecked())
         self._settings.setValue("use_pubchem", self.pubchem_box.isChecked())
         self._settings.setValue("notify_when_done", self.settings_dialog.notify_box.isChecked())
+        from parameter_extractor.gui.update_check import AUTO_KEY
+        self._settings.setValue(AUTO_KEY, self.settings_dialog.update_box.isChecked())
         self._settings.setValue("pack", self.pack_combo.currentData())
         self._settings.setValue("equations_to_latex", self.equations_box.isChecked())
         if self.profile_combo.currentData():
@@ -1217,7 +1270,7 @@ class MainWindow(QMainWindow):
             self.out_edit.setText(path)
 
     def dragEnterEvent(self, event) -> None:
-        if (self._dropped_pdfs(event) or self._dropped_packs(event)) and not self._busy:
+        if (self._dropped_pdfs(event) or self._dropped_packs(event) or self._dropped_flags(event)) and not self._busy:
             event.acceptProposedAction()
 
     def dropEvent(self, event) -> None:
@@ -1226,12 +1279,28 @@ class MainWindow(QMainWindow):
             self.papers.add_items(pdfs)
         for path in self._dropped_packs(event):              # a data pack someone sent (pack_share.py)
             QTimer.singleShot(0, lambda p=path: self.import_data_pack(p))
+        for path in self._dropped_flags(event):              # a flag profile (flag_share.py)
+            QTimer.singleShot(0, lambda p=path: self.import_flag_profile(p))
 
     @staticmethod
     def _dropped_packs(event) -> List[Path]:
         from parameter_extractor.pack_sharing import SUFFIX
         return [Path(u.toLocalFile()) for u in event.mimeData().urls()
                 if u.isLocalFile() and u.toLocalFile().lower().endswith(SUFFIX)]
+
+    @staticmethod
+    def _dropped_flags(event) -> List[Path]:
+        from parameter_extractor.flag_sharing import SUFFIX
+        return [Path(u.toLocalFile()) for u in event.mimeData().urls()
+                if u.isLocalFile() and u.toLocalFile().lower().endswith(SUFFIX)]
+
+    def open_shared_file(self, path: Path) -> None:
+        """A file opened from the Finder or the command line: a data pack or a flag profile."""
+        from parameter_extractor.flag_sharing import SUFFIX
+        if str(path).lower().endswith(SUFFIX):
+            self.import_flag_profile(path)
+        else:
+            self.import_data_pack(path)
 
     def export_data_pack(self, pack_id: Optional[str] = None) -> None:
         """Data Packs > Export a data pack… (gui/pack_share.py)."""
