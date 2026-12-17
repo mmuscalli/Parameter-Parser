@@ -327,6 +327,10 @@ class MainWindow(QMainWindow):
         self.how_packs_action = QAction("How data packs work…", self, triggered=self.show_how_packs_work)
         help_menu.addAction(self.how_packs_action)
         help_menu.addSeparator()
+        self.report_action = QAction("Report a problem…", self, triggered=self.report_problem)
+        self.report_action.setToolTip("Save one file to send to the developer: what happened, the app's version and "
+                                      "error log, and a run's settings (no keys, no papers)")
+        help_menu.addAction(self.report_action)
         self.about_action = QAction("About RUMMAGED", self, triggered=self.show_about)
         self.about_action.setMenuRole(QAction.MenuRole.AboutRole)      # macOS: in the app menu
         help_menu.addAction(self.about_action)
@@ -495,6 +499,13 @@ class MainWindow(QMainWindow):
         dlg.exec()
         if wanted:
             self.open_packs_window()
+
+    def report_problem(self) -> None:
+        """Help > Report a problem… (gui/report_problem.py): the last run's folder offered."""
+        from parameter_extractor.gui.report_problem import ReportProblemDialog
+        info = {"Data pack": self.pack_combo.currentData() or "",
+                "Model profile": self.profile_combo.currentData() or ""}
+        ReportProblemDialog(self, getattr(self, "_last_run_dir", None), {k: v for k, v in info.items() if v}).exec()
 
     def show_about(self) -> None:
         """The app's name, what it stands for and its version (2026-11-26: Parameter Extractor became RUMMAGED)."""

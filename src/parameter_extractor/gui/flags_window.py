@@ -7,7 +7,7 @@ Left: the profiles (the built-in 'Cautious' first, read-only; New / Duplicate / 
 for runs"). Right: the flags by section (flag_settings.SECTIONS: what they are about) as a tree -- each section a
 taller banded line in a larger face that opens and closes on a click (all closed when the window opens; the user,
 2026-12-17: the section lines didn't stand out from the flags under them), its box setting all of its flags at once;
-one line per flag: its name, the Things to check heading it is listed under, how it's shown (Listed / Listed as a
+one line per flag: its name, the “Things to check” heading it is listed under, how it's shown (Listed / Listed as a
 note / Hidden) and its settings. Last, the profile's own rules (flag_rules.py; "New rule").
 
 Under the list, for a flag: its name in lists, its heading, and HOW IT'S CHECKED (flag_settings.HOW: when in a run,
@@ -24,11 +24,11 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QBrush, QColor, QFont
+from PySide6.QtGui import QBrush, QColor, QFont, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QSpinBox,
-                               QSplitter, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QSplitter, QStackedWidget, QStyleOptionViewItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from parameter_extractor import flag_rules as fr
 from parameter_extractor import flag_settings as fs
@@ -38,6 +38,11 @@ KIND_ROLE = Qt.ItemDataRole.UserRole + 1
 SECTION_ROLE = Qt.ItemDataRole.UserRole + 2
 MIXED = "mixed"
 RULES = "rules"                        # the rules' section
+PAGE_FLAG, PAGE_RULE, PAGE_BLANK, PAGE_SECTION = range(4)
+LABEL_WIDTH = 120                      # the details' label column
+THINGS = "“Things to check”"           # the results' list of flags, named so (the user, 2026-12-17: it blended in)
+SECTION_HEIGHT = 38                    # a section's line
+SECTION_GAP = 18                       # the space above a section (but the first), a thin line in its middle
 TYPE_WORDS = {"range": "range", "compare": "comparison", "requires": "needs another", "text": "text",
               "source": "where from", "set": "across a set", "formula": "formula"}
 
@@ -54,6 +59,7 @@ class FlagsWindow(QDialog):
         self.active = fs.active_id()
         self._loading = False
         self._kind: Optional[str] = None
+        self._section: Optional[str] = None   # a section clicked (its overview below the list)
         self._open: set = set()               # sections the user opened (all closed when the window opens)
         body = QHBoxLayout(self)
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -82,8 +88,8 @@ class FlagsWindow(QDialog):
         font.setBold(True)
         head.setFont(font)
         v.addWidget(head)
-        note = QLabel("Shared by every data pack and model. The one in use applies to new runs and to what Things to "
-                      "check shows.", wordWrap=True)
+        note = QLabel(f"Shared by every data pack and model. The one in use applies to new runs and to what "
+                      f"{THINGS} shows.", wordWrap=True)
         mute(note)
         v.addWidget(note)
         self.profile_list = QListWidget()
@@ -98,8 +104,8 @@ class FlagsWindow(QDialog):
             row.addWidget(b)
         v.addLayout(row)
         self.use_btn = QPushButton("Use for runs", clicked=lambda: self._use())
-        self.use_btn.setToolTip("New runs use this profile's conditions and rules, and Things to check shows flags as "
-                                "it says")
+        self.use_btn.setToolTip(f"New runs use this profile's conditions and rules, and {THINGS} shows flags as it "
+                                f"says")
         v.addWidget(self.use_btn)
         return w
 
@@ -176,9 +182,9 @@ class FlagsWindow(QDialog):
         mute(self.read_only_note)
         v.addWidget(self.read_only_note)
         split = QSplitter(Qt.Orientation.Vertical)
-        self.tree = QTreeWidget()
+        self.tree = _FlagTree()
         self.tree.setColumnCount(4)
-        self.tree.setHeaderLabels(["Flag", "Things to check lists it under", "Shown", "Settings"])
+        self.tree.setHeaderLabels(["Flag", "Listed under (in “Things to check”)", "Shown", "Settings"])
         self.tree.setUniformRowHeights(False)
         self.tree.setRootIsDecorated(True)
         self.tree.setAnimated(True)
@@ -202,6 +208,9 @@ class FlagsWindow(QDialog):
         self.details = QStackedWidget()
         self.details.addWidget(self._scrolled(self._flag_details()))
         self.details.addWidget(self._scrolled(self._rule_details()))
+        self.details.addWidget(self._scrolled(self._blank_details()))
+        self.details.addWidget(self._scrolled(self._section_details()))
+        self.details.setCurrentIndex(PAGE_BLANK)
         split.addWidget(self.details)
         split.setSizes([370, 430])
         v.addWidget(split, 1)
@@ -228,10 +237,14 @@ class FlagsWindow(QDialog):
 
     @staticmethod
     def _heading(text: str) -> QLabel:
-        label = QLabel(text)
+        """A part of the details page: small bold capitals, muted."""
+        label = QLabel(text.upper())
         f = label.font()
         f.setBold(True)
+        f.setPointSizeF(f.pointSizeF() * 0.86)
+        f.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 108)
         label.setFont(f)
+        mute(label)
         return label
 
     @staticmethod
@@ -244,84 +257,152 @@ class FlagsWindow(QDialog):
         return label
 
     def _flag_details(self) -> QWidget:
+        """A flag's page (the user, 2026-12-17: laid out more cleanly): its name and what it is; how it is shown in the
+        lists; how it's checked; its settings -- each part under a small heading, with a thin line between them,
+        the labels in one right-aligned column."""
         w = QWidget()
         v = QVBoxLayout(w)
-        v.setContentsMargins(0, 6, 8, 0)
+        v.setContentsMargins(4, 10, 12, 6)
+        v.setSpacing(4)
+        top = QHBoxLayout()
         self.detail_title = self._title()
-        v.addWidget(self.detail_title)
+        top.addWidget(self.detail_title, 1)
+        self.detail_kind = QLabel()
+        self.detail_kind.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        mute(self.detail_kind)
+        top.addWidget(self.detail_kind, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        v.addLayout(top)
         self.detail_text = QLabel(wordWrap=True)
         self.detail_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         v.addWidget(self.detail_text)
-        self.form = QFormLayout()
-        self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+
+        v.addWidget(_Divider())
+        v.addWidget(self._heading("In the lists"))
+        self.form = self._form()
         self.label_edit = QLineEdit()
         self.label_edit.textEdited.connect(lambda t: self._set_kind(label=t.strip()))
-        self.label_edit.setToolTip("What Things to check and the Flagged values window call this flag. Leave it empty "
-                                   "for the app's own name (shown greyed).")
+        self.label_edit.setToolTip(f"What {THINGS} and the Flagged values window call this flag. Leave it empty for "
+                                   f"the app's own name (shown greyed).")
         self.group_combo = QComboBox()
         self.group_combo.activated.connect(lambda _i: self._set_kind(group=self.group_combo.currentData()))
-        self.group_combo.setToolTip("The heading Things to check lists this flag under (flags about one row are "
-                                    "listed under the row)")
-        group_row = QHBoxLayout()
-        group_row.addWidget(self.group_combo, 1)
+        self.group_combo.setToolTip(f"The heading {THINGS} lists this flag under (flags about one row are listed "
+                                    f"under the row)")
         self.new_group_edit = QLineEdit(placeholderText="a new heading")
         self.new_group_edit.returnPressed.connect(lambda: self._new_group())
         self.new_group_btn = QPushButton("Add heading", clicked=lambda: self._new_group())
-        group_row.addWidget(self.new_group_edit, 1)
-        group_row.addWidget(self.new_group_btn)
-        self.form.addRow("Name in lists:", self.label_edit)
-        self.form.addRow("Listed under:", group_row)
+        self.form.addRow(self._label("Name in lists"), self.label_edit)
+        self.form.addRow(self._label("Listed under"), self._row((self.group_combo, 1)))
+        self.form.addRow(self._label(""), self._row((self.new_group_edit, 1), self.new_group_btn))
         v.addLayout(self.form)
-        v.addSpacing(6)
+
+        v.addWidget(_Divider())
         v.addWidget(self._heading("How it's checked"))
-        self.how_form = QFormLayout()
-        self.how_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.how_form = self._form()
         self.how_when, self.how_looks, self.how_test = (QLabel(wordWrap=True) for _ in range(3))
         for label in (self.how_when, self.how_looks, self.how_test):
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.how_form.addRow("When:", self.how_when)
-        self.how_form.addRow("Looks at:", self.how_looks)
-        self.how_form.addRow("Raised when:", self.how_test)
+        self.how_form.addRow(self._label("When", beside_box=False), self.how_when)
+        self.how_form.addRow(self._label("Looks at", beside_box=False), self.how_looks)
+        self.how_form.addRow(self._label("Raised when", beside_box=False), self.how_test)
         v.addLayout(self.how_form)
-        v.addSpacing(4)
+
+        v.addWidget(_Divider())
         v.addWidget(self._heading("Settings"))
-        self.conditions_box = QFormLayout()
-        self.conditions_box.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.conditions_box = self._form()
         v.addLayout(self.conditions_box)
         self.conditions_note = QLabel(wordWrap=True)
         mute(self.conditions_note)
         v.addWidget(self.conditions_note)
         row = QHBoxLayout()
+        row.setContentsMargins(0, 6, 0, 0)
         self.like_btn = QPushButton("Make a rule like this", clicked=lambda: self._rule_like())
         self.like_btn.setToolTip("A rule of your own that flags the same kind of thing, with every setting yours to "
                                  "change")
         row.addWidget(self.like_btn)
         row.addStretch(1)
         self.reset_kind_btn = QPushButton("Reset this flag", clicked=lambda: self._reset_kind())
+        self.reset_kind_btn.setToolTip("This flag's name, heading, how it's shown and its conditions back to the "
+                                       "built-in ones")
         row.addWidget(self.reset_kind_btn)
         v.addLayout(row)
         v.addStretch(1)
         self._condition_widgets: Dict[str, QWidget] = {}
         return w
 
+    def _blank_details(self) -> QWidget:
+        """Nothing selected (as the window opens): a line saying what selecting shows."""
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(4, 10, 12, 6)
+        hint = QLabel("Select a flag to see how it's checked, change how it's listed, or set its conditions. Click a "
+                      "section to open it.", wordWrap=True)
+        mute(hint)
+        v.addWidget(hint)
+        v.addStretch(1)
+        return w
+
+    def _section_details(self) -> QWidget:
+        """A section clicked: its flags, each with what raises it."""
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(4, 10, 12, 6)
+        self.section_title = self._title()
+        v.addWidget(self.section_title)
+        self.section_text = QLabel(wordWrap=True)
+        self.section_text.setTextFormat(Qt.TextFormat.RichText)
+        self.section_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        v.addWidget(_Divider())
+        v.addWidget(self.section_text)
+        v.addStretch(1)
+        return w
+
+    @staticmethod
+    def _form() -> QFormLayout:
+        form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        form.setHorizontalSpacing(14)
+        form.setVerticalSpacing(7)
+        return form
+
+    @staticmethod
+    def _label(text: str, beside_box: bool = True) -> QLabel:
+        """A form's label: one width on every part of the page, so the fields line up; muted; level with the text
+        of the box beside it (the top of a wrapped text otherwise)."""
+        label = QLabel(text)
+        if beside_box:
+            label.setContentsMargins(0, 5, 0, 0)
+        label.setMinimumWidth(LABEL_WIDTH)
+        label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        mute(label)
+        return label
+
     def _rule_details(self) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
-        v.setContentsMargins(0, 6, 8, 0)
+        v.setContentsMargins(4, 10, 12, 6)
+        v.setSpacing(4)
+        top = QHBoxLayout()
         self.rule_title = self._title()
-        v.addWidget(self.rule_title)
+        top.addWidget(self.rule_title, 1)
+        kind = QLabel("your rule")
+        mute(kind)
+        top.addWidget(kind, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        v.addLayout(top)
         self.rule_sentence = QLabel(wordWrap=True)
         self.rule_sentence.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         v.addWidget(self.rule_sentence)
         self.rule_problem = QLabel(wordWrap=True)
+        mute(self.rule_problem)
         v.addWidget(self.rule_problem)
-        self.rule_form = QFormLayout()
-        self.rule_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        v.addWidget(_Divider())
+        v.addWidget(self._heading("The rule"))
+        self.rule_form = self._form()
         self.rule_enabled = QCheckBox("Check this rule in runs")
         self.rule_enabled.toggled.connect(lambda on: self._set_rule(enabled=bool(on)))
         self.rule_name = QLineEdit()
         self.rule_name.textEdited.connect(lambda t: self._set_rule(name=t.strip()))
-        self.rule_name.setToolTip("The flag's name in Things to check and the Flagged values window")
+        self.rule_name.setToolTip("The flag's name in “Things to check” and the Flagged values window")
         self.rule_type = QComboBox()
         for tid, words in fr.TYPES:
             self.rule_type.addItem(words, tid)
@@ -382,9 +463,11 @@ class FlagsWindow(QDialog):
                                    ("source", "The value was:", self.rule_source), ("set", "The value:", set_row),
                                    ("formula", "Formula:", self.rule_expression),
                                    ("advice", "Note to add:", self.rule_advice)):
-            self.rule_form.addRow(label, field_)
+            self.rule_form.addRow(self._label(label.rstrip(":")), field_)
             self._rule_rows[key] = field_
         v.addLayout(self.rule_form)
+        v.addWidget(_Divider())
+        v.addWidget(self._heading("Try it"))
         row = QHBoxLayout()
         self.try_btn = QPushButton("Try on a run…", clicked=lambda: self._try_rule())
         self.try_btn.setToolTip("What this rule would flag on a finished run's (or a queue's) saved values. Free; "
@@ -460,7 +543,7 @@ class FlagsWindow(QDialog):
                 item = QTreeWidgetItem([p.label(kid), titles.get(p.group(kid), p.group(kid)), "", ""])
                 item.setData(self.C_NAME, KIND_ROLE, kid)
                 item.setToolTip(self.C_NAME, fs.kind(kid).description)
-                item.setToolTip(self.C_GROUP, "The heading Things to check lists this flag under")
+                item.setToolTip(self.C_GROUP, "The heading “Things to check” lists this flag under")
                 section.addChild(item)
                 self.tree.setItemWidget(item, self.C_SHOWN, self._shown_combo(
                     {p.shown(kid)}, editable, lambda v, k=kid: self._set_shown((k,), v)))
@@ -492,11 +575,19 @@ class FlagsWindow(QDialog):
                              + (f" {len(p.conditions)} condition(s) changed." if p.conditions else "")
                              + (f" {len(p.rules)} rule(s) of your own." if p.rules else ""))
         self._filter()
-        self._select_kind(self._kind or next(iter(fs.CATALOGUE)))
+        if self._kind:
+            self._select_kind(self._kind)
+        elif self._section:
+            self._show_section(self._section)
+        else:                                       # nothing selected (as the window opens): a blank page
+            self.details.setCurrentIndex(PAGE_BLANK)
+            self._mark_current()
 
     def _section_item(self, sid: str, title: str, kinds, p: fs.Profile, editable: bool) -> QTreeWidgetItem:
-        """A section: a taller line in a larger bold face on a band across the list, with a count of its flags (and
-        how many are notes or hidden), and a box that sets all of its flags at once. Opens and closes on a click."""
+        """A section: a taller line in a larger bold face with a count of its flags (and how many are notes or
+        hidden) and a box that sets all of its flags at once; a thin line above it with space on both sides
+        (_FlagTree.drawRow), the band only on the current section (the user, 2026-12-17). Opens and closes on a
+        click."""
         n_hidden = sum(p.shown(k) == "hidden" for k in kinds)
         n_notes = sum(p.shown(k) == "note" for k in kinds)
         if sid == RULES:
@@ -513,10 +604,9 @@ class FlagsWindow(QDialog):
         big.setBold(True)
         big.setPointSizeF(big.pointSizeF() * 1.18)
         item.setFont(self.C_NAME, big)
-        band = self._band()
+        gap = SECTION_GAP if self.tree.topLevelItemCount() else 0
         for c in range(4):
-            item.setBackground(c, band)
-            item.setSizeHint(c, QSize(0, 38))
+            item.setSizeHint(c, QSize(0, SECTION_HEIGHT + gap))
         item.setForeground(self.C_GROUP, self.palette().placeholderText())
         item.setToolTip(self.C_NAME, "Click to open or close")
         self.tree.addTopLevelItem(item)
@@ -525,7 +615,7 @@ class FlagsWindow(QDialog):
                                       lambda v, ks=tuple(kinds): self._set_shown(ks, v))
             combo.setToolTip(f"How every flag of '{title}' is shown")
             holder = self._row(combo)                  # transparent: the band painted under it shows through
-            holder.layout().setContentsMargins(0, 4, 4, 4)
+            holder.layout().setContentsMargins(0, gap + 4, 4, 4)
             holder.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             holder.setAutoFillBackground(False)
             self.tree.setItemWidget(item, self.C_SHOWN, holder)
@@ -549,6 +639,41 @@ class FlagsWindow(QDialog):
     def _toggle_section(self, item: QTreeWidgetItem) -> None:
         if item is not None and item.data(self.C_NAME, SECTION_ROLE):
             item.setExpanded(not item.isExpanded())
+            self._kind = None
+            self.tree.blockSignals(True)
+            self.tree.setCurrentItem(None)
+            self.tree.blockSignals(False)
+            self._show_section(item.data(self.C_NAME, SECTION_ROLE))
+
+    def _show_section(self, sid: str) -> None:
+        """A section's overview below the list: its flags, each with what raises it."""
+        import html
+        p = self.profile()
+        self._section = sid
+        if sid == RULES:
+            title = "Your own rules"
+            entries = [(p.label(fr.kind_of(r["id"])), fr.describe(r)) for r in p.rules] or \
+                [("No rules yet", "New rule (below the list) makes one from the checks the app has.")]
+        else:
+            title, kinds = next(((t, ks) for i, t, ks in fs.SECTIONS if i == sid), (sid, ()))
+            entries = [(p.label(k), fs.kind(k).description) for k in kinds]
+        self.section_title.setText(title)
+        self.section_text.setText("".join(f"<p style='margin-bottom:6px'><b>{html.escape(name, quote=False)}</b><br>"
+                                          f"{html.escape(words, quote=False)}</p>" for name, words in entries))
+        self.details.setCurrentIndex(PAGE_SECTION)
+        self._mark_current()
+
+    def _mark_current(self) -> None:
+        """The band on the current section only: the one clicked, or the one of the selected flag."""
+        current = self._section
+        if self._kind:
+            item = self.item_for(self._kind)
+            current = item.parent().data(self.C_NAME, SECTION_ROLE) if item is not None and item.parent() else None
+        band = self._band()
+        for section in self.sections():
+            on = section.data(self.C_NAME, SECTION_ROLE) == current
+            for c in range(4):
+                section.setBackground(c, band if on else QBrush())
 
     def sections(self) -> List[QTreeWidgetItem]:
         return [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount())]
@@ -639,7 +764,7 @@ class FlagsWindow(QDialog):
 
     def _selected(self, item: Optional[QTreeWidgetItem]) -> None:
         if item is not None and item.data(self.C_NAME, KIND_ROLE):
-            self._kind = item.data(self.C_NAME, KIND_ROLE)
+            self._kind, self._section = item.data(self.C_NAME, KIND_ROLE), None
             self._show_kind()
 
     def _select_kind(self, kid: str) -> None:
@@ -652,22 +777,25 @@ class FlagsWindow(QDialog):
             else:                                          # current in a closed section: the view would open it
                 self.tree.setCurrentItem(None)
             self.tree.blockSignals(False)
-        self._kind = kid
+        self._kind, self._section = kid, None
         self._show_kind()
 
     def _show_kind(self) -> None:
         p, kid = self.profile(), self._kind
         if not kid:
             return
+        self._mark_current()
         if fr.is_rule(kid):
             self._show_rule()
             return
-        self.details.setCurrentIndex(0)
+        self.details.setCurrentIndex(PAGE_FLAG)
         editable = not p.built_in
         entry = fs.kind(kid)
         self._loading = True
         self.detail_title.setText(p.label(kid))
-        self.detail_text.setText(f"{entry.description}   (kind: {kid})" if entry.description else f"(kind: {kid})")
+        self.detail_text.setText(entry.description or "")
+        self.detail_kind.setText(kid)
+        self.detail_kind.setToolTip("The flag's kind, as in plausibility_flags.json")
         self.label_edit.setText((p.kinds.get(kid) or {}).get("label", ""))
         self.label_edit.setPlaceholderText(entry.label)
         self.label_edit.setReadOnly(not editable)
@@ -686,7 +814,7 @@ class FlagsWindow(QDialog):
         self._condition_widgets = {}
         conditions = [c for c in fs.CONDITIONS.values() if c.kind == kid]
         for c in conditions:
-            self.conditions_box.addRow(c.label + ":", self._condition_widget(c, p, editable))
+            self.conditions_box.addRow(self._label(c.label), self._condition_widget(c, p, editable))
         can_like = fr.like(kid, p.label(kid)) is not None
         if conditions:
             self.conditions_note.setText("Conditions apply to new runs and to rebuilds of earlier ones.")
@@ -734,7 +862,7 @@ class FlagsWindow(QDialog):
         rule = p.rule(kid)
         if rule is None:
             return
-        self.details.setCurrentIndex(1)
+        self.details.setCurrentIndex(PAGE_RULE)
         editable = not p.built_in
         self._loading = True
         self.rule_title.setText(p.label(kid))
@@ -965,3 +1093,40 @@ def _float_or_none(text: str) -> Optional[float]:
 
 def _shown_number(x) -> str:
     return "" if x is None else f"{float(x):g}"
+
+
+class _FlagTree(QTreeWidget):
+    """The flags' tree: above every section but the first, a gap with a thin line in its middle, in the faint colour
+    of the app's row separators (widgets.RowSeparatorDelegate); the section's own line is drawn below the gap."""
+
+    def drawRow(self, painter, options, index):
+        if index.parent().isValid() or index.row() == 0:
+            super().drawRow(painter, options, index)
+            return
+        line = QColor(self.palette().text().color())
+        line.setAlphaF(0.22)
+        painter.save()
+        painter.setPen(QPen(line, 1))
+        y = options.rect.top() + SECTION_GAP // 2
+        painter.drawLine(self.viewport().rect().left() + 6, y, self.viewport().rect().right() - 6, y)
+        painter.restore()
+        below = QStyleOptionViewItem(options)
+        below.rect = options.rect.adjusted(0, SECTION_GAP, 0, 0)
+        super().drawRow(painter, below, index)
+
+
+class _Divider(QWidget):
+    """A thin line across the details page with space above and below, in the row separators' faint colour."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(17)
+
+    def paintEvent(self, _event):
+        from PySide6.QtGui import QPainter
+        line = QColor(self.palette().text().color())
+        line.setAlphaF(0.18)
+        painter = QPainter(self)
+        painter.setPen(QPen(line, 1))
+        painter.drawLine(0, self.height() // 2, self.width(), self.height() // 2)
+        painter.end()

@@ -70,7 +70,13 @@ if [[ -n "${PE_DEV_BUILD:-}" ]]; then
 fi
 DMG="dist/RUMMAGED-${VERSION}-macOS-${ARCH}.dmg"
 rm -f "$DMG"
-hdiutil create -quiet -volname "RUMMAGED" -srcfolder "$APP" -ov -format UDZO "$DMG"
+# the disk image: the app, a link to Applications to drag it onto, and the testers' note
+STAGE="$(mktemp -d)"
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+cp packaging/TESTER_NOTE.txt "$STAGE/Read me first.txt"
+hdiutil create -quiet -volname "RUMMAGED" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+rm -rf "$STAGE"
 
 echo "       $DMG ($(du -sh "$DMG" | cut -f1))"
 echo "Self-check: \"$APP/Contents/MacOS/$NAME\" --self-check"

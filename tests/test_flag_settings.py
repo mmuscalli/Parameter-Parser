@@ -215,8 +215,17 @@ def test_the_flags_window():
     first = w.sections()[0]
     assert first.font(0).bold() and first.font(0).pointSizeF() > w.kind_items()[0].font(0).pointSizeF()
     assert first.sizeHint(0).height() >= 34
+    # nothing selected as the window opens: a blank page; no section on the band
+    from parameter_extractor.gui.flags_window import PAGE_BLANK, PAGE_SECTION
+    assert w.details.currentIndex() == PAGE_BLANK and w.tree.currentItem() is None
+    assert not any(_banded(s) for s in w.sections())
     w._toggle_section(first)
     assert first.isExpanded() and fs.SECTIONS[0][0] in w._open
+    assert w.details.currentIndex() == PAGE_SECTION and "The model wasn't sure" in w.section_text.text()
+    assert [_banded(s) for s in w.sections()].count(True) == 1 and _banded(first)
+    # a gap with a line above every section but the first
+    assert w.sections()[1].sizeHint(0).height() > first.sizeHint(0).height()
+    assert "“Things to check”" in w.tree.headerItem().text(1)
     w._toggle_section(first)
     assert not first.isExpanded()
     item = w.item_for("reused_answer")
@@ -227,6 +236,9 @@ def test_the_flags_window():
     # how it's checked, for a flag without conditions too
     w._select_kind("quote_unrelated")
     assert w.details.currentIndex() == 0 and "distinctive words" in w.how_test.text()
+    assert w.detail_kind.text() == "quote_unrelated"
+    marked = [s.data(0, SECTION_ROLE) for s in w.sections() if _banded(s)]
+    assert marked == ["values"]                                                # the selected flag's section
     assert "fixed in the app" in w.conditions_note.text() and w.like_btn.isHidden()
     w._select_kind("set_gap")
     assert not w.like_btn.isHidden()
@@ -310,6 +322,11 @@ def test_the_flags_window():
     assert not w2.profile().built_in and len(w2.profile().rules) == 1
     w2.reject()
     fs.save([fs.cautious()], fs.BUILT_IN)
+
+
+def _banded(item):
+    from PySide6.QtCore import Qt
+    return item.background(0).style() != Qt.BrushStyle.NoBrush
 
 
 def fr_problem(rule):

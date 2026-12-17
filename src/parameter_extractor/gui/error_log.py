@@ -58,8 +58,9 @@ def install_excepthook() -> None:
             if QApplication.instance() is not None:
                 QMessageBox.critical(None, "Something went wrong",
                                      f"{exc_type.__name__}: {exc}\n\nThis is a bug in the app. The details were "
-                                     f"saved to:\n{path}\n\nYour work in other windows is not affected; please "
-                                     f"send that file with a description of what you were doing.")
+                                     f"saved to:\n{path}\n\nYour work in other windows is not affected. Help > "
+                                     f"Report a problem… saves it with a description of what you were doing, to "
+                                     f"send to the developer.")
         except Exception:
             pass
     sys.excepthook = hook
