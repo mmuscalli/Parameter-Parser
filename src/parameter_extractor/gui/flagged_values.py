@@ -113,7 +113,7 @@ def kind_label(kind: str) -> str:
     """A kind of flag in words: the flag profile's label when it renames it (flag_settings.py), else the app's."""
     from parameter_extractor import flag_settings
     profile = flag_settings.get()
-    if (profile.kinds.get(kind) or {}).get("label"):
+    if (profile.kinds.get(kind) or {}).get("label") or kind.startswith("rule."):     # renamed, or a rule's own name
         return profile.label(kind)
     return KIND_LABELS.get(kind) or flag_settings.kind(kind).label
 

@@ -1714,6 +1714,16 @@ def finish(
     # identity inferred, and medium confidence): the strongest reason leads, the others listed under it (flag_targets)
     from parameter_extractor.validation.quotes import unrelated_quotes
     paper_flags += unrelated_quotes(observations, ex.parsed.page_texts or [ex.parsed.text])   # quote misses its value
+    if flags_profile.rules:                  # the flag profile's own rules (flag_rules.py; the built-in one has none)
+        from parameter_extractor import flag_rules
+        try:
+            found = flag_rules.flags(flags_profile.rules, flag_rules.Table.from_observations(observations, ex.paper_id),
+                                     {k: flags_profile.label(k) for k in map(flag_rules.kind_of,
+                                                                              (r["id"] for r in flags_profile.rules))})
+            for fid, flags in found.items():
+                row_flags.setdefault(fid, []).extend(flags)
+        except Exception as e:               # noqa: BLE001 -- a rule never stops the run
+            ctx.note("assemble", f"the flag profile's rules were skipped ({type(e).__name__}: {e})")
     from parameter_extractor import flag_targets
     paper_flags, row_flags = flag_targets.consolidate(
         paper_flags, row_flags, flag_targets.Index(({"full_id": o.full_id, "column": o.column, "value": o.value,

@@ -82,6 +82,7 @@ GROUPS: List[Tuple[str, str]] = [
     ("repeats", "Left out as repeats of the solution chemistry"),
     ("votes", "Passes disagreed (value kept by vote)"),
     ("auto_figures", "Figures digitized automatically (check their points)"),
+    ("rules", "Your own flag rules"),
     (PAPER_GROUP, "Whole paper"),
 ]
 
@@ -238,6 +239,143 @@ SECTIONS: List[Tuple[str, str, Tuple[str, ...]]] = [
 ]
 
 
+# ---- how each kind is checked (the user, 2026-12-17: "for flags without any 'Conditions' it's somewhat unclear what
+# actually triggers the flag ... none of the actual parameters being checked (and what the logic of that check is) are
+# viewable"). Per kind: WHEN in a run it is raised, what it LOOKS AT, and the TEST with the numbers it uses. Numbers
+# that are conditions are named as such (editable in a profile); the others are fixed in the app -- a rule of the
+# user's own (flag_rules.py) can flag the same thing another way. A test fails on a kind missing here.
+WHEN_STEPS = "after the model's answers come back, while the rows are built"
+WHEN_ROWS = "on the finished rows, before the dataset is written"
+WHEN_READ = "while the paper is read, before any model request"
+HOW: Dict[str, Tuple[str, str, str]] = {
+    "low_confidence": (WHEN_ROWS, "the confidence ('high', 'medium', 'low') each step gave each value",
+                       "A row's lowest confidence among its measured values, or a paper-wide method value's, is below "
+                       "the condition 'Flag values whose confidence is below' ('high' built in). 'medium' ones are "
+                       "notes."),
+    "out_of_range": (WHEN_ROWS, "initial_ and sampled_temperature_C, initial_pressure_bar, duration_hr, every "
+                     "compound's mM, _%yield and _%recovered column, every '_aq_' concentration",
+                     "A temperature outside the conditions' lowest to highest plausible temperature (-20 to 400 °C "
+                     "built in); a negative pressure, duration or concentration; a % yield or % recovered outside 0 to "
+                     "100 (fixed; log columns skipped); a concentration in water above the condition 'Highest "
+                     "concentration in water' (55,500 mM built in; water itself skipped)."),
+    "value_not_read": (WHEN_STEPS, "each value a step gave, against its column's unit",
+                       "The value can't be read as a number in the column's unit (text where a number belongs, "
+                       "several numbers in one value)."),
+    "unit_conversion": (WHEN_STEPS, "each value's printed unit, against the unit table (units.py)",
+                        "The unit isn't in the table, an exponent was lost ('10-4 M' printed for 10⁻⁴ M), or the value "
+                        "was repaired to convert it. Units are never guessed: the value is left out or kept as printed."),
+    "value_range": (WHEN_STEPS, "values printed as a range ('20-25 °C')",
+                    "Every range: written as 'low:high' in the column's _range_ column instead of the plain column."),
+    "conflicting_values": (WHEN_STEPS, "a set's starting concentrations; formulas' results; row labels",
+                           "The same cell gets two different values: a starting compound given twice for one set with "
+                           "nothing saying which sample each is for; a pack formula's result differs from the paper's "
+                           "value by more than 1 % and 0.05 (fixed); a value that disagrees with its row's label by more "
+                           "than 2 % (fixed). Neither value is chosen for you."),
+    "quote_unrelated": (WHEN_ROWS, "each text value and its quote (numbers aren't checked: they are often converted)",
+                        "The value has 2 or more distinctive words (4 letters or more) and its quote contains none of "
+                        "them (fixed). Values the app composes, notes, methods and references are skipped."),
+    "identity_not_quoted": (WHEN_STEPS, "each compound's name and its quote",
+                            "The quote doesn't name the compound (it was drawn as a structure, or called 'the acid'): "
+                            "the number is quoted, which compound it is was inferred. One flag per compound."),
+    "ambiguous_paper_wide_species": (WHEN_STEPS, "starting compounds given for the whole paper",
+                                     "The same compound is also given for particular sets: the paper-wide value is "
+                                     "probably a set's value missing its set, and is not applied."),
+    "ambiguous_name": (WHEN_STEPS, "compound names, against names.AMBIGUOUS",
+                       "The name is on the list of names the app never matches by itself (TMP, p2A, ...)."),
+    "not_a_compound": (WHEN_STEPS, "what the chemistry step listed as compounds",
+                       "The name rules read it as a mixture, a material or a buffer name rather than a compound."),
+    "concentration_not_stated": (WHEN_STEPS, "the chemistry step's starting compounds",
+                                 "A starting compound with no concentration or amount given."),
+    "pass_disagreement": (WHEN_STEPS, "the answers of each pass (Options: passes 2 or 3)",
+                          "Passes gave different values for the same cell, or only some passes found it. The most common "
+                          "value among the passes that give one is kept (a tie: the earliest pass's); with a majority, "
+                          "a note."),
+    "assumed_value": (WHEN_STEPS, "values a step marked as assumed",
+                      "The step said the paper doesn't state it. Offered in the review, never written by itself."),
+    "assumed_default": (WHEN_STEPS, "temperatures, pressures and solvents given in words",
+                        "'room / ambient temperature' became 25 °C, 'atmospheric pressure' 1 bar, a sealed batch with "
+                        "no pressure 1 bar, bare 'water' distilled water (fixed conventions)."),
+    "assumed_shared": (WHEN_ROWS, "columns some rows of a set (or the paper) give and others don't",
+                       "The rows that give it agree, so the others were filled in with that value: the data pack's "
+                       "Structure tab, 'If only some rows give it'."),
+    "method_differs": (WHEN_ROWS, "the same columns as above", "The rows that give it disagree: nothing is filled in."),
+    "derived_value": (WHEN_ROWS, "the app's calculations (mixing, amounts, ratios, labels) and the pack's formulas",
+                      "A value the app calculated rather than read. One flag per calculation, not per row."),
+    "not_calculated": (WHEN_ROWS, "the pack's formulas", "An input is missing on some rows, a division by zero, or "
+                       "the formula can't be read."),
+    "for_solution": (WHEN_ROWS, "conditions the steps gave for a named starting solution",
+                     "Applied to every row whose starting compounds match that solution."),
+    "duplicate_removed": (WHEN_STEPS, "configurable steps' values against the solution chemistry's",
+                          "The same compound and value another step already gave: left out."),
+    "lookup_unavailable": (WHEN_STEPS, "PubChem, CrossRef, the NASA Exoplanet Archive", "The service couldn't be "
+                           "reached (Settings > lookups, or offline)."),
+    "plan_mismatch": (WHEN_ROWS, "each set's 'varies' in the row plan, against its rows' values",
+                      "The rows don't differ in what the plan says varies along the set: a table probably read "
+                      "incompletely."),
+    "plan_merged": ("on the row plan, before the other steps", "the row plan's samples",
+                    "The plan made a row per product (products in the row labels): merged back into a row per "
+                    "experiment."),
+    "set_no_values": (WHEN_ROWS, "each set's cells", "No step gave any row of the set a value of its own (values on "
+                      "every row of the paper alike don't count when the paper has 2+ sets)."),
+    "set_gap": (WHEN_ROWS, "starting compounds on the rows of each set",
+                "In a set of at least the condition 'Smallest set checked' (3 built in): most rows give the compound "
+                "with one value and a few don't (fixed: the rows with it outnumber those without; a compound swapped "
+                "for another isn't a gap). Rows reproduced from another paper are skipped."),
+    "no_starting_composition": (WHEN_ROWS, "every row's compound columns",
+                                "The row has products (sampled_ columns) but no starting compound (initial_ / stock_)."),
+    "paper_summary": (WHEN_ROWS, "the rows made", "No table or figure rows: one 'Paper summary' row holds the values "
+                      "stated for the whole paper."),
+    "summary_mixed": (WHEN_ROWS, "the Paper summary row's starting compounds",
+                      "They come from different experiments of the paper."),
+    "possible_duplicate": (WHEN_ROWS, "each digitized figure's plan", "The figure-reading step said the figure may plot "
+                           "data a table already gives."),
+    "cited_data": (WHEN_STEPS, "row plan sets and figures", "The paper reproduces the data from another publication "
+                   "(a review, a redrawn figure): the rows carry original_data_reference."),
+    "no_results": (WHEN_STEPS, "each step's answer", "The step (or every step) returned nothing."),
+    "table_check": (WHEN_ROWS, "table values, against a second reading (arXiv text, else the PDF's text layer)",
+                    "The second reading has the row but a different number (equal to 1 part in a million counts as "
+                    "the same; fixed)."),
+    "table_not_found": (WHEN_ROWS, "the same", "The second reading doesn't have the value in that row."),
+    "label_compound": (WHEN_ROWS, "each row's label and its compound columns",
+                       "The label names a compound the row has no value for (or a different one)."),
+    "repeated_result": (WHEN_ROWS, "measured results across the rows of each set",
+                        "A result identical on every row of a set of at least the condition 'Smallest set checked' "
+                        "(3 built in): probably copied."),
+    "table_compound": (WHEN_ROWS, "compounds in a saved table's header", "No row from that table has a value for one "
+                       "of them."),
+    "figure_axis": (WHEN_ROWS, "each digitized figure's axes, against the tick labels read on the image",
+                    "A tick label is off from the calibration by more than the conditions' tolerances (5 % of the axis "
+                    "span on a linear axis, 15 % of the value on a log axis built in)."),
+    "figure_series": (WHEN_ROWS, "each digitized series' compound and the figure's legend",
+                      "The series is stored under another compound than its legend names."),
+    "figure_problem": ("while figures are digitized", "the chosen figures", "A figure couldn't be digitized or read "
+                       "automatically, or its rows couldn't be made."),
+    "auto_digitized": ("while figures are digitized", "figures read automatically from their suggestions",
+                       "Every one: check its points against the annotated image."),
+    "new_variable": ("at the review of new variables", "values for columns outside the data pack's vocabulary",
+                     "Left out until accepted in the review (accepted names are remembered)."),
+    "term_not_found": (WHEN_READ, "a focused search's terms", "The paper doesn't mention the term."),
+    "scope": (WHEN_STEPS, "the run's limits", "The run was limited to some compounds or instrument families."),
+    "parameter_check": (WHEN_ROWS, "'Answer for every value': the model's reported / not reported answer per parameter",
+                        "The answer and the values disagree (reported but no value, or a value but 'not reported')."),
+    "paper_source": (WHEN_READ, "where the paper's text came from", "arXiv's text, text recognised on scanned pages, or "
+                     "supplementary information read with the paper."),
+    "reused_answer": ("at the start of a resume or rebuild", "the earlier run's saved answers", "Every reused answer."),
+    "local_model": ("at the start of a run", "the model profile", "The run used a model server: every run so."),
+    "other_assistant": ("at the start of a run", "imported answers", "The answers came from another assistant."),
+    "analysis": (WHEN_STEPS, "the analysis step's techniques and settings", "Notes on techniques and instrument "
+                 "settings (outside the vocabulary, or given for several sets)."),
+    "archive_check": (WHEN_ROWS, "each planet's values, against the NASA Exoplanet Archive's parameter set for the "
+                      "same paper", "A value differs from the archive's by more than the paper's rounding (0.5 % or half the last "
+                      "printed digit, whichever is larger; fixed), the planet or the paper's parameter set isn't "
+                      "in the archive, or values were filled from the archive rather than the paper."),
+    "archive_match": (WHEN_ROWS, "the same", "The planet was found and its values match within that rounding."),
+    "fit_model": (WHEN_STEPS, "each planet's fitting step", "The fitting model behind the values."),
+    "multimodal": (WHEN_STEPS, "posteriors", "The paper reports several modes: each is a row."),
+    "other_estimates": (WHEN_STEPS, "planet values", "Another method's estimate is reported too: each is kept."),
+}
+
+
 CONDITIONS: Dict[str, Condition] = {c.key: c for c in [
     Condition("low_confidence.below", "low_confidence", "Flag values whose confidence is below", "high",
               choices=("high", "medium"), help="'high': values the model gave 'medium' or 'low' confidence are "
@@ -263,7 +401,10 @@ def group_titles() -> Dict[str, str]:
 
 
 def kind(kind_id: str) -> Kind:
-    """A kind's entry; one the catalogue doesn't list (a newer or a step's own) in the Whole paper group."""
+    """A kind's entry; one the catalogue doesn't list (a newer or a step's own) in the Whole paper group; a rule's
+    (flag_rules.py) under 'Your own flag rules'."""
+    if kind_id and kind_id.startswith("rule."):
+        return Kind(kind_id, f"Your rule '{kind_id[5:]}'", "rules", "A flag rule of a flag profile.")
     return CATALOGUE.get(kind_id) or Kind(kind_id, (kind_id or "flag").replace("_", " ").capitalize(), PAPER_GROUP, "")
 
 
@@ -276,6 +417,7 @@ class Profile:
     kinds: Dict[str, dict] = field(default_factory=dict)        # {kind: {shown, label, group}} -- only changes
     conditions: Dict[str, object] = field(default_factory=dict)  # {key: value} -- only changes
     groups: Dict[str, str] = field(default_factory=dict)        # the profile's own groups {id: title}
+    rules: List[dict] = field(default_factory=list)             # the user's own flag rules (flag_rules.py)
     built_in: bool = False
 
     # what a flag of a kind looks like under this profile
@@ -284,7 +426,14 @@ class Profile:
         return value if value in SHOWN else "check"
 
     def label(self, kind_id: str) -> str:
-        return (self.kinds.get(kind_id) or {}).get("label") or kind(kind_id).label
+        rule = self.rule(kind_id)
+        return ((self.kinds.get(kind_id) or {}).get("label") or (rule or {}).get("name") or kind(kind_id).label)
+
+    def rule(self, kind_id: str) -> Optional[dict]:
+        """The profile's rule a 'rule.<id>' kind is about."""
+        if not kind_id.startswith("rule."):
+            return None
+        return next((r for r in self.rules if r.get("id") == kind_id[5:]), None)
 
     def group(self, kind_id: str) -> str:
         chosen = (self.kinds.get(kind_id) or {}).get("group")
@@ -308,11 +457,11 @@ class Profile:
             return c.default
 
     def changed(self) -> bool:
-        return bool(self.kinds or self.conditions or self.groups)
+        return bool(self.kinds or self.conditions or self.groups or self.rules)
 
     def to_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "kinds": self.kinds, "conditions": self.conditions,
-                "groups": self.groups}
+                "groups": self.groups, "rules": self.rules}
 
 
 def cautious() -> Profile:
@@ -351,8 +500,10 @@ def profiles() -> List[Profile]:
     out = [cautious()]
     for d in _read().get("profiles", []):
         if isinstance(d, dict) and d.get("id") and d.get("id") != BUILT_IN:
+            from parameter_extractor.flag_rules import normal
             out.append(Profile(str(d["id"]), str(d.get("name") or d["id"]), dict(d.get("kinds") or {}),
-                               dict(d.get("conditions") or {}), dict(d.get("groups") or {})))
+                               dict(d.get("conditions") or {}), dict(d.get("groups") or {}),
+                               [normal(r) for r in d.get("rules") or [] if isinstance(r, dict) and r.get("id")]))
     return out
 
 
