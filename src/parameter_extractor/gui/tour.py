@@ -18,10 +18,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
-from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView,
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFrame, QHeaderView,
                                QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSlider, QTextEdit,
                                QVBoxLayout, QWidget)
 
@@ -79,20 +78,69 @@ def rich(lead: str = "", items=(), note: str = "") -> str:
     for term, text in items:
         parts.append(f"<p style='margin:0 0 8px 0; line-height:120%'><b>{term}</b><br>{text}</p>")
     if note:
-        parts.append(f"<p style='margin:4px 0 0 0; line-height:120%; color:{themes.MARKS['muted'].name()}'>{note}</p>")
+        parts.append(f"<p style='margin:4px 0 0 0; line-height:120%; color:{themes.MARKS['tour_muted'].name()}'>"
+                     f"{note}</p>")
     return "".join(parts)
 
 
 def form_label(widget: QWidget) -> Optional[QWidget]:
-    """The label beside `widget` in a form, if it is in one (a highlighted field takes its name with it)."""
-    from PySide6.QtWidgets import QFormLayout
-    parent = widget.parentWidget()
-    if parent is None:
-        return None
-    for form in parent.findChildren(QFormLayout):
-        label = form.labelForField(widget)
+    """The label that names `widget`, if any (a highlighted field takes its name with it; the user, 2026-12-17: "the
+    highlight regions should capture the text headers / preceding descriptors"): its form label -- also when the
+    field is a row of the form (a line edit and its Choose… button), or a part of one --, else a label just before it
+    in its row or grid row, else a short one-line label just above it."""
+    w = widget
+    for _ in range(3):
+        parent = w.parentWidget()
+        if parent is None:
+            return None
+        label = _label_for(parent, w)
         if label is not None:
             return label
+        own = parent.layout()
+        if not (isinstance(own, QBoxLayout) and own.direction() in (QBoxLayout.Direction.LeftToRight,
+                                                                    QBoxLayout.Direction.RightToLeft)):
+            return None                      # only a row (a field and its buttons) passes its label on
+        w = parent
+    return None
+
+
+def _layout_of(parent: QWidget, w: QWidget):
+    """The layout of `parent` (or a layout inside it) that holds `w` directly."""
+    from PySide6.QtWidgets import QLayout
+    for layout in ([parent.layout()] if parent.layout() is not None else []) + parent.findChildren(QLayout):
+        if layout is not None and layout.indexOf(w) >= 0:
+            return layout
+    return None
+
+
+def _label_for(parent: QWidget, w: QWidget) -> Optional[QWidget]:
+    from PySide6.QtWidgets import QFormLayout, QGridLayout
+    layout = _layout_of(parent, w)
+    if layout is None:
+        return None
+    if isinstance(layout, QFormLayout):
+        label = layout.labelForField(w)
+        return label if isinstance(label, QLabel) and label.text().strip() else None
+    if isinstance(layout, QGridLayout):
+        r, c, _rs, _cs = layout.getItemPosition(layout.indexOf(w))
+        for col in range(c - 1, -1, -1):
+            item = layout.itemAtPosition(r, col)
+            other = item.widget() if item is not None else None
+            if isinstance(other, QLabel) and other.text().strip():
+                return other
+            if other is not None:
+                return None
+        return None
+    if isinstance(layout, QBoxLayout):
+        horizontal = layout.direction() in (QBoxLayout.Direction.LeftToRight, QBoxLayout.Direction.RightToLeft)
+        for i in range(layout.indexOf(w) - 1, -1, -1):
+            other = layout.itemAt(i).widget()
+            if other is None:
+                continue                     # a spacing or a stretch
+            if isinstance(other, QLabel) and other.text().strip() and other.isVisible():
+                if horizontal or (not other.wordWrap() and len(other.text()) <= 60):
+                    return other
+            return None
     return None
 
 
@@ -138,29 +186,64 @@ class _Overlay(QWidget):
             hole.addRoundedRect(h, 8, 8)
             shade = shade.subtracted(hole)
         p.fillPath(shade, QColor(0, 0, 0, 150))
-        p.setPen(QPen(self.palette().color(self.palette().ColorRole.Highlight), 3))
+        # the spotlight: an amber ring with a soft glow outside it, never the window's highlight colour -- so it
+        # reads as "this part of the window", apart from the tour's card (the user, 2026-12-17)
+        from parameter_extractor.gui import themes
+        spot = QColor(themes.MARKS["tour_spot"])
+        for width, alpha, grow in ((10, 45, 5), (6, 90, 3)):
+            glow = QColor(spot)
+            glow.setAlpha(alpha)
+            p.setPen(QPen(glow, width))
+            for h in self.holes:
+                p.drawRoundedRect(h.adjusted(-grow, -grow, grow, grow), 9 + grow, 9 + grow)
+        p.setPen(QPen(spot, 2.5))
         for h in self.holes:
-            p.drawRoundedRect(h.adjusted(-2, -2, 2, 2), 9, 9)
+            p.drawRoundedRect(h.adjusted(-1, -1, 1, 1), 9, 9)
 
 
 class _Bubble(QFrame):
+    """The tour's card: one look on every theme (the user, 2026-12-17: it took the window's colours, like the highlights,
+    so the two were hard to tell apart) -- a light card with a blue border and a 'Guide' line, a shadow under it; the
+    controls it is about get an amber ring instead (_Overlay)."""
+
     def __init__(self, parent: QWidget, skip_label: str):
         super().__init__(parent)
+        from PySide6.QtWidgets import QGraphicsDropShadowEffect
+        from parameter_extractor.gui import themes
+        m = themes.MARKS
+        card, text, muted, accent = (m["tour_card"].name(), m["tour_text"].name(), m["tour_muted"].name(),
+                                     m["tour_accent"].name())
         self.setObjectName("tourBubble")
-        self.setStyleSheet("QFrame#tourBubble { background: palette(window); border: 2px solid palette(highlight); "
-                           "border-radius: 10px; } QFrame#tourBubble QLabel { border: none; }")
+        self.setStyleSheet(
+            f"QFrame#tourBubble {{ background: {card}; border: 2px solid {accent}; border-radius: 12px; }}"
+            f"QFrame#tourBubble QLabel {{ border: none; background: transparent; color: {text}; }}"
+            f"QFrame#tourBubble QLabel#tourCounter {{ color: {accent}; font-weight: 700; letter-spacing: 1px; }}"
+            f"QFrame#tourBubble QLabel#tourWaiting {{ color: {accent}; }}"
+            f"QFrame#tourBubble QPushButton {{ background: white; color: {text}; border: 1px solid #c4c8cf; "
+            f"border-radius: 6px; padding: 5px 14px; }}"
+            f"QFrame#tourBubble QPushButton:hover {{ background: #eef1f6; }}"
+            f"QFrame#tourBubble QPushButton#tourNext {{ background: {accent}; color: white; border: 1px solid "
+            f"{accent}; font-weight: 600; }}"
+            f"QFrame#tourBubble QPushButton#tourNext:hover {{ background: {m['tour_accent'].darker(115).name()}; }}"
+            f"QFrame#tourBubble QPushButton:disabled {{ background: #f1f1f1; color: #a6a9ae; border-color: "
+            f"#dadde2; }}")
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(28)
+        shadow.setOffset(0, 6)
+        shadow.setColor(QColor(0, 0, 0, 140))
+        self.setGraphicsEffect(shadow)
         self.setFixedWidth(450)
         v = QVBoxLayout(self)
-        v.setContentsMargins(16, 14, 16, 12)
+        v.setContentsMargins(18, 14, 18, 14)
         v.setSpacing(8)
         self.counter = QLabel()
-        mute(self.counter)
+        self.counter.setObjectName("tourCounter")
         self.title = QLabel(wordWrap=True)
         self.title.setStyleSheet("font-size: 14pt; font-weight: 700;")
         self.text = QLabel(wordWrap=True)
         self.text.setTextFormat(Qt.TextFormat.RichText)
         self.waiting = QLabel(wordWrap=True)
-        self.waiting.setStyleSheet("color: palette(link);")
+        self.waiting.setObjectName("tourWaiting")
         v.addWidget(self.counter)
         v.addWidget(self.title)
         v.addSpacing(4)                              # the text a little apart from its title
@@ -177,6 +260,7 @@ class _Bubble(QFrame):
         self.skip = QPushButton(skip_label)          # a button of its own (2026-12-08, the user: bare text was lost)
         self.back = QPushButton("Back")
         self.next = QPushButton("Next")
+        self.next.setObjectName("tourNext")
         self.next.setDefault(True)
         row.addWidget(self.skip)
         row.addStretch(1)
@@ -237,7 +321,7 @@ class GuidedTour(QObject):
         self._message = message
         s = self.steps[self.index]
         b = self.bubble
-        b.counter.setText(f"Step {self.index + 1} of {len(self.steps)}")
+        b.counter.setText(f"GUIDE  ·  STEP {self.index + 1} OF {len(self.steps)}")
         b.title.setText(s.title)
         b.text.setText(s.text)
         b.back.setVisible(self.index > 0 and not s.advance)

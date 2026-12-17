@@ -45,6 +45,14 @@ _DEFAULT_MARKS = {
     "warning": (176, 110, 0),
     "note": (110, 110, 110),
     "muted": (128, 128, 128),            # secondary text drawn by the app
+    # the guided tours (gui/tour.py; the user, 2026-12-17: the highlights and the explanation card both took the window's
+    # colours, so they were hard to tell apart): the spotlight around what a step is about -- amber, never the
+    # window's own highlight colour -- and the card, one look on every theme (it isn't part of the window)
+    "tour_spot": (255, 179, 48),         # the ring around a highlighted control (a faint glow outside it)
+    "tour_accent": (58, 92, 204),        # the card's border, its 'Guide' line and its Next button
+    "tour_card": (250, 249, 246),        # the card's background
+    "tour_text": (30, 32, 36),           # its text
+    "tour_muted": (96, 100, 108),        # its secondary text
 }
 MARKS: Dict[str, QColor] = {name: QColor(*rgb) for name, rgb in _DEFAULT_MARKS.items()}
 

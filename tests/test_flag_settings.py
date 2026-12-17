@@ -324,6 +324,38 @@ def test_the_flags_window():
     fs.save([fs.cautious()], fs.BUILT_IN)
 
 
+def test_the_flags_walkthrough():
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from parameter_extractor.gui.flags_window import FlagsWindow
+    fs.save([fs.cautious()], fs.BUILT_IN)
+    w = FlagsWindow()
+    w.show()
+    _pump(app)
+    w.tour_btn.click()
+    t = w.tour
+    assert t is not None and t.active and not w.tour_btn.isEnabled()
+    titles = []
+    for n in range(len(t.steps)):
+        _pump(app, 0.25)
+        titles.append(t.bubble.title.text())
+        if n:                                                                 # something lit on every step but the first
+            assert t.overlay.holes, t.bubble.title.text()
+            area = w.rect()
+            assert all(area.intersects(h) for h in t.overlay.holes), t.bubble.title.text()
+        if t.bubble.title.text() == "A flag's details":                       # a field's label lit with it
+            label = w.form.labelForField(w.label_edit)
+            from parameter_extractor.gui.tour import shown_rect
+            assert any(h.contains(shown_rect(label, w)) for h in t.overlay.holes)
+        if n < len(t.steps) - 1:
+            t.bubble.next.click()
+    assert titles[0] == "Flag settings" and t.bubble.next.text() == "Done"
+    t.bubble.next.click()
+    _pump(app)
+    assert w.tour is None and w.tour_btn.isEnabled()
+    w.reject()
+
+
 def _banded(item):
     from PySide6.QtCore import Qt
     return item.background(0).style() != Qt.BrushStyle.NoBrush

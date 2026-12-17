@@ -107,6 +107,12 @@ class FlagsWindow(QDialog):
         self.use_btn.setToolTip(f"New runs use this profile's conditions and rules, and {THINGS} shows flags as it "
                                 f"says")
         v.addWidget(self.use_btn)
+        v.addSpacing(10)
+        self.tour_btn = QPushButton("Walkthrough of this window", clicked=lambda: self.start_tour())
+        self.tour_btn.setToolTip("A short guided walk through Flag settings: profiles, how flags are shown, how each "
+                                 "is checked, and rules of your own. End it at any step.")
+        v.addWidget(self.tour_btn)
+        self.tour = None
         return w
 
     def profile(self) -> fs.Profile:
@@ -277,7 +283,8 @@ class FlagsWindow(QDialog):
         v.addWidget(self.detail_text)
 
         v.addWidget(_Divider())
-        v.addWidget(self._heading("In the lists"))
+        self.lists_heading = self._heading("In the lists")
+        v.addWidget(self.lists_heading)
         self.form = self._form()
         self.label_edit = QLineEdit()
         self.label_edit.textEdited.connect(lambda t: self._set_kind(label=t.strip()))
@@ -296,7 +303,8 @@ class FlagsWindow(QDialog):
         v.addLayout(self.form)
 
         v.addWidget(_Divider())
-        v.addWidget(self._heading("How it's checked"))
+        self.how_heading = self._heading("How it's checked")
+        v.addWidget(self.how_heading)
         self.how_form = self._form()
         self.how_when, self.how_looks, self.how_test = (QLabel(wordWrap=True) for _ in range(3))
         for label in (self.how_when, self.how_looks, self.how_test):
@@ -307,7 +315,8 @@ class FlagsWindow(QDialog):
         v.addLayout(self.how_form)
 
         v.addWidget(_Divider())
-        v.addWidget(self._heading("Settings"))
+        self.settings_heading = self._heading("Settings")
+        v.addWidget(self.settings_heading)
         self.conditions_box = self._form()
         v.addLayout(self.conditions_box)
         self.conditions_note = QLabel(wordWrap=True)
@@ -1073,6 +1082,27 @@ class FlagsWindow(QDialog):
         p.conditions, p.groups = {}, {}
         self._show_profile()
 
+    # ---- the walkthrough (the user, 2026-12-17: the same form as the other windows' walkthroughs) --------------------------
+
+    def start_tour(self) -> None:
+        from parameter_extractor.gui.tour import GuidedTour
+        if self.tour is not None:
+            return
+
+        def ended(_finished):
+            self.tour = None
+            self.tour_btn.setEnabled(True)
+        self.tour = GuidedTour(self, tour_steps(self), persistent=False, on_end=ended, skip_label="End walkthrough")
+        self.tour_btn.setEnabled(False)
+        self.tour.start()
+
+    def open_section(self, sid: str) -> None:
+        """A section opened, as a click would (the walkthrough's steps)."""
+        section = next((s for s in self.sections() if s.data(self.C_NAME, SECTION_ROLE) == sid), None)
+        if section is not None and not section.isExpanded():
+            section.setExpanded(True)
+            self._open.add(sid)
+
     def _save(self) -> None:
         fs.save(self.profiles, self.active)
         self.saved = True
@@ -1130,3 +1160,82 @@ class _Divider(QWidget):
         painter.setPen(QPen(line, 1))
         painter.drawLine(0, self.height() // 2, self.width(), self.height() // 2)
         painter.end()
+
+
+def tour_steps(w: "FlagsWindow") -> list:
+    """The Flag settings walkthrough: what flags are, profiles, the list, how a flag is shown, how it's checked, its
+    settings, rules of your own, and saving."""
+    from parameter_extractor.gui.tour import Step, rich
+
+    def show_flag(kid: str):
+        def show():
+            w.find_edit.clear()
+            section = next((sid for sid, _t, kinds in fs.SECTIONS if kid in kinds), "")
+            w.open_section(section)
+            w._select_kind(kid)
+            w.tree.scrollToItem(w.item_for(kid), QAbstractItemView.ScrollHint.PositionAtCenter)
+        return show
+
+    def shown_box():
+        item = w.item_for("set_gap")
+        return w.shown_box(item) if item is not None else None
+
+    return [
+        Step("Flag settings",
+             rich(f"A flag is the app saying <i>check this value</i>: a low confidence, a unit it couldn't read, a "
+                  f"row missing what its set has. Flags are listed after a run in {THINGS}.",
+                  [("Here", "you choose which flags are listed and how, see exactly how each one is checked, change "
+                            "the conditions of some, and add flags of your own.")],
+                  "Nothing here changes what the model is asked: only what is flagged and shown.")),
+        Step("Flag profiles",
+             rich("All these settings are kept as a profile, shared by every data pack and model.", [
+                 ("Cautious (every flag)", "The app's own settings. It can't be changed."),
+                 ("New / Duplicate", "Make a profile to change; Duplicate starts from the one selected."),
+                 ("Use for runs", f"The profile new runs use, and that {THINGS} follows.")]),
+             targets=lambda: [w.profile_list, w.new_btn, w.duplicate_btn, w.delete_btn, w.use_btn]),
+        Step("The flags, by what they're about",
+             rich("Every kind of flag the app raises, in sections. Click a section to open or close it.", [
+                 ("Listed under", f"The heading {THINGS} lists the flag under."),
+                 ("Settings", "How many conditions you can change, or 'fixed test' when there are none.")]),
+             targets=lambda: [w.tree], show=lambda: w.open_section("rows")),
+        Step("How a flag is shown",
+             rich("Each flag, and each section at once, can be:", [
+                 ("Listed", f"In {THINGS}, as usual."),
+                 ("Listed as a note", "Still listed; the Flagged values window shows notes only on request."),
+                 ("Hidden (kept on file)", "Not shown, but kept with the run: another profile shows it again.")],
+                 "Changes need a profile of your own (not the built-in one)."),
+             targets=lambda: [shown_box()], show=show_flag("set_gap")),
+        Step("A flag's details",
+             rich("Select a flag to see it below the list.", [
+                 ("Name in lists", "Rename it in the lists; empty keeps the app's name."),
+                 ("Listed under", f"Move it under another heading of {THINGS}, or one of your own.")]),
+             targets=lambda: [w.lists_heading, w.label_edit, w.group_combo, w.new_group_edit, w.new_group_btn],
+             show=show_flag("set_gap")),
+        Step("How it's checked",
+             rich("What raises the flag, in plain words:", [
+                 ("When", "The point in a run where it's checked."),
+                 ("Looks at", "The values it checks."),
+                 ("Raised when", "The test, with the numbers it uses. Numbers you can change are named as "
+                                 "conditions; the rest are fixed in the app.")]),
+             targets=lambda: [w.how_heading, w.how_when, w.how_looks, w.how_test], show=show_flag("set_gap")),
+        Step("Its settings",
+             rich("Some flags have conditions: a limit, a tolerance, a smallest set size. They apply to new runs and "
+                  "to rebuilds of earlier ones.", [
+                     ("Make a rule like this", "Where a test is fixed, start a rule of your own that flags the same "
+                                               "kind of thing, with every setting yours to change.")]),
+             targets=lambda: [w.settings_heading, *w._condition_widgets.values(), w.like_btn],
+             show=show_flag("set_gap")),
+        Step("Rules of your own",
+             rich("New rule makes a flag of your own from the checks the app already has:", [
+                 ("Kinds of rule", "a number outside a range; one column compared with another; a value without "
+                                   "another; text that matches; where a value came from (calculated, a figure, a "
+                                   "low confidence); across the rows of a set; or a formula."),
+                 ("Try on a run…", "Shows what a rule would flag on a finished run's saved values, before you use "
+                                   "it. Free; nothing is written.")],
+                 "Rules are listed last, under Your own rules; their flags are listed under the row they're about."),
+             targets=lambda: [w.new_rule_btn]),
+        Step("Find and save",
+             rich("Find a flag by any word of its name, what raises it or how it's checked.", [
+                 ("Save", "Keeps your profiles and the one in use. Cancel leaves everything as it was.")]),
+             targets=lambda: [w.find_edit, w.save_btn], next_label="Done"),
+    ]
