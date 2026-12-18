@@ -101,7 +101,7 @@ def run_checks(pdf: Optional[Path] = None, api_key: Optional[str] = None) -> Lis
         from PIL import Image, ImageDraw, ImageFont
         from parameter_extractor.ingestion import table_ocr
         if _sys.platform != "darwin":
-            return "not on macOS -- tables without a text layer aren't highlighted"
+            return "not on this system yet (macOS only) -- scanned pages and tables drawn as pictures aren't read"
         if not table_ocr.available():
             raise RuntimeError("the Vision framework bindings aren't bundled")
         im = Image.new("RGB", (360, 80), "white")

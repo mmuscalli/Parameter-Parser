@@ -17,6 +17,7 @@ tests/.last_failures.log
 
 # development notes stay local: the agent guide, the dated history, measurement write-ups and plans
 CLAUDE.md
+dev/
 docs/history/
 docs/improvement_suggestions_for_agent.md
 docs/local_model_server_brief.md
