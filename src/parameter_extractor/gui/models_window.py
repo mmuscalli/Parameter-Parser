@@ -20,6 +20,7 @@ Edits go to a working copy; Save writes model_profiles.json (and server keys to 
 """
 from __future__ import annotations
 
+import atexit
 import threading
 from typing import Callable, Dict, List, Optional
 
@@ -111,6 +112,17 @@ def _step_label(name: str) -> str:
 
 
 _BACKGROUND: set = set()        # tasks without a window to wait for them (Ollama checks), held until they end
+
+
+def wait_for_background(ms: int = 6000) -> None:
+    """At quit: let the short server checks end (each has a time limit) -- Qt aborts the process when a running
+    thread is destroyed, which a check to an absent server can be for seconds (Windows retries a refused one)."""
+    for task in list(_BACKGROUND):
+        task.cancel.set()
+        task.wait(ms)
+
+
+atexit.register(wait_for_background)
 
 
 class _Task(QThread):
