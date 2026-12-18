@@ -41,6 +41,16 @@ def test_scrub():
     assert "~/Documents" in out and str(Path.home()) not in out
 
 
+def test_scrub_a_windows_home_folder():
+    """On Windows the home folder is C:\\Users\\name, and JSON files write it with doubled backslashes."""
+    from unittest.mock import patch
+    home = "C:\\Users\\ana"
+    text = json.dumps({"pdf": home + "\\Papers\\a.pdf"}) + f" log: {home}\\x.txt and C:/Users/ana/y.txt"
+    with patch.object(pr.Path, "home", return_value=pr.Path(home)):
+        out = pr.scrub(text)
+    assert "ana" not in out and out.count("~") == 3, out
+
+
 def test_a_report_of_a_run_and_a_queue():
     from parameter_extractor.gui.error_log import record
     record(f"Traceback: something failed with key {KEY}")
@@ -57,7 +67,9 @@ def test_a_report_of_a_run_and_a_queue():
         assert not any(n.endswith((".audit.json", "parsed_paper.json", ".png", ".output.json", ".csv"))
                        for n in names)                                   # no paper, no results unless asked
         assert KEY not in text and "the paper's whole text" not in text and "Data pack: prebiotic_chemistry" in text
-        assert "~/Papers/a.pdf" in text and "Fig1.png" in text            # the folder's files listed by name
+        assert "a.pdf" in text and "Fig1.png" in text                    # the folder's files listed by name
+        home = str(Path.home())
+        assert home not in text and json.dumps(home)[1:-1] not in text    # the home folder as '~', also in JSON
         assert any("results not included" in why for _f, why in report.left_out)
         # with results; a queue: its papers' folders too
         queue = Path(d) / "queue_20261217"

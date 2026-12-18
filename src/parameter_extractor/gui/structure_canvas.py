@@ -358,7 +358,10 @@ def brief(text: str) -> str:
 
 def opened_lines(about: str, facts: List[str], font: QFont, width: float) -> List[str]:
     """An opened node's lines: a brief description over its facts (a line each), OPEN_LINES at most."""
+    room = OPEN_LINES - (1 if about else 0)      # the description keeps one line at least
     fact_lines = [line for fact in facts for line in wrap(fact, font, width, 2)]
+    if len(fact_lines) > room:                   # a narrow node or a wide font: a line per fact, elided
+        fact_lines = [line for fact in facts for line in wrap(fact, font, width, 1)][-room:]
     about = about[:1].upper() + about[1:]
     return (wrap(about, font, width, max(1, OPEN_LINES - len(fact_lines))) if about else []) + fact_lines
 

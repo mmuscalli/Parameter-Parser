@@ -477,7 +477,8 @@ def _read() -> dict:
     global _cache
     path = _path()
     try:
-        stamp = (str(path), path.stat().st_mtime_ns)
+        st = path.stat()
+        stamp = (str(path), st.st_mtime_ns, st.st_size)
     except OSError:
         return {}
     if _cache[0] == stamp:
@@ -522,6 +523,8 @@ def save(all_profiles: List[Profile], active: str) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
+    global _cache
+    _cache = (None, {})       # read again: two saves can share a modified time (Windows updates it coarsely)
 
 
 def new_id(name: str, taken) -> str:

@@ -49,7 +49,12 @@ def scrub(text: str) -> str:
     text = _BEARER.sub(r"\1<token removed>", text)
     text = _SECRET_FIELD.sub(r'\1"<removed>"', text)
     home = str(Path.home())
-    return text.replace(home, "~") if home not in ("", "/") else text
+    if home in ("", "/"):
+        return text
+    # also as JSON writes it (Windows: C:\\Users\\name) and with forward slashes
+    for form in (json.dumps(home)[1:-1], home.replace("\\", "/"), home):
+        text = text.replace(form, "~")
+    return text
 
 
 @dataclass

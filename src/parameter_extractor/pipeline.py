@@ -65,7 +65,7 @@ from parameter_extractor.ingestion.new_variables import (
     VariableDecision, VariableGroup, _rows_for, apply_decisions, collect_new_variables, group_new_variables, row_index,
     split_known, write_values)
 from parameter_extractor.registry import VariableRegistry
-from parameter_extractor.ingestion.pdf_parser import ParsedPaper, close_shared, parse_pdf, rasterize_table_pages
+from parameter_extractor.ingestion.pdf_parser import ParsedPaper, parse_pdf, rasterize_table_pages, shared_layouts
 from parameter_extractor.ingestion.supplements import find_supplements
 from parameter_extractor.run_context import ProgressCallback, RunContext, StageUsage, total_cost
 from parameter_extractor.pricing import PRICES_CHECKED
@@ -329,7 +329,13 @@ def read_paper(
 ) -> Extraction:
     """Step 1 only, no API calls: the run folder, what is read (paper_source), the PDF parsed, its table
     pages rendered, figures and labelled equations found. A paper queue reads every paper first, so
-    their figures can be reviewed before the extraction steps (extract_steps) are done."""
+    their figures can be reviewed before the extraction steps (extract_steps) are done. Every reader of the PDF
+    shares one open document, closed at the end (shared_layouts)."""
+    with shared_layouts():
+        return _read_paper(pdf_path, config, on_progress, cancel_event)
+
+
+def _read_paper(pdf_path, config: RunConfig, on_progress, cancel_event) -> Extraction:
     started = datetime.now()
     terms = [t.strip() for t in config.focus_terms if t.strip()]
     item = pdf_path                             # a PDF, or an arXiv ID / DOI / ADS bibcode (paper_source)
@@ -377,21 +383,18 @@ def read_paper(
             table_images = [path for p in sorted(images_by_page) for path in images_by_page[p]]
         figures = find_figures(str(pdf_path), ctx.run_dir / "figures")
         own = parsed.supplements[0]["offset"] if parsed.supplements else parsed.page_count
-        try:
+        if config.save_images:
+            tables += _find_tables(ctx, str(pdf_path), [p for p in sorted(parsed.table_pages) if p <= own],
+                                   {p: d for p, d in parsed.page_rotations.items() if p <= own}, parsed)
+        equations = find_equations(str(pdf_path), ctx.run_dir / "equations")     # local, no API call
+        for s in parsed.supplements:          # the supplement's figures (Fig. S1, ...) and tables too
+            offset, end = s["offset"], s["offset"] + s["pages"]
+            figures += find_figures(s["file"], ctx.run_dir / "figures", supplement=True, page_offset=offset)
             if config.save_images:
-                tables += _find_tables(ctx, str(pdf_path), [p for p in sorted(parsed.table_pages) if p <= own],
-                                       {p: d for p, d in parsed.page_rotations.items() if p <= own}, parsed)
-            equations = find_equations(str(pdf_path), ctx.run_dir / "equations")     # local, no API call
-            for s in parsed.supplements:          # the supplement's figures (Fig. S1, ...) and tables too
-                offset, end = s["offset"], s["offset"] + s["pages"]
-                figures += find_figures(s["file"], ctx.run_dir / "figures", supplement=True, page_offset=offset)
-                if config.save_images:
-                    tables += _find_tables(ctx, s["file"], [p - offset for p in sorted(parsed.table_pages)
-                                                            if offset < p <= end],
-                                           {p - offset: d for p, d in parsed.page_rotations.items() if offset < p <= end},
-                                           parsed, offset)
-        finally:
-            close_shared()               # the page layouts were shared by the steps above
+                tables += _find_tables(ctx, s["file"], [p - offset for p in sorted(parsed.table_pages)
+                                                        if offset < p <= end],
+                                       {p - offset: d for p, d in parsed.page_rotations.items() if offset < p <= end},
+                                       parsed, offset)
     (ctx.run_dir / "figures_found.json").write_text(
         json.dumps([f.model_dump() for f in figures], indent=2, ensure_ascii=False))
     _write_equations(ctx, equations)

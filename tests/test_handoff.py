@@ -125,7 +125,7 @@ def test_settings_show_the_developer_section_only_with_the_switch():
         d.handoff_edit.setText("/tmp/handoff")
         assert d.handoff_dir() is None                                  # off until ticked
         d.handoff_box.setChecked(True)
-        assert str(d.handoff_dir()) == "/tmp/handoff"
+        assert d.handoff_dir() == Path("/tmp/handoff")
 
 
 if __name__ == "__main__":

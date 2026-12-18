@@ -168,13 +168,15 @@ def test_the_strip_flows_one_way():
 
     def xs():
         view.strip._place()
-        return {pl.node.name: pl.rect.x() for pl in view.strip._placed}
+        return {pl.node.name: (pl.rect.y(), pl.rect.x()) for pl in view.strip._placed}   # reading order
     positions.append(xs())
     view.event_in(E(4, 6, "chemistry", "Solution chemistry done"))
     view.event_in(E(4, 6, "experimental_conditions", "", kind="activity", state="reading"))
     positions.append(xs())
-    moved = {n: positions[1][n] - positions[0][n] for n in positions[1] if n in positions[0]}
-    assert all(dx <= 0.5 for dx in moved.values()), moved                # nothing moved right
+    # nothing moved later in reading order (a narrow window wraps the strip: back up a row is earlier)
+    moved = {n: (positions[0][n], positions[1][n]) for n in positions[1] if n in positions[0]}
+    assert all(new[0] < old[0] - 0.5 or (abs(new[0] - old[0]) <= 0.5 and new[1] <= old[1] + 0.5)
+               for old, new in moved.values()), moved
     assert dict(zones())["now"] == ["experimental_conditions"]
     assert "Solution chemistry: done" in view.strip.describe_done()
     _pump(0.2)

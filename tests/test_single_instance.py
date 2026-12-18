@@ -1,6 +1,6 @@
 """One running app on Windows (gui/single_instance.py): a later launch hands its files to the running one and exits;
-with none running it starts normally. The pipe is replaced by a Unix socket here, so the test runs on every system;
-the window side (bring_to_front, the files delivered to the main window) on an offscreen window."""
+with none running it starts normally. Elsewhere the pipe is replaced by a Unix socket, so the test runs on every system;
+the window side (bring_to_front) on an offscreen window. On Windows the test uses real named pipes."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
 import os
 import sys
@@ -32,7 +32,11 @@ def with_socket(fn):
         folder = tempfile.mkdtemp(prefix="si-")
         saved = si.enabled, si.address
         si.enabled = lambda: True
-        si.address = lambda tag="": os.path.join(folder, f"pipe-{tag or 'app'}")
+        unique = os.path.basename(folder)
+        if sys.platform == "win32":          # a real named pipe, one per test
+            si.address = lambda tag="": rf"\\.\pipe\rummaged-test-{unique}-{tag or 'app'}"
+        else:                                # a Unix socket in its place
+            si.address = lambda tag="": os.path.join(folder, f"pipe-{tag or 'app'}")
         try:
             fn()
         finally:

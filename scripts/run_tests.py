@@ -10,6 +10,7 @@ Run with:  python scripts/run_tests.py             (all files, one worker per CP
                                                          files that need them skip; skips listed, not failures)
 """
 import argparse
+import re
 import json
 import os
 import subprocess
@@ -24,6 +25,12 @@ FAILURES = ROOT / "tests" / ".last_failures.log"   # every failing file's full o
 TIMES = ROOT / "tests" / ".last_times.json"     # last run's time per file: the slowest start first next time
 
 
+# a fresh clone has no recorded runs, papers or large fixtures (they stay local): a file that stops on one of those
+# needs local data, which --allow-skips counts as a skip, not a failure
+LOCAL_DATA = re.compile(r"(FileNotFoundError|PdfNotReadableError|No such file).*(runs[\\/]+|Paper Files|"
+                        r"arxiv_nielsen2019)")
+
+
 def run(path: Path) -> dict:
     start = time.time()
     with tempfile.TemporaryDirectory(prefix="pe-test-data-") as data:      # an empty app-data folder per file: never
@@ -32,7 +39,8 @@ def run(path: Path) -> dict:
         proc = subprocess.run([sys.executable, str(path)], cwd=ROOT, env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
     out = proc.stdout + proc.stderr
-    return {"file": path.name, "seconds": round(time.time() - start, 1), "code": proc.returncode,
+    local = bool(proc.returncode) and bool(LOCAL_DATA.search("\n".join(out.strip().splitlines()[-3:])))
+    return {"file": path.name, "seconds": round(time.time() - start, 1), "code": proc.returncode, "local": local,
             "skipped": "SKIP" in out, "tail": "\n".join(out.strip().splitlines()[-8:]), "out": out}
 
 
@@ -46,11 +54,17 @@ def main() -> int:
     if args.words:
         files = [f for f in files if any(w in f.name for w in args.words)]
     last = json.loads(TIMES.read_text()) if TIMES.is_file() else {}
-    files.sort(key=lambda f: -last.get(f.name, 60))     # long ones first: the run ends sooner
+    files.sort(key=lambda f: -last.get(f.name, 60))
+
+    def runner(path: Path) -> dict:
+        r = run(path)
+        if args.allow_skips and r["local"]:     # missing local data is a skip here (see LOCAL_DATA)
+            r["code"], r["skipped"] = 0, True
+        return r     # long ones first: the run ends sooner
     start = time.time()
     results = []
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        for future in as_completed([pool.submit(run, f) for f in files]):
+        for future in as_completed([pool.submit(runner, f) for f in files]):
             r = future.result()
             results.append(r)
             mark = "FAIL" if r["code"] else "SKIP" if r["skipped"] else "ok"

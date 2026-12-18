@@ -361,20 +361,39 @@ _shared: Dict[str, object] = {}        # {"key": (path, mtime, size), "doc": pdf
 
 @contextmanager
 def open_plumber(pdf_path):
-    """The PDF as one pdfplumber document shared by the parser, the figure finder and the
-    equation finder, so each page's layout is parsed once (teng2023: 42 pages with heavy
-    vector graphics, ~3.5 s each, were parsed three times -- 2.5 min). Only the most
-    recent PDF is kept open; the lock keeps pdfminer's file reads to one thread."""
+    """The PDF as a pdfplumber document. Inside shared_layouts() one document is shared by the parser, the figure,
+    table and equation finders, so each page's layout is parsed once (teng2023: 42 pages with heavy vector graphics,
+    ~3.5 s each, were parsed three times -- 2.5 min); only the most recent PDF is kept, until the session ends.
+    Outside a session the PDF is closed after each use, so no file stays open (Windows can't move or delete an open
+    file). The lock keeps pdfminer's file reads to one thread."""
     import pdfplumber
     path = Path(pdf_path).resolve()
-    stat = path.stat()
-    key = (str(path), stat.st_mtime_ns, stat.st_size)
     with _shared_lock:
+        if not _shared.get("sessions"):
+            with pdfplumber.open(path) as doc:
+                yield doc
+            return
+        stat = path.stat()
+        key = (str(path), stat.st_mtime_ns, stat.st_size)
         if _shared.get("key") != key:
             close_shared()
             _shared["doc"] = pdfplumber.open(path)
             _shared["key"] = key
         yield _shared["doc"]
+
+
+@contextmanager
+def shared_layouts():
+    """Share one open PDF between the readers of a paper until the block ends (then it is closed)."""
+    with _shared_lock:
+        _shared["sessions"] = _shared.get("sessions", 0) + 1
+    try:
+        yield
+    finally:
+        with _shared_lock:
+            _shared["sessions"] -= 1
+            if not _shared["sessions"]:
+                close_shared()
 
 
 def close_shared() -> None:
