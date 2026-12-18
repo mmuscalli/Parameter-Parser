@@ -314,6 +314,11 @@ class DigitizedFigure(BaseModel):
     # what applying the suggestions' concentrations needs checked ('10-1 M' read as 10^-1 M; not convertible) --
     # reported with the figure's rows (figure_rows) and shown in the digitizer
     plan_notes: List[str] = Field(default_factory=list)
+    # time spent on it in the editor, seconds (gui/figure_dialog.FigureClock): `time_open_s` while its editor was
+    # shown, `time_active_s` the part with input (pauses of more than FigureClock.IDLE_S between clicks / keys not
+    # counted). None: not digitized by hand, or an older file
+    time_open_s: Optional[float] = None
+    time_active_s: Optional[float] = None
 
     @property
     def tag(self) -> str:

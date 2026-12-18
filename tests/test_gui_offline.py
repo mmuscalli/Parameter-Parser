@@ -60,6 +60,7 @@ class SkipAllFigures(QObject):
     point, then skips every figure a moment later."""
     finished = Signal(int)
     suggestions_changed = Signal(int, int)
+    figure_saved = Signal(object)
     seen, opened_while_extracting, statuses, mirror = [], None, [], None
     close_after_ms = 300
 
@@ -70,6 +71,7 @@ class SkipAllFigures(QObject):
         self.window, self.digitized, self.skipped = parent, [], [f.figure_id for f in figures]
         self._visible = False
     def set_background_status(self, text): SkipAllFigures.statuses.append(text)
+    def set_paper(self, text): pass
     def attach_progress(self, widget): SkipAllFigures.mirror = widget
     def isVisible(self): return self._visible
     def show(self):
@@ -328,6 +330,12 @@ def test_variable_review_window():
         groups = group_new_variables(collect_new_variables(ex.methodology, ex.chemistry))
         dlg = VariableReviewDialog(groups, ["flowthrough recirculation time"], VariableRegistry(Path(tmp) / "r.json"))
         dlg.show(); _pump()
+        assert dlg.paper_line.isHidden()                                      # one paper: not named
+        named = VariableReviewDialog(groups, [], VariableRegistry(Path(tmp) / "r2.json"),
+                                     paper="Paper 2 of 39 · eder1994 · <Peptide formation>")
+        assert named.paper_line.text() == "Paper 2 of 39 · eder1994 · <Peptide formation>"   # plain text
+        assert not named.paper_line.isHidden()
+        named.deleteLater()
         names = [dlg.table.item(dlg._table_row[i], 0).text() for i in range(len(groups))]
         assert names == ["RbCl", "Foo", "stirring rate"], names
         headers = dlg.category_headers()                                      # grouped by category
@@ -428,8 +436,16 @@ def test_digitize_a_figure_by_clicking():
         assert ed.points_table.item(0, 0).text() == "20" and ed.points_table.item(0, 1).text() == "0.4"
         _pump(); _screenshot(dlg, "4_digitizer")
 
+        import json
+        from parameter_extractor.gui.figure_dialog import save_as_you_go
+        save_as_you_go(dlg, Path(tmp) / "run" / "figures")
         dlg._save(confirm=False)                              # the last one: back to the overview
         assert dlg.stack.currentWidget() is dlg.overview_page and dlg.cards["Fig. 5"].state == "done"
+        on_disk = Path(tmp) / "run" / "figures" / "fig-5.digitized.json"
+        assert on_disk.is_file()                              # written when saved, before the review ends
+        record = json.loads(on_disk.read_text())
+        assert record["time_open_s"] is not None and record["time_open_s"] >= 0
+        assert record["time_active_s"] is not None and 0 <= record["time_active_s"] <= record["time_open_s"] + 1
         dlg.finish_btn.click()
         assert dlg.result() == dlg.DialogCode.Accepted
         assert dlg.skipped == ["Fig. 3"] and [d.figure_id for d in dlg.digitized] == ["Fig. 5"]
@@ -941,11 +957,13 @@ def test_focused_search_from_the_main_page():
 class SkipReview(QObject):
     """Stands in for FigureReviewDialog in the queue: opens, then skips every figure."""
     finished = Signal(int)
-    opened = []
+    figure_saved = Signal(object)
+    opened, papers = [], []
     def __init__(self, figures, columns, plan_bridge=None, parent=None, **_):
         super().__init__()
         self.figures, self.digitized, self.skipped = figures, [], [f.figure_id for f in figures]
     def setWindowTitle(self, title): SkipReview.opened.append(title)
+    def set_paper(self, text): SkipReview.papers.append(text)
     def set_background_status(self, text): pass
     def attach_progress(self, widget): pass
     def show(self): QTimer.singleShot(50, lambda: self.finished.emit(0))
@@ -959,7 +977,7 @@ def test_several_papers_from_the_main_page():
     if not (EDER.is_file() and TRUMAN.is_file()):
         print("SKIP: needs eder1994.pdf and truman2024.pdf"); return
     keys = FakeKeyStore()
-    SkipReview.opened = []
+    SkipReview.opened, SkipReview.papers = [], []
     with tempfile.TemporaryDirectory() as tmp, patch.object(api_client, "_send", routed_send), \
             patch.object(main_window, "key_store", keys), patch.object(figure_dialog, "FigureReviewDialog", SkipReview):
         w = _window(keys, Path(tmp))
@@ -978,6 +996,9 @@ def test_several_papers_from_the_main_page():
         s = w.queue_run.summary
         assert s, w.status.text()
         assert SkipReview.opened == ["Figures -- eder1994 (001)", "Figures -- truman2024 (002)"]   # in list order
+        # each review names its paper, its place in the queue first (its title once the paper's details are in)
+        assert any(t.startswith("Paper 1 of 2 · eder1994") for t in SkipReview.papers), SkipReview.papers
+        assert any(t.startswith("Paper 2 of 2 · truman2024") for t in SkipReview.papers), SkipReview.papers
         statuses = [w.papers.table.item(r, 1).text() for r in range(2)]
         assert statuses[0].startswith("Done, 42 rows, 0/5 figures digitized"), statuses
         assert statuses[1].startswith("Done"), statuses
@@ -987,6 +1008,77 @@ def test_several_papers_from_the_main_page():
         _pump()
         assert w.rows_table.rowCount() == s["rows"] - 42        # the second paper's
         _screenshot(w, "several_papers")
+        w.close()
+
+
+
+def test_figure_clock_counts_only_time_with_input():
+    """Time on a figure: all of it while its editor is shown, and the part with input (a pause longer than IDLE_S
+    is the reviewer away, not counted); figures apart; the minutes per paper in the queue's papers.csv."""
+    from parameter_extractor.gui.figure_dialog import FigureClock
+    from parameter_extractor.paper_queue import digitizing_minutes
+    from parameter_extractor.schemas.figures import DigitizedFigure
+    clock = FigureClock()
+    clock.start("Fig. 1")
+    t0 = clock._last
+    for dt in (5, 10, 15):                       # clicks 5 s apart
+        clock.note_input(t0 + dt)
+    clock.note_input(t0 + 15 + FigureClock.IDLE_S + 30)     # back after a long pause: not counted
+    clock.note_input(t0 + 15 + FigureClock.IDLE_S + 32)
+    assert clock.times("Fig. 1")[1] == 17.0
+    clock.start("Fig. 2")                        # another figure: its own count; the first one's open time kept
+    assert clock.times("Fig. 2")[1] == 0 and "Fig. 1" in clock.open_s
+    clock.stop()
+    assert clock.current is None and not clock._watching
+    figs = [DigitizedFigure(figure_id="Fig. 1", number=1, page=1, caption="", render_scale=1, page_image="",
+                            time_open_s=600, time_active_s=300),
+            DigitizedFigure(figure_id="Fig. 2", number=2, page=1, caption="", render_scale=1, page_image="",
+                            time_open_s=120, time_active_s=60),
+            DigitizedFigure(figure_id="Fig. 3", number=3, page=1, caption="", render_scale=1, page_image="",
+                            auto_digitized=True)]                  # read automatically: no time
+    assert digitizing_minutes(figs) == (12.0, 6.0)
+    assert digitizing_minutes(figs[2:]) == ("", "")
+
+
+def test_queue_without_review_reads_figures_automatically():
+    """A queue from the window with figure review off and 'Read simple plots automatically' on: each paper's
+    figures go to automatic reading (every figure's suggestions asked, the easy ones kept; as the command line's
+    --auto-figures) instead of all being skipped."""
+    from parameter_extractor import pipeline
+    from parameter_extractor.gui import figure_dialog
+    from test_paper_queue import EDER, TRUMAN, routed_send
+    if not (EDER.is_file() and TRUMAN.is_file()):
+        print("SKIP: needs eder1994.pdf and truman2024.pdf"); return
+    keys, read = FakeKeyStore(), []
+
+    def fake_auto(ex, only=None):
+        read.append((Path(ex.ctx.run_dir).name.split("_")[0], len(ex.figures), only))
+        return [], [f.figure_id for f in ex.figures]
+    SkipReview.opened = []
+    with tempfile.TemporaryDirectory() as tmp, patch.object(api_client, "_send", routed_send), \
+            patch.object(main_window, "key_store", keys), patch.object(figure_dialog, "FigureReviewDialog", SkipReview), \
+            patch.object(pipeline, "auto_digitize_figures", fake_auto):
+        w = _window(keys, Path(tmp))
+        w.show(); _pump()
+        w.key_edit.setText("x")
+        w.papers.add_items([EDER, TRUMAN])
+        w.review_variables_box.setChecked(False)
+        w.review_figures_box.setChecked(False)
+        w.auto_figures_box.setChecked(True)
+        w.run_btn.click()
+        for _ in range(1200):
+            if w.queue_run.summary:
+                break
+            _pump()
+        assert w.queue_run.summary, w.status.text()
+        assert SkipReview.opened == [], SkipReview.opened      # no review window
+        papers = {name: (n, only) for name, n, only in read}
+        assert papers.get("eder1994") == (5, None), read        # every paper with figures read once
+        assert all(n > 0 for n, _ in papers.values()) and len(read) == len(papers)
+        statuses = [w.papers.table.item(r, 1).text() for r in range(2)]
+        assert statuses[0].startswith("Done, 42 rows, 0/5 figures digitized"), statuses
+        w.auto_figures_box.setChecked(False)
+        w.review_figures_box.setChecked(True)
         w.close()
 
 

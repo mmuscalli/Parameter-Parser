@@ -89,6 +89,7 @@ def review(main, folder: Path) -> Optional[Path]:
                                                   parent=main, notes={u.figure.figure_id: u.reason for u in mine})
         dialog.setWindowTitle(f"Unread figures -- {mine[0].paper} (paper {i + 1} of {len(papers)})")
         dialog.set_background_status(f"{len(mine)} figure(s) not digitized in this paper")
+        figure_dialog.save_as_you_go(dialog, added / run_dir.name)       # where unread_figures.save puts them
         closed = dialog.exec() != dialog.DialogCode.Accepted
         if dialog.digitized:
             unread_figures.save(dialog.digitized, run_dir, added)

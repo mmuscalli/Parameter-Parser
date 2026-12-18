@@ -1667,6 +1667,8 @@ class MainWindow(QMainWindow):
         self._review = FigureReviewDialog(extraction.figures, extraction.vocab["all_columns"],
                                           plan_bridge=bridge, parent=self,
                                           auto_digitize=extraction.ctx.config.auto_digitize_figures)
+        from parameter_extractor.gui.figure_dialog import save_as_you_go
+        save_as_you_go(self._review, extraction.ctx.run_dir / "figures")
         self._review.finished.connect(self._on_review_closed)
         # the run's steps in the review too, smaller (the digitizer covers this window)
         self._review.attach_progress(self.run_view.mirror())

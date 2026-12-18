@@ -20,12 +20,13 @@ before the suggestions was mostly replaced: 2026-12-13).
 from __future__ import annotations
 import re
 import threading
+import time
 from typing import Callable, Dict, List, Optional
 
-from parameter_extractor.gui.widgets import mute  # noqa: E402
+from parameter_extractor.gui.widgets import mute, style_own  # noqa: E402
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, Signal
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
                                QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from parameter_extractor.gui.widgets import fit_to_screen  # noqa: E402
@@ -54,6 +55,65 @@ CARD_STATES = {
 }
 CARD_BUTTONS = {"waiting": "Start without suggestions", "ready": "Digitize", "error": "Digitize by hand",
                 "working": "Continue", "done": "Open again", "auto": "Check", "skipped": "Open again"}
+
+
+class FigureClock(QObject):
+    """Time spent on each figure in the editor: `open` while its editor is shown, `active` the part with input --
+    the gaps between clicks, key presses and mouse moves, a gap longer than IDLE_S not counted (the reviewer was
+    away). Counts input anywhere in the application while a figure is open, so a message box it raises counts too."""
+    IDLE_S = 60.0
+    _INPUT = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.Type.MouseMove,
+              QEvent.Type.KeyPress, QEvent.Type.Wheel)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.open_s: Dict[str, float] = {}
+        self.active_s: Dict[str, float] = {}
+        self.current: Optional[str] = None
+        self._since = 0.0                 # when the current figure's editor was shown
+        self._last = 0.0                  # its last input
+        self._watching = False
+
+    def start(self, figure_id: str) -> None:
+        self.stop()
+        self.current, self._since = figure_id, time.monotonic()
+        self._last = self._since
+        app = QApplication.instance()
+        if app is not None and not self._watching:
+            app.installEventFilter(self)
+            self._watching = True
+
+    def stop(self) -> None:
+        if self.current is not None:
+            now = time.monotonic()
+            self.open_s[self.current] = self.open_s.get(self.current, 0.0) + now - self._since
+            self.current = None
+        if self._watching:
+            app = QApplication.instance()
+            if app is not None:
+                app.removeEventFilter(self)
+            self._watching = False
+
+    def note_input(self, now: Optional[float] = None) -> None:
+        if self.current is None:
+            return
+        now = time.monotonic() if now is None else now
+        gap = now - self._last
+        if 0 < gap <= self.IDLE_S:
+            self.active_s[self.current] = self.active_s.get(self.current, 0.0) + gap
+        self._last = now
+
+    def times(self, figure_id: str):
+        """(open, active) seconds so far, the figure being worked on included."""
+        open_s, active_s = self.open_s.get(figure_id, 0.0), self.active_s.get(figure_id, 0.0)
+        if figure_id == self.current:
+            open_s += time.monotonic() - self._since
+        return round(open_s, 1), round(active_s, 1)
+
+    def eventFilter(self, obj, event) -> bool:
+        if self.current is not None and event.type() in self._INPUT:
+            self.note_input()
+        return False
 
 
 class _FigureCard(QFrame):
@@ -210,9 +270,27 @@ class PlanBridge(QObject):
             (callbacks[0](plan) if plan is not None else callbacks[1](error))
 
 
+def save_as_you_go(dialog: "FigureReviewDialog", figures_dir) -> None:
+    """Each figure the review saves written to `figures_dir` (a run's figures/ folder) at once, where the run's
+    finish writes it again and a resume finds it (resume.saved_figures) if the app stops before then."""
+    from pathlib import Path
+
+    def write(fig) -> None:
+        from parameter_extractor.digitizing.annotate import save_digitized
+        try:
+            save_digitized(fig, Path(figures_dir))
+        except Exception as e:                    # never in the way of the review; the finish writes it again
+            from parameter_extractor.gui.error_log import record
+            record(f"Couldn't save {getattr(fig, 'figure_id', 'a figure')} as it was digitized: {e}")
+    dialog.figure_saved.connect(write)
+
+
 class FigureReviewDialog(QDialog):
     # how many figures' suggestions were asked, and how many have arrived (the run's timeline shows them)
     suggestions_changed = Signal(int, int)
+    # a figure saved (by hand or read automatically), as soon as it is: the opener can write it to disk at once, so
+    # a long review lost to a crash keeps what was saved
+    figure_saved = Signal(object)
 
     def __init__(self, figures: List[FigureCandidate], template_columns: List[str],
                  plan_bridge: Optional[PlanBridge] = None, parent=None, auto_digitize: bool = False,
@@ -243,7 +321,12 @@ class FigureReviewDialog(QDialog):
         self._set_aside: set = set()                     # skipped in pass 2 (can be opened again)
         self._plans: Dict[str, tuple] = {}           # figure_id -> ("plan", plan) / ("error", message)
         self._plan_requests: Dict[str, int] = {}
+        self.clock = FigureClock(self)
 
+        # which paper these figures are from (a queue reviews its papers one after another; set_paper)
+        self.paper_line = QLabel(textFormat=Qt.TextFormat.PlainText, wordWrap=True)
+        style_own(self.paper_line, "font-weight: 600;")
+        self.paper_line.setVisible(False)
         self.header = QLabel()
         self.header.setStyleSheet("font-size: 15px; font-weight: 600;")
         self.bg_status = QLabel()
@@ -341,6 +424,7 @@ class FigureReviewDialog(QDialog):
         self._card_layout = (0, False)
 
         layout = QVBoxLayout(self)
+        layout.addWidget(self.paper_line)
         top = QHBoxLayout()
         top.addWidget(self.header, 1)
         top.addWidget(self.bg_status)
@@ -350,6 +434,11 @@ class FigureReviewDialog(QDialog):
         layout.addLayout(self.progress_slot)
         layout.addWidget(self.stack, 1)
         self._next()
+
+    def set_paper(self, text: str) -> None:
+        """The paper these figures are from, above the title (plain text)."""
+        self.paper_line.setText(text)
+        self.paper_line.setVisible(bool(text))
 
     def set_background_status(self, text: str) -> None:
         """Shows how the text extraction running alongside this review is doing."""
@@ -454,6 +543,7 @@ class FigureReviewDialog(QDialog):
         return self.state(f) in ("done", "auto", "skipped")
 
     def show_overview(self) -> None:
+        self.clock.stop()
         self.current = None
         self.editor = None
         n_done = sum(self.state(f) in ("done", "auto") for f in self.chosen)
@@ -552,6 +642,7 @@ class FigureReviewDialog(QDialog):
                     "they're expected.)")
         self.editor = ed
         self.editor_stack.setCurrentWidget(ed)
+        self.clock.start(figure_id)
         i = self.chosen.index(f)
         self.header.setText(f"Digitizing {f.figure_id} ({_where(f)}) -- {i + 1} of {len(self.chosen)} chosen")
         prev, nxt = (self.chosen[i - 1] if i > 0 else None), (self.chosen[i + 1] if i + 1 < len(self.chosen) else None)
@@ -594,6 +685,7 @@ class FigureReviewDialog(QDialog):
         self.accept()
 
     def _close_pass2(self) -> None:
+        self.clock.stop()
         self.digitized = [self._saved[f.figure_id] for f in self.chosen if f.figure_id in self._saved]
         self.skipped += [f.figure_id for f in self.chosen if f.figure_id not in self._saved]
         for ed in self.editors.values():
@@ -669,6 +761,7 @@ class FigureReviewDialog(QDialog):
             return False
         self._saved[f.figure_id] = result.figure
         self.auto_done.append(f.figure_id)
+        self.figure_saved.emit(result.figure)
         return True
 
     def problems(self) -> List[str]:
@@ -703,7 +796,9 @@ class FigureReviewDialog(QDialog):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         fid = self.current.figure_id
-        self._saved[fid] = self.editor.fig
+        fig = self._saved[fid] = self.editor.fig
+        fig.time_open_s, fig.time_active_s = self.clock.times(fid)
         if fid in self.auto_done:                # checked and saved by hand: the user's now
             self.auto_done.remove(fid)
+        self.figure_saved.emit(fig)
         self._after()

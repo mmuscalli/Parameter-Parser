@@ -1432,6 +1432,8 @@ def finish(
                                    else "digitized",
                                    "series": len([s for s in fig.series if s.points]),
                                    "points": n_points, "annotated_image": annotated[fig.figure_id]})
+            if getattr(fig, "time_open_s", None) is not None:      # digitized by hand: the time it took
+                figure_summary[-1].update(seconds_open=fig.time_open_s, seconds_active=fig.time_active_s)
     paper_flags += [Flag("figure_problem", f"Not digitized automatically -- {note}") for note in ex.auto_figure_notes]
     # no rows from tables or figures: one 'Paper summary' row of the values stated for the whole paper
     if not rows and config.paper_summary and not ex.skipped_kind and \

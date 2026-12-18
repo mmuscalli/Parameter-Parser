@@ -47,6 +47,16 @@ def _step_text(event) -> str:
     return event.message
 
 
+def digitizing_minutes(digitized) -> tuple:
+    """(open, active) minutes the figures digitized by hand took in the editor (DigitizedFigure.time_open_s /
+    time_active_s); blank when none was timed."""
+    timed = [f for f in digitized if getattr(f, "time_open_s", None) is not None]
+    if not timed:
+        return "", ""
+    return (round(sum(f.time_open_s for f in timed) / 60, 1),
+            round(sum(f.time_active_s or 0 for f in timed) / 60, 1))
+
+
 @dataclass
 class QueuedPaper:
     item: PaperItem
@@ -301,14 +311,14 @@ class PaperQueue:
             # cost_usd: what this run spent; cost_total_usd: with what the answers it reused from an earlier run
             # cost when they were asked (a resumed or rebuilt queue)
             w.writerow(["prefix", "item", "label", "status", "rows", "flags", "figures_digitized", "cost_usd",
-                        "run_folder", "error", "cost_total_usd"])
+                        "run_folder", "error", "cost_total_usd", "digitizing_open_min", "digitizing_active_min"])
             for p in self.papers:
                 r = p.result
                 w.writerow([p.prefix, str(p.item), p.label, p.status, len(r.rows) if r else "",
                             (len(r.paper_flags) + sum(len(x) for x in r.row_flags.values())) if r else "",
                             len(p.digitized), round(total_cost(r.usage) or 0, 4) if r else "",
                             str(r.run_dir) if r else (str(p.extraction.ctx.run_dir) if p.extraction else ""),
-                            p.error, round(total_cost(r.usage, True) or 0, 4) if r else ""])
+                            p.error, round(total_cost(r.usage, True) or 0, 4) if r else "", *digitizing_minutes(p.digitized)])
         out["cost_usd"] = sum((total_cost(p.result.usage) or 0) for p in finished)
         out["cost_total_usd"] = round(sum((total_cost(p.result.usage, True) or 0) for p in finished), 4)
         (self.out_dir / "queue_summary.json").write_text(json.dumps(

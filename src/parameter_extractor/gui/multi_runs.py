@@ -193,6 +193,9 @@ class QueueRun(QObject):
         self.skip_remaining_figures = False
         self._finishing = False
         self._review_variables_at_end = True
+        self._finishing_paper = None             # the paper being assembled (its new-variable review names it)
+        self._figure_pool = None                 # automatic reading of papers' figures when nobody reviews them
+        self._reading_figures: set = set()       # those papers (ids), while it runs
         self._relay = _Relay()
         self._relay.changed.connect(self._paper_changed)
         self._timer = QTimer(self, interval=700, timeout=self._tick)
@@ -238,9 +241,12 @@ class QueueRun(QObject):
     def _paper_changed(self, paper) -> None:
         if self.queue is None or paper not in self.queue.papers:
             return
+        if paper is self._review_paper and self._review is not None:      # its title, once the details are in
+            self._review.set_paper(self.paper_line(paper))
         figures = paper.figures
         fig_text = ("" if not figures else f", {len(paper.digitized)}/{len(figures)} figures digitized"
-                    if paper.figures_reviewed else f", {len(figures)} figures to review")
+                    if paper.figures_reviewed else f", reading {len(figures)} figures automatically"
+                    if id(paper) in self._reading_figures else f", {len(figures)} figures to review")
         rows = f", {len(paper.result.rows)} rows" if paper.result is not None else ""
         status = QUEUE_STATUS.get(paper.status, paper.status) + rows + fig_text
         self.main.papers.set_status(self._row_of(paper), status, paper.error or paper.step or status)
@@ -263,11 +269,15 @@ class QueueRun(QObject):
         if self._review is None:
             if self.skip_remaining_figures:
                 for paper in self.queue.papers:
-                    if paper.extraction is not None and not paper.figures_reviewed:
-                        paper.skipped = [f.figure_id for f in paper.figures]
-                        paper.figures_reviewed = True
-                        self._paper_changed(paper)
-            paper = self._next_to_review()
+                    if paper.extraction is not None and not paper.figures_reviewed \
+                            and id(paper) not in self._reading_figures:
+                        if self._reads_figures(paper):
+                            self._read_figures(paper)
+                        else:
+                            paper.skipped = [f.figure_id for f in paper.figures]
+                            paper.figures_reviewed = True
+                            self._paper_changed(paper)
+            paper = None if self.skip_remaining_figures else self._next_to_review()
             if paper is not None:
                 self._open_review(paper)
                 return
@@ -281,6 +291,45 @@ class QueueRun(QObject):
             self.main.status.setText(f"Figures reviewed so far -- {len(waiting)} paper(s) still being read or "
                                      f"extracted…")
 
+    def paper_line(self, paper) -> str:
+        """'Paper 3 of 39 · kim2017 · <its title>' for the review windows (the title once the paper's details are in)."""
+        title = getattr(getattr(paper.extraction, "metadata", None), "paper_title", "") or ""
+        n = self.queue.papers.index(paper) + 1 if paper in self.queue.papers else 0
+        parts = ([f"Paper {n} of {len(self.queue.papers)}"] if n else []) + [paper.label] + \
+            ([title.strip()] if title.strip() else [])
+        return " · ".join(parts)
+
+    @staticmethod
+    def _reads_figures(paper) -> bool:
+        """Figures nobody reviews are read automatically (every figure's suggestions asked, the easy plots kept, the
+        others offered afterwards with those suggestions -- as paper_queue.run_queue) with "Read simple plots
+        automatically" on."""
+        config = paper.extraction.ctx.config
+        return bool(config.auto_digitize_figures and not config.rebuild and paper.figures
+                    and paper.status not in ("failed", "cancelled"))
+
+    def _read_figures(self, paper) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from parameter_extractor.pipeline import auto_digitize_figures
+        if self._figure_pool is None:
+            self._figure_pool = ThreadPoolExecutor(max_workers=max(1, self.queue.parallel),
+                                                   thread_name_prefix="queue-figures")
+        self._reading_figures.add(id(paper))
+        only = set(paper.skipped) if paper.digitized else None     # a resumed paper: the figures still to read
+
+        def work():
+            try:
+                found, still = auto_digitize_figures(paper.extraction, only=only)
+            except Exception as e:                   # never stops the queue: the paper's figures left out
+                found, still = [], [f.figure_id for f in paper.figures if f.figure_id not in
+                                    {d.figure_id for d in paper.digitized}]
+                paper.extraction.auto_figure_notes.append(f"automatic digitizing failed ({e})")
+            paper.digitized, paper.skipped = paper.digitized + found, still
+            paper.figures_reviewed = True
+            self._reading_figures.discard(id(paper))
+            self._relay.changed.emit(paper)
+        self._figure_pool.submit(work)
+
     def _open_review(self, paper) -> None:
         from parameter_extractor.gui import figure_dialog
         from parameter_extractor.pipeline import plan_figure
@@ -290,6 +339,8 @@ class QueueRun(QObject):
             extraction.figures, extraction.vocab["all_columns"], plan_bridge=bridge, parent=self.main,
             auto_digitize=extraction.ctx.config.auto_digitize_figures), paper
         self._review.setWindowTitle(f"Figures -- {paper.label} ({paper.prefix})")
+        self._review.set_paper(self.paper_line(paper))
+        figure_dialog.save_as_you_go(self._review, extraction.ctx.run_dir / "figures")
         self._review.finished.connect(self._review_closed)
         self._review.set_background_status("The papers' text extraction runs in the background.")
         self.main.status.setText(f"Review the figures of {paper.label}…")
@@ -307,7 +358,9 @@ class QueueRun(QObject):
 
     def _review_variables(self, groups, unfound_terms, registry):
         from parameter_extractor.gui import main_window
-        dialog = main_window.VariableReviewDialog(groups, unfound_terms, registry, parent=self.main)
+        paper = self._finishing_paper
+        dialog = main_window.VariableReviewDialog(groups, unfound_terms, registry, parent=self.main,
+                                                  paper=self.paper_line(paper) if paper is not None else "")
         self.main.notifier.notify("Waiting for your review", "Review a paper's new variables to finish the queue.",
                                   ended=False)
         dialog.exec()
@@ -319,12 +372,19 @@ class QueueRun(QObject):
         m = self.main
         self._finishing = True
         self._timer.stop()
+        if self._figure_pool is not None:
+            self._figure_pool.shutdown(wait=False)
+            self._figure_pool = None
         review = self._review_variables if self._review_variables_at_end else None
         for paper in self.queue.papers:
             if paper.status == "extracted":
                 m.status.setText(f"Assembling {paper.label}" + (" -- review its new variables…" if review else "…"))
                 QApplication.processEvents()
-                self.queue.finish_paper(paper, review=review)
+                self._finishing_paper = paper
+                try:
+                    self.queue.finish_paper(paper, review=review)
+                finally:
+                    self._finishing_paper = None
             elif paper.digitized and paper.extraction is not None:      # don't lose the clicking
                 for fig in paper.digitized:
                     save_digitized(fig, paper.extraction.ctx.run_dir / "figures")

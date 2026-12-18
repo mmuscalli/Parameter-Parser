@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
                                QHeaderView, QLabel, QMessageBox, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from parameter_extractor.gui.widgets import fit_to_screen  # noqa: E402
+from parameter_extractor.gui.widgets import fit_to_screen, style_own  # noqa: E402
 
 from parameter_extractor.ingestion.new_variables import VariableDecision, VariableGroup, stored_value
 from parameter_extractor.names import closest_names, vocabulary
@@ -78,7 +78,9 @@ def _where(v) -> str:
 
 class VariableReviewDialog(QDialog):
     def __init__(self, groups: List[VariableGroup], unfound_terms: List[str], registry: VariableRegistry,
-                 parent=None):
+                 parent=None, paper: str = ""):
+        """`paper`: which paper the variables are from, shown above them (a queue reviews its papers one
+        after another)."""
         super().__init__(parent)
         self.setWindowTitle("Review new variables")
         fit_to_screen(self, 1250, 760)
@@ -94,6 +96,10 @@ class VariableReviewDialog(QDialog):
             "With <i>Remember</i> ticked, your choice is reused automatically for later papers. "
             "Select a variable to see and edit its values.", wordWrap=True)
         layout = QVBoxLayout(self)
+        self.paper_line = QLabel(paper, textFormat=Qt.TextFormat.PlainText, wordWrap=True)
+        style_own(self.paper_line, "font-size: 15px; font-weight: 600;")
+        self.paper_line.setVisible(bool(paper))
+        layout.addWidget(self.paper_line)
         layout.addWidget(intro)
         if unfound_terms:
             nf = QLabel("Searched for, but <b>not stated in the paper</b>: " + "; ".join(unfound_terms),
