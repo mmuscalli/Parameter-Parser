@@ -46,7 +46,7 @@ class FakePubChem:
 
 
 def _drafted_pack(base: Path):
-    """A pack shaped like a 'Prebiotic (nucleotide papers)' draft."""
+    """A pack shaped like a 'Prebiotic (nucleotides)' draft."""
     pack = packs.create_pack("nucleotide_like", "Nucleotide-like", base=base)
     d = PackDraft.load(pack.folder)
     for f in list(d.stages):
@@ -241,7 +241,7 @@ def test_review_windows_and_editor_buttons():
 
 
 def test_reported_misses_and_conventions():
-    """A nucleotide papers draft: 'mg' from a column became elemental magnesium (the paper used MgCl2),
+    """A nucleotide-paper draft: 'mg' from a column became elemental magnesium (the paper used MgCl2),
     ImpA / RCP matched unrelated compounds on PubChem, 'borate' became 'BORaTe'; names like 'pH' and
     'reaction_temperature_C' instead of the app's conventions."""
     from parameter_extractor.conventions import canonical

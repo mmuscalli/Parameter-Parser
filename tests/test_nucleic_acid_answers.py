@@ -1,5 +1,5 @@
 """
-Offline tests for the nucleotide papers conventions: nucleic-acid naming and oligomer
+Offline tests for the nucleic-acid paper conventions: nucleic-acid naming and oligomer
 columns, duration ranges, paper kinds, uncertainties and rates of species values, kinetics units and stage,
 whole-number snapping, error bars (digitizer, detection, rows), PubChem synonyms and active compound names.
 No API calls, no network.

@@ -1,9 +1,8 @@
 """Optional screening stage (NOT part of the extraction pipeline): should this
 paper even be processed further? Run via `main.py --triage-only`.
 
-Mirrors the inclusion/exclusion criteria from the project's own draft paper
-(Literature_Database_Paper_Draft.docx, "Dataset Scope and Selection
-Criteria"): aqueous solution system, single amino acid per experiment,
+Mirrors the inclusion/exclusion criteria of the dataset's own scope ("Dataset
+Scope and Selection Criteria"): aqueous solution system, single amino acid per experiment,
 quantifiable peptide yield, prebiotically plausible conditions, not a
 wet-dry/alternating-phase system, not a mixed-peptide (heteropolymer) system.
 

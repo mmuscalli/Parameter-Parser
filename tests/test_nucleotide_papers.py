@@ -1,5 +1,5 @@
 """
-Offline tests for the fixes from the 'nucleotide papers' handoff round (11 prebiotic RNA / nucleotide papers):
+Offline tests for the fixes from a round on 11 prebiotic RNA / nucleotide papers:
 Roman-numeral and Extended Data table captions, citations not taken for captions, full-width tables whose columns
 gap at the page middle, publisher stamps left out of the text, a supplier not taken for an abbreviation, 'detected'
 kept under a number type, wet-dry sets found by their description, grouped flags, ranges in their own column,
@@ -14,10 +14,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-PAPERS = ROOT.parent / "Paper Files" / "Test Paper List" / "nucleotide papers"
+PAPERS = ROOT.parent / "Paper Files"
 
 import pack_facts as pf  # noqa: E402
 from parameter_extractor import packs
+
+
+def _paper(name: str):
+    """A paper's PDF anywhere under the papers folder, or None."""
+    return next(PAPERS.rglob(name), None) if PAPERS.is_dir() else None
 
 
 def test_table_captions():
@@ -50,10 +55,10 @@ def test_image_labels():
 def test_full_width_table_and_stamps():
     """liu2026 Table 1's columns gap at the page middle (only 2 of 6 were cropped); the PNAS / ACS margin stamp
     ('Downloaded from ... by <reader> ... IP address') was read backwards into the text."""
-    liu, song = PAPERS / "Liu et al. - 2026 - Origins of Size-Dependent Kinetics in Microdroplets.pdf", \
-        PAPERS / "Song et al. - 2024 - Wet–dry cycles cause nucleic acid monomers to polymerize into long chains.pdf"
-    if not liu.is_file() or not song.is_file():
-        print("SKIP: needs the nucleotide papers PDFs"); return
+    liu, song = _paper("Liu et al. - 2026 - Origins of Size-Dependent Kinetics in Microdroplets.pdf"), \
+        _paper("Song et al. - 2024 - Wet–dry cycles cause nucleic acid monomers to polymerize into long chains.pdf")
+    if liu is None or song is None:
+        print("SKIP: needs the Liu 2026 and Song 2024 PDFs"); return
     import tempfile
     from PIL import Image
     from parameter_extractor.ingestion.pdf_parser import parse_pdf
@@ -154,4 +159,4 @@ if __name__ == "__main__":
         if name.startswith("test_") and callable(fn):
             fn()
             print(f"PASS: {name}")
-    print("All nucleotide-papers round tests passed.")
+    print("All nucleotide-papers tests passed.")
