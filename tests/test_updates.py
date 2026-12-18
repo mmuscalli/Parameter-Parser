@@ -18,7 +18,7 @@ RELEASE = {"tag_name": "v0.9.2", "html_url": "https://github.com/x/y/releases/ta
                {"name": "RUMMAGED-0.9.2-macOS-arm64.dmg", "browser_download_url": "https://dl/arm.dmg", "size": 9,
                 "digest": "sha256:ab"},
                {"name": "RUMMAGED-0.9.2-macOS-x86_64.dmg", "browser_download_url": "https://dl/intel.dmg"},
-               {"name": "RUMMAGED-0.9.2-windows-setup.exe", "browser_download_url": "https://dl/win.exe"},
+               {"name": "RUMMAGED-0.9.2-windows-x64-setup.exe", "browser_download_url": "https://dl/win.exe"},
                {"name": "checksums.txt", "browser_download_url": "https://dl/sums.txt"},
                {"name": "no url"}]}
 

@@ -106,11 +106,12 @@ def asset_for(release: Release, where: str) -> Optional[Asset]:
     if where not in PLATFORMS:
         return None
     words, endings = PLATFORMS[where]
-    others = [w for p, (ws, _e) in PLATFORMS.items() if p != where for w in ws]
     for asset in release.assets:
         name = asset.name.lower()
         if not name.endswith(endings):
             continue
+        # another platform's words count only for its own kind of file ('x64' is in a Windows installer's name too)
+        others = [w for p, (ws, es) in PLATFORMS.items() if p != where and name.endswith(es) for w in ws]
         parts = set(re.split(r"[-_. ]+", name))
         mine = any(w in parts or (len(w) > 3 and w in name) for w in words)
         if mine and not any(w in parts for w in others if w not in words):
