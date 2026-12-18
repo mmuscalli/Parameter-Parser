@@ -37,8 +37,11 @@ ANALYSIS = dict(
                    "requests", "keyring", "parameter_extractor.ingestion.table_ocr"]
                   # macOS text recognition on table images (ingestion/table_ocr.py)
                   + (["objc", "Foundation", "Quartz", "Vision"] if sys.platform == "darwin" else [])
-                  # the Windows Credential Manager backend of keyring
-                  + (["keyring.backends.Windows"] if WINDOWS else [])
+                  # the Windows Credential Manager backend of keyring; Windows text recognition (windows_ocr.py)
+                  + (["keyring.backends.Windows", "parameter_extractor.ingestion.windows_ocr", "winrt.runtime",
+                      "winrt.system", "winrt.windows.foundation", "winrt.windows.foundation.collections",
+                      "winrt.windows.globalization", "winrt.windows.graphics.imaging", "winrt.windows.media.ocr",
+                      "winrt.windows.storage.streams"] if WINDOWS else [])
                   + (["parameter_extractor.handoff"] if DEV else []),
     # numpy is needed (digitizer automation); pandas/matplotlib are not
     excludes=["tkinter", "matplotlib", "pandas", "IPython", "pytest",

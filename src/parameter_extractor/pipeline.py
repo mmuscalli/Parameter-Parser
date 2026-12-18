@@ -183,9 +183,10 @@ def _parse(pdf_path: Path, run_dir: Path) -> ParsedPaper:
     if parsed.page_count == 0:
         raise PdfNotReadableError(f"Couldn't read '{pdf_path.name}' as a PDF.")
     if not parsed.has_text_layer:
+        from parameter_extractor.ingestion import page_ocr
         raise PdfNotReadableError(
             f"'{pdf_path.name}' has no text layer -- it looks like a scanned image, and text recognition "
-            f"found no text in it (it's only available on macOS).")
+            + ("found no text in it." if page_ocr.available() else "isn't available on this computer."))
     return parsed
 
 

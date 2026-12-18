@@ -83,9 +83,10 @@ What would help most
 
 Not ready yet
 -------------
-- Text recognition isn't available on Windows yet: scanned pages, tables
-  drawn as pictures and tick numbers of picture figures aren't read (the app
-  says so in its flags instead).
+- Text recognition (for scanned pages, tables drawn as pictures and the
+  numbers on picture figures) is new on Windows and uses Windows' own engine:
+  please tell us about values it misreads. It reads the languages installed
+  in Windows (Settings > Time & language > Language).
 - The app doesn't update itself. Run a new version's installer over the old
   one; your settings, data packs and results are kept.
 

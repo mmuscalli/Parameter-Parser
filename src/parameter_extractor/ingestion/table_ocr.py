@@ -1,10 +1,11 @@
 """
 Text recognition on a table image (Cleaves2008's Table 1 is drawn as shapes -- its PDF has no text
-for the values, so the Flagged values window couldn't box '25 °C' or '5×10-34'). macOS only: the system's Vision
-framework (pyobjc), offline and free; elsewhere `available()` is False and such tables stay unmarked, as before.
+for the values, so the Flagged values window couldn't box '25 °C' or '5×10-34'). The system's own engine, offline and
+free: Vision on macOS (pyobjc), Windows.Media.Ocr on Windows (windows_ocr.py); elsewhere `available()` is False and
+such tables stay unmarked.
 
 `words(image)` -> table_locate.Word list in the image's own pixels, one per space-separated word of each recognized
-line (its box from Vision's range boxes). Lookalike characters Vision returns for digits in small print are mapped
+line (its box from Vision's range boxes; Windows gives a box per word). Lookalike characters Vision returns for digits in small print are mapped
 back ('З' -> '3', 'O' between digits -> '0', '~' / '–' -> '-'). Superscripts are sometimes lost ('3×10* M') -- such a
 cell just isn't found.
 """
@@ -20,6 +21,9 @@ _LOOKALIKE = str.maketrans({"З": "3", "з": "3", "О": "0", "о": "0", "~": "-"
 
 
 def available() -> bool:
+    if sys.platform == "win32":
+        from parameter_extractor.ingestion import windows_ocr
+        return windows_ocr.available()
     if sys.platform != "darwin":
         return False
     try:
@@ -54,6 +58,9 @@ def recognize_text(img, language_correction: bool):
 def words(image: Path):
     """The recognized words of an image file, positioned in its pixels."""
     from parameter_extractor.ingestion.table_locate import Word
+    if sys.platform == "win32":
+        from parameter_extractor.ingestion import windows_ocr
+        return [Word(_clean(text), box) for text, box in windows_ocr.words(image)]
     import Quartz
     from Foundation import NSURL
     src = Quartz.CGImageSourceCreateWithURL(NSURL.fileURLWithPath_(str(image)), None)

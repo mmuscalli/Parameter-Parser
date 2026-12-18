@@ -1,8 +1,9 @@
 """
-Scanned papers read by text recognition (Flores1973, Inoue1993 and Rabinowitz1969 of the pack
-study had no text layer and got no rows). ingestion/page_ocr.py: a page with (almost) no text over an image is read with
-macOS Vision, its lines put back in reading order (two columns; pieces of one printed line joined; raised decimal
-points). Image figures get their tick numbers the same way (figure_finder.recognized_ticks).
+Scanned papers read by text recognition (Flores1973, Inoue1993 and Rabinowitz1969 of the pack study had no text layer
+and got no rows). ingestion/page_ocr.py: a page with (almost) no text over an image is read with the system's text
+recognition (Vision on macOS, Windows.Media.Ocr on Windows), its lines put back in reading order (two columns; pieces
+of one printed line joined; raised decimal points). Image figures get their tick numbers the same way
+(figure_finder.recognized_ticks).
 
 Run with: python tests/test_page_ocr.py
 """
@@ -31,7 +32,8 @@ def test_reading_order_columns_and_split_lines():
 
 
 def _font(size):
-    for name in ("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc"):
+    for name in ("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc",
+                 "C:/Windows/Fonts/arial.ttf"):
         if Path(name).is_file():
             return ImageFont.truetype(name, size)
     return ImageFont.load_default()
@@ -41,7 +43,7 @@ def test_a_scanned_two_column_pdf_is_read():
     from parameter_extractor.ingestion import page_ocr
     from parameter_extractor.ingestion.pdf_parser import parse_pdf
     if not page_ocr.available():
-        assert sys.platform != "darwin", "macOS Vision should be available on macOS"
+        assert sys.platform not in ("darwin", "win32"), "the system's text recognition should be available"
         return                                    # other systems: scans are refused as before
     page = Image.new("L", (1700, 2200), 255)
     d = ImageDraw.Draw(page)

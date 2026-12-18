@@ -353,19 +353,20 @@ def test_methods_the_experiments_share_are_filled_in():
 
 
 def test_table_images_without_text_are_read_by_text_recognition():
-    """Cleaves2008's Table 1 is drawn as shapes (no text for its values): on macOS the saved image is read by the
-    system's text recognition and the values are boxed from that; '25°C' counts as 25."""
+    """Cleaves2008's Table 1 is drawn as shapes (no text for its values): on macOS and Windows the saved image is read
+    by the system's text recognition and the values are boxed from that; '25°C' counts as 25."""
     import sys as _sys
     from PIL import Image, ImageDraw, ImageFont
     from parameter_extractor.ingestion import table_ocr
     from parameter_extractor.ingestion.table_locate import TableWords, Word, locate
     assert Word("25°C", (0, 0, 1, 1)).number == 25.0 and Word("7×10-14", (0, 0, 1, 1)).number == 7e-14
-    if _sys.platform != "darwin" or not table_ocr.available():
-        print("SKIP: text recognition is macOS only")
-        return
+    if not table_ocr.available():
+        assert _sys.platform not in ("darwin", "win32"), "the system's text recognition should be available"
+        return                                    # other systems: no text recognition, such tables stay unmarked
     with tempfile.TemporaryDirectory() as tmp:
         im = Image.new("RGB", (700, 160), "white")
-        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 32)
+        font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf" if _sys.platform == "win32"
+                                  else "/System/Library/Fonts/Helvetica.ttc", 32)
         d = ImageDraw.Draw(im)
         d.text((20, 20), "25°C", fill="black", font=font)
         d.text((300, 20), "300°C", fill="black", font=font)

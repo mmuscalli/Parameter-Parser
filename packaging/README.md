@@ -85,8 +85,10 @@ What differs from macOS:
   print to).
 - Both run in Python's UTF-8 mode (the spec's `OPTIONS`), so text files are UTF-8 whatever the system's code page.
 - A double-clicked file goes to the running app (`gui/single_instance.py`, a named pipe) instead of a second copy.
-- Text recognition (macOS Vision) isn't available: scanned pages, tables drawn as pictures and the tick numbers of
-  picture figures aren't read, as when it fails on a Mac.
+- Text recognition is Windows' own engine (Windows.Media.Ocr through the `winrt` packages, `ingestion/windows_ocr.py`)
+  instead of Vision: scanned pages, tables drawn as pictures and the tick numbers of picture figures are read with the
+  engine of the display language (English comes with English Windows). It reads a degree sign as a zero and splits
+  numbers in tables; the module puts both back where the image shows it.
 - Signing (Authenticode) isn't set up yet: SmartScreen warns ("More info" > "Run anyway").
 
 ## Icon

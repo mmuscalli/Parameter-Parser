@@ -450,7 +450,7 @@ def parse_pdf(pdf_path: str, paper_id: Optional[str] = None) -> ParsedPaper:
     if not any(t.strip() for t in page_texts):
         warnings.append(
             "No text layer detected -- this looks like a scanned PDF, and text recognition "
-            + ("found no text." if page_ocr.available() else "is only available on macOS."))
+            + ("found no text." if page_ocr.available() else "isn't available on this computer."))
         return ParsedPaper(
             paper_id=paper_id, source_pdf=str(path), page_count=page_count,
             has_text_layer=False, text="", page_texts=[], embedded_image_count=img_count,

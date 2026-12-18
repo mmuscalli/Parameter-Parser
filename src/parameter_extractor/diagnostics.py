@@ -95,18 +95,31 @@ def run_checks(pdf: Optional[Path] = None, api_key: Optional[str] = None) -> Lis
     checks.append(_run("Digitizer automation", automation))
 
     def text_recognition():
-        """macOS Vision on a rendered number: table images without a text layer (ingestion/table_ocr.py)."""
+        """The system's text recognition on a rendered number: table images without a text layer, scanned pages
+        (ingestion/table_ocr.py; Vision on macOS, Windows.Media.Ocr on Windows)."""
         import sys as _sys
         import tempfile
         from PIL import Image, ImageDraw, ImageFont
         from parameter_extractor.ingestion import table_ocr
-        if _sys.platform != "darwin":
-            return "not on this system yet (macOS only) -- scanned pages and tables drawn as pictures aren't read"
-        if not table_ocr.available():
-            raise RuntimeError("the Vision framework bindings aren't bundled")
+        if _sys.platform == "win32":
+            from parameter_extractor.ingestion import windows_ocr
+            try:
+                import winrt.windows.media.ocr  # noqa: F401
+            except Exception:
+                raise RuntimeError("the Windows text recognition bindings (winrt) aren't bundled")
+            if not windows_ocr.available():
+                return ("Windows has no text recognition language installed (Settings > Time & language > Language) "
+                        "-- scanned pages and tables drawn as pictures aren't read")
+            name, label = "C:/Windows/Fonts/arial.ttf", f"Windows text recognition ({windows_ocr.language()})"
+        elif _sys.platform == "darwin":
+            if not table_ocr.available():
+                raise RuntimeError("the Vision framework bindings aren't bundled")
+            name, label = "/System/Library/Fonts/Helvetica.ttc", "macOS Vision"
+        else:
+            return "not on this system -- scanned pages and tables drawn as pictures aren't read"
         im = Image.new("RGB", (360, 80), "white")
         try:
-            font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 40)
+            font = ImageFont.truetype(name, 40)
         except OSError:
             font = ImageFont.load_default()
         ImageDraw.Draw(im).text((10, 15), "7.25 mM", fill="black", font=font)
@@ -116,7 +129,7 @@ def run_checks(pdf: Optional[Path] = None, api_key: Optional[str] = None) -> Lis
             found = " ".join(w.text for w in table_ocr.words(path))
         if "7.25" not in found:
             raise RuntimeError(f"read {found!r} instead of '7.25 mM'")
-        return "macOS Vision reads table images"
+        return f"{label} reads table images"
     checks.append(_run("Text recognition", text_recognition))
 
     def arxiv_and_focused() -> str:

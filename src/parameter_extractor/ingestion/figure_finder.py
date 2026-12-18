@@ -277,7 +277,7 @@ MIN_TICKS = 4                # fewer tick numbers from the text layer: the figur
 def recognized_ticks(img, figure_bbox, render_scale: float):
     """(tick numbers, text boxes) read by text recognition from the figure's region of the rendered page, in
     rendered-page pixels -- for figures embedded as images, whose axis numbers aren't in the PDF's text layer (the
-    pack study, 2026-11-14: 33 line plots with markers left for want of calibration). ([], []) without macOS Vision."""
+    pack study, 2026-11-14: 33 line plots with markers left for want of calibration). ([], []) without the system's text recognition."""
     import tempfile
     from parameter_extractor.ingestion import table_ocr
     if not table_ocr.available():
@@ -306,7 +306,7 @@ def recognized_words(img, figure_bbox, render_scale: float) -> list:
     """Boxes of the words drawn inside a figure's image, by text recognition -- labels written into a plot ('Gly',
     '(Gly)2', 'diketopiperazine') aren't in the PDF's text layer, and their letters ('o') were taken for markers
     (Imai1999 Fig. 3). Only real words: at least two letters other than o, x and 0 (a row of open circles
-    can read as 'ooo'). [] without macOS Vision."""
+    can read as 'ooo'). [] without the system's text recognition."""
     import tempfile
     from parameter_extractor.ingestion import table_ocr
     if not table_ocr.available():

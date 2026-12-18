@@ -1,13 +1,13 @@
 """
 Text recognition for scanned pages (the pack study's Flores1973, Inoue1993 and Rabinowitz1969 are
-scans -- no text layer, so no rows). macOS only, like table_ocr.py: the system's Vision framework, offline and free;
-elsewhere `available()` is False and a scanned paper is refused as before.
+scans -- no text layer, so no rows). The system's own engine, like table_ocr.py: Vision on macOS, Windows.Media.Ocr
+on Windows (windows_ocr.py), offline and free; elsewhere `available()` is False and a scanned paper is refused.
 
 A page needs it when its text layer is (nearly) empty but the page carries an image: `needs_ocr`. Inoue1993's only
 text is a library's watermark line, so this is decided page by page, not by "no text at all".
 
 `page_text(pdf, page)` renders the page and returns its text in reading order. Vision returns lines without columns;
-the old two-column journal pages would interleave, so lines are put back in order: a line spanning the middle of the
+the old two-column journal pages would interleave (Windows' engine too), so lines are put back in order: a line spanning the middle of the
 page (a title, a caption, a full-width table row) starts a new band, and within a band the left column's lines come
 before the right column's. Lookalike characters in numbers are mapped back as for tables (table_ocr._clean),
 and a raised decimal point ('0•28') becomes '.'.
@@ -43,7 +43,11 @@ Line = Tuple[str, Tuple[float, float, float, float]]          # text, (x0, top, 
 
 
 def recognize(image: Path) -> List[Line]:
-    """The text lines Vision finds in an image, with their boxes (fractions of the image, top-left origin)."""
+    """The text lines the system finds in an image, with their boxes (fractions of the image, top-left origin)."""
+    import sys
+    if sys.platform == "win32":
+        from parameter_extractor.ingestion import windows_ocr
+        return [(clean(text), box) for text, box in windows_ocr.lines(image)]
     import Quartz
     from Foundation import NSURL
     src = Quartz.CGImageSourceCreateWithURL(NSURL.fileURLWithPath_(str(image)), None)

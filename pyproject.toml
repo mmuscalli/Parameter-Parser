@@ -25,6 +25,14 @@ dependencies = [
     "pyobjc-framework-CoreML==12.2.2; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz==12.2.2; sys_platform == 'darwin'",
     "pyobjc-framework-Vision==12.2.2; sys_platform == 'darwin'",
+    # Windows text recognition (Windows.Media.Ocr): ingestion/windows_ocr.py; versions > 2 weeks old when pinned
+    "winrt-runtime==4.2.1; sys_platform == 'win32'",
+    "winrt-Windows.Foundation==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Globalization==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
