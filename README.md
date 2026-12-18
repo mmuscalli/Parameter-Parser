@@ -14,8 +14,8 @@ deserves a second look ("Things to check"), and nothing the app is unsure about 
 being flagged.
 
 **Status:** in development and used by its author; not yet publicly released. It ships with two data packs,
-*Prebiotic chemistry* and *Exoplanets*, and you can make your own for other fields. The macOS app is unsigned, and
-there is no Windows build yet.
+*Prebiotic chemistry* and *Exoplanets*, and you can make your own for other fields. The macOS app (Apple silicon and
+Intel, macOS 15+) is signed and notarized; there is no Windows build yet.
 
 ## Install
 

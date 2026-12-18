@@ -50,10 +50,16 @@ pyz = PYZ(a.pure)
 # an Intel build (packaging/build_macos.sh --arch x86_64): every binary must be x86_64, so a wrong wheel stops the
 # build instead of the app; the default build is the machine's own (arm64)
 TARGET_ARCH = os.environ.get("PE_TARGET_ARCH") or None
+# a Developer ID certificate (build_macos.sh finds it; its SHA-1): every binary and the bundle signed with the
+# hardened runtime and a timestamp, as notarization requires; none -> ad-hoc, re-signed locally by the script
+SIGN = os.environ.get("PE_SIGN_IDENTITY") or None
+ENTITLEMENTS = os.environ.get("PE_ENTITLEMENTS") or None
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
     target_arch=TARGET_ARCH,
+    codesign_identity=SIGN,
+    entitlements_file=ENTITLEMENTS,
     name=APP_NAME,
     console=False,            # GUI app: no terminal window on Windows
     icon=str(ROOT / "packaging" / "icons" / ("app.ico" if sys.platform == "win32" else "app.icns")),

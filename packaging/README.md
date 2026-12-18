@@ -27,27 +27,41 @@ run it too when reporting a problem.
 
 ### Architecture
 
-The app is built for the Mac it's built on (`arm64` on Apple Silicon). An
-Intel build needs an Intel Mac, or a universal2 Python and
-`target_arch="universal2"` in the spec.
+The default build is for Apple silicon (`arm64`). The Intel build
+(`--arch x86_64`) is made on the same Mac under Rosetta from `../.venv-x86_64`
+(python.org's Python; `packaging/constraints-x86_64.txt`;
+docs/platform_builds_2026-12.md) into `dist/x86_64/`. Both need macOS 15+.
 
-### Signing and notarization (needed before giving the app to others)
+### Signing and notarization
 
-The build is only ad-hoc signed. That's fine on the machine that built it, but
-on anyone else's Mac, Gatekeeper will refuse to open it ("can't be opened
-because Apple cannot check it for malicious software"). A public release
-needs:
+With a *Developer ID Application* certificate in the keychain (Apple Developer
+Program), the build script signs every binary and the bundle with it
+(PyInstaller's `codesign_identity`: hardened runtime, secure timestamp,
+`packaging/entitlements.plist`, which grants no exceptions) and signs the
+DMG. The Intel build uses `packaging/entitlements-x86_64.plist` with one exception,
+`com.apple.security.cs.allow-unsigned-executable-memory`: on x86_64 libffi
+makes its closures (pyobjc: Vision text recognition, the Dock notices) in
+writable-then-executable memory, and without it `ffi_closure_alloc` retries
+forever and the app hangs. On arm64 libffi uses static trampolines. (No
+comments in the plist files: codesign's parser refuses them.) A release for other people:
 
-1. An **Apple Developer Program** membership ($99/year) and a
-   *Developer ID Application* certificate.
-2. Signing: `codesign --deep --force --options runtime --timestamp --sign "Developer ID Application: <name> (<team id>)" "dist/RUMMAGED.app"`
-   (PyInstaller can also do this via `codesign_identity=` in the spec).
-3. Notarization: `xcrun notarytool submit <dmg> --keychain-profile <profile> --wait`,
-   then `xcrun stapler staple <dmg>`.
+```bash
+packaging/build_macos.sh --notarize                # Apple silicon
+packaging/build_macos.sh --notarize --arch x86_64  # Intel
+```
 
-Also set a real `BUNDLE_ID` in `parameter_extractor.spec` first (reverse-DNS,
-e.g. `edu.<institution>.parameter-extractor`). It identifies the app to macOS,
-including for its keychain entry and saved preferences.
+`--notarize` sends the app (zipped), then the DMG, to Apple's notary service
+with the keychain profile `RUMMAGED-notary` (`NOTARY_PROFILE` to change it),
+made once with
+`xcrun notarytool store-credentials RUMMAGED-notary --apple-id <id> --team-id <team>`
+(it asks for an app-specific password and keeps it in the keychain, never in a
+file); waits (a few minutes each), staples both tickets and checks them with
+`spctl`. A rejection prints Apple's log. The developer build is signed, never
+notarized. Without a Developer ID certificate the build falls back to the
+local identity (`make_signing_identity.sh`).
+
+The bundle id stays `io.github.parameter-extractor`: saved settings and
+keychain entries are kept under it (Developer ID doesn't need a domain you own).
 
 ## Windows
 
