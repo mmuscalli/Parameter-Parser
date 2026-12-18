@@ -32,8 +32,7 @@ jobs:
           python -m pip install --only-binary=:all: -c packaging/constraints-x86_64.txt -e ".[gui,build]"
 
       - name: Tests (without recorded runs or papers, which stay off the repository)
-        run: python scripts/run_tests.py --allow-skips -j 4
-        continue-on-error: true            # reported, not blocking, while the Windows port settles
+        run: python scripts/run_tests.py --allow-skips -j 4   # files needing runs/ or the papers skip
 
       - name: Keep the test log
         if: always()
