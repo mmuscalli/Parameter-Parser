@@ -96,6 +96,7 @@ class FocusedRun(QObject):
         m.progress.setValue(0)
         m.progress.setActive(True)
         m.run_view.stop()
+        m.queue_view.stop()
         m.status.setText(f"Searching {len(items)} paper(s) for {', '.join(columns)}…")
         self._thread.start()
 
@@ -178,6 +179,7 @@ class FocusedRun(QObject):
 class _Relay(QObject):
     """Queue events come from worker threads; this hands them to the window's thread."""
     changed = Signal(object)
+    event = Signal(object, object)       # (paper, its ProgressEvent)
 
 
 class QueueRun(QObject):
@@ -193,11 +195,11 @@ class QueueRun(QObject):
         self.skip_remaining_figures = False
         self._finishing = False
         self._review_variables_at_end = True
-        self._finishing_paper = None             # the paper being assembled (its new-variable review names it)
         self._figure_pool = None                 # automatic reading of papers' figures when nobody reviews them
         self._reading_figures: set = set()       # those papers (ids), while it runs
         self._relay = _Relay()
         self._relay.changed.connect(self._paper_changed)
+        self._relay.event.connect(lambda paper, e: self.main.queue_view.event_in(paper, e))
         self._timer = QTimer(self, interval=700, timeout=self._tick)
 
     @property
@@ -212,7 +214,8 @@ class QueueRun(QObject):
         self.summary, self._finishing = None, False
         self.skip_remaining_figures = not review_figures
         self._review_variables_at_end = review_variables
-        self.queue = PaperQueue(items, config, on_change=self._relay.changed.emit, resume_from=resume_from,
+        self.queue = PaperQueue(items, config, on_change=self._relay.changed.emit, on_event=self._relay.event.emit,
+                                resume_from=resume_from,
                                 rebuild=rebuild)
         for paper in self.queue.papers:
             self._paper_changed(paper)
@@ -220,6 +223,8 @@ class QueueRun(QObject):
         m.progress.setValue(0)
         m.progress.setActive(True)
         m.run_view.stop()
+        from parameter_extractor import packs
+        m.queue_view.start(self.queue, packs.current())
         m.status.setText(f"Reading {len(self.queue.papers)} paper(s)…")
         self.queue.start()
         self._timer.start()
@@ -241,6 +246,7 @@ class QueueRun(QObject):
     def _paper_changed(self, paper) -> None:
         if self.queue is None or paper not in self.queue.papers:
             return
+        self.main.queue_view.paper_changed(paper)
         if paper is self._review_paper and self._review is not None:      # its title, once the details are in
             self._review.set_paper(self.paper_line(paper))
         figures = paper.figures
@@ -341,6 +347,9 @@ class QueueRun(QObject):
         self._review.setWindowTitle(f"Figures -- {paper.label} ({paper.prefix})")
         self._review.set_paper(self.paper_line(paper))
         figure_dialog.save_as_you_go(self._review, extraction.ctx.run_dir / "figures")
+        steps = self.main.queue_view.steps_for(paper)
+        self._review.attach_progress(steps.mirror())
+        self._review.suggestions_changed.connect(steps.suggestions)
         self._review.finished.connect(self._review_closed)
         self._review.set_background_status("The papers' text extraction runs in the background.")
         self.main.status.setText(f"Review the figures of {paper.label}…")
@@ -356,40 +365,61 @@ class QueueRun(QObject):
             paper.figures_reviewed = True
             self._paper_changed(paper)
 
-    def _review_variables(self, groups, unfound_terms, registry):
-        from parameter_extractor.gui import main_window
-        paper = self._finishing_paper
-        dialog = main_window.VariableReviewDialog(groups, unfound_terms, registry, parent=self.main,
-                                                  paper=self.paper_line(paper) if paper is not None else "")
-        self.main.notifier.notify("Waiting for your review", "Review a paper's new variables to finish the queue.",
-                                  ended=False)
+    def _review_all(self) -> dict:
+        """Every extracted paper's new variables in ONE window (gui/queue_review.py), before any paper is built:
+        {id(paper): (the groups reviewed, the decisions)}. Each paper's finish runs up to its review to see what
+        it would ask (paper_queue.to_review: on copies, nothing written)."""
+        from parameter_extractor.gui.queue_review import PaperReview, QueueReviewDialog
+        m, papers, reviews = self.main, [], []
+        extracted = [p for p in self.queue.papers if p.status == "extracted"]
+        for i, paper in enumerate(extracted, start=1):
+            m.status.setText(f"Gathering the new variables to review: paper {i} of {len(extracted)} ({paper.label})…")
+            QApplication.processEvents()
+            asked = self.queue.to_review(paper)
+            if asked is None:
+                continue
+            groups, unfound, registry = asked
+            n = self.queue.papers.index(paper) + 1
+            papers.append(paper)
+            reviews.append(PaperReview(heading=self.paper_line(paper), short=f"{n}. {paper.label}",
+                                       name=f"paper {n} ({paper.label})", groups=groups, unfound=unfound,
+                                       registry=registry))
+        if not reviews:
+            return {}
+        dialog = QueueReviewDialog(reviews, parent=m)
+        m.status.setText(f"Review the new variables of {len(reviews)} paper(s) to finish the queue…")
+        m.notifier.notify("Waiting for your review", f"Review the new variables of {len(reviews)} paper(s) to finish "
+                                                     f"the queue.", ended=False)
         dialog.exec()
-        return dialog.decisions()
+        return {id(p): (r.groups, r.decisions) for p, r in zip(papers, reviews)}
 
     def _finish_all(self) -> None:
         """Every paper extracted and reviewed: assemble them one by one, then the combined files."""
         from parameter_extractor.digitizing.annotate import save_digitized
+        from parameter_extractor.ingestion.new_variables import carry_decisions
         m = self.main
         self._finishing = True
         self._timer.stop()
         if self._figure_pool is not None:
             self._figure_pool.shutdown(wait=False)
             self._figure_pool = None
-        review = self._review_variables if self._review_variables_at_end else None
+        reviewed = self._review_all() if self._review_variables_at_end else None
         for paper in self.queue.papers:
             if paper.status == "extracted":
-                m.status.setText(f"Assembling {paper.label}" + (" -- review its new variables…" if review else "…"))
+                m.status.setText(f"Assembling {paper.label}…")
                 QApplication.processEvents()
-                self._finishing_paper = paper
-                try:
-                    self.queue.finish_paper(paper, review=review)
-                finally:
-                    self._finishing_paper = None
+                review = None
+                if reviewed is not None:          # the window's choices for this paper ('Don't add' if not asked)
+                    groups, decisions = reviewed.get(id(paper), ([], []))
+                    review = (lambda now, _unfound, registry, g=groups, d=decisions:
+                              carry_decisions(now, g, d, registry))
+                self.queue.finish_paper(paper, review=review)
             elif paper.digitized and paper.extraction is not None:      # don't lose the clicking
                 for fig in paper.digitized:
                     save_digitized(fig, paper.extraction.ctx.run_dir / "figures")
             self._paper_changed(paper)
         self.summary = self.queue.write_combined()
+        m.queue_view.finish()
         s = self.summary
         failed = sum(p.status == "failed" for p in self.queue.papers)
         m.status.setText(f"Done: {s['finished']} of {s['papers']} paper(s) assembled, {s['rows']} rows"

@@ -688,7 +688,7 @@ class MainWindow(QMainWindow):
         self.auto_figures_box.setToolTip(
             "For figures you choose to digitize: a simple bar chart or scatter plot is read without opening the "
             "digitizer (and listed under Things to check, so you can verify it). Other figures open in the digitizer "
-            "as usual.")
+            "as usual. In a run of several papers without choosing figures: every figure of each paper is tried.")
         self.shared_box = QCheckBox("Fill in methods the experiments share")
         self.shared_box.setChecked(True)
         self.shared_box.setToolTip(
@@ -738,8 +738,11 @@ class MainWindow(QMainWindow):
         mv.setSpacing(4)
         mv.addWidget(self._section("Several papers"))
         self.review_figures_box = QCheckBox("Choose figures to digitize as each paper is read")
-        self.review_figures_box.setToolTip("Each paper's figures are offered for digitizing as soon as it has been read, "
-                                           "while the others carry on. Unticked, figures are skipped.")
+        self.review_figures_box.setToolTip(
+            "Each paper's figures are offered for digitizing as soon as it has been read, while the others carry on. "
+            "Unticked, nobody is asked: with 'Read simple plots automatically' on, every figure's suggestions are asked "
+            "and the simple plots read; the others (and their suggestions) can be digitized by hand when the queue "
+            "ends. With it off, figures are skipped.")
         self.review_variables_box = QCheckBox("Review suggested new columns at the end")
         self.review_variables_box.setToolTip("When every paper is done, each paper's suggested new columns are shown in "
                                              "turn (your choices carry over). Unticked, they stay out of the dataset "
@@ -970,11 +973,13 @@ class MainWindow(QMainWindow):
         self.retry_btn.setToolTip("Search again only the papers whose result was 'Couldn't search' (e.g. arXiv was "
                                   "busy), with the same parameters.")
         self.retry_btn.setHidden(True)
-        from parameter_extractor.gui.run_progress import ProgressBar, RunProgress
+        from parameter_extractor.gui.run_progress import ProgressBar, QueueProgress, RunProgress
         self.progress = ProgressBar(minimum=0, maximum=6, value=0)
         self.progress.setActive(False)
         # a paper's steps in its data pack Map's colours and what the step under way is doing (gui/run_progress.py)
         self.run_view = RunProgress(self.progress)
+        # a run of several papers: the papers as chips, and the steps of the one under way
+        self.queue_view = QueueProgress(self.progress)
         self.status = QLabel(START_TEXT, wordWrap=True)
         buttons = QHBoxLayout()
         buttons.addWidget(_step("5", "Run", "Press the button: the papers are read and the values extracted. You "
@@ -1001,6 +1006,7 @@ class MainWindow(QMainWindow):
         col.addWidget(self.estimate_line)
         col.addWidget(self.settings_hint)
         col.addWidget(self.run_view)
+        col.addWidget(self.queue_view)
         col.addWidget(self.status)
         col.addWidget(self.privacy_note)
         return col
@@ -1112,6 +1118,13 @@ class MainWindow(QMainWindow):
         self.search_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.search_index = tabs.addTab(self.search_table, "Search results")
         tabs.setTabVisible(self.search_index, False)
+        # a run of several papers as a whole (paper_queue.overview): shown after a queue
+        from parameter_extractor.gui.result_pages import QueueSummaryView
+        self.queue_summary = QueueSummaryView()
+        self.queue_index = tabs.addTab(self.queue_summary, "Whole run")
+        tabs.setTabToolTip(self.queue_index, "Every paper of the run: totals, a line per paper, the kinds of flag raised "
+                                             "and the new columns added.")
+        tabs.setTabVisible(self.queue_index, False)
 
         tabs.setEnabled(False)
         return tabs
@@ -1453,6 +1466,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Papers not found", "No PDF at:\n" + "\n".join(missing[:10]))
             return
         self._save_preferences()
+        self.tabs.setTabVisible(self.queue_index, False)      # the last queue's Whole run: until this run ends
         config = self.current_config()
         if self.params.focused or len(items) > 1:
             if self.pdf_edit.text().strip():          # the typed paper joins the list it runs with
@@ -1563,6 +1577,7 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(True)
         self.progress.setValue(0)
         from parameter_extractor import packs
+        self.queue_view.stop()
         self.run_view.start(packs.current())
         self.status.setText(f"Starting on {pdf.name if isinstance(pdf, Path) else pdf}…")
         self._thread.start()
@@ -1584,6 +1599,7 @@ class MainWindow(QMainWindow):
             first = next((r for r in range(self.papers.count()) if self.queue_run.result_of(r) is not None), None)
             if first is not None:
                 self.papers.table.selectRow(first)        # its results in the tabs; select another paper to switch
+            self.show_queue_summary(self.queue_run.queue)
             queue = self.queue_run.queue
             if queue.config.auto_digitize_figures and not queue.rebuild:
                 from parameter_extractor import unread_figures
@@ -1615,6 +1631,19 @@ class MainWindow(QMainWindow):
             self.papers.clear()
             self.papers.add_items(failed)
             self._start_run()
+
+    def show_queue_summary(self, queue) -> None:
+        """The Whole run tab, for a queue that has ended."""
+        from parameter_extractor.paper_queue import overview
+        from parameter_extractor.pricing import format_usd
+
+        def open_paper(index: int) -> None:
+            if 0 <= index < len(queue.papers):
+                self.papers.table.selectRow(self.queue_run._row_of(queue.papers[index]))
+                self.tabs.setCurrentIndex(0)
+        self.queue_summary.show_queue(overview(queue.papers), str(queue.out_dir), format_usd, open_paper)
+        self.tabs.setEnabled(True)
+        self.tabs.setTabVisible(self.queue_index, True)
 
     def _paper_selected(self, row: int) -> None:
         """After a run of several papers: the selected paper's results in the tabs."""

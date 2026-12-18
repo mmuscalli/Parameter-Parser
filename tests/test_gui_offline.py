@@ -958,6 +958,7 @@ class SkipReview(QObject):
     """Stands in for FigureReviewDialog in the queue: opens, then skips every figure."""
     finished = Signal(int)
     figure_saved = Signal(object)
+    suggestions_changed = Signal(int, int)
     opened, papers = [], []
     def __init__(self, figures, columns, plan_bridge=None, parent=None, **_):
         super().__init__()
@@ -989,12 +990,24 @@ def test_several_papers_from_the_main_page():
         w.review_variables_box.setChecked(False)              # unattended to the end
         w.run_btn.click()
         assert w.queue_run.running and not w.run_btn.isEnabled() and not w.skip_figures_btn.isHidden()
+        qv, seen_steps = w.queue_view, set()
+        assert qv.isVisible() and not w.run_view.isVisible()
         for _ in range(1200):
             if w.queue_run.summary:
                 break
+            if qv.focus is not None:
+                seen_steps.add(qv.focus.label)
+                assert qv.steps[id(qv.focus)].isVisible() and qv.focus.label in qv.heading.text()
             _pump()
         s = w.queue_run.summary
         assert s, w.status.text()
+        # the queue's display: both papers folded into the done chip, each paper's steps followed in turn
+        assert seen_steps and set(qv.steps) == {id(p) for p in w.queue_run.queue.papers}
+        assert [z for z, _ in qv.papers.zones()] == ["plan"] and all(n.state == "done" for n in qv.papers.nodes())
+        assert "2 of 2 done" in qv.line.text(), qv.line.text()
+        qv.finish(); qv.papers.set_finished(False)
+        assert qv.papers.zones()[0][0] == "done" and qv.papers._stack.label == "2 done"
+        qv.papers.set_finished(True)
         assert SkipReview.opened == ["Figures -- eder1994 (001)", "Figures -- truman2024 (002)"]   # in list order
         # each review names its paper, its place in the queue first (its title once the paper's details are in)
         assert any(t.startswith("Paper 1 of 2 · eder1994") for t in SkipReview.papers), SkipReview.papers
@@ -1004,6 +1017,16 @@ def test_several_papers_from_the_main_page():
         assert statuses[1].startswith("Done"), statuses
         assert Path(s["csv"]).is_file() and w.pack_combo.isEnabled() and w.skip_figures_btn.isHidden()
         assert w.rows_table.rowCount() == 42                    # the first paper's results shown
+        # the run as a whole: its tab, a line per paper; double-clicking one shows that paper
+        assert w.tabs.isTabVisible(w.queue_index)
+        text = w.queue_summary.toPlainText()
+        assert "2 papers" in text and "2 of 2 papers done" in text and f"{s['rows']:,} rows" in text, text
+        assert w.queue_summary.table.rowCount() == 2 and w.queue_summary.table.item(1, 1).text() == "truman2024"
+        w.queue_summary.on_paper(1)
+        _pump()
+        assert w.rows_table.rowCount() == s["rows"] - 42
+        w.queue_summary.on_paper(0)
+        _pump()
         w.papers.table.selectRow(1)
         _pump()
         assert w.rows_table.rowCount() == s["rows"] - 42        # the second paper's
@@ -1080,6 +1103,97 @@ def test_queue_without_review_reads_figures_automatically():
         w.auto_figures_box.setChecked(False)
         w.review_figures_box.setChecked(True)
         w.close()
+
+
+
+def _review_groups(known_column):
+    """Two lines: a compound whose suggested column exists (its values with a unit written with what it was
+    measured in), and a new parameter."""
+    from parameter_extractor.ingestion.new_variables import group_new_variables
+    from parameter_extractor.schemas.variables import NewVariable
+    return group_new_variables([
+        NewVariable(kind="species", name="Gly", alias_name="initial Gly", proposed_column=known_column, value=0.454,
+                    unit="µmol mL-1/sample", set_label="Run 1", origin="chemistry", quote="350 C 0.4540"),
+        NewVariable(kind="parameter", name="stirring rate", alias_name="stirring rate",
+                    proposed_column="stirring_rate_rpm", value=300, unit="rpm", set_label="Run 1",
+                    origin="methodology")])
+
+
+def test_review_merges_converts_and_keeps_edits():
+    """The new-variable review: 'Merge each with its similar column'; a concentration written 'µmol mL-1/sample'
+    stored in an mM column; a typed value kept (a bare number in the column's unit); a new column's suggested name
+    back when switching from Existing column to New column."""
+    from parameter_extractor.gui.variable_review import VariableReviewDialog
+    from parameter_extractor.registry import VariableRegistry
+    with tempfile.TemporaryDirectory() as tmp:
+        registry = VariableRegistry(Path(tmp) / "r.json")
+        known = next(c for c in registry.known_columns() if c.startswith("initial_") and c.endswith("_aq_mM"))
+        groups = _review_groups(known)
+        dlg = VariableReviewDialog(groups, [], registry)
+        dlg.show(); _pump()
+        row = {g.name: r for r, g in enumerate(dlg.groups)}
+        gly, stir = row["Gly"], row["stirring rate"]
+        assert dlg.single_similar(gly) == known and dlg.merge_btn.isEnabled()
+        dlg.merge_btn.click()
+        d = {x.alias_name: x for x in dlg.decisions()}
+        assert (d["initial Gly"].action, d["initial Gly"].column) == ("existing_column", known)
+        assert d["stirring rate"].action == "ignore"                       # no similar column: left as it was
+        assert not [p for p in dlg.problems() if "Gly" in p]               # 0.454 µmol mL-1/sample -> 0.454 mM
+        dlg.table.selectRow(dlg._table_row[gly]); _pump()
+        assert dlg.values_table.item(0, 2).text().startswith("0.454")
+
+        dlg.set_action(stir, "new_column")
+        assert dlg.column_boxes[stir].currentText() == "stirring_rate_rpm"
+        dlg.set_action(stir, "existing_column", known)                     # tried an existing column ...
+        dlg.set_action(stir, "new_column")                                 # ... and back: its own name again
+        assert dlg.column_boxes[stir].currentText() == "stirring_rate_rpm"
+
+        dlg.table.selectRow(dlg._table_row[stir]); _pump()
+        dlg.values_table.item(0, 1).setText("250")                         # typed: kept, in the column's unit
+        _pump()
+        v = dlg.groups[stir].values[0]
+        assert (v.value, v.unit, v.value_text) == (250.0, None, None)
+        assert dlg.values_table.item(0, 1).text() == "250" and dlg.values_table.item(0, 2).text().startswith("250")
+        dlg.values_table.item(0, 1).setText("280 rpm")                     # a number with a unit the app knows
+        _pump()
+        assert (v.value, v.unit) == (280.0, "rpm")
+        dlg.close()
+
+
+def test_one_review_window_for_every_paper():
+    """A queue's new variables in one window: papers listed, ◀ / ▶ between them, a choice remembered on one paper
+    taken over by the next paper opened, nothing built until 'Build the datasets'; an unopened paper passes on
+    only what it took over."""
+    from parameter_extractor.gui import queue_review
+    from parameter_extractor.gui.queue_review import PaperReview, QueueReviewDialog
+    from parameter_extractor.registry import VariableRegistry
+    with tempfile.TemporaryDirectory() as tmp:
+        registry = VariableRegistry(Path(tmp) / "r.json")
+        known = next(c for c in registry.known_columns() if c.startswith("initial_") and c.endswith("_aq_mM"))
+        papers = [PaperReview(heading=f"Paper {n} of 3 · p{n} · A title", short=f"{n}. p{n}", name=f"paper {n} (p{n})",
+                              groups=_review_groups(known), unfound=[], registry=registry) for n in (1, 2, 3)]
+        dlg = QueueReviewDialog(papers)
+        dlg.show(); _pump()
+        assert dlg.list.count() == 3 and dlg.current() == 0 and not dlg.prev_btn.isEnabled()
+        first = dlg.page(0)
+        assert first.paper_line.text() == "Paper 1 of 3 · p1 · A title" and first.build_btn.isHidden()
+        stir = next(r for r, g in enumerate(first.groups) if g.name == "stirring rate")
+        first.set_action(stir, "new_column")
+        first.remember_boxes[stir].setChecked(True)
+        dlg.next_btn.click(); _pump()
+        second = dlg.page(1)
+        assert dlg.current() == 1 and dlg.stack.currentWidget() is second
+        s2 = next(r for r, g in enumerate(second.groups) if g.name == "stirring rate")
+        assert second.decisions()[s2].action == "new_column"
+        assert second.decisions()[s2].column == "stirring_rate_rpm"
+        assert second.table.item(second._table_row[s2], 4).text().startswith("as chosen for paper 1 (p1)")
+        assert sum(d.action != "ignore" for d in second.decisions()) == 1    # only what was remembered
+        with patch.object(queue_review.QMessageBox, "question",
+                          lambda *a, **k: queue_review.QMessageBox.StandardButton.Yes):
+            dlg.build_btn.click(); _pump()
+        assert dlg.result() == dlg.DialogCode.Accepted
+        assert len(papers[0].decisions) == 2                                 # opened: every line decided
+        assert [d.alias_name for d in papers[2].decisions] == ["stirring rate"]   # unopened: what it took over
 
 
 if __name__ == "__main__":

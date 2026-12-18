@@ -220,7 +220,16 @@ def canonical_unit(text: str) -> Optional[str]:
         micro = _ASCII_MICRO.sub(lambda m: m.group(1) + "µ", t)
         if micro != t:                   # 'uL/min', 'uM/h', 'usec': a plain u for µ, where the µ form is known
             return canonical_unit(micro)
+        bare = _WHAT_MEASURED.sub("", t)
+        if bare != t and bare:           # 'µmol mL-1/sample': the unit, then what it was measured in
+            return canonical_unit(bare)
     return found
+
+
+# what a value was measured in, written after its unit ('µmol mL-1/sample', 'mM in solution', 'mg per vial'): not part
+# of the unit. Spaces are already gone (normalise_unit_text)
+_WHAT_MEASURED = re.compile(r"(?:/|per|in|of)(?:the|each|a)?(?:samples?|solutions?|reactions?|reactionmixtures?|"
+                            r"mixtures?|aliquots?|vials?|tubes?|runs?)$", re.IGNORECASE)
 
 
 # a plain 'u' written for 'µ' at the start of a unit or of the part after a '/' (F1)

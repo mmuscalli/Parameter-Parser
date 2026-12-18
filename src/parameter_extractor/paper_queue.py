@@ -89,6 +89,7 @@ _FIRST_LOCK = threading.Lock()
 class PaperQueue:
     def __init__(self, items: Sequence[PaperItem], config: RunConfig,
                  on_change: Optional[Callable[[QueuedPaper], None]] = None,
+                 on_event: Optional[Callable[[QueuedPaper, object], None]] = None,
                  cancel_event: Optional[threading.Event] = None, parallel: int = 0, digitize_by_hand: bool = True,
                  resume_from: Optional[Path] = None, rebuild: bool = False, turn_on: Sequence[str] = ()):
         """`resume_from`: an earlier queue's folder (resume / rebuild, W1): the papers are its papers (`items` is
@@ -123,6 +124,7 @@ class PaperQueue:
              "resumed_from": str(self.resume_from) if self.resume_from else None, "rebuild": rebuild},
             indent=2, ensure_ascii=False))
         self.on_change = on_change or (lambda paper: None)
+        self.on_event = on_event or (lambda paper, event: None)   # each paper's ProgressEvents (its step strip)
         self.cancel_event = cancel_event or threading.Event()
         # a model server: as many papers at once as it takes requests (usually 1) -- papers taking turns would make
         # each evict the other's prompt from the server's memory, so it reads every paper again for each step (E1)
@@ -167,6 +169,10 @@ class PaperQueue:
             paper.error = error
         self.on_change(paper)
 
+    def _progress(self, paper: QueuedPaper, event) -> None:
+        self.on_event(paper, event)
+        self._set(paper, step=_step_text(event))
+
     def _read_all(self) -> None:
         from parameter_extractor.pipeline import read_paper
         try:
@@ -178,7 +184,7 @@ class PaperQueue:
                 self._set(paper, "reading", "Reading the paper")
                 try:
                     paper.extraction = read_paper(paper.item, self._config_for(paper), cancel_event=self.cancel_event,
-                                                  on_progress=lambda e, p=paper: self._set(p, step=_step_text(e)))
+                                                  on_progress=lambda e, p=paper: self._progress(p, e))
                 except RunCancelledError:
                     self._set(paper, "cancelled")
                     paper.extracted.set()
@@ -231,7 +237,7 @@ class PaperQueue:
                     while not self._warmed.wait(1.0):
                         if self.cancel_event.is_set():
                             raise RunCancelledError()
-            paper.extraction.ctx.on_progress = lambda e, p=paper: self._set(p, step=_step_text(e))
+            paper.extraction.ctx.on_progress = lambda e, p=paper: self._progress(p, e)
             extract_steps(paper.extraction)
             self._set(paper, "extracted", "Extracted -- waiting to be assembled")
         except RunCancelledError:
@@ -259,6 +265,36 @@ class PaperQueue:
         self.cancel_event.set()
 
     # ---- finishing ------------------------------------------------------------------------------
+    def to_review(self, paper: QueuedPaper):
+        """What the paper's new-variable review would show, without building it: (groups, unfound terms, registry), or
+        None when there is nothing to ask (or it fails -- finish_paper reports that). The paper's finish runs up to its
+        review and stops there (pipeline.finish_steps), writing nothing; a resumed paper's groups its earlier review
+        decided are left out (decided again the same way). finish_paper builds it afterwards."""
+        import copy
+        from parameter_extractor.pipeline import finish_steps
+        ex = paper.extraction        # its answers copied: finish normalizes and filters them in place
+        trial = dataclasses.replace(
+            ex, **{name: copy.deepcopy(getattr(ex, name)) for name in (
+                "structure", "metadata", "methodology", "chemistry", "term_search", "fit_models", "analysis",
+                "optional", "abbreviations", "ambient_notes", "auto_figure_notes", "grid_problems")})
+        steps = finish_steps(trial, copy.deepcopy(paper.digitized), list(paper.skipped), asks=True)
+        try:
+            groups, unfound, registry = next(steps)
+        except StopIteration:
+            return None
+        except Exception:                                # noqa: BLE001 -- reported when it is built
+            return None
+        finally:
+            steps.close()
+        if paper.resume_from is not None:
+            from parameter_extractor.resume import saved_decisions
+            saved = {(d.kind, d.alias_name) for d in saved_decisions(paper.resume_from)}
+            decided = [g for g in groups if (g.kind, g.alias_name) in saved]
+            groups = [g for g in groups if (g.kind, g.alias_name) not in saved]
+            if not groups and (not unfound or decided):
+                return None
+        return groups, unfound, registry
+
     def finish_paper(self, paper: QueuedPaper, review=None):
         """Rows, review (review(groups, unfound_terms, registry) -> decisions, or None: nothing new is
         added) and files for one extracted paper. Its digitized figures become rows too."""
@@ -362,3 +398,48 @@ def run_queue(items: Sequence[PaperItem], config: RunConfig, on_change=None, can
         queue.finish_paper(paper)
     queue.write_combined()
     return queue
+
+
+def overview(papers: Sequence[QueuedPaper]) -> dict:
+    """The whole run at a glance (the window's Whole run tab): totals and one line per paper -- status, title, rows,
+    things to check (flags listed on screen; row flags as papers.csv counts them), figures, the time spent digitizing
+    by hand, cost, the new columns added in the review -- and the kinds of flag raised, most papers first."""
+    import json as _json
+    from parameter_extractor import flag_settings
+    from parameter_extractor.run_context import total_cost
+    profile = flag_settings.get()
+    lines, kinds = [], {}
+    for i, p in enumerate(papers, start=1):
+        r = p.result
+        meta = getattr(p.extraction, "metadata", None)
+        title = (getattr(r.rows[0], "paper_title", "") if r is not None and r.rows else "") or \
+            (getattr(meta, "paper_title", "") or "")
+        line = {"n": i, "prefix": p.prefix, "label": p.label, "title": title, "status": p.status, "error": p.error,
+                "rows": len(r.rows) if r else 0, "to_check": 0, "rows_marked": 0,
+                "figures": len(p.figures), "digitized": len(p.digitized),
+                "digitizing_active_min": digitizing_minutes(p.digitized)[1] or 0.0,
+                "cost_usd": (total_cost(r.usage) or 0.0) if r else 0.0, "added": []}
+        if r is not None:
+            shown = flag_settings.visible(r.paper_flags, profile)
+            line["to_check"] = len(shown)
+            line["rows_marked"] = len(r.row_flags)
+            for kind in {getattr(f, "kind", "") for f in shown} | {getattr(f, "kind", "") for fs in
+                                                                    r.row_flags.values() for f in fs}:
+                if kind:
+                    kinds[kind] = kinds.get(kind, 0) + 1
+            try:
+                saved = _json.loads((Path(r.run_dir) / "new_variables.json").read_text(encoding="utf-8"))
+                line["added"] = [a["column"] for a in saved.get("accepted", [])
+                                 if str(a.get("how", "")).startswith("accepted in review")]
+            except (OSError, ValueError):
+                pass
+        lines.append(line)
+    totals = {"papers": len(lines), "finished": sum(x["status"] == "finished" for x in lines),
+              "failed": sum(x["status"] in ("failed", "cancelled") for x in lines),
+              "rows": sum(x["rows"] for x in lines), "to_check": sum(x["to_check"] for x in lines),
+              "figures": sum(x["figures"] for x in lines), "digitized": sum(x["digitized"] for x in lines),
+              "digitizing_active_min": round(sum(x["digitizing_active_min"] for x in lines), 1),
+              "cost_usd": sum(x["cost_usd"] for x in lines),
+              "added": sorted({c for x in lines for c in x["added"]})}
+    flag_kinds = sorted(((profile.label(k), n) for k, n in kinds.items()), key=lambda x: (-x[1], x[0]))
+    return {"totals": totals, "papers": lines, "flag_kinds": flag_kinds}

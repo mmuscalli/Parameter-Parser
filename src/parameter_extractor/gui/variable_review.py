@@ -70,6 +70,23 @@ def _value_text(v) -> str:
     return v.value_text or ""
 
 
+def edit_value(v, text: str) -> None:
+    """A value as the reviewer typed it: a number alone is in the column's unit (the unit it came with dropped); a
+    number with a unit the app knows keeps that unit (converted to the column's); anything else is text."""
+    from parameter_extractor.units import canonical_unit
+    text = text.strip()
+    try:
+        v.value, v.value_text, v.unit = float(text), None, None
+        return
+    except ValueError:
+        pass
+    m = re.fullmatch(r"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(.+)", text)
+    if m and canonical_unit(m.group(2)):
+        v.value, v.value_text, v.unit = float(m.group(1)), None, m.group(2).strip()
+        return
+    v.value, v.value_text, v.unit = None, text, None     # the unit is in the text now
+
+
 def _where(v) -> str:
     if v.set_label is None:
         return "whole paper"
@@ -78,12 +95,16 @@ def _where(v) -> str:
 
 class VariableReviewDialog(QDialog):
     def __init__(self, groups: List[VariableGroup], unfound_terms: List[str], registry: VariableRegistry,
-                 parent=None, paper: str = ""):
-        """`paper`: which paper the variables are from, shown above them (a queue reviews its papers one
-        after another)."""
+                 parent=None, paper: str = "", embedded: bool = False):
+        """`paper`: which paper the variables are from, shown above them. `embedded`: one page of the review of
+        several papers (gui/queue_review.py) -- no Build button of its own; that window builds them all."""
         super().__init__(parent)
+        self.embedded = embedded
         self.setWindowTitle("Review new variables")
-        fit_to_screen(self, 1250, 760)
+        if embedded:
+            self.setWindowFlags(Qt.WindowType.Widget)
+        else:
+            fit_to_screen(self, 1250, 760)
         # what the dataset already holds goes last (its own header), the order otherwise kept
         groups = [g for g in groups if not g.duplicate_of] + [g for g in groups if g.duplicate_of]
         self.groups, self.registry = groups, registry
@@ -123,6 +144,7 @@ class VariableReviewDialog(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.action_boxes, self.column_boxes, self.remember_boxes, self.type_boxes = [], [], [], []
         self.similar_columns = []          # per line: the columns at the top of its Column list
+        self.new_names = [g.proposed_column for g in groups]   # per line: its new column's name (switching back restores it)
         muted = self.palette().color(QPalette.ColorRole.PlaceholderText)
         for r, g in enumerate(groups):
             t = self._table_row[r]
@@ -237,12 +259,20 @@ class VariableReviewDialog(QDialog):
         self.remember_all.clicked.connect(lambda _c: self.set_remember_all(not self._all_remembered()))
         self.table.horizontalHeader().sectionClicked.connect(
             lambda col: col == REMEMBER_COL and self.set_remember_all(not self._all_remembered()))
+        self.merge_btn = QPushButton("Merge each with its similar column", clicked=self._merge_with_similar)
+        self.merge_btn.setToolTip("Every line whose 'Similar existing' names one column goes into that column "
+                                  "(Existing column). Lines with no similar column, or several, are left as they are.")
+        self.merge_btn.setEnabled(any(self.single_similar(r) for r in range(len(groups))))
         buttons.addWidget(self.suggest_btn)
+        buttons.addWidget(self.merge_btn)
         buttons.addSpacing(12)
         buttons.addWidget(self.remember_all)
         buttons.addStretch(1)
         buttons.addWidget(self.none_btn)
-        self.build_btn = QPushButton("Build dataset", clicked=self._finish, default=True)
+        self.build_btn = QPushButton("Build dataset", clicked=self._finish, default=not embedded)
+        self.build_btn.setVisible(not embedded)
+        if embedded:
+            self.none_btn.setText("Don't add any from this paper")
         buttons.addWidget(self.build_btn)
         layout.addLayout(buttons)
         self._sync_remember_all()
@@ -327,6 +357,9 @@ class VariableReviewDialog(QDialog):
         if (action == "existing_column" and self.similar_columns[row]
                 and not self.registry.is_known_column(box.currentText().strip())):
             box.setCurrentText(self.similar_columns[row][0])     # the likeliest existing column, ready to confirm
+        elif action == "new_column" and self.registry.is_known_column(box.currentText().strip()) \
+                and not self.registry.is_known_column(self.new_names[row]):
+            box.setCurrentText(self.new_names[row])              # back to its new column's name (suggested or typed)
         self.column_boxes[row].setEnabled(action != "ignore")
         self.remember_boxes[row].setEnabled(action != "ignore" and self.groups[row].kind != "assumed_value")
         self._on_column(row)
@@ -341,6 +374,9 @@ class VariableReviewDialog(QDialog):
         box = self.type_boxes[row]
         action = ACTIONS[self.action_boxes[row].currentIndex()][0]
         column = self.column_boxes[row].currentText().strip()
+        if column and action != "existing_column" and not self.registry.is_known_column(column) \
+                and row < len(self.new_names):
+            self.new_names[row] = column                         # a new column's name as typed
         if self.registry.is_known_column(column):
             kind = column_type(column, self.registry)
         else:
@@ -414,10 +450,55 @@ class VariableReviewDialog(QDialog):
             known = self.registry.is_known_column(g.proposed_column)
             self.set_action(r, "existing_column" if known else "new_column", g.proposed_column)
 
+    def single_similar(self, row: int) -> str:
+        """The one existing column a line's 'Similar existing' points to ('' when none or several): its suggested
+        column when that already exists, else the hint's only name -- a column, or a compound whose one column
+        in the line's list names it."""
+        g = self.groups[row]
+        if g.kind == "assumed_value" or g.duplicate_of:
+            return ""
+        if self.registry.is_known_column(g.proposed_column):
+            return g.proposed_column
+        hint = [h.strip() for h in self._similar(g).split(",") if h.strip()]
+        if len(hint) != 1:
+            return ""
+        if self.registry.is_known_column(hint[0]):
+            return hint[0]
+        named = [c for c in self.similar_columns[row] if f"_{hint[0]}_" in c]
+        return named[0] if len(named) == 1 else ""
+
+    def _merge_with_similar(self) -> None:
+        """Every line with one similar existing column: merged into it ('Existing column'); the others unchanged."""
+        for r in range(len(self.groups)):
+            column = self.single_similar(r)
+            if column:
+                self.set_action(r, "existing_column", column)
+
     def _add_none(self) -> None:
         for r in range(len(self.groups)):
             self.set_action(r, "ignore")
-        self._finish()
+        if not self.embedded:
+            self._finish()
+
+    def carry_over(self, earlier: dict) -> int:
+        """Choices remembered for earlier papers of the same review (`earlier`: (kind, alias name) -> (decision, where
+        it was made)) applied to the same variables here, marked so. Returns how many lines took one."""
+        n = 0
+        for r, g in enumerate(self.groups):
+            found = earlier.get((g.kind, g.alias_name))
+            if found is None or g.kind == "assumed_value":
+                continue
+            d, where = found
+            self.set_action(r, d.action, d.column)
+            if d.value_type and self.type_boxes[r].isEnabled():
+                self.set_value_type(r, d.value_type)
+            self.remember_boxes[r].setChecked(d.remember)
+            item = self.table.item(self._table_row[r], 4)
+            item.setText(f"as chosen for {where}" + (f"  ·  {item.text()}" if item.text() else ""))
+            item.setToolTip(f"Remembered when you reviewed {where}: {d.column}. Change it here if this paper's "
+                            f"{g.name} is a different quantity.")
+            n += 1
+        return n
 
     def _show_values(self, row: int) -> None:
         self._shown = row
@@ -499,13 +580,12 @@ class VariableReviewDialog(QDialog):
         if item.column() != 1 or not (0 <= self._shown < len(self.groups)):
             return
         v = self.groups[self._shown].values[item.row()]
-        text = item.text().strip()
-        try:
-            v.value, v.value_text = float(text), None
-        except ValueError:
-            v.value, v.value_text, v.unit = None, text, None     # the unit is in the text now
+        edit_value(v, item.text())
         if item.row() == 0:     # keep the summary line's example in step with the edit
             self.table.item(self._table_row[self._shown], 3).setText(_value_text(v))
+        from PySide6.QtCore import QTimer
+        shown = self._shown
+        QTimer.singleShot(0, lambda: self._shown == shown and self._show_values(shown))   # its Stored as, again
 
     # ---- result --------------------------------------------------------------------
 

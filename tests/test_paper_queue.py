@@ -140,6 +140,64 @@ def test_batch_mode_sends_each_request_as_its_own_batch():
         assert queue.wait(300)
         assert seen and all(c is None for c in seen)
 
+
+def _suggested(groups, registry, remember=True):
+    """'Add all as suggested', every value of the first group edited: what a reviewer might decide."""
+    from parameter_extractor.ingestion.new_variables import VariableDecision
+    out = []
+    for g in groups:
+        if g.kind == "assumed_value" or g.duplicate_of:
+            continue
+        known = registry.is_known_column(g.proposed_column)
+        out.append(VariableDecision(alias_name=g.alias_name, kind=g.kind, column=g.proposed_column,
+                                    action="existing_column" if known else "new_column", remember=remember))
+    return out
+
+
+def _run(tmp, name, finish_all):
+    cfg = RunConfig.from_settings(api_key="x", output_dir=Path(tmp) / name, registry_path=Path(tmp) / name / "r.json")
+    queue = PaperQueue([EDER, TRUMAN], cfg)
+    queue.start()
+    assert queue.wait(300)
+    for p in queue.papers:
+        p.skipped, p.figures_reviewed = [f.figure_id for f in p.figures], True
+    finish_all(queue)
+    return [Path(p.result.csv_path).read_text() for p in queue.papers], queue
+
+
+def test_one_review_for_every_paper_builds_what_a_review_per_paper_did():
+    """The queue's single review window (to_review on every paper first, then each built with carry_decisions)
+    builds the same datasets as reviewing each paper as it is built -- remembered choices included -- and the
+    review-only pass leaves the papers' answers as they were."""
+    from parameter_extractor.ingestion.new_variables import carry_decisions
+    if not (EDER.is_file() and TRUMAN.is_file()):
+        print("SKIP: needs eder1994.pdf and truman2024.pdf"); return
+    with tempfile.TemporaryDirectory() as tmp, patch.object(api_client, "_send", routed_send):
+        def per_paper(queue):
+            for p in queue.papers:
+                queue.finish_paper(p, review=lambda g, u, r: _suggested(g, r))
+
+        def all_at_once(queue):
+            asked = {}
+            for p in queue.papers:
+                before = p.extraction.chemistry.model_dump_json()
+                found = queue.to_review(p)
+                assert p.extraction.chemistry.model_dump_json() == before      # copies normalized, not the paper
+                if found:
+                    groups, unfound, registry = found
+                    asked[id(p)] = (groups, _suggested(groups, registry))
+            assert asked
+            for p in queue.papers:
+                groups, decisions = asked.get(id(p), ([], []))
+                queue.finish_paper(p, review=lambda now, u, r, g=groups, d=decisions: carry_decisions(now, g, d, r))
+
+        old, q1 = _run(tmp, "per_paper", per_paper)
+        new, q2 = _run(tmp, "all_at_once", all_at_once)
+        assert all(p.status == "finished" for p in q1.papers + q2.papers)
+        assert old == new
+        assert (Path(tmp) / "per_paper" / "r.json").read_text() == (Path(tmp) / "all_at_once" / "r.json").read_text()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

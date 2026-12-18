@@ -270,6 +270,11 @@ class StepStrip(_Animated):
     local_models.URGENT_STAGES), then what hasn't started, in plan order. A step that moves glides there. Before the
     run starts and after it ends (`finished`), the steps are shown as planned, in their groups."""
 
+    node_clicked = Signal(object)        # a chip clicked (the Node)
+    # the folded chip's words: '<n> done, <m> left out' (a queue's papers: 'failed')
+    DONE_WORDS = ("done", "left out")
+    COUNT_APART = False                  # True: '<n> done' counts only those not left out (a queue's papers)
+
     CHIP_H = 24
     GAP = 6
     ARROW_W = 22
@@ -333,7 +338,8 @@ class StepStrip(_Animated):
         later = [n for n in planned if n.state == PENDING or (n.marker == "diamond" and n.state in (DONE, LEFT_OUT))]
         if done:
             left = sum(n.state == LEFT_OUT for n in done)
-            self._stack.label = f"{len(done)} done" + (f", {left} left out" if left else "")
+            ok = len(done) - left if self.COUNT_APART else len(done)
+            self._stack.label = f"{ok} {self.DONE_WORDS[0]}" + (f", {left} {self.DONE_WORDS[1]}" if left else "")
             self._stack.color = QColor(themes.MARKS["muted"])
         out = [("done", [self._stack])] if done else []
         return out + [(zone, nodes) for zone, nodes in (("now", now), ("next", waiting), ("later", later)) if nodes]
@@ -360,7 +366,7 @@ class StepStrip(_Animated):
         fm = QFontMetricsF(self._bold)
         if node.marker == "stack":           # a fixed width: growing as steps finish would push the others right
             n = len(self.nodes())
-            return fm.horizontalAdvance(f"{n} done, {n} left out") + self.CHIP_H + 10
+            return fm.horizontalAdvance(f"{n} {self.DONE_WORDS[0]}, {n} {self.DONE_WORDS[1]}") + self.CHIP_H + 10
         return min(fm.horizontalAdvance(node.label), self.MAX_LABEL) + self.CHIP_H + 10
 
     def _layout(self, width: float) -> tuple:
@@ -581,7 +587,16 @@ class StepStrip(_Animated):
     def describe_done(self) -> str:
         """The done chip's tool tip: every finished step, in the order they finished, with its time."""
         done = sorted(self.done_nodes(), key=lambda n: n.ended or n.since)
-        return "Done:\n" + "\n".join(describe(n) for n in done) if done else ""
+        return "Done:\n" + "\n".join(self.describer(n) for n in done) if done else ""
+
+    def mousePressEvent(self, event) -> None:
+        pos = event.position()
+        self._place()
+        for placed in self._placed:
+            if placed.rect.contains(pos):
+                self.node_clicked.emit(placed.node)
+                return
+        super().mousePressEvent(event)
 
     # ---- hovering: what the step is doing ----
     def mouseMoveEvent(self, event) -> None:
@@ -999,3 +1014,217 @@ class JobStatus(QWidget):
             return
         parts = [x for x in (self.acts.text(), f"{clock(time.monotonic() - self.started)}") if x]
         self.live.setText(" · ".join(parts))
+
+
+# ---- a run of several papers -------------------------------------------------------------------------------------
+
+PAPER_WORDS = {"waiting": "waiting", "reading": "being read", "extracting": "being extracted",
+               "extracted": "extracted, waiting to be assembled", "finished": "done", "failed": "failed",
+               "cancelled": "cancelled"}
+NEXT_SHOWN = 4           # waiting papers shown as chips; the rest fold into one '+N more' chip
+
+
+class QueueProgress(QWidget):
+    """The main window's display for a run of several papers (paper_queue): the papers as chips flowing one way like
+    a paper's steps -- the finished ones folded into one chip at the left ('12 done, 1 failed'), the papers being read
+    or extracted on the lit panel, then the next few in line and '+N more' -- and under them the step strip of ONE
+    paper (RunProgress): the first paper in the list still being worked on, or the one whose chip was clicked. Fed
+    with the queue's paper changes (`paper_changed`) and each paper's ProgressEvents (`event_in`)."""
+
+    def __init__(self, bar: ProgressBar, parent=None):
+        super().__init__(parent)
+        self.bar = bar
+        self.papers = StepStrip(self)
+        self.papers.DONE_WORDS = ("done", "failed")
+        self.papers.COUNT_APART = True
+        self.papers.describer = self._describe
+        self.papers.node_clicked.connect(self._clicked)
+        self.heading = QLabel(wordWrap=True)
+        self.heading.setTextFormat(Qt.TextFormat.PlainText)
+        f = self.heading.font()
+        f.setBold(True)
+        self.heading.setFont(f)
+        self.steps_host = QWidget(self)
+        self._steps_layout = QVBoxLayout(self.steps_host)
+        self._steps_layout.setContentsMargins(0, 0, 0, 0)
+        self.line = QLabel(wordWrap=True)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 2, 0, 0)
+        lay.setSpacing(4)
+        lay.addWidget(self.papers)
+        lay.addWidget(self.heading)
+        lay.addWidget(self.steps_host)
+        lay.addWidget(self.line)
+        self._tick = QTimer(self)
+        self._tick.setInterval(1000)
+        self._tick.timeout.connect(self._refresh)
+        self.queue = None
+        self.pack = None
+        self.nodes: Dict[int, Node] = {}
+        self.steps: Dict[int, RunProgress] = {}
+        self.focus = None                 # the paper whose steps are shown
+        self.pinned = None                # chosen by clicking its chip (else the focus follows the queue)
+        self.started = 0.0
+        self._more = Node("__more__", "", QColor(themes.MARKS["muted"]))
+        self.setVisible(False)
+
+    # ---- a queue ----
+    def start(self, queue, pack=None) -> None:
+        self.queue, self.pack = queue, pack
+        for rp in self.steps.values():
+            rp.deleteLater()
+        self.steps, self.focus, self.pinned = {}, None, None
+        accent = _accent(self)
+        n = len(queue.papers)
+        self.nodes = {id(p): Node(p.prefix, f"{i}. {p.label}", QColor(accent))
+                      for i, p in enumerate(queue.papers, start=1)}
+        self.papers.set_finished(False)
+        self.started = time.monotonic()
+        self.heading.setText(f"{n} paper(s): each is read, then its steps run, a few papers at a time.")
+        self._regroup()
+        self.setVisible(True)
+        self._tick.start()
+        self._refresh()
+
+    def stop(self) -> None:
+        self._tick.stop()
+        self.setVisible(False)
+
+    def finish(self) -> None:
+        """The queue has ended: every paper as it ended, its last paper's steps still shown."""
+        self._tick.stop()
+        self.papers.set_finished(True)
+        self._regroup()
+        self._refresh()
+
+    def _paper(self, node: Node):
+        return next((p for p in self.queue.papers if self.nodes.get(id(p)) is node), None) if self.queue else None
+
+    # ---- the papers' chips ----
+    def paper_changed(self, paper) -> None:
+        node = self.nodes.get(id(paper))
+        if node is None:
+            return
+        now = time.monotonic()
+        state = {"waiting": PENDING, "reading": RUNNING, "extracting": RUNNING, "extracted": DONE,
+                 "finished": DONE, "failed": LEFT_OUT, "cancelled": LEFT_OUT}.get(paper.status, PENDING)
+        if state != PENDING and not node.since:
+            node.since = now
+        if state in (DONE, LEFT_OUT) and not node.ended:
+            node.ended = now
+        node.state, node.note = state, paper.error or paper.step
+        if paper.status in ("reading", "extracting"):
+            self.steps_for(paper)
+        if paper.status == "finished" and id(paper) in self.steps:
+            self.steps[id(paper)].finish(True)
+        self._follow()
+        self._regroup()
+        self._refresh()
+
+    def _regroup(self) -> None:
+        """The chips: every paper but the waiting ones after the first NEXT_SHOWN, which fold into '+N more'."""
+        if self.queue is None:
+            return
+        ordered = [self.nodes[id(p)] for p in self.queue.papers]
+        waiting = [n for n in ordered if n.state == PENDING]
+        shown = [n for n in ordered if n.state != PENDING or n in waiting[:NEXT_SHOWN]]
+        rest = len(waiting) - NEXT_SHOWN
+        if rest > 0:
+            self._more.label = f"+{rest} more"
+            shown.append(self._more)
+        self.papers.set_groups([shown])
+        self.papers.changed()
+
+    def _describe(self, node: Node) -> str:
+        if node is self._more:
+            later = [self.nodes[id(p)].label for p in self.queue.papers if self.nodes[id(p)].state == PENDING]
+            return "Waiting:\n" + "\n".join(later[NEXT_SHOWN:])
+        paper = self._paper(node)
+        if paper is None:
+            return node.label
+        took = ""
+        if node.since:
+            took = f" · {clock((node.ended or time.monotonic()) - node.since)}"
+        tip = f"{node.label}: {PAPER_WORDS.get(paper.status, paper.status)}{took}"
+        if paper.error:
+            tip += f"\n{paper.error}"
+        elif paper.step and paper.status in ("reading", "extracting"):
+            tip += f"\n{paper.step}"
+        if id(paper) in self.steps and paper is not self.focus:
+            tip += "\nClick to show its steps."
+        return tip
+
+    # ---- one paper's steps ----
+    def steps_for(self, paper) -> RunProgress:
+        """The paper's step strip (made when it starts), shown only while it is the focus."""
+        rp = self.steps.get(id(paper))
+        if rp is None:
+            rp = RunProgress(ProgressBar(self), self.steps_host)
+            rp.bar.hide()
+            self._steps_layout.addWidget(rp)
+            self.steps[id(paper)] = rp
+            rp.start(self.pack)
+            rp.setVisible(paper is self.focus)
+            self._follow()
+        return rp
+
+    def event_in(self, paper, event) -> None:
+        self.steps_for(paper).event_in(event)
+
+    def _working(self, paper) -> bool:
+        return paper.status in ("reading", "extracting")
+
+    def _follow(self) -> None:
+        """The focus: the clicked paper while it is under way, else the first paper in the list under way (or the
+        last one shown, when none is)."""
+        if self.queue is None:
+            return
+        if self.pinned is not None and not self._working(self.pinned):
+            self.pinned = None
+        target = self.pinned or next((p for p in self.queue.papers if self._working(p) and id(p) in self.steps), None)
+        if target is not None and target is not self.focus:
+            self.show_paper(target)
+
+    def show_paper(self, paper) -> None:
+        if id(paper) not in self.steps:
+            return
+        self.focus = paper
+        for key, rp in self.steps.items():
+            rp.setVisible(key == id(paper))
+        self._refresh()
+
+    def _clicked(self, node: Node) -> None:
+        paper = self._paper(node)
+        if paper is not None and id(paper) in self.steps:
+            self.pinned = paper if self._working(paper) else None
+            self.show_paper(paper)
+
+    # ---- the line ----
+    def _refresh(self) -> None:
+        if self.queue is None:
+            return
+        papers = self.queue.papers
+        if self.focus is not None:
+            n = papers.index(self.focus) + 1 if self.focus in papers else 0
+            how = "chosen" if self.pinned is self.focus else "the first under way; click another paper to follow it"
+            self.heading.setText(f"Paper {n} of {len(papers)} · {self.focus.label} -- its steps ({how})")
+        counts = {}
+        for p in papers:
+            counts[p.status] = counts.get(p.status, 0) + 1
+        parts = []
+        working = counts.get("reading", 0) + counts.get("extracting", 0)
+        if working:
+            parts.append(f"{working} being read or extracted")
+        done = counts.get("extracted", 0) + counts.get("finished", 0)
+        if done:
+            parts.append(f"{done} of {len(papers)} done")
+        if counts.get("failed"):
+            parts.append(f"{counts['failed']} failed")
+        if counts.get("waiting"):
+            parts.append(f"{counts['waiting']} waiting")
+        if self.started:
+            parts.append(f"{clock(time.monotonic() - self.started)} in all")
+        self.line.setText(" · ".join(parts))
+
+    def text(self) -> str:
+        return self.line.text()

@@ -671,3 +671,105 @@ def wall_seconds(saved) -> float:
     except Exception:
         return 0.0
     return max(seconds, 0.0)
+
+
+class QueueSummaryView(_Column):
+    """A run of several papers at a glance (paper_queue.overview): totals as tiles, one line per paper (double-click:
+    that paper's results), the kinds of flag raised across the papers and the new columns the review added."""
+
+    STATUS = {"finished": ("Done", "ok"), "failed": ("Failed", "error"), "cancelled": ("Cancelled", "muted"),
+              "extracted": ("Not assembled", "warning")}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.texts: List[str] = []
+        self.on_paper: Optional[Callable[[int], None]] = None
+        self.table: Optional[QTableWidget] = None
+
+    def toPlainText(self) -> str:
+        return "\n".join(t for t in self.texts if t)
+
+    def show_queue(self, data: dict, folder: str, format_usd: Callable,
+                   on_paper: Optional[Callable[[int], None]] = None) -> None:
+        """`on_paper(index)`: a paper's line double-clicked (its index in the queue)."""
+        self.clear()
+        self.texts, self.on_paper = [], on_paper
+        t = data["totals"]
+        head = _label(f"{t['papers']} papers", size=20, weight=600)
+        self.column.addWidget(head)
+        where = _label(folder, size=12, muted=True, selectable=True)
+        where.setFont(QFont(widgets.mono_family()))
+        self.column.addWidget(where)
+        self.texts += [f"{t['papers']} papers", folder]
+        tiles = QHBoxLayout()
+        tiles.setSpacing(10)
+        items = [(f"{t['finished']} of {t['papers']}", "papers done", "error" if t["failed"] else ""),
+                 (f"{t['rows']:,}", "rows", ""),
+                 (f"{t['to_check']:,}", "things to check", "warning" if t["to_check"] else "")]
+        if t["figures"]:
+            items.append((f"{t['digitized']} of {t['figures']}", "figures digitized", ""))
+        if t["digitizing_active_min"]:
+            items.append((f"{t['digitizing_active_min']:g} min", "digitizing by hand (active)", ""))
+        items.append((format_usd(t["cost_usd"]), "estimated cost", ""))
+        for number, label, mark in items:
+            tile = _Tile(number, label, mark)
+            tiles.addWidget(tile, 1)
+            self.texts.append(tile.text)
+        holder = QWidget()
+        tiles.setContentsMargins(0, 0, 0, 0)
+        holder.setLayout(tiles)
+        self.column.addWidget(holder)
+
+        sec = _Section("Papers")
+        sec.body.addWidget(_label("Double-click a paper to see its results (or choose it in the Papers list).",
+                                  size=12, muted=True))
+        headers = ["#", "Paper", "Status", "Rows", "To check", "Figures", "Digitizing", "Cost", "New columns", "Title"]
+        table = self.table = _table(headers)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        for x in data["papers"]:
+            n = table.rowCount()
+            table.insertRow(n)
+            status, mark = self.STATUS.get(x["status"], (x["status"].capitalize(), "muted"))
+            cells = [str(x["n"]), x["label"], status, str(x["rows"]), str(x["to_check"]),
+                     f"{x['digitized']} of {x['figures']}" if x["figures"] else "",
+                     f"{x['digitizing_active_min']:g} min" if x["digitizing_active_min"] else "",
+                     format_usd(x["cost_usd"]), ", ".join(x["added"]), x["title"]]
+            for c, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                item.setToolTip(x["error"] if c == 2 and x["error"] else text)
+                if c == 2:
+                    item.setForeground(QColor(themes.css(mark)))
+                table.setItem(n, c, item)
+            self.texts.append("  ".join(c for c in cells if c))
+        table.resizeColumnsToContents()
+        table.horizontalHeader().setStretchLastSection(True)
+        table.cellDoubleClicked.connect(lambda row, _c: self.on_paper and self.on_paper(row))
+        _fit_height(table, max_rows=20)
+        sec.body.addWidget(table)
+        self.column.addWidget(sec)
+
+        if data["flag_kinds"]:
+            sec = _Section("Things to check, by kind")
+            sec.body.addWidget(_label("How many papers raised each kind of flag (a paper's own list is in its "
+                                      "Things to check).", size=12, muted=True))
+            kinds = _table(["Kind", "Papers"])
+            for label, n in data["flag_kinds"]:
+                r = kinds.rowCount()
+                kinds.insertRow(r)
+                kinds.setItem(r, 0, QTableWidgetItem(label))
+                kinds.setItem(r, 1, QTableWidgetItem(str(n)))
+                self.texts.append(f"{label}: {n} papers")
+            kinds.resizeColumnsToContents()
+            kinds.horizontalHeader().setStretchLastSection(True)
+            _fit_height(kinds, max_rows=12)
+            sec.body.addWidget(kinds)
+            self.column.addWidget(sec)
+
+        if t["added"]:
+            sec = _Section("New columns added in the review")
+            sec.body.addWidget(_label(", ".join(t["added"]), size=12, selectable=True))
+            self.texts.append("New columns: " + ", ".join(t["added"]))
+            self.column.addWidget(sec)
+        self.column.addStretch(1)

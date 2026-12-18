@@ -165,6 +165,18 @@ def test_review_preview_shows_stored_value():
     assert dlg.problems() == []
 
 
+def test_what_a_value_was_measured_in_is_not_part_of_its_unit():
+    """'µmol mL-1/sample' is µmol/mL (= mM) per sample: the unit converts; the words alone, or other units, don't."""
+    from parameter_extractor.units import canonical_unit, to_column_unit
+    for unit in ("µmol mL-1/sample", "umol/mL/sample", "µmol mL-1 per sample", "mM in solution", "mM in the solution"):
+        assert canonical_unit(unit) == "mM", unit
+        assert to_column_unit(0.454, unit, "mM").value == 0.454, unit
+    assert canonical_unit("µmol/sample") == "µmol"                  # an amount, not a concentration
+    assert to_column_unit(0.454, "µmol/sample", "mM") is None
+    for not_a_unit in ("sample", "in", "per sample", "min"):
+        assert canonical_unit(not_a_unit) in (None, "min"), not_a_unit
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

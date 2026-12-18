@@ -83,6 +83,31 @@ class VariableDecision:
     value_type: str = ""           # value_types.TYPES; '' = the column's own (or any)
 
 
+def carry_decisions(groups: List["VariableGroup"], reviewed: List["VariableGroup"],
+                    decisions: List[VariableDecision], registry) -> List[VariableDecision]:
+    """Decisions made on a review of the same paper's variables (`reviewed`, `decisions`: an earlier pass over it,
+    pipeline.finish_steps) for the `groups` its finish asks about now: by (kind, alias name), with the values the
+    reviewer edited or left out copied over (in the same order). A group decided "New column" whose column exists
+    by now (added for an earlier paper) goes into it. Groups not reviewed get no decision."""
+    import dataclasses
+    old = {(g.kind, g.alias_name): g for g in reviewed}
+    chosen = {(d.kind, d.alias_name): d for d in decisions}
+    out = []
+    for g in groups:
+        key = (g.kind, g.alias_name)
+        before = old.get(key)
+        if before is not None and len(before.values) == len(g.values):
+            for v, w in zip(g.values, before.values):
+                v.value, v.value_text, v.unit, v.include = w.value, w.value_text, w.unit, w.include
+        d = chosen.get(key)
+        if d is None:
+            continue
+        if d.action == "new_column" and registry.is_known_column(d.column.strip()):
+            d = dataclasses.replace(d, action="existing_column")
+        out.append(d)
+    return out
+
+
 def row_index(structure: StructurePlan, rows: List[ExtractedRow], paper_prefix: str):
     """(set_label -> row ids, (set_label, sample_label) -> row id, all text/table row ids),
     following build_rows' numbering."""

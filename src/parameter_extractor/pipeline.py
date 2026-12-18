@@ -1312,6 +1312,25 @@ def finish(
 ) -> RunResult:
     """Step 6: rows from text/tables plus any digitized figures, new-variable
     review, checks, files."""
+    steps = finish_steps(extraction, digitized, skipped_figures, asks=review is not None)
+    try:
+        asked = next(steps)
+        while True:
+            asked = steps.send(review(*asked))
+    except StopIteration as done:
+        return done.value
+
+
+def finish_steps(
+    extraction: Extraction,
+    digitized: Sequence[DigitizedFigure] = (),
+    skipped_figures: Sequence[str] = (),
+    asks: bool = False,
+):
+    """finish() as a generator that stops at the new-variable review: with `asks`, it yields (groups, unfound
+    terms, registry) when there is something to review and takes the decisions back (`send`); the RunResult is
+    its return value. A run of several papers stops each paper there, so one window reviews them all before
+    any is built."""
     ex, ctx, config = extraction, extraction.ctx, extraction.ctx.config
     ctx.step("assemble", "Assembling rows and running checks")
     if getattr(ex.structure, "_merged", None):     # answers made for a plan from before its rows were merged
@@ -1537,7 +1556,7 @@ def finish(
     # suggestions off: only what the user asked about (search terms) and assumed values are reviewed
     unsuggested = [] if config.suggest_new_variables else [g for g in groups if not _always_reviewed(g)]
     shown = [g for g in groups if g not in unsuggested]
-    decisions = review(shown, unfound, registry) if (review and (shown or unfound)) else []
+    decisions = (yield shown, unfound, registry) if (asks and (shown or unfound)) else []
     paper_flags[late_at:late_at] = (_table_check_flags(ex, config)
                                     + _identity_flags(ex.chemistry, ex.parsed.pages_for_lookup))
     left_out = apply_decisions(rows, groups, decisions, registry)
