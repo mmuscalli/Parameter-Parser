@@ -15,6 +15,9 @@
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
+#ifndef InfoFile
+  #define InfoFile "TESTER_NOTE_WINDOWS.txt"
+#endif
 
 [Setup]
 ; the AppId identifies the app to Windows across versions: never change it
@@ -39,7 +42,7 @@ OutputDir={#OutputDir}
 OutputBaseFilename=RUMMAGED-{#AppVersion}-windows-x64-setup
 SetupIconFile=icons\app.ico
 UninstallDisplayIcon={app}\RUMMAGED.exe
-InfoBeforeFile=TESTER_NOTE_WINDOWS.txt
+InfoBeforeFile={#InfoFile}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

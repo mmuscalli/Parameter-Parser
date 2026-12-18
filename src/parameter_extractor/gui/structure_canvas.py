@@ -418,10 +418,14 @@ def build_scene(pack, palette: Optional[QPalette] = None, opened: Optional[Set[s
         d.lines(lines, x, y + 24, muted, 10.5)
     top = max(y + 24 + max(len(lines) for lines in wrapped) * QFontMetricsF(head_font).height(), title_end) + 14
 
-    paper_rect = QRectF(COL_PAPER, top, PAPER_W, 84)
+    # the card's height from the fonts (Windows draws points at 96 dpi, a third taller than the Mac)
+    paper_lines = ["text · tables", "figures", "(+ supplement)"]
+    paper_name_h = QFontMetricsF(_font(13, True)).height()
+    paper_h = 10 + paper_name_h + 4 + len(paper_lines) * QFontMetricsF(_font(10.5)).height() + 10
+    paper_rect = QRectF(COL_PAPER, top, PAPER_W, max(84.0, paper_h))
     d.box(paper_rect, card, line, 10).setData(TARGET, "paper")
     d.text("The paper", COL_PAPER + 12, top + 10, text, 13, True)
-    d.lines(["text · tables", "figures", "(+ supplement)"], COL_PAPER + 12, top + 32, muted, 10.5)
+    d.lines(paper_lines, COL_PAPER + 12, top + 10 + max(22.0, paper_name_h + 4), muted, 10.5)
 
     # steps: the name; opened, where it comes from, when it runs and what it asks
     y = top
@@ -430,6 +434,7 @@ def build_scene(pack, palette: Optional[QPalette] = None, opened: Optional[Set[s
     name_h = QFontMetricsF(name_font).height()
     tag_font = _font(8.5, True)
     tag_w = QFontMetricsF(tag_font).horizontalAdvance("BUILT-IN") + 10
+    tag_h = max(15.0, QFontMetricsF(tag_font).height() + 2)
     group = None
     for st in s.steps:
         key = f"step:{st.name}"
@@ -453,7 +458,7 @@ def build_scene(pack, palette: Optional[QPalette] = None, opened: Optional[Set[s
         d.box(rect, card, _mix(col, card, 0.35), 8, 1.2, key=key, body=True)
         d.box(QRectF(COL_STEPS, y, 6, height), col, col, 3, key=key)
         if tag:                                  # written in the app's code, not a configurable step
-            d.box(QRectF(rect.right() - tag_w - 8, y + 8, tag_w, 15), card, muted, 7.5, 0.8, key=key)
+            d.box(QRectF(rect.right() - tag_w - 8, y + 8, tag_w, tag_h), card, muted, 7.5, 0.8, key=key)
             d.text("BUILT-IN", rect.right() - tag_w - 3, y + 9, muted, 8.5, True, key)
         ty = d.lines(name, COL_STEPS + 15, y + 6, text, NAME_PT, True, key)
         d.lines(more, COL_STEPS + 15, ty + 3, muted, SUB_PT, False, key)

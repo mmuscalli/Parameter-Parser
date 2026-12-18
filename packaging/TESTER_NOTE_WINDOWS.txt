@@ -8,19 +8,25 @@ installing it, a first run, what to look at, and how to report problems.
 What it does
 ------------
 RUMMAGED reads scientific papers you choose and pulls the experimental values
-they report into a dataset (one row per experiment or sample), using Claude.
-Every value keeps the quote and page it came from, and anything doubtful is
-flagged for you to check. It speeds up building a dataset by hand; it doesn't
-replace checking the values yourself.
+they report into a dataset (one row per experiment or sample), using a
+language model: Claude through Anthropic's API, or a model you run yourself or
+reach on a server. Every value keeps the quote and page it came from, and
+anything doubtful is flagged for you to check. It speeds up building a dataset
+by hand; it doesn't replace checking the values yourself.
 
 
 What you need
 -------------
 - A PC with 64-bit Windows 10 (version 1809 or later) or Windows 11. The
   Windows version is new: please mention it in anything you report.
-- An Anthropic API key (console.anthropic.com). A paper usually costs between
-  $0.01 and $0.30; long papers with many tables can cost up to about $2. The
-  app shows an estimate under the Run button before you start.
+- A model to read the papers, either of:
+  - An Anthropic API key (console.anthropic.com), for Claude. A paper usually
+    costs between $0.01 and $0.30; long papers with many tables can cost up
+    to about $2. The app shows an estimate under the Run button before you
+    start.
+  - A model server: Ollama or another OpenAI-compatible server, on this
+    computer, on another computer of your network, or a hosted service. See
+    "Using your own model" below.
 - The PDFs of the papers you want to read.
 
 
@@ -36,8 +42,9 @@ Installing
 
 First run
 ---------
-1. Settings > API keys, results folder and lookups…: paste your Anthropic API
-   key. It's kept in Windows Credential Manager, never in a file.
+1. With Claude: Settings > API keys, results folder and lookups…: paste your
+   Anthropic API key. It's kept in Windows Credential Manager, never in a
+   file.
 2. The guided tour starts on the first launch (Help > Guided tour… shows it
    again). It walks through the five steps of the main window.
 3. Choose a data pack (the research area: which values to look for), add one or
@@ -47,6 +54,20 @@ First run
 
 Results are saved in Documents\Parameter Extractor, one folder per paper. (The
 app was renamed; the folder kept its old name.)
+
+
+Using your own model
+--------------------
+Models > Set up a local model… looks at how much graphics memory this computer
+(or another one) has, suggests a model that fits, downloads it with Ollama and
+makes a model profile for it. Models > Connections… adds any other server.
+Then choose the profile under "AI model and cost" in the main window.
+
+Results depend on the model and its settings: the set-up page lists the models
+that have been tried and the settings that worked for them. Not every model can
+be checked, so the app marks each run made on a server as unvalidated: check
+its values with extra care, and name the model and its settings in anything
+you report.
 
 
 What would help most
@@ -62,8 +83,6 @@ What would help most
 
 Not ready yet
 -------------
-- Local models (the Models window's servers) are experimental; their answers
-  aren't validated.
 - Text recognition isn't available on Windows yet: scanned pages, tables
   drawn as pictures and tick numbers of picture figures aren't read (the app
   says so in its flags instead).
@@ -84,13 +103,17 @@ log: use Report a problem afterwards.
 
 Your data
 ---------
-The text of each paper you run is sent to Anthropic's API to be read. Don't
-run papers you aren't allowed to share with an outside service. Otherwise only
-lookups leave your computer: compound names in PubChem, the paper's details in
-CrossRef or arXiv, and planets in the NASA Exoplanet Archive for the
-exoplanet pack (switchable in Settings). Once a day the app asks GitHub
-whether a newer version is out (nothing about you is sent; Settings turns it
-off, Help > Check for updates... asks at any time).
+Where a paper's text goes depends on the model that reads it. With Claude, the
+text of each paper you run is sent to Anthropic's API. With a model server it
+goes to that server instead: it stays on your computer or network with a local
+one, and a hosted one is an outside service too. Exporting a paper's requests
+for another assistant (File menu) sends nothing; you hand the file over
+yourself. Don't send papers you aren't allowed to share to an outside service.
+Apart from the papers, only lookups leave your computer: compound names in
+PubChem, the paper's details in CrossRef or arXiv, and planets in the NASA
+Exoplanet Archive for the exoplanet pack (switchable in Settings). Once a day
+the app asks GitHub whether a newer version is out (nothing about you is sent;
+Settings turns it off, Help > Check for updates... asks at any time).
 
 
 Removing it

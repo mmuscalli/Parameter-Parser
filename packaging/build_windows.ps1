@@ -54,7 +54,13 @@ if (-not $iscc) {
               "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found" }
-& $iscc "/DAppVersion=$version" "/DSourceDir=..\$app" "/DOutputDir=..\dist" packaging\windows_installer.iss
+# the testers' note shown before installing: the version filled in, saved with a UTF-8 byte-order mark (Inno Setup
+# reads a text file without one in the legacy code page)
+New-Item -ItemType Directory -Force build\windows | Out-Null
+$note = [IO.File]::ReadAllText((Resolve-Path "packaging\TESTER_NOTE_WINDOWS.txt")).Replace("<version>", $version)
+[IO.File]::WriteAllText((Join-Path (Get-Location) "build\windows\TESTER_NOTE.txt"), $note, (New-Object Text.UTF8Encoding $true))
+& $iscc "/DAppVersion=$version" "/DSourceDir=..\$app" "/DOutputDir=..\dist" "/DInfoFile=..\build\windows\TESTER_NOTE.txt" `
+    packaging\windows_installer.iss
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 $setup = "dist\RUMMAGED-$version-windows-x64-setup.exe"
 $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
