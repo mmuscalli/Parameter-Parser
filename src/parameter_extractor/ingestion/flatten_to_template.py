@@ -117,8 +117,14 @@ def is_range(entry) -> bool:
 
 
 def is_percent(entry) -> bool:
-    """A value kept as printed (not converted to mM): a %, or a ratio between products."""
-    return "%" in (entry.concentration_unit_raw or "") or getattr(entry, "measure", "yield") == "ratio"
+    """A value kept as printed (not converted to mM): a % ('per cent' too), or a ratio between products."""
+    raw = entry.concentration_unit_raw or ""
+    return "%" in raw or getattr(entry, "measure", "yield") == "ratio" or _spelled_percent(raw)
+
+
+def _spelled_percent(unit: str) -> bool:
+    """'per cent', 'percent', 'pct' -- % in words."""
+    return bool(unit) and re.fullmatch(r"\s*(?:per\s*cent|percent|pct)\.?\s*", unit, re.IGNORECASE) is not None
 
 
 def is_rate(entry) -> bool:
@@ -312,12 +318,15 @@ def printed_measure(entry) -> Optional[str]:
     if is_rate(entry) or is_range(entry) or getattr(entry, "measure", "yield") == "ratio":
         return None
     unit = (entry.concentration_unit_raw or "").strip()
-    if not unit or "%" in unit:
+    if not unit or "%" in unit or _spelled_percent(unit):
         return None
     from parameter_extractor.units import _UNITS, canonical_unit
-    if _UNITS.get(canonical_unit(unit) or "", ("",))[0] == "concentration":
+    known = canonical_unit(unit)
+    if _UNITS.get(known or "", ("",))[0] == "concentration":
         return None                     # converted to mM by normalize_chemistry
-    return unit_token(unit) or None
+    # a unit the app knows in the app's spelling ('mmole' -> mmol, 'umoles' -> umol, 'ml' -> mL), on the printed
+    # value's own scale; so the same unit gives the same column, and one in another unit converts (the review)
+    return unit_token(known or unit) or None
 
 
 def _measure_of(entry) -> str:

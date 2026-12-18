@@ -39,10 +39,12 @@ import re
 from typing import List
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QPalette
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDialog, QHBoxLayout,
-                               QHeaderView, QLabel, QMessageBox, QPushButton, QSplitter, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+                               QHeaderView, QLabel, QMessageBox, QPushButton, QSplitter, QStyledItemDelegate,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from parameter_extractor.gui import themes
 
 from parameter_extractor.gui.widgets import fit_to_screen, style_own  # noqa: E402
 
@@ -58,7 +60,7 @@ KIND_LABELS = {"species": "Species", "parameter": "Experimental parameter", "fig
 COLS = ["Variable", "Type", "Values", "Example", "Similar existing", "Add as", "Column", "Data type", "Remember"]
 ACTION_COL, COLUMN_COL, DTYPE_COL, REMEMBER_COL = 5, 6, 7, 8
 REMEMBER_KEY = "variable_review/remember"     # QSettings: the last "Remember for later papers" choice
-INCLUDE_COL = 5                    # in the values table
+VALUE_COL, UNIT_COL, STORED_COL, QUOTE_COL, INCLUDE_COL = 1, 2, 3, 4, 6     # in the values table
 REPEATS = "__repeats__"           # the header of the lines the dataset already holds
 # a new column's suggested data type, from its category's format (variable_categories.py)
 CATEGORY_TYPE = {"number": "number", "text": "text"}
@@ -70,27 +72,92 @@ def _value_text(v) -> str:
     return v.value_text or ""
 
 
-def edit_value(v, text: str) -> None:
-    """A value as the reviewer typed it: a number alone is in the column's unit (the unit it came with dropped); a
-    number with a unit the app knows keeps that unit (converted to the column's); anything else is text."""
+_NUMBER_AND_REST = re.compile(r"\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(.*?)\s*")
+
+
+def split_value(v) -> tuple:
+    """(number or text, unit) as the review shows them: a number with its unit; a text that starts with a number
+    ('0.43 umol mL-1/solution') split the same way; other text whole, no unit."""
+    if v.value is not None:
+        return f"{v.value:g}", v.unit or ""
+    text = (v.value_text or "").strip()
+    m = _NUMBER_AND_REST.fullmatch(text)
+    if m and m.group(2) and not m.group(2)[0].isdigit():
+        return m.group(1), m.group(2)
+    return text, ""
+
+
+def unit_known(unit: str) -> bool:
+    """A unit the app can convert ('' -- none -- counts as known: the column's own)."""
     from parameter_extractor.units import canonical_unit
+    return not unit.strip() or canonical_unit(unit) is not None
+
+
+def set_number(v, number: float, unit: str) -> None:
+    """A value as number + unit (no unit: the column's own). The text keeps both, so a column without a unit gets
+    '300 rpm' and one with a unit converts it (new_variables.stored_value)."""
+    unit = unit.strip()
+    v.value, v.unit = float(number), unit or None
+    v.value_text = f"{float(number):g} {unit}" if unit else None
+
+
+def edit_value(v, text: str) -> None:
+    """The Value cell as the reviewer typed it: a number keeps the unit beside it; a number followed by a unit sets
+    both; anything else is text (no unit)."""
     text = text.strip()
+    m = _NUMBER_AND_REST.fullmatch(text)
+    if m and not m.group(2):
+        set_number(v, float(m.group(1)), split_value(v)[1])
+    elif m and not m.group(2)[0].isdigit():
+        set_number(v, float(m.group(1)), m.group(2))
+    else:
+        v.value, v.value_text, v.unit = None, text, None
+
+
+def edit_unit(v, unit: str) -> bool:
+    """The Unit cell edited: the value's number with that unit (False: the value has no number)."""
+    number = split_value(v)[0]
     try:
-        v.value, v.value_text, v.unit = float(text), None, None
-        return
+        set_number(v, float(number), unit)
     except ValueError:
-        pass
-    m = re.fullmatch(r"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(.+)", text)
-    if m and canonical_unit(m.group(2)):
-        v.value, v.value_text, v.unit = float(m.group(1)), None, m.group(2).strip()
-        return
-    v.value, v.value_text, v.unit = None, text, None     # the unit is in the text now
+        return False
+    return True
+
+
+def units_like(column: str) -> List[str]:
+    """The units of the same kind as a column's (its Unit cell offers them); [] when the column has none."""
+    from parameter_extractor.ingestion.observations import unit_for_column
+    from parameter_extractor.units import _UNITS, canonical_unit, dimension_of
+    unit = unit_for_column(column) if column else ""
+    dimension = dimension_of(canonical_unit(unit) or unit) if unit else None
+    return [u for u, (d, _f) in _UNITS.items() if d == dimension] if dimension else []
 
 
 def _where(v) -> str:
     if v.set_label is None:
         return "whole paper"
     return v.set_label + (f" / {v.sample_label}" if v.sample_label else "")
+
+
+class _UnitDelegate(QStyledItemDelegate):
+    """The Unit cell's editor: typed freely, with the units of the line's column's kind offered."""
+
+    def __init__(self, dialog: "VariableReviewDialog"):
+        super().__init__(dialog)
+        self.dialog = dialog
+
+    def createEditor(self, parent, option, index):
+        box = QComboBox(parent, editable=True)
+        d = self.dialog
+        column = d.column_boxes[d._shown].currentText().strip() if 0 <= d._shown < len(d.column_boxes) else ""
+        box.addItems(units_like(column))
+        return box
+
+    def setEditorData(self, editor, index):
+        editor.setCurrentText(index.data() or "")
+
+    def setModelData(self, editor, model, index):
+        model.setData(index, editor.currentText().strip())
 
 
 class VariableReviewDialog(QDialog):
@@ -110,6 +177,8 @@ class VariableReviewDialog(QDialog):
         self.groups, self.registry = groups, registry
         self._shown = -1
         self._columns = registry.known_columns()
+        from parameter_extractor.ingestion.new_variables import stem_index
+        self._stems = stem_index(self._columns)              # columns by their name without the unit
 
         self.intro = intro = QLabel(
             f"This paper reports <b>{len(groups)}</b> variable(s) with no column in the dataset yet. "
@@ -223,10 +292,17 @@ class VariableReviewDialog(QDialog):
             self._add_header(row, category_id, sum(1 for g in groups if (REPEATS if g.duplicate_of else g.category)
                                                    == category_id))
 
-        self.values_table = QTableWidget(0, 6)
-        self.values_table.setHorizontalHeaderLabels(["Applies to", "Value (editable)", "Stored as", "Quote", "From",
-                                                     "Include"])
-        self.values_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.values_table = QTableWidget(0, 7)
+        self.values_table.setHorizontalHeaderLabels(["Applies to", "Value (editable)", "Unit (editable)", "Stored as",
+                                                     "Quote", "From", "Include"])
+        self.values_table.horizontalHeaderItem(UNIT_COL).setToolTip(
+            "The value's unit, as the paper gives it. A unit the app doesn't know is shown in red: its values can't "
+            "be converted to the column's unit -- correct it (the list offers the units of the column's kind). "
+            "Empty: the value is in the column's own unit.")
+        self.values_table.horizontalHeader().setSectionResizeMode(QUOTE_COL, QHeaderView.ResizeMode.Stretch)
+        for col, width in ((UNIT_COL, 170), (STORED_COL, 230)):   # a unit and its conversion read whole
+            self.values_table.setColumnWidth(col, width)
+        self.values_table.setItemDelegateForColumn(UNIT_COL, _UnitDelegate(self))
         self.values_table.itemChanged.connect(self._on_value_edited)
         self.table.currentCellChanged.connect(self._on_current_cell)
 
@@ -261,7 +337,9 @@ class VariableReviewDialog(QDialog):
             lambda col: col == REMEMBER_COL and self.set_remember_all(not self._all_remembered()))
         self.merge_btn = QPushButton("Merge each with its similar column", clicked=self._merge_with_similar)
         self.merge_btn.setToolTip("Every line whose 'Similar existing' names one column goes into that column "
-                                  "(Existing column). Lines with no similar column, or several, are left as they are.")
+                                  "(Existing column), its values converted to that column's unit. Lines with no "
+                                  "similar column, several, or one in a unit they don't convert to, are left as they "
+                                  "are.")
         self.merge_btn.setEnabled(any(self.single_similar(r) for r in range(len(groups))))
         buttons.addWidget(self.suggest_btn)
         buttons.addWidget(self.merge_btn)
@@ -326,12 +404,27 @@ class VariableReviewDialog(QDialog):
         if column is not None:
             self.column_boxes[row].setCurrentText(column)
 
-    def _similar(self, g: VariableGroup) -> str:
-        """A hint only -- never applied automatically."""
+    def _hint_names(self, g: VariableGroup) -> List[str]:
+        """Names close to the line's (compounds or columns)."""
         if self.registry.is_known_column(g.proposed_column):
-            return ""
+            return []
         pool = vocabulary() if g.kind == "species" else self._columns
-        return ", ".join(closest_names(g.name, pool, n=2))
+        return closest_names(g.name, pool, n=2)
+
+    def _other_units(self, g: VariableGroup) -> list:
+        """Existing columns of the line's quantity in another unit (new_variables.other_units)."""
+        from parameter_extractor.ingestion.new_variables import other_units
+        if self.registry.is_known_column(g.proposed_column):
+            return []
+        return other_units(g.proposed_column, self._stems)
+
+    def _similar(self, g: VariableGroup) -> str:
+        """A hint only -- never applied automatically: the same quantity in another unit first (whether its values
+        convert), then names close to the line's."""
+        from parameter_extractor.ingestion.observations import unit_for_column
+        parts = [f"{c} (in {unit_for_column(c)})" if ok else f"{c} (in {unit_for_column(c)}; doesn't convert: {why})"
+                 for c, ok, why in self._other_units(g)]
+        return ", ".join(parts + [n for n in self._hint_names(g) if n not in {c for c, _o, _w in self._other_units(g)}])
 
     def _similar_columns(self, g: VariableGroup) -> List[str]:
         """Existing columns this line may belong to, best first: the one that already holds it, the columns named in
@@ -339,6 +432,7 @@ class VariableReviewDialog(QDialog):
         out = [g.duplicate_of] if g.duplicate_of else []
         if self.registry.is_known_column(g.proposed_column):
             out.append(g.proposed_column)
+        out += [c for c, converts, _why in self._other_units(g) if converts]
         if g.kind == "species":
             for name in [g.name] + closest_names(g.name, vocabulary(), n=2):
                 out += [c for c in self._columns if f"_{name}_" in c][:3]
@@ -452,14 +546,17 @@ class VariableReviewDialog(QDialog):
 
     def single_similar(self, row: int) -> str:
         """The one existing column a line's 'Similar existing' points to ('' when none or several): its suggested
-        column when that already exists, else the hint's only name -- a column, or a compound whose one column
-        in the line's list names it."""
+        column when that already exists; else the one column of its quantity in another unit when its values
+        convert; else the hint's only name -- a column, or a compound whose one column in the line's list names it."""
         g = self.groups[row]
         if g.kind == "assumed_value" or g.duplicate_of:
             return ""
         if self.registry.is_known_column(g.proposed_column):
             return g.proposed_column
-        hint = [h.strip() for h in self._similar(g).split(",") if h.strip()]
+        others = self._other_units(g)
+        if others:                         # the same quantity in another unit: only when it is one, and converts
+            return others[0][0] if len(others) == 1 and others[0][1] else ""
+        hint = self._hint_names(g)
         if len(hint) != 1:
             return ""
         if self.registry.is_known_column(hint[0]):
@@ -520,13 +617,18 @@ class VariableReviewDialog(QDialog):
                 refused = note.startswith("not stored")
                 stored = ("⚠ " + note[len("not stored: "):] if refused else
                           (f"{value:g}" if isinstance(value, float) else str(value)) + (f"  ({note})" if note else ""))
-            for c, text in enumerate([_where(v), _value_text(v), stored, v.quote or "", v.origin]):
+            number, unit = split_value(v)
+            for c, text in enumerate([_where(v), number, unit, stored, v.quote or "", v.origin]):
                 item = QTableWidgetItem(text)
                 item.setToolTip(text)
-                if c != 1:
+                if c not in (VALUE_COL, UNIT_COL):
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                if c == 2 and refused:
+                if c == STORED_COL and refused:
                     item.setForeground(Qt.GlobalColor.darkRed)
+                if c == UNIT_COL and not unit_known(unit):
+                    item.setForeground(QColor(themes.css("error")))
+                    item.setToolTip(f"'{unit}' isn't a unit the app knows: this value can't be converted. Correct it, "
+                                    f"or clear it if the value is in the column's own unit.")
                 if not v.include:
                     item.setForeground(Qt.GlobalColor.gray)
                 t.setItem(i, c, item)
@@ -577,10 +679,14 @@ class VariableReviewDialog(QDialog):
                 from PySide6.QtCore import QTimer
                 QTimer.singleShot(0, lambda: self._show_values(self._shown))   # not inside the item's signal
             return
-        if item.column() != 1 or not (0 <= self._shown < len(self.groups)):
+        if item.column() not in (VALUE_COL, UNIT_COL) or not (0 <= self._shown < len(self.groups)):
             return
         v = self.groups[self._shown].values[item.row()]
-        edit_value(v, item.text())
+        if item.column() == VALUE_COL:
+            edit_value(v, item.text())
+        elif not edit_unit(v, item.text()) and item.text().strip():
+            QMessageBox.information(self, "No number", "This value is text, so it has no unit to change: edit the "
+                                                       "value itself.")
         if item.row() == 0:     # keep the summary line's example in step with the edit
             self.table.item(self._table_row[self._shown], 3).setText(_value_text(v))
         from PySide6.QtCore import QTimer

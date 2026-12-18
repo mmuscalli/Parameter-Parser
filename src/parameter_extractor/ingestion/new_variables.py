@@ -619,3 +619,52 @@ def apply_decisions(rows: List[ExtractedRow], groups: List[VariableGroup],
                 synonyms = next((v.pubchem_synonyms for v in g.values if v.pubchem_synonyms), [])
                 registry.remember_compound(g.name, cid, synonyms)
     return left_out
+
+
+# ---- the same quantity in another unit (the review's Similar existing) ---------------------------------------------
+
+def column_stem(column: str) -> str:
+    """A column without its unit ('initial_Ala_aq_mg' -> 'initial_Ala_aq', 'reaction_temperature_K' ->
+    'reaction_temperature'); '' when it has no unit at its end."""
+    from parameter_extractor.ingestion.observations import unit_for_column, unit_slug_suffix
+    unit = unit_for_column(column)
+    if not unit or unit == "pH":
+        return ""
+    suffix = unit_slug_suffix(column)
+    if suffix:
+        return column[:-len(suffix)]
+    head, _, last = column.rpartition("_")
+    return head if head and unit_for_column("x_" + last) == unit else ""
+
+
+def stem_index(columns) -> Dict[str, List[str]]:
+    out: Dict[str, List[str]] = {}
+    for c in columns:
+        stem = column_stem(c)
+        if stem:
+            out.setdefault(stem, []).append(c)
+    return out
+
+
+def other_units(column: str, index: Dict[str, List[str]]) -> List[Tuple[str, bool, str]]:
+    """Existing columns of the same quantity as `column` in another unit: [(column, converts, why not)] -- converts:
+    the units are of one kind ('mmol' and 'µmol'; '°C' and 'K'), so its values go in converted. Percentages are left
+    out: a % yield and a concentration of a product are different results, not one in two units."""
+    from parameter_extractor.ingestion.observations import unit_for_column
+    from parameter_extractor.units import canonical_unit, dimension_of
+    stem = column_stem(column)
+    unit = unit_for_column(column)
+    if not stem or unit == "%":
+        return []
+    mine = dimension_of(canonical_unit(unit) or unit)
+    out = []
+    for other in index.get(stem, []):
+        theirs_unit = unit_for_column(other)
+        if other == column or theirs_unit in (unit, "%", ""):
+            continue
+        theirs = dimension_of(canonical_unit(theirs_unit) or theirs_unit)
+        if mine and mine == theirs:
+            out.append((other, True, ""))
+        else:
+            out.append((other, False, f"{mine or unit} vs {theirs or theirs_unit}"))
+    return sorted(out, key=lambda x: (not x[1], x[0]))

@@ -290,11 +290,31 @@ def test_review_window_shows_one_line_with_both_sources():
     dlg.source_checks["Fig. 3"].setChecked(False)                         # a whole source at once
     app.processEvents()
     assert [v.include for v in groups[0].values] == [True, False, False]
-    assert dlg.values_table.item(1, 2).text() == "(left out)"
+    assert dlg.values_table.item(1, 3).text() == "(left out)"
     dlg.values_table.item(0, INCLUDE_COL).setCheckState(Qt.CheckState.Unchecked)    # one value
     app.processEvents()
     assert not groups[0].values[0].include
     dlg.reject()
+
+
+def test_a_compound_in_a_printed_unit_gets_the_apps_spelling():
+    """A compound value the app can't put in mM keeps its number, in a column named with the app's spelling of its
+    unit ('mmole' -> mmol, 'umoles' -> umol, 'ml' -> mL); '/sample' after a concentration and 'per cent' are read."""
+    from parameter_extractor import packs
+    packs.activate("prebiotic_chemistry")
+    from parameter_extractor.ingestion.flatten_to_template import proposed_column_for_solute
+    from parameter_extractor.schemas.chemistry import SoluteEntry
+
+    def e(unit, role="initial", mM=None):
+        return SoluteEntry(name="Gly", role=role, phase="aq", concentration_value=2.0, concentration_unit_raw=unit,
+                           concentration_mM=mM, quote="q", source="T1", confidence="high")
+    expected = {"mmole": "initial_Gly_aq_mmol", "umoles": "initial_Gly_aq_umol", "µmoles": "initial_Gly_aq_umol",
+                "nmoles": "initial_Gly_aq_nmol", "Mole": "initial_Gly_aq_mol", "mg": "initial_Gly_aq_mg",
+                "ml": "initial_Gly_aq_mL", "molecules per joule": "initial_Gly_aq_molecules_per_J"}
+    for unit, column in expected.items():
+        assert proposed_column_for_solute(e(unit)) == column, (unit, proposed_column_for_solute(e(unit)))
+    assert proposed_column_for_solute(e("per cent", "sampled")) == "sampled_Gly_aq_%yield"
+    assert proposed_column_for_solute(e("µmol mL-1/sample", "sampled", mM=2.0)) == "sampled_Gly_aq_mM"
 
 
 if __name__ == "__main__":

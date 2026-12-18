@@ -347,7 +347,7 @@ def test_variable_review_window():
         dlg.set_action(0, "new_column")                                       # proposed name pre-filled
         dlg.set_action(1, "existing_column", "not_a_column")                  # invalid -> blocked
         dlg.table.selectRow(2); dlg._show_values(2)
-        dlg.values_table.item(0, 1).setText("300")                            # edit "300 rpm" -> 300
+        dlg.values_table.item(0, 1).setText("300")                            # edit "300 rpm": the number, rpm kept
         dlg.set_action(2, "new_column", "stirring_rate_rpm")
         dlg._finish()
         assert shown and "isn't an existing column" in shown[0] and dlg.isVisible()
@@ -1140,7 +1140,7 @@ def test_review_merges_converts_and_keeps_edits():
         assert d["stirring rate"].action == "ignore"                       # no similar column: left as it was
         assert not [p for p in dlg.problems() if "Gly" in p]               # 0.454 µmol mL-1/sample -> 0.454 mM
         dlg.table.selectRow(dlg._table_row[gly]); _pump()
-        assert dlg.values_table.item(0, 2).text().startswith("0.454")
+        assert dlg.values_table.item(0, 3).text().startswith("0.454")
 
         dlg.set_action(stir, "new_column")
         assert dlg.column_boxes[stir].currentText() == "stirring_rate_rpm"
@@ -1149,14 +1149,69 @@ def test_review_merges_converts_and_keeps_edits():
         assert dlg.column_boxes[stir].currentText() == "stirring_rate_rpm"
 
         dlg.table.selectRow(dlg._table_row[stir]); _pump()
-        dlg.values_table.item(0, 1).setText("250")                         # typed: kept, in the column's unit
+        t = dlg.values_table
+        assert (t.item(0, 1).text(), t.item(0, 2).text()) == ("300", "rpm")     # number and unit apart
+        t.item(0, 1).setText("250")                                        # typed: kept, with the unit beside it
         _pump()
         v = dlg.groups[stir].values[0]
-        assert (v.value, v.unit, v.value_text) == (250.0, None, None)
-        assert dlg.values_table.item(0, 1).text() == "250" and dlg.values_table.item(0, 2).text().startswith("250")
-        dlg.values_table.item(0, 1).setText("280 rpm")                     # a number with a unit the app knows
+        assert (v.value, v.unit) == (250.0, "rpm") and t.item(0, 1).text() == "250"
+        t.item(0, 2).setText("")                                           # no unit: the column's own
         _pump()
-        assert (v.value, v.unit) == (280.0, "rpm")
+        assert (v.value, v.unit, v.value_text) == (250.0, None, None)
+        t.item(0, 1).setText("280 rpm")                                    # a number and a unit typed together
+        _pump()
+        assert (v.value, v.unit) == (280.0, "rpm") and t.item(0, 2).text() == "rpm"
+
+        # a unit the app doesn't know: red, and the value isn't converted until it's corrected
+        dlg.table.selectRow(dlg._table_row[gly]); _pump()
+        g = dlg.groups[gly].values[0]
+        g.value, g.unit, g.value_text = None, None, "0.43 umol -1mL/solution"
+        dlg._show_values(gly); _pump()
+        assert (t.item(0, 1).text(), t.item(0, 2).text()) == ("0.43", "umol -1mL/solution")
+        assert t.item(0, 2).foreground().color() != t.item(0, 1).foreground().color()
+        assert [p for p in dlg.problems() if "Gly" in p]                   # can't be converted to mM yet
+        t.item(0, 2).setText("µmol/mL")
+        _pump()
+        assert (g.value, g.unit) == (0.43, "µmol/mL") and not [p for p in dlg.problems() if "Gly" in p]
+        assert t.item(0, 3).text().startswith("0.43")                       # stored as 0.43 mM
+        dlg.close()
+
+
+def test_review_finds_the_same_quantity_in_another_unit():
+    """A suggested column that an existing one holds in another unit: named first under Similar existing, merged
+    by the button when the values convert (K -> °C), named but left alone when they don't (mg vs mM)."""
+    from parameter_extractor.gui.variable_review import VariableReviewDialog
+    from parameter_extractor.ingestion.new_variables import group_new_variables
+    from parameter_extractor.ingestion.observations import unit_for_column
+    from parameter_extractor.registry import VariableRegistry
+    from parameter_extractor.schemas.variables import NewVariable
+    with tempfile.TemporaryDirectory() as tmp:
+        registry = VariableRegistry(Path(tmp) / "r.json")
+        celsius = next(c for c in registry.known_columns() if c.endswith("_temperature_C")
+                       and unit_for_column(c) == "°C")
+        molar = next(c for c in registry.known_columns() if c.startswith("initial_") and c.endswith("_aq_mM"))
+        kelvin, mass = celsius[:-1] + "K", molar[:-2] + "mg"
+        groups = group_new_variables([
+            NewVariable(kind="parameter", name="temperature in kelvin", alias_name="temperature in kelvin",
+                        proposed_column=kelvin, value=353.15, unit="K", set_label="Run 1", origin="methodology"),
+            NewVariable(kind="species", name="X", alias_name="initial X mg", proposed_column=mass, value=12,
+                        unit="mg", set_label="Run 1", origin="chemistry")])
+        dlg = VariableReviewDialog(groups, [], registry)
+        dlg.show(); _pump()
+        row = {g.alias_name: r for r, g in enumerate(dlg.groups)}
+        k, m = row["temperature in kelvin"], row["initial X mg"]
+        hint = lambda r: dlg.table.item(dlg._table_row[r], 4).text()       # noqa: E731
+        assert hint(k).startswith(f"{celsius} (in °C)"), hint(k)
+        assert hint(m).startswith(f"{molar} (in mM; doesn't convert: mass vs concentration)"), hint(m)
+        assert dlg.similar_columns[k][0] == celsius and dlg.single_similar(k) == celsius
+        assert dlg.single_similar(m) == ""
+        dlg.merge_btn.click()
+        d = {x.alias_name: x for x in dlg.decisions()}
+        assert (d["temperature in kelvin"].action, d["temperature in kelvin"].column) == ("existing_column", celsius)
+        assert d["initial X mg"].action == "ignore"
+        dlg.table.selectRow(dlg._table_row[k]); _pump()
+        assert dlg.values_table.item(0, 3).text().startswith("80"), dlg.values_table.item(0, 3).text()
+        assert not dlg.problems()
         dlg.close()
 
 

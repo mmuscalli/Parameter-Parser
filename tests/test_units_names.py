@@ -155,11 +155,11 @@ def test_review_preview_shows_stored_value():
                       values=[NewVariable(kind="parameter", name="reaction volume", value_text="1 cm3", origin="m")])
     dlg = VariableReviewDialog([g], [], VariableRegistry(None))
     dlg._show_values(0)
-    assert dlg.values_table.item(0, 2).text() == "(not added)"
+    assert dlg.values_table.item(0, 3).text() == "(not added)"
     dlg.set_action(0, "existing_column", "solvent_volume_mL")
-    assert dlg.values_table.item(0, 2).text().startswith("1  (read from '1 cm3')")
+    assert dlg.values_table.item(0, 3).text().startswith("1  (read from '1 cm3')")
     dlg.set_action(0, "existing_column", "duration_hr")                    # wrong dimension (a time)
-    assert "not converted" in dlg.values_table.item(0, 2).text()
+    assert "not converted" in dlg.values_table.item(0, 3).text()
     assert any("can't be converted" in i for i in dlg.problems())          # blocks "Build dataset"
     g.values[0].value_text = "24 h"
     assert dlg.problems() == []

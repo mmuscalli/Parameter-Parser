@@ -223,8 +223,14 @@ def canonical_unit(text: str) -> Optional[str]:
         bare = _WHAT_MEASURED.sub("", t)
         if bare != t and bare:           # 'µmol mL-1/sample': the unit, then what it was measured in
             return canonical_unit(bare)
+        mol = _MOLE_SPELLING.fullmatch(t)
+        if mol:                          # 'mmole', 'umoles', 'nmols': an amount, spelled out
+            return canonical_unit(mol.group(1))
     return found
 
+
+# an amount written 'mmole', 'umoles', 'µmoles', 'nmols' (the prefix kept; 'Mole' / 'moles' are in the table)
+_MOLE_SPELLING = re.compile(r"([mµunp]mol)(?:e|es|s)", re.IGNORECASE)
 
 # what a value was measured in, written after its unit ('µmol mL-1/sample', 'mM in solution', 'mg per vial'): not part
 # of the unit. Spaces are already gone (normalise_unit_text)

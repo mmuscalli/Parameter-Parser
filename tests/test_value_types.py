@@ -95,7 +95,7 @@ def test_review_window_data_type():
         dlg.set_value_type(0, "number")                       # 'triplicate' isn't a number: the build waits
         assert any("can't be stored as number" in p for p in dlg.problems())
         dlg._show_values(0)
-        assert dlg.values_table.item(0, 2).text().startswith("⚠")
+        assert dlg.values_table.item(0, 3).text().startswith("⚠")
         dlg.set_value_type(0, "integer")
         rows = [ExtractedRow(full_id=r, set_id="s", sample_id=r, set_type="Independent", entry_number=i,
                              paper_title="t", authors=["A"], year_published=2023, journal_published="j",
