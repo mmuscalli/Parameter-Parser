@@ -36,6 +36,8 @@ def run(path: Path) -> dict:
     with tempfile.TemporaryDirectory(prefix="pe-test-data-") as data:      # an empty app-data folder per file: never
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PARAMETER_EXTRACTOR_NO_KEYCHAIN="1",  # the user's packs,
                    PARAMETER_EXTRACTOR_DATA_DIR=data)                     # modules, registry, caches or keychain
+        if sys.platform == "win32":     # Qt's offscreen platform looks for fonts in its own folder, not Windows'
+            env.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
         proc = subprocess.run([sys.executable, str(path)], cwd=ROOT, env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
     out = proc.stdout + proc.stderr
@@ -79,7 +81,8 @@ def main() -> int:
     skipped = [r for r in results if r["skipped"] and not r["code"]]
     for label, group in (("FAILED", failed), ("SKIPPED", skipped)):
         for r in group:
-            print(f"\n== {label}: {r['file']}\n{r['tail']}")
+            code = f" (exit {r['code']})" if r["code"] else ""
+            print(f"\n== {label}: {r['file']}{code}\n{r['tail']}")
     print(f"\n{len(results)} files in {time.time() - start:.0f} s ({args.jobs} at a time): "
           f"{len(results) - len(failed) - len(skipped)} passed, {len(failed)} failed, {len(skipped)} skipped")
     return 1 if failed or (skipped and not args.allow_skips) else 0

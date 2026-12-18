@@ -42,6 +42,7 @@ jobs:
           name: test-failures
           path: tests/.last_failures.log
           if-no-files-found: ignore
+          include-hidden-files: true
 
       - name: Inno Setup
         run: |

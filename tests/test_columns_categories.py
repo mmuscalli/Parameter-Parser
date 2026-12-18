@@ -199,7 +199,8 @@ def test_the_map_heading_row_and_explanations():
     pack = packs.available()["prebiotic_chemistry"]
     scene = sc.build_scene(pack)
     texts = {i.text(): i for i in scene.items() if isinstance(i, QGraphicsSimpleTextItem)}
-    first = next(t for t in texts if pack.label.startswith(t))                       # the name's first line
+    first = next((t for t in texts if pack.label.startswith(t)), None)               # the name's first line
+    assert first, sorted(texts)
     assert texts["Steps"].y() == texts["Levels"].y() == texts[first].y() == 0       # one row: name and headings
     assert {i.data(sc.INFO) for i in scene.items() if i.data(sc.INFO)} == {"steps", "levels"}
     assert len(sc.STEPS_HEAD) < 70 and len(sc.LEVELS_HEAD) < 70                     # a line each (on macOS)
