@@ -10,7 +10,7 @@ them.
     aliases -- "this extracted name means that column" -- so the same
     variable is recognised automatically on later runs instead of being
     reviewed again.
-  - Research areas (2026-11-03): every added column and synonym belongs to one pack, or to Standard (every
+  - Research areas: every added column and synonym belongs to one pack, or to Standard (every
     pack); a registry object is one pack's view (`for_pack` for another's). The file also keeps the user's
     choices for built-in columns (data type, category) and their variable-category edits.
 
@@ -50,7 +50,7 @@ def standard_columns(pack=None) -> list:
     return listed
 
 
-# research area of columns, synonyms and categories every pack shares (2026-11-03): the rest belong to one pack
+# research area of columns, synonyms and categories every pack shares: the rest belong to one pack
 STANDARD = "standard"
 STANDARD_LABEL = "Standard (every data pack)"
 
@@ -94,11 +94,11 @@ _COMPOUND_COLUMN = re.compile(r"(?:initial|sampled)_(?P<name>.+)_(?:aq|gas|s)(?:
 
 
 def is_peptide_column(column: str) -> bool:
-    """A compound column of a peptide named by the convention (names.peptide_name; the user, 2026-11-04):
+    """A compound column of a peptide named by the convention (names.peptide_name):
     '<role>_<sequence>_<phase>_<mM|%yield>' -- 'sampled_Gly-Gly_aq_%yield', 'sampled_(Gly)10_aq_mM',
     'sampled_Gly-Ala-Ala_aq_mM', 'sampled_cyclo_Gly-Gly_aq_mM' -- any length >= 2 and any sequence, written in
     the convention's own form. Used to find a row's peptides (calculators/peptide_totals.py); NOT a reason to
-    accept the column -- a peptide outside the pack's vocabulary is reviewed like any new compound (2026-11-04)."""
+    accept the column -- a peptide outside the pack's vocabulary is reviewed like any new compound."""
     from parameter_extractor.names import cyclic_name, peptide_codes, peptide_name
     m = _COMPOUND_COLUMN.fullmatch(column or "")
     if not m:
@@ -115,9 +115,9 @@ _OLIGO_COLUMN = re.compile(r"(?:initial|sampled)_\d{1,3}mer_(?P<letters>d?[ACGTU
 
 
 def is_oligonucleotide_column(column: str) -> bool:
-    """Columns of the nucleic-acid naming convention (names.oligonucleotide_name; the user, 2026-11-03):
+    """Columns of the nucleic-acid naming convention (names.oligonucleotide_name):
     '<role>_<n>mer_<letters>_<phase>_<mM|%yield>' -- 'sampled_4mer_A_aq_%yield', 'sampled_12mer_dT_aq_mM'. Finds a
-    row's oligomers (calculators/oligomer_totals.py); not a reason to accept the column (reviewed, 2026-11-04)."""
+    row's oligomers (calculators/oligomer_totals.py); not a reason to accept the column (reviewed)."""
     m = _OLIGO_COLUMN.fullmatch(column or "")
     if not m:
         return False
@@ -146,7 +146,7 @@ CONCISE_WORDS = 5
 
 
 def concise_column_name(name: str, max_words: int = CONCISE_WORDS) -> str:
-    """A short column name for a suggested parameter (the user, 2026-11-30: 'mass difference of modified nucleotide X
+    """A short column name for a suggested parameter ('mass difference of modified nucleotide X
     (found)' made a 46-character column): its words in order, without filler words, single letters or symbols
     ('m/Δm') and repeats, at most `max_words`. Falls back to the full name's slug."""
     words, seen = [], set()
@@ -281,24 +281,24 @@ class VariableRegistry:
         if column in self._base_set or column in self.added_columns:
             return True
         # an instrument setting the pack's analysis vocabulary defines ('analysis_RP-HPLC_flow-rate_mL_min';
-        # analysis_vocab.py, 2026-11-07) -- the pack's own column, like its template columns
+        # analysis_vocab.py) -- the pack's own column, like its template columns
         if column.startswith("analysis_"):
             from parameter_extractor.analysis_vocab import is_vocab_column
             if is_vocab_column(column, self.pack):
                 return True
         # no automatic acceptance by naming rule: a new compound of ANY type -- peptide, oligonucleotide, ... -- is
-        # reviewed (the user, 2026-11-04); only the pack's own columns and the user's accepted ones are known
+        # reviewed; only the pack's own columns and the user's accepted ones are known
         # the uncertainty or limit flag of a known value ('<column>_err_plus' / '_err_minus' / '_lim', the prebiotic
         # pack's naming; '_lim' 1 = an upper limit, -1 = a lower one, as the Exoplanet Archive's 'lim' columns)
         m = re.fullmatch(r"(.+)_(?:err_(?:plus|minus)|lim)", column)
         if m and self.is_known_column(m.group(1)):
             return True
-        # the logarithms of a known quantity ('<name>_log10_<unit>': a 'Log % yield' axis, 2026-11-12)
+        # the logarithms of a known quantity ('<name>_log10_<unit>': a 'Log % yield' axis)
         if re.search(r"_(?:log10|ln)(?:_|$)", column):
             from parameter_extractor.ingestion.flatten_to_template import without_log
             if (base := without_log(column)) != column and self.is_known_column(base):
                 return True
-        # a range of a known quantity ('<name>_range_<unit>', 'low:high') is the same variable (2026-10-31)
+        # a range of a known quantity ('<name>_range_<unit>', 'low:high') is the same variable
         if "_range" in column:
             from parameter_extractor.ingestion.flatten_to_template import without_range
             if (base := without_range(column)) != column and self.is_known_column(base):
@@ -307,7 +307,7 @@ class VariableRegistry:
         # stock_X_aq_mM is known wherever initial_X_aq_mM is
         if column.startswith("stock_") and self.is_known_column("initial_" + column.removeprefix("stock_")):
             return True
-        # a value the paper calculated (the user, 2026-11-12): known wherever the same measured or starting value is
+        # a value the paper calculated: known wherever the same measured or starting value is
         rest = column.removeprefix("calculated_")
         return column.startswith("calculated_") and (self.is_known_column("sampled_" + rest)
                                                      or self.is_known_column("initial_" + rest))

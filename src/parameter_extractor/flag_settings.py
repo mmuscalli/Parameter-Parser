@@ -1,8 +1,6 @@
 """
-Flag settings and flag profiles (the user, 2026-12-14: "flagging logic should be restructured so that it can be easily
-edited in its own tab / window ... adjust individual flags (or groups of flags), their conditions, and any relevant
-grouping or descriptive characteristics ... flagging logic is shared across models and data packs; it should likely
-stay that way, but [it] could usefully employ profiles like we currently have in the Models window").
+Flag settings and flag profiles: every kind of flag, its group, its conditions and how it is shown, editable in the
+Flags window; the settings are shared by every model and data pack and kept as profiles, like the Models window's.
 
 CATALOGUE: every kind of flag the app raises -- its words, the group Things to check lists it under, and what raises
 it. GROUPS: those groups, in the order Things to check shows them (flags about one row are listed under the row).
@@ -213,7 +211,7 @@ CATALOGUE: Dict[str, Kind] = {k.id: k for k in [
        "Estimates by another method, each kept."),
 ]}
 
-# ---- the Flag settings window's sections: kinds of flag by what they are about (the user, 2026-12-14: the window
+# ---- the Flag settings window's sections: kinds of flag by what they are about (the window
 # listed each Things to check group with its flags under it -- most groups hold one flag of nearly the same words, so
 # every line came twice). A group is where Things to check lists a flag; a section is only the window's order.
 SECTIONS: List[Tuple[str, str, Tuple[str, ...]]] = [
@@ -239,9 +237,7 @@ SECTIONS: List[Tuple[str, str, Tuple[str, ...]]] = [
 ]
 
 
-# ---- how each kind is checked (the user, 2026-12-17: "for flags without any 'Conditions' it's somewhat unclear what
-# actually triggers the flag ... none of the actual parameters being checked (and what the logic of that check is) are
-# viewable"). Per kind: WHEN in a run it is raised, what it LOOKS AT, and the TEST with the numbers it uses. Numbers
+# ---- how each kind is checked, so that kinds without conditions also say what raises them. Per kind: WHEN in a run it is raised, what it LOOKS AT, and the TEST with the numbers it uses. Numbers
 # that are conditions are named as such (editable in a profile); the others are fixed in the app -- a rule of the
 # user's own (flag_rules.py) can flag the same thing another way. A test fails on a kind missing here.
 WHEN_STEPS = "after the model's answers come back, while the rows are built"

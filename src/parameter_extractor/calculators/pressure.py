@@ -1,5 +1,5 @@
 """
-Sealed batch experiments start at atmospheric pressure unless the paper says otherwise (the user,
+Sealed batch experiments start at atmospheric pressure unless the paper says otherwise (
 2026-10-29): a Batch row whose vessel was sealed (the conditions step's `vessel_sealed`) and that has no
 initial_pressure_bar gets 1 bar (1.01325 rounds to it at the dataset's precision), marked assumed in its
 provenance and listed in ONE flag for the paper (most rows of an experiment meet the condition).

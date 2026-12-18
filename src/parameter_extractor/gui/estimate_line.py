@@ -15,7 +15,7 @@ from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QLabel
 
 CHECKED = ("Estimated from the tokens such requests took in earlier runs, at the chosen model profile's prices. "
-           "Checked against 224 recorded papers (2026-11-18): 88% cost within the range.")
+           "Checked against 224 recorded papers: 88% cost within the range.")
 
 
 class EstimateLine(QLabel):

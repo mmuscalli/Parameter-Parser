@@ -1,4 +1,4 @@
-"""Reading figures automatically, second round (2026-11-29, the user: work on the figures that couldn't be read --
+"""Reading figures automatically, second round (work on the figures that couldn't be read --
 misread or missing tick numbers, many coloured series, panels without their own frame). Each rule on a small case;
 scripts/figure_bench.py measures them on real figures (P1: 15 -> 24 of 138 data plots read, none lost)."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)

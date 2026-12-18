@@ -41,7 +41,7 @@ def _template_set() -> set:
 UNRECOGNIZED_SUFFIX = "__UNRECOGNIZED_COLUMN"
 
 
-# ---- compound columns (the user, 2026-11-04): ONE format for every compound -- salts, amino acids, peptides,
+# ---- compound columns: ONE format for every compound -- salts, amino acids, peptides,
 # nucleotides alike: '<role>_<name>_<phase>_<measure>' ('initial_NaCl_aq_mM', 'initial_Gly_aq_mM',
 # 'sampled_Gly-Gly_aq_%yield', 'sampled_4mer_A_aq_mM', 'initial_CO_gas_mM'). PaperDataTemplate.xlsx (frozen)
 # wrote amino acids and peptides without the phase and peptides as '<n>peptide_<AA>'; `current_column_name`
@@ -92,7 +92,7 @@ def canonical_compound_column(column: str) -> str:
     """A compound column named the way the chemistry step would name it: the current format
     (current_column_name), then the compound's canonical name (names.match_species -- 'diglycine' -> 'Gly-Gly')
     or its repeats shortened ('Lys-Lys-Lys-Lys' -> '(Lys)4'). For columns a figure suggests or the user types,
-    so a compound read off a plot and the same compound in a table propose ONE column (2026-11-04)."""
+    so a compound read off a plot and the same compound in a table propose ONE column."""
     column = current_column_name(column)
     m = _COMPOUND.fullmatch(column or "")
     if not m:
@@ -122,7 +122,7 @@ def is_percent(entry) -> bool:
 
 
 def is_rate(entry) -> bool:
-    """A rate of change of the species' concentration (the user, 2026-11-03; hirakawa2025 Tables 2, 4):
+    """A rate of change of the species' concentration (hirakawa2025 Tables 2, 4):
     'sampled_<name>_rate_mM_hr', converted to mM/h."""
     return getattr(entry, "measure", "yield") == "rate"
 
@@ -144,7 +144,7 @@ _RECOVERED_HEADER = re.compile(r"\b(recovered|recovery|unreacted|remaining|resid
                                re.IGNORECASE)
 
 
-# '<name>_avg_<unit>' for averaged values (the user, 2026-10-31): 'sampled_Gly-Gly_aq_avg_mM'
+# '<name>_avg_<unit>' for averaged values: 'sampled_Gly-Gly_aq_avg_mM'
 _UNIT_SUFFIX = re.compile(r"(_(?:mM_hr|per_M_hr|per_hr|kJ_mol|mM|uM|%yield|%recovered|ratio|pct|mL_min|mL|uL|hr|h|min|sec|d|C|K|bar|MPa|g|mg|nm|rpm|nt|mer))$")
 
 
@@ -201,7 +201,7 @@ def without_log(column: str) -> str:
 
 
 def with_range(column: str, unit: str = "") -> str:
-    """The column for a RANGE of what `column` holds (the user, 2026-10-31): '_range' just before the unit
+    """The column for a RANGE of what `column` holds: '_range' just before the unit
     ('solid_material_mass_g' -> 'solid_material_mass_range_g'); the cell holds 'low:high'."""
     if not column or "_range_" in column or column.endswith("_range"):
         return column
@@ -256,7 +256,7 @@ def _column_role(entry) -> str:
     (stock_<name>_aq_mM -- not a template column; known wherever the species'
     initial column is, see VariableRegistry.is_known_column)."""
     if getattr(entry, "calculated", False):
-        return "calculated"                   # a value the paper calculated or modelled (2026-11-12)
+        return "calculated"                   # a value the paper calculated or modelled
     return "stock" if getattr(entry, "concentration_basis", "mixture") == "stock" else entry.role
 
 
@@ -306,7 +306,7 @@ def unit_token(unit: str) -> str:
 def printed_measure(entry) -> Optional[str]:
     """A compound value kept in the unit it's printed in -- one the app can't put in mM (molecules per joule, an
     amount without a reaction volume, mg/mL without a molar mass): 'molecules_per_joule'. Such values were dropped
-    without a trace before (organics test set, 2026-11-09); now they go to the review in their own column."""
+    without a trace before (organics test set); now they go to the review in their own column."""
     if entry.concentration_value is None or entry.concentration_mM is not None:
         return None
     if is_rate(entry) or is_range(entry) or getattr(entry, "measure", "yield") == "ratio":
@@ -399,7 +399,7 @@ def _solute_value(entry):
     return value
 
 
-# rows that aren't the paper's own experiments (the row plan's `rk`; the user, 2026-11-21)
+# rows that aren't the paper's own experiments (the row plan's `rk`)
 RESULT_TYPE = "result_type"
 RESULT_TYPES = {"field_sample": "field sample", "model": "model"}
 
@@ -414,7 +414,7 @@ def error_cells(entry, column: str) -> dict:
     limit = {"upper": 1, "lower": -1}.get(getattr(entry, "limit", "") or "")
     if entry.concentration_value is None or is_range(entry):
         return {}
-    if limit:                       # '<0.2': the bound is the value, '<column>_lim' says it's a limit (2026-11-21)
+    if limit:                       # '<0.2': the bound is the value, '<column>_lim' says it's a limit
         return {column + LIMIT_SUFFIX: limit, **(error_cells(entry.model_copy(update={"limit": ""}), column)
                                                  if hasattr(entry, "model_copy") else {})}
     if not (plus or minus) or entry.concentration_value == 0:
@@ -514,7 +514,7 @@ def build_rows(
     has_experiments = any(getattr(p, "result_kind", "experiment") == "experiment" for p in structure.experiment_sets)
     for set_idx, pset in enumerate(structure.experiment_sets, start=1):
         set_id = f"{paper_prefix}{set_idx:03d}"
-        # field samples / model values next to experiments (result_type, 2026-11-21): the paper-wide conditions and
+        # field samples / model values next to experiments (result_type): the paper-wide conditions and
         # starting compounds describe the experiments -- only the set's own values reach these rows
         apart = has_experiments and getattr(pset, "result_kind", "experiment") != "experiment"
         paper_wide = (lambda field: None) if apart else _method_value
@@ -559,7 +559,7 @@ def build_rows(
             sample_id = f"{sample_idx:03d}"
             full_id = f"{set_id}{sample_id}"
 
-            # a set's AVERAGE given without a sample (individual runs in the set, the user 2026-10-31) goes on
+            # a set's AVERAGE given without a sample (individual runs in the set) goes on
             # each of its rows, in the '_avg' column
             sampled_here = [s for s in sampled_for_set if s.sample_label == sample.sample_label
                             or (not s.sample_label and getattr(s, "average", False))]
@@ -619,7 +619,7 @@ def build_rows(
             prov["duration_hr"] = structure_src
             duration = sample.duration_hr
             high = getattr(sample, "duration_hr_high", None)
-            if duration is not None and high is not None and high > duration:   # '3-7 days' (the user, 2026-11-03)
+            if duration is not None and high is not None and high > duration:   # '3-7 days'
                 from parameter_extractor.units import format_range
                 extra["duration_range_hr"] = format_range(duration, high)
                 prov["duration_range_hr"] = structure_src
@@ -693,7 +693,7 @@ FIELD_TO_TEMPLATE = {
     "headspace_gas": "headspace_gas_name",
 }
 _FIELD_FOR_TEMPLATE = {col: field for field, col in FIELD_TO_TEMPLATE.items()}
-# every author in one column (the user, 2026-10-22; was author1..author7): "; " between names, so
+# every author in one column (was author1..author7): "; " between names, so
 # the list splits cleanly and a name can be searched for
 AUTHOR_SEPARATOR = "; "
 def row_to_template_dict(row: ExtractedRow) -> dict:
@@ -712,7 +712,7 @@ def row_to_template_dict(row: ExtractedRow) -> dict:
 
 # What each set varies (calculators/set_variables.py), next to the row ids.
 # Which run of its set a row belongs to (the row plan's `run`: several experiments in one set, each sampled more than
-# once -- Huber1998's runs 13-24, each at 1 d and 4 d; the user, 2026-11-18): next to the ids, empty for most papers.
+# once -- Huber1998's runs 13-24, each at 1 d and 4 d): next to the ids, empty for most papers.
 RUN_COLUMN = "run"
 SET_COLUMNS = [RUN_COLUMN, "set_independent_variable", "set_independent_value"]
 # Not template columns: our provenance, always last (the optional one only when filled).
@@ -723,7 +723,7 @@ OPTIONAL_PROVENANCE_COLUMNS = ["original_data_reference"]
 def ordered_columns(present: set, column_categories: Optional[dict] = None, registry=None) -> List[str]:
     """The pack's template columns (all of them, empty ones too, so every paper's CSV has the same columns),
     the app's standard columns that are filled, any other filled columns (accepted in review) and our
-    provenance columns -- in the order of column_order.py (the user, 2026-11-02): row identifiers, then
+    provenance columns -- in the order of column_order.py: row identifiers, then
     one block per variable category (metadata, methodology, conditions, ..., starting species, products,
     other), provenance last. `column_categories`: the categories this run's review accepted columns under."""
     from parameter_extractor.column_order import ColumnOrder

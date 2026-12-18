@@ -1,5 +1,5 @@
 """
-Analytical techniques and their instrument settings (the user, 2026-11-07): the vocabulary a pack ships as
+Analytical techniques and their instrument settings: the vocabulary a pack ships as
 `analysis_vocab.json` (the prebiotic pack's is grounded in Rouessac & Rouessac, Chemical Analysis, 3rd ed., and
 the settings prebiotic papers report), and the column format of the values the analysis step extracts:
 

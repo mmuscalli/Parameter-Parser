@@ -1,5 +1,5 @@
 """
-A Paper summary row holding reactants of different experiments (calculators/summary_checks.py, the user 2026-11-18:
+A Paper summary row holding reactants of different experiments (calculators/summary_checks.py, 
 Kawamura2009's row had Ala and Asp side by side; papers that DO use several amino acids together usually say so).
 No API calls.
 

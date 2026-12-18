@@ -1,5 +1,5 @@
 """
-The Data Packs window (the user, 2026-11-09: a standalone place for data packs -- look at them, make new ones, copy,
+The Data Packs window (a standalone place for data packs -- look at them, make new ones, copy,
 edit, check, remove -- and for the shared modules they link).
 
 Tab "Data packs": every pack (the app's own and yours) on the left; the selected one on the right -- what it is made of
@@ -132,7 +132,7 @@ class DataPacksWindow(QDialog):
         self.check_btn = QPushButton("Check…", clicked=lambda: self._edit("Check"))
         self.remove_btn = QPushButton("Remove…", clicked=self._remove)
         self.folder_btn = QPushButton("Open folder", clicked=self._open_folder)
-        # sharing (pack_share.py, 2026-11-29)
+        # sharing (pack_share.py)
         self.export_btn = QPushButton("Export…", clicked=self._export)
         self.export_btn.setToolTip("This data pack as one file to send to someone (with its modules of your own).")
         self.import_btn = QPushButton("Import…", clicked=self._import)
@@ -191,7 +191,7 @@ class DataPacksWindow(QDialog):
 
     def _aside(self, open_window) -> None:
         """Run a window that takes over the input (the editor, New / Copy) with this one out of the way, then come
-        back (the user, 2026-11-09: switching apps brought this window on top of the open editor, unusable)."""
+        back (switching apps brought this window on top of the open editor, unusable)."""
         self.hide()
         try:
             open_window()

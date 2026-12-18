@@ -1,4 +1,4 @@
-"""The guided New data pack window (the user, 2026-11-30): papers -> where to start (surveys + advice) -> the dataset's
+"""The guided New data pack window: papers -> where to start (surveys + advice) -> the dataset's
 columns (keep / rename, row words) -> ready. Surveys and the design request are stood in for; no API calls."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
 import os

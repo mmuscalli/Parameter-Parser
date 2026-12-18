@@ -1,5 +1,5 @@
 """
-Modules drafted from sample papers (module_drafting.py, 2026-11-09): the checks on a proposal (conventions, existing
+Modules drafted from sample papers (module_drafting.py): the checks on a proposal (conventions, existing
 modules' columns left out, core conditions -> pack_parameters, unit talk out of descriptions, evidence words that fit the
 papers, overlap between proposals, too-small modules dropped, additions to existing modules), writing a module and
 drafting linking it, step triggers needing several keyword mentions, the app's new modules. No API calls.

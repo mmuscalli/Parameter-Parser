@@ -46,7 +46,7 @@ class RunConfig:
     # Optional stages (the domain pack's stages/*.json) by name: "auto" (run when its trigger matches the
     # paper -- the default), "on" (always) or "off" (never)
     optional_stages: Dict[str, str] = field(default_factory=dict)
-    # narrowed constructed-parameter steps (scopes.py, 2026-11-08): {"chemistry": [compound default names],
+    # narrowed constructed-parameter steps (scopes.py): {"chemistry": [compound default names],
     # "analysis": [instrument family ids]}; a step missing = everything
     scopes: Dict[str, List[str]] = field(default_factory=dict)
     # parameters a full extraction leaves out (columns of the pack's stages; preparse.py: a pre-parse found them
@@ -72,39 +72,39 @@ class RunConfig:
     prefer_arxiv: bool = False
     # Read a paper's supplementary information with it ('<paper>_SI.pdf' next to the PDF, supplements.py)
     include_supplements: bool = True
-    # Images kept in the run folder (the user, 2026-10-31): a crop of every table (tables/, the Tables tab) and
+    # Images kept in the run folder: a crop of every table (tables/, the Tables tab) and
     # of every digitized figure -- on by default; figures that weren't digitized only with
     # save_all_figure_images (off by default: they're rendered for the review, then removed).
     # figure suggestions read the extraction's cached paper instead of a prompt of their own (while that cache
-    # is fresh). OFF (2026-11-03, measured on Riggi2023): reading the whole cached paper (~45-52K tokens) per
+    # is fresh). OFF (measured on Riggi2023): reading the whole cached paper (~45-52K tokens) per
     # figure costs more than the figure prompt's own ~14K-token cache from the second figure on, and the figure
     # tool adds ~3.5K tokens to every run's cached prefix -- 0/1/3 figures: +$0.016 / +$0.005 / +$0.028 input
     figure_suggestions_on_paper: bool = False
     save_images: bool = True
-    # tables the app reads itself (ingestion/table_grid.py, 2026-11-07): their cells go in the paper as numbered
+    # tables the app reads itself (ingestion/table_grid.py): their cells go in the paper as numbered
     # grids, and the chemistry and table-reading stages answer with which grid column / row is which variable /
     # sample instead of copying every number. Off: the model transcribes tables as before.
-    # OFF by default (measured 2026-11-07, eval/table_grids_2026-11-07.md): on the reference papers it saved no money
+    # OFF by default (measured): on the reference papers it saved no money
     # -- the compact table formats had already removed most of the per-cell output, and the grids add input.
     table_grids: bool = False
     # a table read incompletely -- the row plan says a condition differs per row, the step gave none -- is read again
-    # with one small request for just those sets and columns (stages/repair.py, 2026-11-17); only when it happens
+    # with one small request for just those sets and columns (stages/repair.py); only when it happens
     repair_tables: bool = True
     # an experimental paper with no rows (no tables; figures not digitized or declined) still gets one 'Paper summary'
-    # row of the values it states for all its experiments: its steps run on the whole paper (pipeline, 2026-11-17)
+    # row of the values it states for all its experiments: its steps run on the whole paper (pipeline)
     paper_summary: bool = True
     # every step's static instructions in the cached system prompt, before the paper (api_client.PaperContext,
     # 2026-11-07): a queue's later papers read them -- and the tool list -- from the cache instead of paying again.
     # None = automatic: on in paper queues (5 papers: -17% total, -32% input), off for a single paper (+6%: the
-    # ~25K-token block is cached for one paper only). eval/shared_instructions_2026-11-07.md
+    # ~25K-token block is cached for one paper only).
     shared_instructions: Optional[bool] = None
     save_all_figure_images: bool = False
-    # Digitize EASY figures without the editor (the user, 2026-11-03; digitizing/auto_figure.py): a figure chosen for
+    # Digitize EASY figures without the editor (digitizing/auto_figure.py): a figure chosen for
     # digitizing whose suggestions parse cleanly (bar chart or scatter plot, axes calibrated, every point sorted
     # into a series) is saved as it is; the rest open in the digitizer. Unattended runs (CLI, paper queue) then
     # request suggestions for every figure (about $0.03-0.10 each on Standard) and keep the easy ones.
     auto_digitize_figures: bool = False
-    # A rebuild's figures digitized afterwards (unread_figures.py; the user, 2026-11-29: the figures automatic reading
+    # A rebuild's figures digitized afterwards (unread_figures.py; the figures automatic reading
     # left out, read by hand after the run): a folder with one subfolder per earlier run folder (its name) holding
     # fig-*.digitized.json, added to the figures that run digitized. Never copied from an earlier run's settings.
     added_figures: str = ""
@@ -112,21 +112,21 @@ class RunConfig:
     # (voting.py): another lever for cheap runs -- Economy with 2-3 passes recovers values a single pass
     # drops at random. Each extra pass adds the cost of those steps again (the paper is read from cache).
     passes: int = 1
-    # Suggest new variables (the user, 2026-10-26; on by default): open-ended stages also list conditions
+    # Suggest new variables (on by default): open-ended stages also list conditions
     # that have no column, and values with no column are offered in the review. Off: no open-ended
     # capture (~1.5% of a run's tokens), and only assumed values and the user's own search terms are
     # reviewed -- the rest stays out of the CSV (new_variables.json, one summary flag).
     suggest_new_variables: bool = True
     # fill the data pack's shared columns (analysis, methods) into measured rows that lack them, flagged as assumed
-    # (calculators/shared_values.py, 2026-11-12)
+    # (calculators/shared_values.py)
     fill_shared_values: bool = True
     # Rows from results stated in the body text or a caption (with complete conditions), not only tables and
-    # digitized figures (the user, 2026-11-12: off by default -- text results were mostly passing remarks, "experiments
+    # digitized figures (off by default -- text results were mostly passing remarks, "experiments
     # with X gave peptides up to length Y", making rows with little context that could repeat a table's data).
     # Applies to row-plan prompts with a TEXT_ROWS section (the shared one, prebiotic's); exoplanets plans a row per
     # planet and fit wherever it is reported.
     rows_from_text: bool = False
-    # Answering for every parameter (parameter_checks.py; the user, 2026-11-24: controlled tests; off by default -- about
+    # Answering for every parameter (parameter_checks.py; controlled tests; off by default -- about
     # +5-10% a paper, and it changes the tuned steps' requests): every configurable step's answer has a required entry
     # per parameter (reported / not reported / unclear). The data pack's check_columns (its Columns tab) are always
     # answered for, compound columns too; check_columns here adds more for this run (CLI --check-column)
@@ -135,7 +135,7 @@ class RunConfig:
     # Developer only (dev_features.py, never in public builds): write model requests to this folder for
     # answers from a Claude Code session instead of calling the API (handoff.py); no API key needed
     handoff_dir: Optional[Path] = None
-    # Requests for another assistant (exchange.py; 2026-11-19): "export" records a paper's requests into a package at
+    # Requests for another assistant (exchange.py): "export" records a paper's requests into a package at
     # exchange_dir instead of sending them; "import" answers them from the package's answers. No API key needed.
     exchange_dir: Optional[Path] = None
     exchange_mode: str = ""
@@ -143,13 +143,13 @@ class RunConfig:
     ads_token: str = ""
     # arXiv lookups and full texts kept between runs (ingestion/arxiv_source.LookupCache); None = none
     arxiv_cache_dir: Optional[Path] = None
-    # Who answers the model calls (2026-11-08): "anthropic" (the API, the default) or "local" -- a model on the user's
+    # Who answers the model calls: "anthropic" (the API, the default) or "local" -- a model on the user's
     # own server (local_models.py: Ollama or an OpenAI-compatible server). `local` = local_models.LocalSettings as a
     # dict (server, models, profiles); `model_profile` then names one of ITS profiles. Local runs need no API key and
     # switch off what only the API has (prompt caching, batches, shared cached instructions; __post_init__).
     provider: str = "anthropic"
     local: Dict = field(default_factory=dict)
-    # W1 (2026-11-11): reuse the answers saved in an earlier run's folder (resume.py). The run still writes a NEW
+    # W1: reuse the answers saved in an earlier run's folder (resume.py). The run still writes a NEW
     # folder, which names the old one. resume: a step whose request is unchanged is reused, the rest are asked;
     # rebuild: nothing is asked -- every step's saved answer is used (flagged where its request changed)
     resume_from: Optional[Path] = None
@@ -166,7 +166,7 @@ class RunConfig:
     max_parallel_stages: int = settings.MAX_PARALLEL_STAGES
     max_retries: int = 5
     prices: Dict[str, Dict[str, float]] = field(default_factory=dict)
-    # F3 (2026-11-11): each value read from a table compared with a second reading of it (ingestion/table_check.py;
+    # F3: each value read from a table compared with a second reading of it (ingestion/table_check.py;
     # the arXiv text when online lookups are on and the paper is on arXiv, else the PDF's text layer): flags only
     table_check: bool = True
     # the flag profile whose conditions the checks use and which marks flags as notes / hidden (flag_settings.py;

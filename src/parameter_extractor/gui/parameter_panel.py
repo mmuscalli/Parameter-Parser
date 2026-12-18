@@ -1,5 +1,5 @@
 """
-The main window's Parameters panel (the user, 2026-11-08: one search page instead of three windows): the research
+The main window's Parameters panel (one search page instead of three windows): the research
 area's switchable extraction stages, each with its parameters, as a tree of checkboxes.
 
 What the ticks mean:
@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPus
 
 STAGE_ROLE = Qt.ItemDataRole.UserRole          # on a group: the stage name; on a parameter: its column
 WHEN_RELEVANT = "only when the paper calls for it"
-# the panel's note: one line, the rest on request (the user, 2026-12-17: the panel looked daunting on large packs)
+# the panel's note: one line, the rest on request (the panel looked daunting on large packs)
 HINT_SHORT = "Untick a step to skip it, or single values to search only for those."
 HINT_MORE = ("Everything ticked: the full dataset. Untick a whole step to skip it. Untick single values to search only "
              "for those (quicker and cheaper). Unticking compounds or instrument families limits those steps to the "
@@ -32,7 +32,7 @@ HINT_MORE = ("Everything ticked: the full dataset. Untick a whole step to skip i
 
 
 class _StepSpacing(QStyledItemDelegate):
-    """Top-level rows (the steps) a little taller than the values inside them (the user, 2026-11-12)."""
+    """Top-level rows (the steps) a little taller than the values inside them."""
     EXTRA = 8
 
     def sizeHint(self, option, index):
@@ -173,7 +173,7 @@ class ParameterPanel(QWidget):
             item.setToolTip(0, it.tip)
             item.setToolTip(1, it.tip)
             group.addChild(item)
-            for p in columns:                    # its columns: a focused search can look for each (2026-11-24)
+            for p in columns:                    # its columns: a focused search can look for each
                 child = QTreeWidgetItem([p.column, p.description])
                 child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 child.setCheckState(0, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)

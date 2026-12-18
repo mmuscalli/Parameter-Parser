@@ -1,4 +1,4 @@
-"""Checking a data pack's rules on the user's own runs (the user, 2026-12-02: the synthetic-answers tests, user-side --
+"""Checking a data pack's rules on the user's own runs (the synthetic-answers tests, user-side --
 "to help evaluate with their own pack steps and recorded answers"). Free: every check is a rebuild from a run's saved
 answers (resume.py), nothing is asked of a model, and nothing is written into the runs checked.
 

@@ -55,7 +55,7 @@ def test_wet_dry_spec():
     cols = standard_columns(pf.linked("prebiotic_chemistry", "wet_dry"))
     assert cols[cols.index("cycle_number"):cols.index("cycle_number") + 7] == ["cycle_number", "cycle_duration_hr", "wet_phase_temperature_C", "wet_phase_duration_hr",
                          "wet_phase_relative_humidity_pct", "dry_phase_temperature_C", "dry_phase_duration_hr"]
-    # cycle number / duration: the wet-dry stage's own columns, not the main vocabulary (2026-10-22)
+    # cycle number / duration: the wet-dry stage's own columns, not the main vocabulary
     from parameter_extractor import packs
     assert "cycle_number" not in packs.current().template_columns
 
@@ -89,7 +89,7 @@ def test_a_new_stage_needs_only_a_spec():
     assert values[(second, "", "uv_wavelength_nm")].value == 254                 # keyword stage: every set
     assert not any(k[2] == "uv_flux_W_m2" for k in values)                  # assumed: left to the review
     # parameters are limited to the spec's columns: others (a pack dropped them, or a model slip) are
-    # skipped, not written, and don't fail the step (2026-10-22)
+    # skipped, not written, and don't fail the step
     kept = Result.model_validate({"parameters": [
         {"set_label": "", "parameter": "not_a_column", "value": 1, "quote": "", "source": "", "confidence": "low"},
         {"set_label": "", "parameter": "uv_wavelength_nm", "value": 254, "quote": "", "source": "", "confidence": "low"}]})
@@ -148,7 +148,7 @@ def test_compact_answer_format():
         packs.activate("prebiotic_chemistry")
 
 def test_a_rate_law_listed_among_other_goes_to_kinetic_model():
-    """The user's eder1994 run (2026-11-12): the kinetics step listed 'rate law for diglycine formation' among `other`
+    """An eder1994 run: the kinetics step listed 'rate law for diglycine formation' among `other`
     (offered as a new column) instead of kinetic_model. reroute_other moves it where the step has no value for those
     experiments; other entries, and entries for which a value is already given, stay."""
     from parameter_extractor.stages.optional import reroute_other
@@ -170,7 +170,7 @@ def test_a_rate_law_listed_among_other_goes_to_kinetic_model():
 
 
 def test_a_rows_label_picks_its_value_among_a_sets_conflicting_ones():
-    """Rode1990 (2026-11-24): the step gave a set one temperature per table row, none for a sample -- every row got
+    """Rode1990: the step gave a set one temperature per table row, none for a sample -- every row got
     the first. A sample whose own label states one of the set's values takes that one; one whose label states none
     keeps the first; the conflict is still reported."""
     plan = StructurePlan.model_validate({"experiment_sets": [{

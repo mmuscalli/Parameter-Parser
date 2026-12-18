@@ -32,7 +32,7 @@ class AddedSolution(BaseModel):
     (structured-output grammar size)."""
     set_label: str = Field(default="", description="The structure-plan set_label this applies to, or '' if "
                                                    "the same in every set.")
-    # kim2017 live run (2026-10-29): one set whose samples differ by the volume of one stock added
+    # kim2017 live run: one set whose samples differ by the volume of one stock added
     sample_label: str = Field(default="", description="Exact sample_label when this volume differs between the "
                                                       "samples of one set; else ''.")
     solution: str = Field(description="Short label, e.g. 'ribose 1,2-cyclic phosphate stock', 'nucleobase "
@@ -98,7 +98,7 @@ class SoluteEntry(BaseModel):
     optional fields left out when they don't apply. The code reads the long names; answers
     recorded in the old flat format still load (populate_by_name)."""
     # every field the model must give is REQUIRED in the schema it's sent (_required); the Python defaults only keep
-    # one incomplete species from failing the whole step (Haiku left out a `v` twice, truman2024, 2026-11-09): a
+    # one incomplete species from failing the whole step (Haiku left out a `v` twice, truman2024): a
     # missing value is 'not given', a missing confidence 'low' (flagged)
     model_config = ConfigDict(populate_by_name=True,
                               json_schema_extra=_required(["nm", "r", "ph", "v", "u", "q", "src", "c"]))
@@ -116,17 +116,17 @@ class SoluteEntry(BaseModel):
                                                                         "unit; null if the paper gives none.")
     concentration_unit_raw: Optional[str] = Field(None, alias="u", description="Unit exactly as stated, e.g. 'mol dm-3', "
                                                                          "'%'.")
-    # a range ('5-10 mM'; the user, 2026-10-31): v = the low end, hi = the high end; kept as 'low:high'
+    # a range ('5-10 mM'): v = the low end, hi = the high end; kept as 'low:high'
     concentration_high: float = Field(default=0.0, alias="hi",
                                       description="Only for a value printed as a range ('5-10 mM'): its upper end "
                                                   "(v = the lower end, same unit); leave out otherwise.")
-    # uncertainty (the user, 2026-11-03): '29.18 ± 2.40' -> ep 2.40, em -2.40 in the value's unit; 0 = none given
+    # uncertainty: '29.18 ± 2.40' -> ep 2.40, em -2.40 in the value's unit; 0 = none given
     err_plus: float = Field(default=0.0, alias="ep",
                             description="Only when the paper gives an uncertainty: the upper one, positive, in the "
                                         "value's unit ('29.18 ± 2.40' -> 2.40; error bars, s.d.).")
     err_minus: float = Field(default=0.0, alias="em",
                              description="Only with an uncertainty: the lower one, negative ('± 2.40' -> -2.40).")
-    # an upper or lower limit ('<0.2', '>5'; the user, 2026-11-21): the bound is the value, `limit` says which -> a
+    # an upper or lower limit ('<0.2', '>5'): the bound is the value, `limit` says which -> a
     # '<column>_lim' column, 1 upper / -1 lower (the exoplanet pack's convention)
     limit: Literal["", "upper", "lower"] = Field(
         default="", alias="lim",
@@ -155,11 +155,11 @@ class SoluteEntry(BaseModel):
                                description="Only when the quoted words don't name the species: how you "
                                            "identified it, at most 15 words -- e.g. 'structure drawing, "
                                            "Table 2 entry 3', 'compound 7 = ...', 'abbreviation FF'.")
-    # a result named without an amount (the user, 2026-10-23): 'detected' is written as the text
+    # a result named without an amount: 'detected' is written as the text
     # "detected", 'not detected' as 0 (calculators/amounts.py)
-    # what a sampled % means (the user, 2026-10-29): a product's yield, or how much of a starting material was
+    # what a sampled % means: a product's yield, or how much of a starting material was
     # recovered -> sampled_<name>_%recovered
-    # values the PAPER calculated or modelled, not measured (the user, 2026-11-12: Cleaves2008's Table 1 'Calculated
+    # values the PAPER calculated or modelled, not measured (Cleaves2008's Table 1 'Calculated
     # equilibrium concentrations' had gone into sampled_ columns) -> calculated_<name>_<phase>_<measure>
     calculated: bool = Field(
         default=False, alias="calc",
@@ -312,7 +312,7 @@ class TableColumn(BaseModel):
     identified_by: str = Field(default="", alias="how",
                                description="Only when the header doesn't name the species: how you identified "
                                            "it, at most 15 words.")
-    # values the PAPER calculated or modelled, not measured (the user, 2026-11-12: Cleaves2008's Table 1 'Calculated
+    # values the PAPER calculated or modelled, not measured (Cleaves2008's Table 1 'Calculated
     # equilibrium concentrations' had gone into sampled_ columns) -> calculated_<name>_<phase>_<measure>
     calculated: bool = Field(
         default=False, alias="calc",
@@ -469,7 +469,7 @@ class ChemistryExtraction(BaseModel):
                 self.solutes.extend(table.entries())
         self.groups, self.tables = [], waiting    # kept once, in `solutes` (what's saved and replayed)
         # a cell an earlier version refused ('0.20 (106 h)', saved with its text in the note): read by today's rules,
-        # so a rebuild or a replay gains what a rule learned since (2026-11-29: Eder1992's Asp-Asp yields)
+        # so a rebuild or a replay gains what a rule learned since (Eder1992's Asp-Asp yields)
         for entry in self.solutes:
             refused = _REFUSED.fullmatch(entry.conversion_note or "")
             if entry.concentration_value is None and refused and (aside := _cell_with_aside(refused.group(1))):

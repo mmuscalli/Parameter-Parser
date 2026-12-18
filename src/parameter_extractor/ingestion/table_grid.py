@@ -1,5 +1,5 @@
 """
-Tables read by the app (the user, 2026-11-07: "let code read the tables, let the model only map them").
+Tables read by the app: code reads the cells, the model only maps them to columns.
 
 A table's cells are read from the PDF's text layer -- words grouped into lines, columns found from the gaps that
 run through every numeric line -- or from an HTML table (arXiv: ' | ' rows). Each usable table becomes a Grid with

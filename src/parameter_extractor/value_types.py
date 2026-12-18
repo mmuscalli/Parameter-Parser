@@ -1,5 +1,5 @@
 """
-Data types of columns (the user, 2026-11-03): a column can be restricted to a basic type so values of one
+Data types of columns: a column can be restricted to a basic type so values of one
 kind don't arrive in several shapes ('3' on some rows, 'triplicate experiments; lengths averaged' on others).
 
   any      -- as found (the default for a new column, and for text columns without a rule)

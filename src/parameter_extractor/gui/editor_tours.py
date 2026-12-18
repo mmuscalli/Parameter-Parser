@@ -1,6 +1,5 @@
-"""Walkthroughs of the data pack editor's pages (the user, 2026-12-08: "optional walkthroughs ... for each of the sections
-in the data pack editing window ... only cover one tab at a time ... activated for the currently selected tab by
-clicking a button in the bottom left of the edit window").
+"""Walkthroughs of the data pack editor's pages: optional, one page at a time, started for the page shown by the
+button at the bottom left of the editor.
 
 Never started by themselves: the button under the editor's sidebar (PackEditor.start_page_tour) starts the one for the
 page shown. Each is a GuidedTour (gui/tour.py) on the editor window: the step's controls highlighted and usable, the

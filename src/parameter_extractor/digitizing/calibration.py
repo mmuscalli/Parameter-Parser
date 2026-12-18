@@ -8,7 +8,7 @@ X1->X2, the y value from projecting it onto Y1->Y2. That stays correct for
 scans that are rotated (both axes turn together), and -- unlike treating the
 two marker lines as a skewed coordinate system, which this replaced -- a Y
 marker clicked a few pixels off the axis doesn't make x drift as the cursor
-moves vertically (found by the user on truman2024). A log axis interpolates in
+moves vertically (seen on truman2024). A log axis interpolates in
 log10 space.
 """
 from __future__ import annotations
@@ -114,7 +114,7 @@ def _snapped_fraction(t: float, cal: AxisCalibration, decimals: Optional[int], w
 
 
 def snap(panel: DigitizedPanel, px: float, py: float) -> Tuple[float, float]:
-    """The pixel whose axis values are this pixel's, rounded to each axis's `decimals` (the user, 2026-10-31:
+    """The pixel whose axis values are this pixel's, rounded to each axis's `decimals` (
     a click at x = 1.018 on an integer axis lands on 1). Unchanged where an axis has no rounding or isn't
     calibrated. Each axis is a projection, so the new pixel solves both projections at once; a category
     axis isn't rounded (the point only moves along y)."""

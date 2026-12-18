@@ -24,7 +24,7 @@ class ProgressEvent:
     total_steps: int
     stage: str         # machine name, e.g. "chemistry"
     message: str       # human-readable, e.g. "Extracting solution chemistry"
-    # what the event is (2026-12-13, the user: a step of minutes on a local model should show that it's moving):
+    # what the event is (a step of minutes on a local model should show that it's moving):
     #   "step"     a step starts (or, for parallel steps, ends) -- `state` "left_out" for one a server left out
     #   "note"     what's happening, the step count unchanged
     #   "stages"   the extraction steps about to run in parallel (`stages`)

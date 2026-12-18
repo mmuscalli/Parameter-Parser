@@ -33,7 +33,7 @@ FlagKind = Literal["out_of_range", "low_confidence", "ambiguous_paper_wide_speci
                    "assumed_shared", "method_differs", "set_gap", "for_solution", "plan_mismatch", "plan_merged", "paper_summary", "summary_mixed",
                    "set_no_values",
                    "local_model", "other_assistant",
-                   # value checks against the paper's structure (calculators/value_checks.py, 2026-12-03)
+                   # value checks against the paper's structure (calculators/value_checks.py)
                    "label_compound", "repeated_result", "table_compound", "figure_axis", "figure_series"]
 
 
@@ -49,7 +49,7 @@ class Flag:
     table_image_quote: Optional[str] = None   # transcribed by the model from a table sent as an image
     model_note: Optional[str] = None          # the model's explanation (e.g. how a value was derived)
     page: Optional[Union[int, str]] = None   # 'S5': a page of the supplementary information                # page of the quote / table (validation/quotes.py)
-    # a note rather than a doubt (the user, 2026-11-12: the Flagged values window was clogged with them): set where the
+    # a note rather than a doubt (the Flagged values window was clogged with them): set where the
     # flag is made, from facts -- a step's 'medium' (not 'low') confidence; passes that disagreed but a majority
     # agreed. Kept and listed in Things to check like any flag; the Flagged values window shows them on request.
     minor: bool = False
@@ -125,7 +125,7 @@ def check_row(
     return flags
 
 
-# Pure water is 55.5 M: no compound dissolved in water is more concentrated (2026-12-01, Bujdak1994: a header's
+# Pure water is 55.5 M: no compound dissolved in water is more concentrated (Bujdak1994: a header's
 # 'c(gly)/mmol' read as an amount gave 10 mmol / 1 mL = 10,000 mM up to 1,000,000 mM, for glycine printed as 0.01-1 M).
 # Over 1,436 saved datasets only that paper's wrong values exceed even 20 M.
 MAX_AQUEOUS_MM = 55_500.0

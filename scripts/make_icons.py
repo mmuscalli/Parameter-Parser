@@ -1,13 +1,13 @@
-"""The app's icons from one logo image (the user, 2026-11-29: the RUMMAGED logo, a work in progress until it's
+"""The app's icons from one logo image (the RUMMAGED logo, a work in progress until it's
 vectorised). Run again with the new file when the logo changes:
 
     ../.venv/bin/python scripts/make_icons.py [logo.png [logo_small.png]]
         (defaults: packaging/icons/source/logo.png and logo_small.png)
 
-The app's icon is the condensed logo (the box without the letter blocks), when there is one, at every size (the user,
+The app's icon is the condensed logo (the box without the letter blocks), when there is one, at every size (
 2026-11-29: the Dock always shows it -- macOS draws the Dock, Finder and the app switcher from the one .icns, and a
 running app's Dock icon from its window icon). The full logo (with the blocks) is shown in Help > About.
-The app icon sits on a tile (the user, 2026-11-30): macOS doesn't round an icon itself -- an app draws Apple's rounded
+The app icon sits on a tile: macOS doesn't round an icon itself -- an app draws Apple's rounded
 square (824 px in the 1024 px canvas, a continuous-corner "squircle", a soft shadow) and recent macOS puts an icon
 that doesn't on a grey tile of its own. BACKGROUND (and BACKGROUND_BOTTOM for a top-to-bottom gradient) sets the
 tile's colour; BACKGROUND = None keeps the icon transparent, as before. The About logo is never tiled.

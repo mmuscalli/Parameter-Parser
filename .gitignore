@@ -14,3 +14,23 @@ tests/fixtures/arxiv_nielsen2019/*.html.gz
 .claude/
 tests/.last_times.json
 tests/.last_failures.log
+
+# development notes stay local: the agent guide, the dated history, measurement write-ups and plans
+CLAUDE.md
+docs/history/
+docs/improvement_suggestions_for_agent.md
+docs/local_model_server_brief.md
+docs/local_model_server_report.md
+docs/module_topics_2026-12.md
+docs/platform_builds_2026-12.md
+.vscode/
+eval/*
+!eval/gold_standard/
+eval/gold_standard/*
+!eval/gold_standard/README.md
+!eval/synthetic_papers_2026-12/
+eval/synthetic_papers_2026-12/*
+!eval/synthetic_papers_2026-12/papers.py
+!eval/synthetic_papers_2026-12/pdfgen.py
+!eval/synthetic_papers_2026-12/make_fixtures.py
+!eval/synthetic_papers_2026-12/papers/

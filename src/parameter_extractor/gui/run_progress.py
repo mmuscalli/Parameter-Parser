@@ -1,15 +1,14 @@
-"""How a run is getting on (the user, 2026-12-13: "if it's taking more than a few minutes on a given stage, it's tough to
-tell whether it got stuck or is still progressing").
+"""How a run is getting on, including whether a step that takes minutes is still moving.
 
 - `ProgressBar`: the app's progress bar, a slim rounded track filled in the accent colour. While a job is under way a
   soft sheen moves along it, or with no known total a segment slides back and forth. It has QProgressBar's methods
   (setRange, setValue, ...), so every window uses it in place of one.
 - `StepStrip`: a paper's steps as small nodes in the data pack Map's colours (structure_canvas.step_nodes). Before and
   after a run, grouped as planned: read → row plan and paper details → the extraction steps (in parallel) → the
-  dataset. While it runs they flow right to left (2026-12-14): done (folded into one chip) → under way (a lit panel)
+  dataset. While it runs they flow right to left: done (folded into one chip) → under way (a lit panel)
   → waiting at the server, in the order it answers → not started. The step under way is lit and pulses. A done step
   gets a tick, and a step a server left out gets a cross.
-- `RunMirror`: the same steps, smaller, in another window (the figure review: The user, 2026-12-13, the digitizer covers
+- `RunMirror`: the same steps, smaller, in another window (the figure review, as the digitizer covers
   the main window), with a "Figure suggestions" chip: waiting, first in line at a model server; arrived, at the end
   (another figure may ask again).
 - `Activity`: what each request is doing, from the requests themselves (RunContext.activity, about once a second
@@ -264,7 +263,7 @@ class StepStrip(_Animated):
     """The paper's steps as small nodes, wrapped to the width. `set_groups([[Node, ...], ...])`: the steps in the
     order they're planned.
 
-    While a run is under way the chips flow one way, right to left (the user, 2026-12-14: with steps side by side and
+    While a run is under way the chips flow one way, right to left (with steps side by side and
     some asked more than once it was hard to see what ran and what came next): the finished steps fold into one
     "done" chip at the left (its tool tip lists them, with their times), then everything under way on a lit panel,
     then what waits at the model server in the order it answers (the figure suggestions first:
@@ -366,7 +365,7 @@ class StepStrip(_Animated):
 
     def _layout(self, width: float) -> tuple:
         """(placed chips, arrows, panels, height) at `width` -- pure: Qt asks heightForWidth at trial widths, and
-        the chips' places for drawing and hovering must stay those at the strip's own width (2026-12-13: hovering
+        the chips' places for drawing and hovering must stay those at the strip's own width (hovering
         the steps after a wrap at a trial width showed nothing)."""
         placed, arrows, panels = [], [], []
         x, y, row_h = 0.0, 4.0, self.CHIP_H
@@ -377,7 +376,7 @@ class StepStrip(_Animated):
                     x, y = 0.0, y + row_h + self.GAP + 4
                 arrows.append(QPointF(x + self.ARROW_W / 2, y + self.CHIP_H / 2))
                 x += self.ARROW_W
-            # under way: a wider panel, so its tint shows around the chips (2026-12-14, the user: hard to see)
+            # under way: a wider panel, so its tint shows around the chips (hard to see)
             pad = self.NOW_PAD if zone == "now" else 3
             x += pad - 3
             start = (x, y)
@@ -807,7 +806,7 @@ class RunProgress(QWidget):
 
     def ahead_of_suggestions(self) -> List[Node]:
         """The steps a model server answers before the figure suggestions: only those under way at it -- waiting
-        steps let the suggestions go first (local_models.URGENT_STAGES, 2026-12-13)."""
+        steps let the suggestions go first (local_models.URGENT_STAGES)."""
         s = self.suggest
         if s is None or s.state not in WORKING:
             return []

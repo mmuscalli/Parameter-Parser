@@ -1,7 +1,7 @@
-"""The guided tour (gui/tour.py; the user, 2026-12-08): shown once, the first time the app opens; input only in the
+"""The guided tour (gui/tour.py): shown once, the first time the app opens; input only in the
 highlighted controls and the bubble (the overlay's mask, key presses filtered, menus off); a step that waits (a paper
 added) holds Next; Skip ends it for good; Help > Guided tour replays it; Review new variables, when it opens during
-the tour, gets its own steps (the user, 2026-12-08). No API calls."""
+the tour, gets its own steps. No API calls."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
 import os
 import sys
@@ -137,7 +137,7 @@ def test_the_new_data_pack_branch_hands_back():
 
 def test_the_bubble_keeps_off_the_usable_buttons():
     """Highlights over most of a window (New data pack's papers step: the papers, Cancel, Survey the papers): the
-    bubble goes where it hides none of the step's buttons, and moves when papers are added (the user, 2026-12-08: it sat
+    bubble goes where it hides none of the step's buttons, and moves when papers are added (it sat
     on 'Survey the papers')."""
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QAbstractButton

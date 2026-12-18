@@ -1,7 +1,7 @@
 """
 Offline tests for ambient conditions (calculators/ambient.py: 'ambient temperature' -> 25 °C, 'ambient
 pressure' -> 1 bar, flagged) and the positive / negative control parameters, including their way onto rows
-digitized from figures (Riggi2023, 2026-11-01). No API calls.
+digitized from figures (Riggi2023). No API calls.
 
 Run with: python tests/test_ambient_controls.py
 """

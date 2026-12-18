@@ -98,7 +98,7 @@ def test_repeated_amounts_are_dropped_once():
 
 
 def test_a_repeated_amount_with_more_to_say_is_kept():
-    """Riggi2023 (2026-11-02): '15 mM ImpA in saturated NaCl, no solid phase' -- the halite experiments' extra
+    """Riggi2023: '15 mM ImpA in saturated NaCl, no solid phase' -- the halite experiments' extra
     negative control -- repeats the 15 mM ImpA but says more: kept. Bare restatements still go."""
     meth = _methods()
     chem = ChemistryExtraction(

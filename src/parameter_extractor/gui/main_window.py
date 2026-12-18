@@ -1,5 +1,5 @@
 """
-The main window -- one search page (the user, 2026-11-08: the Focused search and Paper queue windows folded in).
+The main window -- one search page (the Focused search and Paper queue windows folded in).
 
 Layout, top to bottom:
   - the data pack and a line saying what the run will do (mode)
@@ -21,6 +21,7 @@ from typing import List, Optional
 import html
 import re
 
+from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
@@ -46,7 +47,7 @@ from parameter_extractor.pricing import PRICES_CHECKED, format_usd
 from parameter_extractor.registry import default_arxiv_cache_dir, default_pubchem_cache_path, default_registry_path
 from parameter_extractor.pipeline import Extraction, finish, plan_figure, stage_label
 
-DEFAULT_OUTPUT_DIR = Path.home() / "Documents" / "Parameter Extractor"   # kept as RUMMAGED: earlier runs are there
+DEFAULT_OUTPUT_DIR = widgets.documents_dir() / "Parameter Extractor"   # kept as RUMMAGED: earlier runs are there
 # highlight colours: shared with gui/themes.py, which changes them in place for a theme
 from parameter_extractor.gui import themes  # noqa: E402
 FLAGGED_ROW_COLOR = themes.MARKS["flagged_row"]   # soft amber, readable in light and dark themes
@@ -105,7 +106,7 @@ STEP_LABELS = {"structure_planner": "Experiment structure", "metadata": "Bibliog
 
 
 # (RunConfig.model_profile, label, tooltip) -- costs and accuracy measured 2026-11-03
-# (eval/model_comparison_2026-11-03.md; prebiotic, accuracy = share of Standard's reference values)
+# (prebiotic, accuracy = share of Standard's reference values)
 MODEL_PROFILE_CHOICES = [
     ("standard", "Standard (Claude Sonnet 5.5) -- most accurate",
      "<b>Standard</b> (recommended): Sonnet 5.5 for every step.<br>"
@@ -151,7 +152,7 @@ class MainWindow(QMainWindow):
         self._load_category_edits()
 
         # inputs above, run controls + results below, with a handle between them the user can
-        # drag (the user, 2026-10-23: the results were squeezed); the inputs scroll when made small
+        # drag (the results were squeezed); the inputs scroll when made small
         inputs = QScrollArea()
         inputs.setWidget(self._build_inputs())
         inputs.setWidgetResizable(True)
@@ -198,7 +199,7 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self.add_pdfs_action)
         file_menu.addAction(self.add_list_action)
         file_menu.addSeparator()
-        # an earlier run shown in the results tabs (W3, 2026-11-11)
+        # an earlier run shown in the results tabs (W3)
         self.open_results_action = QAction("Open a results folder…", self, triggered=lambda: self._open_results_folder())
         file_menu.addAction(self.open_results_action)
         # W1: a stopped run asked again only for what's missing; a dataset rebuilt from saved answers
@@ -207,12 +208,12 @@ class MainWindow(QMainWindow):
                                       triggered=lambda: self.resume_run(rebuild=True))
         file_menu.addAction(self.resume_action)
         file_menu.addAction(self.rebuild_action)
-        # the figures a finished run or queue didn't digitize, read by hand, then rebuilt (2026-11-29)
+        # the figures a finished run or queue didn't digitize, read by hand, then rebuilt
         self.unread_figures_action = QAction("Review a run's unread figures…", self,
                                              triggered=lambda: self.review_unread_figures())
         file_menu.addAction(self.unread_figures_action)
         file_menu.addSeparator()
-        # requests answered by another assistant the user chooses (exchange.py; the user, 2026-11-19)
+        # requests answered by another assistant the user chooses (exchange.py)
         self.export_requests_action = QAction("Export requests for another assistant…", self,
                                               triggered=lambda: self.export_requests())
         self.import_answers_action = QAction("Import answers from another assistant…", self,
@@ -221,7 +222,7 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self.import_answers_action)
         file_menu.addSeparator()
         file_menu.addAction(quit_action)
-        # Settings: a menu like Data Packs (the user, 2026-11-08), not a button
+        # Settings: a menu like Data Packs, not a button
         settings_menu = self.menuBar().addMenu("Settings")
         self.settings_action = QAction("Settings…", self, shortcut=QKeySequence.StandardKey.Preferences,
                                        triggered=self.open_settings)
@@ -253,7 +254,7 @@ class MainWindow(QMainWindow):
             self.theme_actions.addAction(action)
             self.theme_menu.addAction(action)
         settings_menu.setToolTipsVisible(True)
-        # which models read a paper and where they run (model_profiles.py, 2026-11-11): the provider used to be
+        # which models read a paper and where they run (model_profiles.py): the provider used to be
         # chosen in Settings; now every profile names its own connection
         models_menu = self.menuBar().addMenu("Models")
         self.model_profiles_action = QAction("Model profiles…", self, triggered=lambda: self.open_models())
@@ -266,7 +267,7 @@ class MainWindow(QMainWindow):
         models_menu.addAction(self.model_connections_action)
         models_menu.addSeparator()
         models_menu.addAction(self.model_setup_action)
-        # what's flagged and how it's listed (flag_settings.py, 2026-12-14): profiles shared by every pack and model
+        # what's flagged and how it's listed (flag_settings.py): profiles shared by every pack and model
         self.flags_menu = QMenu("Flags", self)           # placed after Data Packs (below)
         self.flag_settings_action = QAction("Flag settings…", self, triggered=lambda: self.open_flag_settings())
         self.flag_settings_action.setToolTip("Every kind of flag: how it's listed, its words and group, and the "
@@ -277,7 +278,7 @@ class MainWindow(QMainWindow):
                                             "Export… sends one of yours.")
         self.flags_menu.aboutToShow.connect(lambda: self._fill_flags_menu())
         self._fill_flags_menu()
-        # one menu for everything about research areas (the user, 2026-11-07: the Variables and Data Packs menus
+        # one menu for everything about research areas (the Variables and Data Packs menus
         # overlapped). Two layers: what a pack DEFINES (its window: columns, compounds, analysis methods, stages,
         # rules, formulas) and what YOU taught the app in reviews (accepted columns, synonyms, compound names,
         # changes to pack columns, categories) -- kept apart so they apply on top of any pack.
@@ -304,7 +305,7 @@ class MainWindow(QMainWindow):
         self.registry_action.setToolTip("Columns you accepted, synonyms, compound names and your changes to pack "
                                         "columns, by data pack")
         self.categories_action = QAction("Variable categories…", self, triggered=self.open_categories)
-        # sharing (pack_sharing.py, 2026-11-29): one .rummagedpack file each way
+        # sharing (pack_sharing.py): one .rummagedpack file each way
         self.export_pack_action = QAction("Export a data pack…", self, triggered=lambda: self.export_data_pack())
         self.export_pack_action.setToolTip("One file to send: the pack, its modules of your own, and (if you like) "
                                            "what your reviews remembered for it")
@@ -394,7 +395,7 @@ class MainWindow(QMainWindow):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 0, 0, 0)
-        # the workflow, numbered (the user, 2026-11-08: scientists new to the app): 1 data pack, 2 papers, 3 what to
+        # the workflow, numbered (scientists new to the app): 1 data pack, 2 papers, 3 what to
         # extract, 4 options, 5 run -- results below
         head = QHBoxLayout()
         head.addWidget(_step("1", "Data pack",
@@ -546,10 +547,10 @@ class MainWindow(QMainWindow):
         ReportProblemDialog(self, getattr(self, "_last_run_dir", None), {k: v for k, v in info.items() if v}).exec()
 
     def show_about(self) -> None:
-        """The app's name, what it stands for and its version (2026-11-26: Parameter Extractor became RUMMAGED)."""
+        """The app's name, what it stands for and its version (Parameter Extractor became RUMMAGED)."""
         from parameter_extractor import APP_FULL_NAME, APP_TITLE, __version__
         from PySide6.QtWidgets import QDialog, QDialogButtonBox
-        dlg = QDialog(self)                               # the full logo large over the name (2026-11-29, the user)
+        dlg = QDialog(self)                               # the full logo large over the name 
         dlg.setWindowTitle(f"About {APP_TITLE}")
         v = QVBoxLayout(dlg)
         v.setContentsMargins(28, 24, 28, 18)
@@ -619,7 +620,7 @@ class MainWindow(QMainWindow):
         return label
 
     def _build_options(self) -> QWidget:
-        """The run options, grouped (the user, 2026-11-08: they had outgrown one dropdown). The groups for several
+        """The run options, grouped (they had outgrown one dropdown). The groups for several
         papers and for a focused search only show when they apply."""
         w = QWidget()
         v = QVBoxLayout(w)
@@ -655,7 +656,7 @@ class MainWindow(QMainWindow):
         self._batch_tip = self.batch_box.toolTip()
         v.addWidget(self.batch_box)
 
-        # the groups of options, closed until opened (the user, 2026-11-12)
+        # the groups of options, closed until opened
         from parameter_extractor.gui.widgets import CollapsibleSection
         self.paper_text_section = CollapsibleSection("Paper text")
         v.addWidget(self.paper_text_section)
@@ -867,7 +868,7 @@ class MainWindow(QMainWindow):
 
     def _batch_available(self) -> None:
         """Batch mode is the Anthropic API's; a run on a model server never uses it. With a server the box is greyed
-        out and shown unticked (the user, 2026-12-13: a box that could still be ticked was confusing); the user's
+        out and shown unticked (a box that could still be ticked was confusing); the user's
         choice is kept for when a Claude profile is chosen again."""
         anthropic = self._profile_provider() == "anthropic"
         box = self.batch_box
@@ -1085,7 +1086,7 @@ class MainWindow(QMainWindow):
                               "samples. Select one to see everything recorded for it, and where each value came from; "
                               "double-click a value to correct it.")
 
-        # figures, tables and labelled equations as cards (gui/result_pages.py, 2026-12-13)
+        # figures, tables and labelled equations as cards (gui/result_pages.py)
         from parameter_extractor.gui.result_pages import CardList, SummaryView
         self.figures_view = CardList("Figures found in the paper appear here.")
         tabs.addTab(self.figures_view, "Figures")
@@ -1202,7 +1203,7 @@ class MainWindow(QMainWindow):
         return self.params.optional_stage_choices()
 
     def focus_terms(self) -> list:
-        """'Parameters to look for' left the window (the user, 2026-11-08); the backend option stays (CLI --look-for)."""
+        """'Parameters to look for' left the window; the backend option stays (CLI --look-for)."""
         return []
 
     def _save_preferences(self) -> None:
@@ -1587,7 +1588,7 @@ class MainWindow(QMainWindow):
             if queue.config.auto_digitize_figures and not queue.rebuild:
                 from parameter_extractor import unread_figures
                 n = unread_figures.counts(queue.out_dir)["plots"]
-                if n:                                     # offered, never in the way (2026-11-29)
+                if n:                                     # offered, never in the way
                     self._unread_folder = queue.out_dir
                     self.status.setText(self.status.text() + f" <a href='unread'>Review the {n} figure(s) "
                                                              f"automatic reading couldn't read</a>")
@@ -1667,7 +1668,7 @@ class MainWindow(QMainWindow):
                                           plan_bridge=bridge, parent=self,
                                           auto_digitize=extraction.ctx.config.auto_digitize_figures)
         self._review.finished.connect(self._on_review_closed)
-        # the run's steps in the review too, smaller (the digitizer covers this window; the user, 2026-12-13)
+        # the run's steps in the review too, smaller (the digitizer covers this window)
         self._review.attach_progress(self.run_view.mirror())
         self._review.suggestions_changed.connect(self.run_view.suggestions)
         self._review.show()
@@ -1886,14 +1887,14 @@ class MainWindow(QMainWindow):
             from parameter_extractor.resume import review_with_saved
             review = review_with_saved(self._resume_old, review)
         # the dataset is built here, on the window's thread (the review of new variables opens in the middle of it):
-        # say so and show the busy cursor, rather than looking frozen for a few seconds (the user, 2026-11-12)
+        # say so and show the busy cursor, rather than looking frozen for a few seconds
         self.status.setText("Building the dataset (rows, calculations, checks)…")
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         QApplication.processEvents()
         try:
             result = finish(extraction, digitized, skipped, review=_with_normal_cursor(review))
         except Exception as e:
-            # any failure here ends the run cleanly (the user, 2026-11-12: an unexpected error left the window on 'Step
+            # any failure here ends the run cleanly (an unexpected error left the window on 'Step
             # 10 of 10' until the app was force-closed): the error recorded, the digitized figures kept, the window
             # usable again (_maybe_finish goes on after this returns)
             QApplication.restoreOverrideCursor()
@@ -1944,7 +1945,7 @@ class MainWindow(QMainWindow):
     # ---- Data Packs menu ------------------------------------------------------------------
 
     def new_pack(self, source: Optional[str] = None) -> None:
-        if source is None:                       # the guided window (2026-11-30); a copy keeps the short form
+        if source is None:                       # the guided window; a copy keeps the short form
             return self._new_pack_guided()
         from parameter_extractor.gui.pack_windows import NewPackDialog
         dlg = NewPackDialog(self, source=source, config=self.current_config, papers_to_run=self.papers.items)
@@ -1998,7 +1999,7 @@ class MainWindow(QMainWindow):
 
     def open_packs_window(self) -> None:
         """Modal, but shown without a nested event loop: the window steps aside while an editor is open, and hiding a
-        window that runs its own exec() loop would end that loop and unbalance the modal chain (2026-11-09)."""
+        window that runs its own exec() loop would end that loop and unbalance the modal chain."""
         from parameter_extractor.gui.packs_window import DataPacksWindow
         old = getattr(self, "_packs_window", None)
         try:
@@ -2113,7 +2114,7 @@ class MainWindow(QMainWindow):
         if self._busy:
             return
         if folder is None:
-            # the results folder's runs, grouped by data pack (gui/open_results.py, 2026-12-03); it records the
+            # the results folder's runs, grouped by data pack (gui/open_results.py); it records the
             # choice and closes, and this opens it
             from PySide6.QtWidgets import QDialog
             from parameter_extractor.gui.open_results import OpenResultsDialog
@@ -2162,7 +2163,7 @@ class MainWindow(QMainWindow):
         self._update_flags_title()
         self.tabs.setCurrentIndex(1 if n_flags else 0)
 
-    RESULTS_SHARE = 0.75          # results loaded: the inputs take about a quarter of the height (the user, 2026-11-18)
+    RESULTS_SHARE = 0.75          # results loaded: the inputs take about a quarter of the height
 
     def _reveal_results(self) -> None:
         """Results just shown (a run finished, an earlier run opened, a queue's paper selected): the results area

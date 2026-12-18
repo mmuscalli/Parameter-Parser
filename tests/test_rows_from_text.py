@@ -1,5 +1,5 @@
 """
-Rows only from tables and digitized figures by default (the user, 2026-11-12: text results were mostly passing remarks --
+Rows only from tables and digitized figures by default (text results were mostly passing remarks --
 "experiments with X gave peptides up to length Y" -- making rows with little context that could repeat a table's data).
 RunConfig.rows_from_text (Options: "Make rows from results in the body text too"; CLI --rows-from-text) turns the
 earlier rule back on: text results with complete conditions get rows. The row-plan prompts carry both rules as optional

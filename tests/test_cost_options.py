@@ -1,5 +1,5 @@
 """
-Offline tests for the cost options (2026-10-22): prompt caching (on by default --
+Offline tests for the cost options: prompt caching (on by default --
 the paper, text + table images, sent first and identically in every
 paper-reading step, marked for caching, each step's own task after it, one
 shared system prompt and the same tool list, each step answering through its
@@ -71,7 +71,7 @@ def test_the_paper_is_one_cached_prefix():
                 assert tool is not None and tool[0] in [t["name"] for t in tool[1]]
                 assert sent[name][2][-1]["text"].endswith(f"Answer by calling the `{tool[0]}` tool.")
                 tool_lists.add(json.dumps(tool[1]))
-                # one cached system prompt for every step: the shared line + every step's instructions (2026-11-07)
+                # one cached system prompt for every step: the shared line + every step's instructions
                 assert system[0]["text"].startswith(api_client.SHARED_SYSTEM) and "cache_control" in system[0]
                 marked = [i for i, b in enumerate(content) if "cache_control" in b]
                 assert len(marked) == 1 and content[marked[0]]["text"].startswith("PAPER TEXT:")

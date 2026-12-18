@@ -1,5 +1,5 @@
 """
-The cost and time of a run, estimated before it starts (W4, the user 2026-11-18): "about $0.15–0.40 and 4–8 minutes
+The cost and time of a run, estimated before it starts: "about $0.15–0.40 and 4–8 minutes
 for this paper", next to the Run button and on the command line. Local, free, no request.
 
 What a run asks: the row plan and the paper details always; the pack's built-in steps; its configurable steps that
@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 DATA = Path(__file__).with_name("estimate_data.json")
-# the spread of whole papers beyond the spread of single requests (scripts/check_estimates.py, 2026-11-18)
+# the spread of whole papers beyond the spread of single requests (scripts/check_estimates.py)
 LOW_FACTOR, HIGH_FACTOR = 1.0, 1.1
 SETUP_SECONDS = (15, 60)            # reading the paper, its tables and figures; assembling the rows
 FIGURE_CAPTION = re.compile(r"(?m)^\s*(?:Fig\.?|Figure|FIG\.?|FIGURE)\s*(S?\d+)")

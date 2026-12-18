@@ -1,6 +1,6 @@
 """
 Recorded answers of the old built-in methodology step (Methodology) as answers of
-the prebiotic pack's `experimental_conditions` stage (2026-10-22), so reference
+the prebiotic pack's `experimental_conditions` stage, so reference
 runs recorded before the change still replay through the current pipeline
 (tests/test_pipeline_offline.make_replay). Paper-wide fields -> values for every
 set ('' set_label), per-set overrides -> per-set values, other_parameters ->

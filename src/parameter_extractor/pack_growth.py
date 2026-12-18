@@ -1,4 +1,4 @@
-"""Growing a data pack from what a run found (the user, 2026-11-29: drafted packs lose a third of the values by having no
+"""Growing a data pack from what a run found (drafted packs lose a third of the values by having no
 column for them -- 81 of the 135 misses in the accuracy test -- and even the prebiotic pack left 90 quantities out
 of 12 papers, 39 of them in two or more).
 
@@ -119,7 +119,7 @@ def found_without_column(folder: Path, registry_path: Optional[Path] = None,
                 continue                                   # learnt since: a rebuild writes it already
             # one line per name, as in the review: a name sharing the proposed column may be another quantity ('pH
             # drop upon rehydration cycles' and 'number of wet-dry cycles', both cycle_number), so each is accepted
-            # on its own (2026-12-01; it was one line per column, remembering every name found under it)
+            # on its own (it was one line per column, remembering every name found under it)
             q = found.setdefault(_alias_key(kind, alias), FoundQuantity(
                 kind=kind, name=v.get("name", alias), alias_name=alias, column=v["proposed_column"],
                 category=v.get("category", ""), role=v.get("role") or ""))

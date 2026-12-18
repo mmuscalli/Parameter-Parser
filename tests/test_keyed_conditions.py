@@ -1,5 +1,5 @@
 """
-Conditions the paper gives for a starting solution (calculators/keyed_conditions.py, the user 2026-11-17: mitsuzawa
+Conditions the paper gives for a starting solution (calculators/keyed_conditions.py, mitsuzawa
 2004's starting pH per starting material never reached its figure rows): the answer row's `for`, the composition
 match, a row's own value winning, conflicts and unreadable solutions flagged. No API calls.
 
@@ -85,7 +85,7 @@ def test_steps_without_the_option_send_no_for_field():
 
 
 def test_the_experiment_rules_reach_any_pack_not_only_the_curated_one():
-    """2026-11-17 (the user: no fixes that only one pack gets): the per-row, starting-value, number-in-text and
+    """2026-11-17 (no fixes that only one pack gets): the per-row, starting-value, number-in-text and
     starting-solution rules come from what a step HAS (initial_* conditions; a pack with the chemistry step), so a
     drafted or a user's own pack gets them like the prebiotic pack; steps without starting conditions (exoplanets,
     module steps) get none of them and their requests don't change."""

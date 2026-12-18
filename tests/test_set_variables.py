@@ -1,5 +1,5 @@
 """
-What distinguishes the rows of a set and what they should share (calculators/set_variables.py, the user 2026-11-17):
+What distinguishes the rows of a set and what they should share (calculators/set_variables.py):
 set_independent_variable / set_independent_value from the rows themselves, and set_gap flags for a starting compound
 missing on a minority of a set's rows. No API calls.
 
@@ -49,7 +49,7 @@ def test_several_variables_time_first_and_compounds_some_rows_lack():
 
 
 def test_a_material_named_again_as_compounds_is_one_variable():
-    """Riggi2023 (2026-12-14): one row per mineral, each mineral also a solid compound column (5 mg on its own row):
+    """Riggi2023: one row per mineral, each mineral also a solid compound column (5 mg on its own row):
     the set varies solid_material_name, not 27 columns. A compound some rows lack that a NAMED material doesn't
     explain is still listed."""
     minerals = ["Kaolinite", "Pyrite", "Quartz"]

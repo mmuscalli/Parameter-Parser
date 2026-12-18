@@ -79,7 +79,7 @@ _DERIVED = re.compile(r"(_err_(plus|minus)|err[12]$|lim$|_alt\d|alt\d|modal_flag
 
 
 def planner_columns(columns: List[str]) -> List[str]:
-    """The columns an axis or a series condition can go in (2026-11-03: the full list -- every known column with
+    """The columns an axis or a series condition can go in (the full list -- every known column with
     its variants, identifiers and metadata -- was 6K of the figure prompt's 12K cached tokens)."""
     from parameter_extractor.column_order import IDENTIFIERS_LABEL, PROVENANCE_LABEL, ColumnOrder
     try:
@@ -95,7 +95,7 @@ def run_figure_planner(
     ctx: RunContext, figure: FigureCandidate, page_texts: List[str], structure_plan: StructurePlan,
     controlled_vocab: List[str], template_columns: List[str],
 ) -> FigurePlan:
-    # on the paper the extraction steps cached (2026-11-03), while that cache is fresh: the whole paper is
+    # on the paper the extraction steps cached, while that cache is fresh: the whole paper is
     # read at a tenth of the price instead of a prompt of passages written to a cache of its own
     paper = ctx.paper
     on_paper = bool(paper is not None and "figure_planner" in paper.tools and ctx.config.prompt_caching
@@ -116,7 +116,7 @@ def run_figure_planner(
     )
     # everything before the split is the same for every figure of a paper (instructions, structure
     # plan, vocabulary, columns, concentration passages): sent first and cached, so the paper's other
-    # figures read it at a tenth of the price (2026-10-27); this figure's image and text follow
+    # figures read it at a tenth of the price; this figure's image and text follow
     shared, this_figure = prompt.split(FIGURE_SPLIT, 1)
     for attempt in (1, 2):
         plan = call_structured(

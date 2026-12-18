@@ -1,5 +1,5 @@
 """
-Scanned papers read by text recognition (the user, 2026-11-14: Flores1973, Inoue1993 and Rabinowitz1969 of the pack
+Scanned papers read by text recognition (Flores1973, Inoue1993 and Rabinowitz1969 of the pack
 study had no text layer and got no rows). ingestion/page_ocr.py: a page with (almost) no text over an image is read with
 macOS Vision, its lines put back in reading order (two columns; pieces of one printed line joined; raised decimal
 points). Image figures get their tick numbers the same way (figure_finder.recognized_ticks).

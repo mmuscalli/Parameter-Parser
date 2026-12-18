@@ -1,5 +1,4 @@
-"""Is there a newer version? (the user, 2026-12-17: an in-app check instead of a download launcher; docs/
-platform_builds_2026-12.md.)
+"""Is there a newer version?
 
 One request to GitHub's public API for the repository's latest RELEASE (not its tags: a release is what has the
 downloads; drafts and pre-releases are skipped by GitHub):

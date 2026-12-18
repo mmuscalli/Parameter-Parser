@@ -1,5 +1,5 @@
 """
-Focused search (the user, 2026-10-24): a few chosen parameters, across many papers, cheaply -- e.g.
+Focused search: a few chosen parameters, across many papers, cheaply -- e.g.
 "which of these 50 exoplanet papers used EXOFAST, and which version?".
 
 For each paper (a local PDF, or an arXiv ID / DOI / ADS bibcode read from arXiv -- paper_source):
@@ -99,7 +99,7 @@ def compound_names_for(name: str, info: Optional[dict] = None) -> List[str]:
 
 def compound_parameters(pack) -> List[FocusParameter]:
     """The pack's compound columns (its own and its modules': initial_Gly_aq_mM, sampled_Gly-Gly_aq_%yield ...) as
-    searchable parameters (2026-11-24, the user): each described by what it holds and the compound's other names, so a
+    searchable parameters : each described by what it holds and the compound's other names, so a
     paper writing 'glycine' or 'aminoacetic acid' is found and screened in too."""
     from parameter_extractor.compound_names import bundled
     from parameter_extractor.ingestion.flatten_to_template import column_safe_name
@@ -224,7 +224,7 @@ def passages(text: str, keywords: Sequence[str], whole_tables: bool = True) -> t
 
 def answer_model(columns: Sequence[str], check_every: bool = False):
     """The answer schema for these columns: flat, every field required (optional fields invited
-    runaway answers, see docs/history/), short field names. `check_every` (2026-11-24, the user: controlled
+    runaway answers), short field names. `check_every` (controlled
     tests): `checked` has one required entry per parameter -- the model has to answer for each, found or not --
     in place of the free `not_found` list."""
     Col = Literal[tuple(columns)]
@@ -232,7 +232,7 @@ def answer_model(columns: Sequence[str], check_every: bool = False):
     Value = create_model(
         "FocusedValue", __config__=ConfigDict(populate_by_name=True, **required(
             ["set", "obj", "col", "v", "u", "ep", "em", "q", "src", "c"])),
-        # the pack's two row levels, as in a full run's structure plan (2026-10-30: eder1994's focused rows
+        # the pack's two row levels, as in a full run's structure plan (eder1994's focused rows
         # were whole experiment sets, every time point in one row)
         grp=(str, Field(default="", alias="set", description="The set (experiment condition / system) the value "
                                                              "belongs to; '' for the paper as a whole")),
@@ -569,7 +569,7 @@ def read_paper_list(path: Path, only_failed: bool = False) -> List[PaperItem]:
         text = f.read()
     rows = list(csv.reader(text.splitlines()))
     # a line that is a whole .pdf path is taken as it is: file names can hold commas ('2',3'-Cyclic ...',
-    # 'Heated gas bubbles enrich, crystallize, dry, ...'), which the CSV reading cuts apart (2026-11-09)
+    # 'Heated gas bubbles enrich, crystallize, dry, ...'), which the CSV reading cuts apart
     whole = {}
     for n, line in enumerate(text.splitlines()):
         stripped = line.strip().strip('"')

@@ -41,7 +41,7 @@ def test_labelled_equations_are_found():
         "Zamaraev1996.pdf": [("1", 4), ("2", 4)],               # single column, number at the far right
         "lemke2009.pdf": [("1", 1), ("2", 3), ("3", 3), ("4", 3)],   # math font without text ("(cid:5)")
         "kawamura2011.pdf": [("1", 6)],                         # a fraction
-        # OCR'd scan: the number right behind the equation, not set apart (found by the user)
+        # OCR'd scan: the number right behind the equation, not set apart
         "eder1994.pdf": [("1", 3)],
         "otake2011.pdf": [("3", 4), ("4", 4), ("1", 4), ("6", 9)],   # (1) also has its number close behind
     }

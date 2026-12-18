@@ -1,5 +1,5 @@
 """
-Requests for another assistant (exchange.py, 2026-11-19): a paper's requests exported as a package (nothing sent),
+Requests for another assistant (exchange.py): a paper's requests exported as a package (nothing sent),
 answered outside the app, imported back into a normal run. The 'other assistant' here answers with the eder1994
 reference run's recorded answers, so the import must reproduce that run's dataset exactly. No API calls.
 

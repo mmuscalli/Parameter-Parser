@@ -1,5 +1,5 @@
 """
-One format for every compound column (the user, 2026-11-04): '<role>_<name>_<phase>_<measure>', peptides named by
+One format for every compound column: '<role>_<name>_<phase>_<measure>', peptides named by
 their sequence ('Gly-Gly', '(Gly)4', 'cyclo_Gly-Gly') instead of '<n>peptide_<AA>' / 'DKP_<AA>'.
 
 Rewrites the prebiotic pack's template_vocab.json (columns via flatten_to_template.current_column_name, species

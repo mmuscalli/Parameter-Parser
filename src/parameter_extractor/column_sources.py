@@ -1,5 +1,5 @@
 """
-What fills each of a data pack's columns (the user, 2026-11-19: the Columns tab's "Filled by" named only the pack's own
+What fills each of a data pack's columns (the Columns tab's "Filled by" named only the pack's own
 configurable steps, so most columns read "not filled by a step" although a built-in step, the row plan, a calculation
 or the archive fills them -- "make 'Filled by' name the real source; only the truly empty ones 'nothing fills this
 automatically'").

@@ -1,4 +1,4 @@
-"""The figures a finished run didn't digitize, offered for reading by hand afterwards (the user, 2026-11-29: in an
+"""The figures a finished run didn't digitize, offered for reading by hand afterwards (in an
 unattended queue a figure automatic reading can't parse is otherwise lost; a normal run shows every figure).
 
 A run folder (or every paper folder of a queue) is read back: figures_found.json (what was found), run_summary.json

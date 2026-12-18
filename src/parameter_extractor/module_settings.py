@@ -1,5 +1,5 @@
 """
-Module settings: a data pack's own changes to the modules it links (the user, 2026-11-09).
+Module settings: a data pack's own changes to the modules it links.
 
 A module stays ONE shared thing, linked by reference (modules/__init__.py); what a pack may change is a small set of
 settings, kept in its pack.json and applied when the pack loads -- never a copy of the module:

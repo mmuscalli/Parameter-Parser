@@ -1,7 +1,7 @@
 """
 How an exoplanet paper obtained the values it reports: its fitting models
 (exoplanet pack, stage `fit_models`; asked for by an exoplanet subject-matter
-expert, 2026-10-21).
+expert).
 
 One FitModel per model/solution the paper uses to produce reported values -- a
 joint RV + transit fit, a stellar SED fit, an RV-only Keplerian fit, ... Each

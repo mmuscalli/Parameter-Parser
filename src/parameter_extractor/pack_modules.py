@@ -1,5 +1,5 @@
 """
-Shared modules for data packs (the user, 2026-11-09): which modules a pack uses, how to tell that sample papers need one,
+Shared modules for data packs: which modules a pack uses, how to tell that sample papers need one,
 and adding / removing them. Since the reference-based design (same day) a module is NOT copied into a pack: the pack
 lists it in pack.json ("modules") and packs.Pack links it in when the pack loads (parameter_extractor/modules/: the
 module folders and their loader). An improvement to a module reaches every pack that uses it.
@@ -235,7 +235,7 @@ def evidence_for(papers) -> Dict[str, Dict[str, List[str]]]:
     return out
 
 
-# "What it brings" (the user, 2026-11-11: one format for every module): the same rows in the same order for every
+# "What it brings" (one format for every module): the same rows in the same order for every
 # module, grouped; an empty list reads "none", a zero count "0". (group, label, kind: "list" | "count")
 BRINGS_FIELDS = [
     ("Steps and calculations", "Uses other modules", "list"),

@@ -1,4 +1,4 @@
-"""The new-version check (updates.py, gui/update_check.py; the user, 2026-12-17): versions compared, the download for
+"""The new-version check (updates.py, gui/update_check.py): versions compared, the download for
 this computer chosen from a release's files by name, every answer of the check (newer, current, no release yet,
 failed) and the window's line and menu. No network: GitHub's answers are made up here."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)

@@ -193,7 +193,7 @@ def test_pubchem_identity_matching():
         assert chem.solutes[3].pubchem_cid == 0                       # PubChem doesn't know it: left alone
         assert "(Gly)14" not in calls                           # the rules' names aren't looked up
         assert sum(n.kind == "name_matched" for n in notes) == 3
-        # nucleotides are the rules' own now (2026-11-09): no lookup needed
+        # nucleotides are the rules' own now: no lookup needed
         nt = ChemistryExtraction(paper_id="p", solutes=[_entry("2'-CMP", 1, role="sampled"),
                                                         _entry("cytidine_2'-monophosphate", 2, role="sampled")])
         normalize_chemistry(nt, pubchem=pc)

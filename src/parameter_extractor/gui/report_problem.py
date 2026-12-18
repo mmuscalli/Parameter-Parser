@@ -1,5 +1,5 @@
 """
-Help > Report a problem… (the user, 2026-12-17, for internal testing): what happened in the user's words, a run's folder
+Help > Report a problem… (for internal testing): what happened in the user's words, a run's folder
 (the last run by default) and whether to include its results, saved as one .zip (problem_report.py) to send to the
 developer. Nothing is sent from the app; the window never opens another (the save dialog is a file dialog).
 """

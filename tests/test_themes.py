@@ -1,5 +1,5 @@
 """
-Themes (Settings > Theme, gui/themes.py, 2026-11-12): Default keeps the app's colours exactly; every other theme keeps
+Themes (Settings > Theme, gui/themes.py): Default keeps the app's colours exactly; every other theme keeps
 text readable (WCAG AA contrast, 4.5:1, for text on its background and on every highlight colour); switching changes
 the shared highlight colours in place (the windows hold them), is remembered, and back to Default restores everything.
 

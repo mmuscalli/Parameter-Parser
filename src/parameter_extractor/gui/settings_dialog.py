@@ -1,7 +1,7 @@
 """
-Settings (the user, 2026-10-24: options consolidated so the main window stays uncluttered): the
+Settings (options consolidated so the main window stays uncluttered): the
 things set once -- the Anthropic API key, the optional NASA ADS token, where results are saved, online
-lookups. Which models answer (Claude or a model server) is the Models window's (gui/models_window.py, 2026-11-11). Opened from the menu (Settings…, Cmd+,) or the main window's Settings button.
+lookups. Which models answer (Claude or a model server) is the Models window's (gui/models_window.py). Opened from the menu (Settings…, Cmd+,) or the main window's Settings button.
 
 The widgets live as long as the main window (which reads them at run time and keeps its old
 attribute names: key_edit, out_edit, pubchem_box ...); closing the dialog only hides it.
@@ -82,14 +82,14 @@ class SettingsDialog(QDialog):
                                     "the archive's parameter set for the same paper. Only species or planet names "
                                     "are sent; results are kept on this computer.")
         form.addRow("", self.pubchem_box)
-        # W5 (2026-11-29): the Dock icon bounces and a notification says how it went
+        # W5: the Dock icon bounces and a notification says how it went
         self.notify_box = QCheckBox("Tell me when a run ends while the app is in the background")
         self.notify_box.setChecked(True)
         self.notify_box.setToolTip("For runs of 45 seconds or more: the Dock icon bounces and a notification says "
                                    "how the run went -- also when a run waits for your review of figures or new "
                                    "variables. Nothing while the window is in front.")
         form.addRow("", self.notify_box)
-        # a newer version (updates.py, gui/update_check.py; the user, 2026-12-17)
+        # a newer version (updates.py, gui/update_check.py)
         self.update_box = QCheckBox("Check for a new version when the app opens (at most once a day)")
         self.update_box.setChecked(True)
         self.update_box.setToolTip("Asks GitHub for the app's latest release; nothing about you or your papers is "

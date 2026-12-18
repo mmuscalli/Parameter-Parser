@@ -1,4 +1,4 @@
-"""Where a new data pack should start, from the surveys of its papers (the user, 2026-11-30: the guided New data pack
+"""Where a new data pack should start, from the surveys of its papers (the guided New data pack
 window -- a new user shouldn't have to know which built-in pack, module or template fits their field). Local and
 free: the surveys (pack_drafting.survey_papers) compared with what each of the app's own data packs records.
 
@@ -13,7 +13,7 @@ covers 0.71-0.78 of P1's and P2's, the exoplanet pack 0.86 of E1's, the prebioti
 over every variable those were 0.35-0.48 against 0.08-0.14. With a single paper, every variable (COVERS_WELL_ONE).
 
 The advice: use a built-in pack as it is when it covers COVERS_WELL of what the papers report; else draft one from the
-papers (on the shared modules the papers call for; how drafted and built-in packs compare: eval/accuracy_2026-11/REPORT.md, Corrections). Copying a built-in pack or the empty template are always
+papers (on the shared modules the papers call for). Copying a built-in pack or the empty template are always
 offered too.
 """
 from __future__ import annotations

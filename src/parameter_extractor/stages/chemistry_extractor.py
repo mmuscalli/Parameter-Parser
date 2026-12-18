@@ -20,7 +20,7 @@ def chemistry_budget(structure: StructurePlan) -> int:
 
 
 # the prompt's paragraph on TABLE GRIDS (ingestion/table_grid.py): only when the run reads grids (RunConfig.table_grids,
-# off by default) -- ~200 tokens of every run's instructions otherwise (organics test set, 2026-11-09)
+# off by default) -- ~200 tokens of every run's instructions otherwise (organics test set)
 _GRID_PARAGRAPH = re.compile(r'\nTABLES IN "TABLE GRIDS".*?(?=\n\s*\n)', re.S)
 
 

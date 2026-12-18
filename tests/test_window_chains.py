@@ -1,5 +1,5 @@
 """
-Input passes back along chains of windows (the user, 2026-11-09: Help > How data packs work > All data packs and modules >
+Input passes back along chains of windows (Help > How data packs work > All data packs and modules >
 Check, then closing each in turn, left the main window without input). Each chain is driven by timers through the real
 windows; at the end no modal window may remain and the main window must take input. No API calls.
 """

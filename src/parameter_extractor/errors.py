@@ -95,7 +95,7 @@ class ApiRequestError(PipelineError):
 class ServerTimeoutError(ApiRequestError):
     """A model server sent nothing within its time limit (local_models): asked once more; then, for an extraction
     step, left out like an answer that broke off (pipeline._collect). Once, gemma3:27b's experimental conditions held
-    the server 900 s without a token, and the same request alone answered in 9 minutes (2026-12-13)."""
+    the server 900 s without a token, and the same request alone answered in 9 minutes."""
 
 
 class ModelRefusedError(PipelineError):

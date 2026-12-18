@@ -1,5 +1,5 @@
 """
-Kinds of row (row_types.py; the user, 2026-12-14: several kinds of row and of group per data pack, each row's kind in a
+Kinds of row (row_types.py; several kinds of row and of group per data pack, each row's kind in a
 `row_type` column after sample_id, set up in the Structure tab with a picture). One kind: the row plan's request is
 exactly what it was. Several: every set of the plan names its kind (`rt`) and the rule lists them. No API calls.
 """

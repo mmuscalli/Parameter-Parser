@@ -1,5 +1,5 @@
 """
-Constructed-parameter groups (scopes.py, 2026-11-08): compounds and instrument families in the Parameters panel narrow
+Constructed-parameter groups (scopes.py): compounds and instrument families in the Parameters panel narrow
 the chemistry / analysis steps; all unticked switches the step off. No API calls.
 """
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
@@ -121,7 +121,7 @@ def test_panel_scope_groups():
 
 
 def test_panel_compound_columns():
-    """A compound's columns under it (2026-11-24): unticking one of them is a focused search for the rest; a compound
+    """A compound's columns under it: unticking one of them is a focused search for the rest; a compound
     with some columns ticked still counts in a narrowed full run; all compounds ticked adds none to a search."""
     from PySide6.QtCore import QSettings, Qt
     from PySide6.QtWidgets import QApplication

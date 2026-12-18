@@ -1,5 +1,5 @@
 """
-Requests for another assistant (the user, 2026-11-19): a paper's model requests written out as a package for an
+Requests for another assistant: a paper's model requests written out as a package for an
 assistant outside the app -- any model or agent the user chooses -- and its answers imported back into a normal run.
 No account, login or program of anyone's is used or driven: the app writes files, the user takes them to their
 assistant (or points their own agent at the folder), and brings the answers back. Brand-neutral throughout.
@@ -188,7 +188,7 @@ def _answer_from_package(folder: Path, stage: str, name: str, response_model):
 
 
 def agent_prompt(folder) -> str:
-    """A short prompt to give the assistant (the user, 2026-11-19): the package's full path and what to do with it."""
+    """A short prompt to give the assistant: the package's full path and what to do with it."""
     return (f"Please open the folder at '{Path(folder).resolve()}' and carry out all of the instructions in its "
             f"{INSTRUCTIONS_FILE} file, in order.")
 

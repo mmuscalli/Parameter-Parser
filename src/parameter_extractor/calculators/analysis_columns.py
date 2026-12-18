@@ -1,5 +1,5 @@
 """
-The analysis step's answer -> columns (the user, 2026-11-07): each technique's settings go in
+The analysis step's answer -> columns: each technique's settings go in
 analysis_<technique>_<setting>[_<unit>] (analysis_vocab.py), on the rows of the set the technique was used for
 (every row, figure rows included, when it was used throughout). Values are converted to the setting's unit.
 
@@ -130,7 +130,7 @@ def apply_analysis(rows: List[ExtractedRow], result: Optional[AnalysisResult], r
                 continue
             value, unit, is_range, note, problem = _value(s, spec)
             if value in (None, ""):
-                if (s.quote or "").strip():    # named and quoted, its value left out (local models, 2026-12-13)
+                if (s.quote or "").strip():    # named and quoted, its value left out (local models)
                     unvalued.setdefault(tech_name + where, []).append((name, s.quote.strip()))
                 continue
             col = av.column(tech_name, name, unit, is_range)   # a number setting that came as text: no unit

@@ -1,5 +1,5 @@
 """
-Offline tests for the user's answers to the nucleotide papers questions (2026-11-03): nucleic-acid naming and oligomer
+Offline tests for the nucleotide papers conventions: nucleic-acid naming and oligomer
 columns, duration ranges, paper kinds, uncertainties and rates of species values, kinetics units and stage,
 whole-number snapping, error bars (digitizer, detection, rows), PubChem synonyms and active compound names.
 No API calls, no network.
@@ -31,7 +31,7 @@ def test_oligonucleotide_names():
     assert match_species("(pA)4")[0] == "4mer_A"
     assert is_oligonucleotide_column("sampled_4mer_A_aq_%yield") and not is_oligonucleotide_column("sampled_A_aq_%yield")
     reg = VariableRegistry(None)
-    # named by the convention, but a new compound is reviewed (2026-11-04); uncertainties of known columns are known
+    # named by the convention, but a new compound is reviewed; uncertainties of known columns are known
     assert not reg.is_known_column("sampled_12mer_dT_aq_mM") and reg.is_known_column("initial_Gly_aq_mM_err_plus")
     assert not reg.is_known_column("initial_Foo_aq_mM_err_plus")
 

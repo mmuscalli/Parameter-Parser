@@ -30,7 +30,7 @@ _UNITS: Dict[str, Tuple[str, float]] = {
     "mL/min": ("flow", 1.0), "µL/min": ("flow", 1e-3), "L/min": ("flow", 1000.0), "mL/h": ("flow", 1 / 60),
     "rpm": ("rate", 1.0),
     "nt": ("residues", 1.0),          # oligomer lengths in nucleotides (longest product detected)
-    # kinetics (the user, 2026-11-03): first- and second-order rate constants, rates of change, activation energies
+    # kinetics: first- and second-order rate constants, rates of change, activation energies
     "h-1": ("inverse_time", 1.0), "min-1": ("inverse_time", 60.0), "s-1": ("inverse_time", 3600.0),
     "d-1": ("inverse_time", 1 / 24),
     "M-1h-1": ("second_order", 1.0), "M-1min-1": ("second_order", 60.0), "M-1s-1": ("second_order", 3600.0),
@@ -42,13 +42,13 @@ _UNITS: Dict[str, Tuple[str, float]] = {
     "%": ("fraction", 1.0),
     "mol": ("amount", 1000.0), "mmol": ("amount", 1.0), "µmol": ("amount", 1e-3), "nmol": ("amount", 1e-6),
     "°C": ("temperature", 1.0), "K": ("temperature", 1.0), "°F": ("temperature", 1.0),
-    # instrument settings (the analysis step, 2026-11-07): voltages, short times, frequencies, energies,
+    # instrument settings (the analysis step): voltages, short times, frequencies, energies,
     # wavenumbers, powers, currents, scan rates, Å
     "kV": ("voltage", 1000.0), "V": ("voltage", 1.0), "mV": ("voltage", 1e-3),
     "ms": ("time", 1 / 3.6e6), "µs": ("time", 1 / 3.6e9), "ns": ("time", 1 / 3.6e12),
     "Hz": ("frequency", 1.0), "kHz": ("frequency", 1e3), "MHz": ("frequency", 1e6), "GHz": ("frequency", 1e9),
     "eV": ("energy", 1.0), "keV": ("energy", 1e3),
-    # shock and impact experiments (organics test set, 2026-11-09): GPa, velocities, energies in J, densities
+    # shock and impact experiments (organics test set): GPa, velocities, energies in J, densities
     "J": ("energy", 6.241509074e18), "kJ": ("energy", 6.241509074e21), "mJ": ("energy", 6.241509074e15),
     "m/s": ("velocity", 1.0), "km/s": ("velocity", 1000.0),
     "g/cm3": ("density", 1.0), "g/mL": ("density", 1.0), "kg/m3": ("density", 1e-3),
@@ -57,7 +57,7 @@ _UNITS: Dict[str, Tuple[str, float]] = {
     "A": ("current", 1.0), "mA": ("current", 1e-3), "µA": ("current", 1e-6),
     "mV/s": ("scan_rate", 1.0), "V/s": ("scan_rate", 1000.0),
     "Å": ("length", 0.1), "µL/min": ("flow", 1e-3),
-    # the 2026-12 modules (the user: default modules drafted from textbooks and papers per topic) -- light and ionizing
+    # the 2026-12 modules (default modules drafted from textbooks and papers per topic) -- light and ionizing
     # radiation, ices, isotopes, thermodynamics, simulations, compartments
     "fs": ("time", 1 / 3.6e18), "ps": ("time", 1 / 3.6e15),
     "MeV": ("energy", 1e6), "GeV": ("energy", 1e9),
@@ -106,7 +106,7 @@ _ALIASES = {
     "mm": "mM", "mmol/l": "mM", "mmoll-1": "mM", "mmoldm-3": "mM", "millimolar": "mM",
     "µm": "µM", "umol/l": "µM", "µmol/l": "µM", "µmoldm-3": "µM", "um": "µM",
     "nm": "nM", "nmol/l": "nM",
-    # an amount per millilitre is the same molar concentration a thousand times over: 1 µmol/mL = 1 mM (2026-11-22,
+    # an amount per millilitre is the same molar concentration a thousand times over: 1 µmol/mL = 1 mM (
     # Alargov2002's 'µmol mL-1' amino acids were left unconverted in every pack)
     "mmol/ml": "M", "mmolml-1": "M", "mmol/cm3": "M", "mmolcm-3": "M",
     "µmol/ml": "mM", "µmolml-1": "mM", "umol/ml": "mM", "umolml-1": "mM", "µmol/cm3": "mM", "µmolcm-3": "mM",
@@ -223,11 +223,11 @@ def canonical_unit(text: str) -> Optional[str]:
     return found
 
 
-# a plain 'u' written for 'µ' at the start of a unit or of the part after a '/' (F1, 2026-11-11)
+# a plain 'u' written for 'µ' at the start of a unit or of the part after a '/' (F1)
 _ASCII_MICRO = re.compile(r"(^|/)u(?=[A-Za-z])")
 
 # lower-case spellings that may mean molar or metre ('5 um' -> 5 µM or 5 µm?): read in the dimension of the column
-# they go into (the user, 2026-11-11); with no column, canonical_unit's reading (mm, nm -> lengths; um -> µM)
+# they go into; with no column, canonical_unit's reading (mm, nm -> lengths; um -> µM)
 _MOLAR_OR_METRE = {"mm": ("mM", "mm"), "um": ("µM", "µm"), "µm": ("µM", "µm"), "nm": ("nM", "nm")}
 
 
@@ -246,7 +246,7 @@ def dimension_of(unit: Optional[str]) -> Optional[str]:
     return _UNITS[unit][0] if unit in _UNITS else None
 
 
-# '1,000 rpm' / '12,000 K' / '4,395,000': thousands separators (read as 1.0 rpm and 12 K before, 2026-11-09);
+# '1,000 rpm' / '12,000 K' / '4,395,000': thousands separators (read as 1.0 rpm and 12 K before);
 # '2,5 mM' (one comma, not three digits after it) stays a decimal comma
 _NUMBER = r"[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:[.,]\d+)?|[.,]\d+)"
 _THOUSANDS = re.compile(r"[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?")
@@ -291,7 +291,7 @@ def scaled_unit(text: Optional[str]) -> Optional[Tuple[float, str]]:
 
 
 def _explicit_powers(t: str) -> str:
-    """Powers of ten written out unambiguously, as '<n> × 10^<e>' (2026-11-12: Cleaves2008's '10^-1 M' was refused,
+    """Powers of ten written out unambiguously, as '<n> × 10^<e>' (Cleaves2008's '10^-1 M' was refused,
     so Fig. 2's starting glycine never reached its rows): '10^-1 M', '10**-3 M', '10^(-2) M', '10⁻³ M', '1e-3 M',
     '2.5E+2 mg'. A bare '10-1 M' stays refused (a lost superscript: it could be ten minus one)."""
     t = re.sub(r"10\s*([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "10^" + m.group(1).translate(_SUPERSCRIPTS), t)
@@ -322,7 +322,7 @@ def parse_quantity(text: str, dimension: Optional[str] = None) -> Optional[Tuple
     return value, unit
 
 
-# a range as printed: '5-6 mg', '5–6 mg', '5 mg - 6 mg', '10 to 200 s', '0.1–0.5 M' (the user, 2026-10-31: kept as
+# a range as printed: '5-6 mg', '5–6 mg', '5 mg - 6 mg', '10 to 200 s', '0.1–0.5 M' (kept as
 # 'low:high' in a '<name>_range_<unit>' column). Only when low < high: '10-4 M' is an OCR-lost exponent.
 _RANGE = re.compile(rf"^\s*(?P<lo>{_NUMBER})\s*(?P<u1>[^\d\s\-–—~]*)\s*(?:-|–|—|~|to)\s*(?P<hi>{_NUMBER})\s*(?P<unit>.*?)\s*$")
 
@@ -359,7 +359,7 @@ def range_to_column_unit(lo: float, hi: float, unit: str, column_unit: str) -> O
     return format_range(a.value, b.value), (f"range, converted from '{printed}'" if a.note else "range")
 
 
-# a temperature DIFFERENCE (a rise of 5600 K is a rise of 5600 °C -- not 5326.85; organics test set, 2026-11-09)
+# a temperature DIFFERENCE (a rise of 5600 K is a rise of 5600 °C -- not 5326.85; organics test set)
 TEMPERATURE_DIFFERENCE = re.compile(r"(?:^|[\s_-])(?:increase|rise|change|difference|drop|decrease|delta|gradient|jump|"
                                     r"span|excursion|deltat|dt)(?:$|[\s_-])|ΔT", re.IGNORECASE)
 
@@ -492,7 +492,7 @@ def astro_unit(text: str) -> Optional[str]:
 
 def unit_slug(unit: str) -> str:
     """A unit in one spelling, for names and comparisons: 'molecules per joule', 'molecules J-1' and 'molecules/J' ->
-    'molecules_per_J'; 'mg/mL' -> 'mg_per_mL'; 'g cm-3' -> 'g_per_cm3' (organics test set, 2026-11-09)."""
+    'molecules_per_J'; 'mg/mL' -> 'mg_per_mL'; 'g cm-3' -> 'g_per_cm3' (organics test set)."""
     unit = (unit or "").replace("µ", "u").replace("μ", "u").replace("/", " per ").replace("%", " pct ")
     unit = re.sub(r"\bjoules?\b", "J", unit, flags=re.I)
     unit = re.sub(r"\b([A-Za-z]+)\s*[-−–]\s*(\d)\b",

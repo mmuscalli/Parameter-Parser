@@ -1,5 +1,5 @@
 """
-Constructed-parameter groups (the user, 2026-11-08): a step whose columns are BUILT from a vocabulary -- compound
+Constructed-parameter groups: a step whose columns are BUILT from a vocabulary -- compound
 columns '<role>_<compound>_<phase>_<measure>' from the compound vocabulary, analysis columns
 'analysis_<technique>_<setting>_<unit>' from the analysis vocabulary -- shows that vocabulary's items in the main
 window's Parameters panel, so a run can be narrowed to some of them:

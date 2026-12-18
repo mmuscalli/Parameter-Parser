@@ -50,7 +50,7 @@ def test_per_sample_initial_concentrations_and_ph_override():
 
 
 def test_field_samples_and_model_values_beside_experiments():
-    """The user, 2026-11-21: rows that aren't the paper's own experiments say so (`result_type`: the row plan's `rk`);
+    """Rows that aren't the paper's own experiments say so (`result_type`: the row plan's `rk`);
     beside experiments they get only their own values -- the paper-wide conditions and starting compounds describe
     the experiments. A paper of only field samples gets the paper-wide values (they describe its samples)."""
     meta, structure = L(PaperMetadata, "metadata"), L(StructurePlan, "structure_planner")
@@ -69,7 +69,7 @@ def test_field_samples_and_model_values_beside_experiments():
 
 
 def test_a_run_named_in_the_row_plan_reaches_its_rows():
-    """Branch levels-and-facets (the user, 2026-11-18, option 2): the row plan's `run` -- several experiments in one
+    """Branch levels-and-facets (option 2): the row plan's `run` -- several experiments in one
     set, each sampled more than once -- is the dataset's `run` column, in the Row block after sample_id; empty for
     rows without one."""
     from parameter_extractor.ingestion.flatten_to_template import ordered_columns

@@ -1,12 +1,12 @@
 """
-`data_location` (the user, 2026-10-29): where in the paper a row's data point was found, in one
+`data_location`: where in the paper a row's data point was found, in one
 consistent format, for every pack -- the same value for every row from the same figure or table:
 
     Figure. 1      Figure. 3b (a panel)      Table. 2      Table. S1 (supplementary)
     Text: Results  (no table or figure named: the section, as the set's source gives it; 'Text' alone
                     when it names none)
 
-The format follows the user's example ("Figure. 1"); FIGURE / TABLE below set it. Rows from tables and the
+The format is "Figure. 1"; FIGURE / TABLE below set it. Rows from tables and the
 text take it from the structure plan's source for the sample (else for the set); digitized rows from
 the figure they were read from.
 """

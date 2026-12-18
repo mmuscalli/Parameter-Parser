@@ -1,7 +1,5 @@
 """
-The results by experiment (branch levels-and-facets, step 2; the user, 2026-11-18: "displaying the experimental data /
-structure in a way that's easy to understand and intuitive to change or edit for someone ... without experience using
-this specific app").
+The results by experiment: the run's data in its structure, easy to read and to correct without knowing the app.
 
 The paper's record (record_tree.py, <paper>_record.json) as the paper reads: on the left the paper, its sets (the pack's
 word: 'experiment set', 'planetary system') and their rows ('sample', 'planet'), each with its label from the paper and
@@ -27,11 +25,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QInputDialog, QLa
 
 NODE_ROLE = Qt.ItemDataRole.UserRole
 VALUE_ROLE = Qt.ItemDataRole.UserRole + 1
-# a record made here for a run from before records existed: from its observations file and row plan (2026-11-18)
+# a record made here for a run from before records existed: from its observations file and row plan
 MADE_FROM = "observations and row plan"
 TIER_ROLE = Qt.ItemDataRole.UserRole + 2      # how strongly an item is set off from the one above it (TIERS)
 
-# Space above and below an item's text and the line over it, by how high it stands (the user, 2026-11-18/19: levels
+# Space above and below an item's text and the line over it, by how high it stands (levels
 # divided more clearly the higher they are; a level's name close to what it holds; the rows themselves as before).
 # tier: (space above the text, space below it, line width, line opacity). The values panel's headings use the set's.
 TIERS = {"paper": (14, 3, 2, 150), "set": (8, 1, 1, 90), "run": (4, 1, 1, 45), "row": (0, 0, 0, 0), "note": (6, 0, 0, 0)}
@@ -519,8 +517,8 @@ class RecordView(QWidget):
             self._filling = False
         self._scroll_to(anchor)
 
-    # ---- the values panel keeps its place from one sample to the next (the user, 2026-11-19: "tab through the same part
-    # of the details panel ... without having to re-scroll") ---------------------------------------------------------
+    # ---- the values panel keeps its place from one sample to the next, so the same part can be compared without
+    # scrolling again -------------------------------------------------------------------------------------------------
 
     def _anchor(self) -> Optional[tuple]:
         """What the values panel shows at its top: (column or None, its kind of value's heading, pixels above the

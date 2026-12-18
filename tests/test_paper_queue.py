@@ -80,7 +80,7 @@ def test_queue_without_a_person_and_cancelling():
         assert paper.status == "finished" and len(paper.result.rows) == 42
         assert len(paper.skipped) == 5                                       # figures skipped, not lost
         assert (queue.out_dir / "combined_extracted.csv").is_file()
-        # an unexpected error while one paper is finished fails that paper only (2026-11-21: a ValueError in a flag's
+        # an unexpected error while one paper is finished fails that paper only (a ValueError in a flag's
         # text stopped a whole queue before its papers.csv was written)
         from parameter_extractor import pipeline
         def broken(*a, **k):
@@ -97,7 +97,7 @@ def test_queue_without_a_person_and_cancelling():
 
 
 def test_the_first_paper_caches_the_shared_instructions_before_the_rest_start():
-    """Shared, cached instructions (2026-11-07): the second paper sends nothing until the first paper's structure
+    """Shared, cached instructions: the second paper sends nothing until the first paper's structure
     plan is back -- otherwise both would pay to write the same cached prefix."""
     if not (EDER.is_file() and TRUMAN.is_file()):
         print("SKIP: needs eder1994.pdf and truman2024.pdf"); return
@@ -122,7 +122,7 @@ def test_the_first_paper_caches_the_shared_instructions_before_the_rest_start():
 
 
 def test_batch_mode_sends_each_request_as_its_own_batch():
-    """E4 measured and not kept (2026-11-29): pooling a queue's requests into shared batches made 12 papers take 16.3
+    """E4 measured and not kept: pooling a queue's requests into shared batches made 12 papers take 16.3
     min instead of 6.3. A queue's papers have no shared collector; 12 run at once in batch mode."""
     from parameter_extractor.paper_queue import BATCH_PARALLEL
     if not (EDER.is_file() and TRUMAN.is_file()):

@@ -1,5 +1,5 @@
 """
-Offline tests for column data types (value_types.py; the user, 2026-11-03): replicates as a whole number
+Offline tests for column data types (value_types.py): replicates as a whole number
 ('triplicate' -> 3) from the conditions step and from figure conditions, and the review window's "Data type"
 for new variables -- values converted, unfit values block the build, the type remembered with the column.
 No API calls; the GUI part runs offscreen.

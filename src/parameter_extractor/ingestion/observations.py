@@ -56,14 +56,14 @@ _SUFFIX_UNITS = [
     (r"_uL$", "µL"), (r"_g$", "g"), (r"_nm$", "nm"), (r"_rpm$", "rpm"), (r"_K$", "K"),
     (r"_um$", "µm"), (r"_mm$", "mm"), (r"_cm$", "cm"),        # lengths (chamber thickness, tube diameter)
     (r"_nt$", "nt"),                                          # oligomer lengths in nucleotides
-    (r"_ms$", "ms"), (r"_us$", "µs"), (r"_ns$", "ns"),        # short times (shock / pulse durations, 2026-11-09)
+    (r"_ms$", "ms"), (r"_us$", "µs"), (r"_ns$", "ns"),        # short times (shock / pulse durations)
     (r"_nmol$", "nmol"), (r"_umol$", "µmol"), (r"_mmol$", "mmol"),   # amounts (product amounts in shock experiments)
     (r"_permil$", "‰"),                                       # isotope delta values (2026-12 modules)
 ]
 # compound units whose slug the generic match below reads wrongly ('_per_M_per_cm' ends like cm-1, '_J_per_mol_K' like K)
 _COMPOUND_SUFFIXES = [(r"_per_M_per_cm$", "M-1cm-1"), (r"_per_M_per_s$", "M-1s-1"), (r"_J_per_mol_K$", "J/(molK)")]
 # a pH value column and its derived ones (initial_pH, initial_pH_err_plus, initial_pH_range); not a column that
-# only starts with the word, like pH_buffer (text: its value was refused as "isn't a number", 2026-11-03)
+# only starts with the word, like pH_buffer (text: its value was refused as "isn't a number")
 _UNITLESS = re.compile(r"(^|_)pH($|_(err|range|alt|avg|mode|lim|prior)|_?\d)")
 
 
@@ -73,7 +73,7 @@ _SLUG_UNITS: dict = {}
 def _unit_by_slug(column: str) -> str:
     """A column ending in a known unit's slug ('peak_shock_pressure_GPa', 'impact_velocity_km_per_s',
     'carbon_flux_kg_per_yr' no -- only units the app converts): that unit. Multi-letter slugs only ('_A', '_V'
-    could end any name). For columns drafted packs and review suggestions name after their unit (2026-11-09)."""
+    could end any name). For columns drafted packs and review suggestions name after their unit."""
     if not _SLUG_UNITS:
         from parameter_extractor.units import _UNITS, unit_slug
         for unit in _UNITS:

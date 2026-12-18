@@ -1,5 +1,5 @@
 """
-Fixes from the 'Organics in target' test set (2026-11-09: five impact / shock / delivery papers, a drafted data pack vs the
+Fixes from the 'Organics in target' test set (five impact / shock / delivery papers, a drafted data pack vs the
 prebiotic pack, in developer handoff mode): units the app didn't know or misread, compound values that were dropped or
 put in the wrong column, temperature differences, limits without a limit column, citations read as table captions, the
 table-grid rule sent when grids are off, PubChem and Greek letters, and drafting a data pack in handoff mode.
@@ -206,7 +206,7 @@ def test_a_figures_only_paper_skips_its_steps_when_no_figures_are_digitized():
         assert sorted(stages) == ["metadata", "structure_planner"], stages
         flags = json.loads((result.run_dir / "plausibility_flags.json").read_text())["paper_level"]
         assert any(f["kind"] == "no_results" and "digitize" in f["message"] for f in flags)
-        # by default (2026-11-17) the steps read the whole paper and the paper gets one 'Paper summary' row
+        # by default the steps read the whole paper and the paper gets one 'Paper summary' row
         stages.clear()
         with patch.object(api_client, "_send", send):
             result = run_pipeline(EDER, RunConfig(api_key="replay", output_dir=Path(tmp) / "out2", registry_path=None))

@@ -5,7 +5,7 @@ acid", "calcium dichloride") can be matched by identity (pubchem.py).
 
 Each template name is looked up under the forms PubChem knows (full amino-acid
 names, oligopeptide names, ion names, underscores as spaces). Results were
-checked by hand (2026-10-15); names in SKIP are pseudo-species or mixtures
+checked by hand; names in SKIP are pseudo-species or mixtures
 with no single compound, and OVERRIDES pins forms whose first PubChem hit is
 the wrong compound. Re-run only when the template's species change, and check
 the printed titles again.

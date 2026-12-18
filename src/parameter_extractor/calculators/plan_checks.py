@@ -1,5 +1,5 @@
 """
-Rows that lack what their row plan says varies (the user, 2026-11-17: Huber1998's Table 1 -- 46 runs, a pH per run, the
+Rows that lack what their row plan says varies (Huber1998's Table 1 -- 46 runs, a pH per run, the
 page image perfectly legible -- came back with no pH in 2 of 3 runs, the conditions step noting "not provided row-by-row
 here"; a table read incompletely should be caught, not trusted).
 
@@ -107,13 +107,13 @@ def plan_mismatch_flags(rows, structure, label_columns: Optional[dict]) -> List[
     return flags
 
 
-# ---- sets with nothing of their own (2026-12-13) --------------------------------------------------------------------
-# The user: gpt-oss:20b planned Table 3 of eder1994 -- literature stability constants the paper used to model a species
+# ---- sets with nothing of their own --------------------------------------------------------------------
+# Example: gpt-oss:20b planned Table 3 of eder1994 -- literature stability constants the paper used to model a species
 # distribution -- as a set of 9 'experiment' rows. No step gave them a value; they only took the paper-wide conditions.
 # A set whose rows got no value of their own from any step (a value that isn't the same on every row of the paper)
 # is flagged, whatever the paper: a table that isn't the paper's experiments, a step that missed the set (Claude on
-# Hirakawa2025's Tables 3-4), or values the pack has no column for (Parnell2007's field samples; 26 Claude papers of
-# eval/accuracy_2026-11 rebuilt: these 2 flagged, both real).
+# Hirakawa2025's Tables 3-4), or values the pack has no column for (Parnell2007's field samples; 26 Claude papers
+# rebuilt: these 2 flagged, both real).
 
 PLAN_ORIGINS = {"structure", "set structure", "metadata", "arXiv record", "CrossRef", "calculated", ""}
 _NOT_VALUES = {"entry_number", "full_id", "set_id", "sample_id", "row_type", "set_type", "set_independent_variable",
@@ -177,8 +177,8 @@ def _message(empty: List[str], every: bool) -> str:
             f"literature constants or model inputs (remove their rows).")
 
 
-# ---- a row plan that splits one experiment into a row per product (2026-12-10) -----------------------------------
-# The user: wire in the row-plan check (eval/row_plan_check_2026-12). qwen3.8:27b planned iqubal2017's Table 2 as
+# ---- a row plan that splits one experiment into a row per product -----------------------------------
+# Example: qwen3.8:27b planned iqubal2017's Table 2 as
 # 'DKP(Gly) @ 50 °C', '(Gly)2 @ 50 °C', '(Gly)3 @ 50 °C', ... -- 90 rows for 36 experiments, the products being the
 # table's column groups -- and then recorded no product at all. Over 2,416 saved plans this fired on that plan and
 # kumar2012's (local) and on none of Claude's. Runs between the row plan and the extraction steps, so the steps read the

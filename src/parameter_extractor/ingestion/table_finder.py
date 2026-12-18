@@ -1,7 +1,7 @@
 """
 Find each table ("Table 1", "Table S2") on the pages the parser marked as table pages and save a
 crop of it -- caption + table + footnotes -- so values and flags can be checked against the table
-itself (the user, 2026-10-31: the Tables tab, like the Figures tab). Local, no API call.
+itself (the Tables tab, like the Figures tab). Local, no API call.
 
 Works on the text layer like the figure finder (ingestion/figure_finder.py), column by column:
   - the caption is a line starting "Table N" (whitespace removed, so OCR letter-spacing doesn't

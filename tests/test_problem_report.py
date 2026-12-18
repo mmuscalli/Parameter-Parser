@@ -1,5 +1,5 @@
 """
-Help > Report a problem… (problem_report.py, gui/report_problem.py; the user, 2026-12-17, for internal testing): one zip
+Help > Report a problem… (problem_report.py, gui/report_problem.py; for internal testing): one zip
 with what happened, the app and setup, the error log and a run's settings -- never keys, never the paper. No API calls.
 """
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)

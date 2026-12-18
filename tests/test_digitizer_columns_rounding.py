@@ -1,6 +1,6 @@
 """
 Offline tests for the digitizer's suggested new columns, category (bar chart) axes and rounding to a
-chosen precision (the user, 2026-10-31, from Riggi2023 Fig. 2). No API calls; the GUI part runs offscreen.
+chosen precision (from Riggi2023 Fig. 2). No API calls; the GUI part runs offscreen.
 
 Run with: python tests/test_digitizer_columns_rounding.py
 """
@@ -135,7 +135,7 @@ def test_digitizer_loads_suggested_columns_and_rounds_points():
 
 
 def test_category_axis_needs_no_x_calibration_anywhere():
-    """Riggi2023 (2026-11-12): with 'Categories on the x axis' ticked and one stray X marker, saving warned the axes
+    """Riggi2023: with 'Categories on the x axis' ticked and one stray X marker, saving warned the axes
     weren't calibrated and left the bars out. Every reader of clicked points (the save check, the saved JSON, the rows)
     reads a category axis by y alone."""
     from parameter_extractor.digitizing.annotate import save_digitized
@@ -161,7 +161,7 @@ def test_category_axis_needs_no_x_calibration_anywhere():
 
 
 def test_rounding_on_a_log_axis_keeps_small_values():
-    """Imai1998 Fig. 3 (2026-11-14): on a 0.001-10 mM log axis, 2 decimals rounded 0.003 to 0.00 and log10(0) stopped
+    """Imai1998 Fig. 3: on a 0.001-10 mM log axis, 2 decimals rounded 0.003 to 0.00 and log10(0) stopped
     the figure ('math domain error'). On a log axis the decimals are read as significant figures (decimals + 1), and a
     value that would still round to 0 keeps its exact value."""
     import math

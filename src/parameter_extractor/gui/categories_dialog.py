@@ -1,5 +1,5 @@
 """
-"Variable categories" (Variables menu; the user, 2026-11-03): create and edit the categories new variables are
+"Variable categories" (Variables menu): create and edit the categories new variables are
 sorted into, per data pack -- Standard (every pack) or one pack's own.
 
 Each category: id, label, description (what the model is told it holds), value format (value_type), max words,

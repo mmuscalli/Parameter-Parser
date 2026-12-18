@@ -1,5 +1,5 @@
 """
-Water always says which water (the user, 2026-10-22): "distilled", "deionized",
+Water always says which water: "distilled", "deionized",
 "Milli-Q", "ultrapure", "nanopure" or "tap". A solvent given only as "water"
 is taken to be distilled water -- written as such, marked assumed in its
 provenance and flagged, so the user can correct it. Spellings are normalised

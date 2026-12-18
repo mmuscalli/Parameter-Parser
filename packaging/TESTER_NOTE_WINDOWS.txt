@@ -1,0 +1,100 @@
+RUMMAGED: notes for testers
+===========================
+
+Thank you for trying RUMMAGED. This is an early test version. These notes cover
+installing it, a first run, what to look at, and how to report problems.
+
+
+What it does
+------------
+RUMMAGED reads scientific papers you choose and pulls the experimental values
+they report into a dataset (one row per experiment or sample), using Claude.
+Every value keeps the quote and page it came from, and anything doubtful is
+flagged for you to check. It speeds up building a dataset by hand; it doesn't
+replace checking the values yourself.
+
+
+What you need
+-------------
+- A PC with 64-bit Windows 10 (version 1809 or later) or Windows 11. The
+  Windows version is new: please mention it in anything you report.
+- An Anthropic API key (console.anthropic.com). A paper usually costs between
+  $0.01 and $0.30; long papers with many tables can cost up to about $2. The
+  app shows an estimate under the Run button before you start.
+- The PDFs of the papers you want to read.
+
+
+Installing
+----------
+1. Run RUMMAGED-<version>-windows-x64-setup.exe. It installs for your user
+   only and doesn't need administrator rights.
+2. This test version isn't signed yet, so Windows may show "Windows protected
+   your PC": click "More info", then "Run anyway". Your antivirus may also
+   ask about it.
+3. Open RUMMAGED from the Start menu.
+
+
+First run
+---------
+1. Settings > API keys, results folder and lookups…: paste your Anthropic API
+   key. It's kept in Windows Credential Manager, never in a file.
+2. The guided tour starts on the first launch (Help > Guided tour… shows it
+   again). It walks through the five steps of the main window.
+3. Choose a data pack (the research area: which values to look for), add one or
+   more PDFs, and click Run.
+4. When the run finishes, the results open in tabs. "Things to check" lists the
+   flags: values the app is unsure about.
+
+Results are saved in Documents\Parameter Extractor, one folder per paper. (The
+app was renamed; the folder kept its old name.)
+
+
+What would help most
+--------------------
+- Run papers from your own field and check the values against the paper. Tell
+  us about wrong values, missed values, and values in the wrong column.
+- Are the flags in "Things to check" useful, or mostly noise? Which ones?
+- Anything confusing: wording, steps you didn't understand, a window you
+  couldn't find your way back from.
+- If you work in a field the built-in data packs don't cover, try Data Packs >
+  New data pack… with a few of your papers.
+
+
+Not ready yet
+-------------
+- Local models (the Models window's servers) are experimental; their answers
+  aren't validated.
+- Text recognition isn't available on Windows yet: scanned pages, tables
+  drawn as pictures and tick numbers of picture figures aren't read (the app
+  says so in its flags instead).
+- The app doesn't update itself. Run a new version's installer over the old
+  one; your settings, data packs and results are kept.
+
+
+Reporting a problem
+-------------------
+Help > Report a problem… saves one .zip file: what happened (in your words),
+the app's version, its error log and, if you choose one, a run's settings.
+Results are only included if you tick the box. The file never holds your API
+key or the papers' text. Send the file back the same way you received the app.
+
+If the app shows "Something went wrong", the details are already in its error
+log: use Report a problem afterwards.
+
+
+Your data
+---------
+The text of each paper you run is sent to Anthropic's API to be read. Don't
+run papers you aren't allowed to share with an outside service. Otherwise only
+lookups leave your computer: compound names in PubChem, the paper's details in
+CrossRef or arXiv, and planets in the NASA Exoplanet Archive for the
+exoplanet pack (switchable in Settings). Once a day the app asks GitHub
+whether a newer version is out (nothing about you is sent; Settings turns it
+off, Help > Check for updates... asks at any time).
+
+
+Removing it
+-----------
+Settings > Apps > Installed apps > RUMMAGED > Uninstall. Its settings are in
+%APPDATA%\Parameter Extractor, and its results in Documents\Parameter
+Extractor; delete those folders too to remove everything.

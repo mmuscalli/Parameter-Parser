@@ -1,4 +1,4 @@
-"""Importing a flag profile from outside the Flags window (flag_sharing.py; the user, 2026-12-17): Flags > Import a
+"""Importing a flag profile from outside the Flags window (flag_sharing.py): Flags > Import a
 flag profile…, a .rummagedflags file dropped on the main window or opened from the Finder. One small window: what
 the file holds, its name, and whether to use it for new runs. (The Flags window's own Import… adds it to the list
 there; Save keeps it.)"""

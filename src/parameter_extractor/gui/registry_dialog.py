@@ -1,6 +1,6 @@
 """
 "Remembered variables": view and change what the local variable registry has learned from earlier reviews,
-grouped by data pack (Standard = every pack, then each pack; the user, 2026-11-03).
+grouped by data pack (Standard = every pack, then each pack).
 
   - Added columns: columns accepted as "New column" -- data pack, category, data type; rename or remove
     (removing also forgets the names that pointed to it, so those variables will be asked about again in the
@@ -111,7 +111,7 @@ class RegistryDialog(QDialog):
     C_NAME, C_ACTIVE, C_CID, C_SOURCE, C_SYNONYMS = range(5)
 
     def area_label(self, area: str) -> str:
-        """A research area's name, from the packs loaded once for this window (2026-11-26: registry.area_label loads
+        """A research area's name, from the packs loaded once for this window (registry.area_label loads
         every pack each time -- 356 calls took 4 s of the window's 6.8 s opening)."""
         if area == STANDARD:
             return STANDARD_LABEL
@@ -329,7 +329,7 @@ class RegistryDialog(QDialog):
     # ---- refresh -------------------------------------------------------------------
 
     def _refresh(self) -> None:
-        """Every tab out of date; the one shown is filled now, the others when they're opened (2026-11-26: filling
+        """Every tab out of date; the one shown is filled now, the others when they're opened (filling
         all four took most of the window's opening time -- 'Changes to pack columns' reads every pack's columns)."""
         self._category_cache = {}            # categories may have changed since the last fill
         self._stale = set(range(self.tabs.count()))

@@ -4,8 +4,7 @@ A running record of what changed when the app's steps were answered by a locally
 the default Anthropic models, and what was done about it. It's meant as a checklist for trying other open models:
 most of these will come up again with any model of similar size.
 
-Setup so far: `qwen3.8:27b` on an RTX 3090 (24 GB), Ollama 0.40.16, served over the LAN; details in
-`local_model_server_report.md`. Runs are kept in `runs/local_models/` (local only). The test runs and their
+Setup so far: `qwen3.8:27b` on an RTX 3090 (24 GB), Ollama 0.40.16, served over the LAN. Runs are kept in `runs/local_models/` (local only). The test runs and their
 comparison with the references are one tool, `scripts/check_local_model.py` (see the checklist).
 
 ## Results so far

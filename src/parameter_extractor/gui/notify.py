@@ -1,5 +1,4 @@
-"""A notice when a long run ends -- or waits for the person -- while the app is in the background (W5, the user,
-2026-11-29: batch runs take 5-10 minutes and local runs half an hour; people switch away).
+"""A notice when a long run ends -- or waits for the person -- while the app is in the background (batch runs take 5-10 minutes and local runs half an hour).
 
 Two signs, both from Qt (no extra packages): the Dock icon bounces until the app is brought to the front (the
 taskbar button flashes on Windows; QApplication.alert), and a system notification (macOS Notification Center /

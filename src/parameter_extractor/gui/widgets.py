@@ -1,6 +1,7 @@
 """Small reusable widgets."""
 from __future__ import annotations
 import html
+import sys
 
 from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPalette, QPen
@@ -8,6 +9,32 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstract
                                QLabel, QLineEdit, QPlainTextEdit, QStyle,
                                QStyledItemDelegate, QTableWidget, QToolButton,
                                QToolTip, QVBoxLayout, QWidget)
+
+
+# the modifier key's name in instructions ("Cmd + scroll" on macOS, "Ctrl + scroll" elsewhere; Qt maps both to
+# ControlModifier)
+MOD_KEY = "Cmd" if sys.platform == "darwin" else "Ctrl"
+
+
+def documents_dir():
+    """The user's Documents folder: ~/Documents on macOS; on Windows the one Windows names (often moved into OneDrive)."""
+    from pathlib import Path
+    if sys.platform == "win32":
+        from PySide6.QtCore import QStandardPaths
+        found = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        if found:
+            return Path(found)
+    return Path.home() / "Documents"
+
+
+def mono_family() -> str:
+    """A monospaced font family this system has (for code, paths and prompt text)."""
+    if sys.platform == "darwin":
+        return "Menlo"
+    if sys.platform == "win32":
+        return "Consolas"
+    from PySide6.QtGui import QFontDatabase
+    return QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
 
 
 class ExpandingLineEdit(QLineEdit):
@@ -131,7 +158,7 @@ class ColumnGroupBand(QWidget):
         painter.end()
 
 
-# ---- spaced rows: the style of the app's multi-column lists (the user, 2026-11-04/05) ------------------------------
+# ---- spaced rows: the style of the app's multi-column lists ------------------------------
 
 ROW_GAP = 7       # px above and below each row's content; a faint line in the middle of the space between rows
 
@@ -176,7 +203,7 @@ def in_cell(widget: QWidget) -> QWidget:
 def clear_cell_widgets(table) -> None:
     """Take a table's cell widgets away now. Replaced ones are only deleted later, by the event loop they were replaced
     in -- in a window opened with exec() from a handler that is not until it closes, so a refill drew them in their
-    old places over the new ones (2026-11-19: the Variable categories window after choosing another data pack)."""
+    old places over the new ones (the Variable categories window after choosing another data pack)."""
     for r in range(table.rowCount()):
         for c in range(table.columnCount()):
             w = table.cellWidget(r, c)
@@ -186,7 +213,7 @@ def clear_cell_widgets(table) -> None:
 
 
 class CollapsibleSection(QWidget):
-    """A titled group of settings, closed until its title is clicked (the user, 2026-11-12: the run options). Add the
+    """A titled group of settings, closed until its title is clicked (the run options). Add the
     settings to `body` (a QVBoxLayout)."""
 
     def __init__(self, title: str, expanded: bool = False, parent=None):
@@ -220,7 +247,7 @@ class CollapsibleSection(QWidget):
 class WheelGuard(QObject):
     """App-wide: a dropdown or number box changes with the scroll wheel only after the user clicked it, until it loses
     focus. Otherwise the wheel scrolls the nearest scroll area behind it, so scrolling a page past one no longer
-    changes its value (the user, 2026-11-12: the Model dropdown and the digitizer's coordinate system changed while
+    changes its value (the Model dropdown and the digitizer's coordinate system changed while
     scrolling past). Keyboard focus alone (a window giving its first field focus) doesn't count."""
 
     FIELDS = (QComboBox, QAbstractSpinBox)
@@ -262,7 +289,7 @@ def raise_modal_window() -> None:
 
 
 def install_modal_raiser(app: QApplication) -> None:
-    """When the app comes back to the front, its top modal window comes too (the user, 2026-11-30: a message box left
+    """When the app comes back to the front, its top modal window comes too (a message box left
     open while switching to another desktop came back UNDER the review window, which it still blocked -- the app
     looked frozen). Once per app."""
     if getattr(app, "_modal_raiser", False):
@@ -289,7 +316,7 @@ class _RefitOnShow(QObject):
 def style_own(widget, rules: str) -> None:
     """A widget's own look (`rules`: 'color: ...; font-size: ...;') that its tooltip doesn't take. A style sheet
     without a selector reaches the tooltip too -- a muted label's tooltip came out in the muted colour, faint on Art
-    Deco (the user, 2026-12-14) -- so the rules go to the widgets marked with the `ownStyle` property only."""
+    Deco -- so the rules go to the widgets marked with the `ownStyle` property only."""
     widget.setProperty("ownStyle", True)
     widget.setStyleSheet(f'*[ownStyle="true"] {{ {rules} }}')
 
@@ -308,7 +335,7 @@ def style_rows(table: QTableWidget, delegate: "RowSeparatorDelegate" = None) -> 
     table.setTextElideMode(Qt.TextElideMode.ElideNone)
     table.setItemDelegate(delegate or RowSeparatorDelegate(table))
     table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-    # ONE refit per burst of changes (2026-11-08): every inserted row and every cell filled used to queue its own
+    # ONE refit per burst of changes: every inserted row and every cell filled used to queue its own
     # resizeRowsToContents -- filling a 277-compound table queued ~1,100 full passes (1.7M size hints, ~45 s to open
     # the pack editor). A single-shot timer restarted by each change runs once, after the burst; a hidden table
     # (another tab) is refitted when it is shown.
@@ -332,7 +359,7 @@ def style_rows(table: QTableWidget, delegate: "RowSeparatorDelegate" = None) -> 
 
 def fit_to_screen(window: QWidget, width: int, height: int, margin: int = 24) -> None:
     """Open `window` at width x height, but never larger than the screen it opens on (its parent's, else the one under
-    the mouse), and centred there (2026-11-26, the user: the Data packs window opened past the edge of a laptop screen
+    the mouse), and centred there (the Data packs window opened past the edge of a laptop screen
     until its title bar was double-clicked)."""
     from PySide6.QtCore import QPoint
     from PySide6.QtGui import QCursor, QGuiApplication
@@ -351,7 +378,7 @@ def fit_to_screen(window: QWidget, width: int, height: int, margin: int = 24) ->
 
 
 class ClampedText(QWidget):
-    """Read-only, selectable text that shows at most `lines` lines and scrolls past them (the user, 2026-12-13: a
+    """Read-only, selectable text that shows at most `lines` lines and scrolls past them (a
     figure's caption read from the PDF can run on for a page). Short text takes only its own height.
     `setText` / `text` as a QLabel's."""
 
@@ -409,7 +436,7 @@ class ClampedText(QWidget):
 
 
 class ElidedLabel(QLabel):
-    """One line of plain text that ends in '…' where it doesn't fit, its whole text on hover (the user, 2026-12-17: the
+    """One line of plain text that ends in '…' where it doesn't fit, its whole text on hover (the
     data pack's description ran off the window's edge mid-word). `setText` / `text` as a QLabel's (`text` whole)."""
 
     def __init__(self, text: str = "", parent=None):

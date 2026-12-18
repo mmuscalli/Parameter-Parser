@@ -1,4 +1,4 @@
-"""Synthetic answers (the user, 2026-12-02): the three synthetic trap papers' saved answers (tests/fixtures/synthetic, made
+"""Synthetic answers: the three synthetic trap papers' saved answers (tests/fixtures/synthetic, made
 by eval/synthetic_papers_2026-12/make_fixtures.py), each case planting one mistake a step really makes and rebuilding
 the run -- free, deterministic, nothing from a real paper. Each case says which of the app's defences it checks; the
 dataset is scored against the papers' known values (papers/truth.json). Add a case when a new kind of mistake turns up:
@@ -194,7 +194,7 @@ def test_a_peak_temperature_as_the_sampled_temperature():
 
 
 def test_a_salt_read_from_the_neighbouring_block():
-    """eder1994: a blank cell filled from the block beside it -- the CaCl2 rows answered as KCl. Defence (2026-12-03):
+    """eder1994: a blank cell filled from the block beside it -- the CaCl2 rows answered as KCl. Defence:
     the rows' labels ('CaCl2 0.50 M, 225 C') name the compound first; value_checks.label_compounds reads that form
     and flags rows that lack it."""
     def fn(data):
@@ -206,7 +206,7 @@ def test_a_salt_read_from_the_neighbouring_block():
 
 
 def test_a_product_left_out_of_a_table():
-    """A product's column left out on every row (Cleaves2008's (Gly)4 planted). Defence (2026-12-03):
+    """A product's column left out on every row (Cleaves2008's (Gly)4 planted). Defence:
     value_checks.table_compounds -- S1's Table 1 prints Gly-Gly-Gly, no row from it has a value."""
     def fn(data):
         data["solutes"] = [s for s in data["solutes"] if s["name"] != "Gly-Gly-Gly"]
@@ -216,7 +216,7 @@ def test_a_product_left_out_of_a_table():
 
 def test_one_result_for_every_row():
     """A product's yield given once for the paper (planted): the same value on every row of S2's 6-row sets.
-    Defence (2026-12-03): value_checks.repeated_results."""
+    Defence: value_checks.repeated_results."""
     def fn(data):
         first = next(s for s in data["solutes"] if s["name"] == "Gly-Gly" and s.get("role") == "sampled")
         data["solutes"] = [s for s in data["solutes"] if not (s["name"] == "Gly-Gly" and s.get("role") == "sampled")]

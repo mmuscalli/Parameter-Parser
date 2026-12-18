@@ -3,7 +3,7 @@ Variables with no column yet ("new variables").
 
 A value whose variable isn't in the known list -- a species with no template
 column, a condition the methodology fields don't cover, a figure axis typed
-in by hand -- is NOT written to the CSV (the user's rule: a new variable must be
+in by hand -- is NOT written to the CSV (a new variable must be
 accepted by the user first). It's kept here in full instead, so a later
 review step can accept it (creating a column), merge it with a known variable
 as a synonym, or ignore it. Saved per run as new_variables.json.

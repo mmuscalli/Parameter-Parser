@@ -44,7 +44,7 @@ def test_conversions():
 
 
 def test_ascii_micro_spellings():
-    """A plain 'u' for 'µ' wherever the µ form is known (F1, 2026-11-11); forms that already worked unchanged."""
+    """A plain 'u' for 'µ' wherever the µ form is known (F1); forms that already worked unchanged."""
     from parameter_extractor.units import canonical_unit
     for printed, unit in [("uL/min", "µL/min"), ("ul/min", "µL/min"), ("uL min-1", "µL/min"), ("uM/h", "µM/h"),
                           ("uM/min", "µM/min"), ("uM s-1", "µM/s"), ("umol dm-3", "µM"), ("usec", "µs"),
@@ -58,7 +58,7 @@ def test_ascii_micro_spellings():
 
 
 def test_molar_or_metre_read_by_column():
-    """'um', 'mm', 'nm' in lower case are read in the dimension of the column (the user, 2026-11-11)."""
+    """'um', 'mm', 'nm' in lower case are read in the dimension of the column."""
     from parameter_extractor.units import canonical_unit, convert_printed
     assert to_column_unit("5 um", None, "µm").value == 5.0            # a length column: micrometres
     assert to_column_unit("5 um", None, "mM").value == 0.005          # a concentration column: micromolar
@@ -118,7 +118,7 @@ def test_an_amount_per_millilitre_is_a_molar_concentration():
 
 
 def test_power_of_ten_printed_before_a_unit():
-    """'Gases (x10-6 g)' (Mukhin1989, 2026-11-21): the amounts are µg, not values of an unknown '10_6_g' unit. A bare
+    """'Gases (x10-6 g)' (Mukhin1989): the amounts are µg, not values of an unknown '10_6_g' unit. A bare
     '10-6 g' stays unread -- a lost superscript."""
     from parameter_extractor.ingestion.flatten_to_template import printed_measure
     from parameter_extractor.units import scaled_unit

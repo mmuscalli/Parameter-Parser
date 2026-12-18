@@ -1,5 +1,5 @@
 """
-Measured or calculated: what a row's results are (the user, 2026-11-12, Cleaves2008: Table 1's 'Calculated equilibrium
+Measured or calculated: what a row's results are (Cleaves2008: Table 1's 'Calculated equilibrium
 concentrations' are a model's values, not sampled concentrations -- tracked per row so datasets can be filtered).
 
 Local, no model. `result_basis` per row:

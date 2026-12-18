@@ -1,5 +1,5 @@
 """
-Results named without an amount, and concentrations from amounts (the user, 2026-10-23).
+Results named without an amount, and concentrations from amounts.
 
 Chen2007 lists products as observed with no amount (Table 3: "FF, FA, AF ...") and
 says "no product was detected" for some entries, and gives every reactant as an

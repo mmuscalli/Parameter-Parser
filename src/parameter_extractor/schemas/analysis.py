@@ -1,5 +1,5 @@
 """
-How the products were analysed (the user, 2026-11-07): the analytical techniques a paper used and each one's
+How the products were analysed: the analytical techniques a paper used and each one's
 instrument settings -- the 'analysis' step (stages/analysis.py). One AnalysisMethod per technique (per set, when
 a set was analysed differently), with its settings as name + value + unit as printed; the app matches them to
 the pack's vocabulary (analysis_vocab.py) and writes analysis_<technique>_<setting>[_<unit>] columns

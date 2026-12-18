@@ -19,7 +19,7 @@ Triggers are decided locally from the structure plan (set types, sample
 fields) or the paper text (keywords), so a stage costs nothing on papers it
 doesn't concern; triggered stages run in parallel with chemistry
 (pipeline.extract). Wet-dry cycling was the first stage converted to a spec
-(2026-10-20; its replay test reproduces the earlier output exactly).
+(its replay test reproduces the earlier output exactly).
 
 Spec fields:
   name, label             machine name / what the user sees
@@ -77,7 +77,7 @@ class StageTrigger(BaseModel):
     set_patterns: List[str] = Field(default_factory=list)   # regexes on a set's label / what varies
     always: bool = False
     # keywords must occur this often in the paper (outside its reference list) before the step runs: a paper whose
-    # experiments use clays says 'montmorillonite' many times, one comparing with clay catalysis once (2026-11-09)
+    # experiments use clays says 'montmorillonite' many times, one comparing with clay catalysis once
     min_hits: int = 1
 
 
@@ -109,7 +109,7 @@ class StageSpec(BaseModel):
     # send the rendered table pages along (tables whose text layer is garbled or sideways)
     table_images: bool = False
     grids: bool = True              # set by for_run: False when the run reads no table grids (RunConfig.table_grids)
-    # set by for_run (2026-11-24/25): the parameters the answer has a required `checked` entry for -- all of them
+    # set by for_run: the parameters the answer has a required `checked` entry for -- all of them
     # with RunConfig.check_every_parameter, else the pack's check_columns among them (parameter_checks.py); never
     # written to a pack's files
     check_columns: Tuple[str, ...] = Field(default=(), exclude=True)
@@ -130,7 +130,7 @@ class StageSpec(BaseModel):
     # a text column for the time system of the epochs, filled from the printed unit of any
     # Julian-date parameter ('BJD_TDB - 2450000' -> 'BJD_TDB'): exoplanets' pl_tsystemref
     time_system_column: str = ""        # what kinds of other parameters to look for (prompt)
-    # the hint's wording depends on another step running (2026-11-07): {stage: {"runs": text, "off": text}},
+    # the hint's wording depends on another step running: {stage: {"runs": text, "off": text}},
     # appended to open_ended_hint -- e.g. analysis details go to `other` only when the analysis step is off
     hint_by_stage: Dict[str, Dict[str, str]] = Field(default_factory=dict)
 
@@ -144,7 +144,7 @@ class StageSpec(BaseModel):
         rules = []
         if self.has_text:
             rules.append("Text parameters: put the text in `txt` (exactly as printed) and 0 in `v`.")
-        # experiment conditions in ANY pack (2026-11-17: fixed first in the prebiotic pack, measured there: 11 -> 51 of
+        # experiment conditions in ANY pack (fixed first in the prebiotic pack, measured there: 11 -> 51 of
         # 56 printed pH values; moved here so drafted and users' packs get them too)
         if self.has_starting_conditions and self.per == "sample":
             rules.append("A condition a table gives row by row (pH, temperature, pressure, time, volume ...) goes on "
@@ -306,7 +306,7 @@ class StageSpec(BaseModel):
 
     def could_trigger(self, paper_text: str) -> bool:
         """Before the rows are planned: False only for a stage triggered by keywords alone whose words aren't in the
-        paper (kinetics on most papers) -- its tool needn't be sent with the cached paper (2026-11-08: ~3.6K tokens)."""
+        paper (kinetics on most papers) -- its tool needn't be sent with the cached paper (~3.6K tokens)."""
         t = self.trigger
         if t.always or t.set_types or t.sample_fields or t.set_patterns or not t.keywords:
             return True
@@ -317,7 +317,7 @@ class StageSpec(BaseModel):
         conditions, or every set when the stage was triggered by keywords or always runs."""
         sets = structure.experiment_sets
         # a paper-wide value describes the paper's experiments: field samples and model values beside them get only
-        # their own values (result_type, 2026-11-21); a paper of only those gets the paper-wide ones too
+        # their own values (result_type); a paper of only those gets the paper-wide ones too
         if any(getattr(s, "result_kind", "experiment") == "experiment" for s in sets):
             sets = [s for s in sets if getattr(s, "result_kind", "experiment") == "experiment"]
         matching = [s.set_label for s in sets if self._set_matches(s)]
@@ -394,7 +394,7 @@ def _require_all(schema: dict) -> None:
 ALL_REQUIRED = ConfigDict(json_schema_extra=_require_all)
 
 
-# The answer format (2026-10-22, measured with the token-counting endpoint on teng2023's 306
+# The answer format (measured with the token-counting endpoint on teng2023's 306
 # stellar values): values grouped under their row -- the system / planet named once, not per value --
 # with short field names, and empty fields left out: 30% fewer output tokens than one object with 16
 # named fields per value (field names were 45% of the output). Short names are ALIASES: the code
@@ -906,7 +906,7 @@ def stage_values(spec: StageSpec, item) -> Tuple[Dict[str, StageValue], List[str
         # an empty entry: 0 with no quote, source or note (Haiku, Sakata2014 / Rode1990 2026-11-25: written as pH 0.0)
         return {}, [f"{spec.label}: {param.column} for '{item.set_label or 'every set'}' left out -- an empty answer "
                     f"(0, with no quote, source or note)."]
-    if high and high > val:            # a range: '<column>_range<unit>' = 'low:high' (the user, 2026-10-31)
+    if high and high > val:            # a range: '<column>_range<unit>' = 'low:high'
         from parameter_extractor.ingestion.flatten_to_template import with_range
         from parameter_extractor.units import format_range
         lo, lo_note = convert_printed(val, printed, param.unit, is_error=is_difference(param.column))
@@ -955,7 +955,7 @@ def stage_values(spec: StageSpec, item) -> Tuple[Dict[str, StageValue], List[str
     limit = getattr(item, "limit", "") or ""
     if limit and (spec.suffixes_for(param) or [""])[0].startswith("_"):
         # the lab packs' naming ('<column>_err_plus'): the limit goes to '<column>_lim', 1 upper / -1 lower, as the
-        # Exoplanet Archive's lim columns (the user, 2026-11-21); a measured value gets none
+        # Exoplanet Archive's lim columns; a measured value gets none
         out[param.column + "_lim"] = StageValue({"upper": 1, "lower": -1}[limit], **base)
         return out, []
     if limit:
@@ -1030,7 +1030,7 @@ def _number_in(label: str, value) -> bool:
 
 def rows_from_labels(spec: "StageSpec", items: list, structure: StructurePlan) -> list:
     """Values a step gave for a whole set, several different ones for one parameter, when the set's rows each name one
-    of them (the user, 2026-11-12, Cleaves2008: '99.9%, ... from 100°C, 150°C, 200°C and 250°C' came back as four set-wide
+    of them (Cleaves2008: '99.9%, ... from 100°C, 150°C, 200°C and 250°C' came back as four set-wide
     temperatures with no row, so every row got the first, 100 °C; the rows are '100 C, 20 min', '150 C, 20 min' ...):
     each value goes to the row whose label names it -- only when every value matches exactly one different row.
     Otherwise the items are left as they are (the first is kept and the rest reported, as before)."""
@@ -1297,7 +1297,7 @@ def toggleable_stages(pack=None) -> List[StageToggle]:
 
 def reroute_other(spec: "StageSpec", result) -> int:
     """`other` entries that are really one of the step's text parameters (StageParameter.other_names) become that
-    parameter, where the answer has no value for it for the same experiments (the user, 2026-11-12: eder1994's kinetics
+    parameter, where the answer has no value for it for the same experiments (eder1994's kinetics
     step put 'rate law for diglycine formation' among `other`, where it was offered as a new column, instead of in
     kinetic_model). Entries for which a value is already given stay in `other` (reviewed as before). Returns how
     many were moved."""

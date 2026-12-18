@@ -1,5 +1,5 @@
 """
-Offline tests for the fixes from the 'nucleotide papers' handoff round (2026-11-03; 11 prebiotic RNA / nucleotide papers):
+Offline tests for the fixes from the 'nucleotide papers' handoff round (11 prebiotic RNA / nucleotide papers):
 Roman-numeral and Extended Data table captions, citations not taken for captions, full-width tables whose columns
 gap at the page middle, publisher stamps left out of the text, a supplier not taken for an abbreviation, 'detected'
 kept under a number type, wet-dry sets found by their description, grouped flags, ranges in their own column,

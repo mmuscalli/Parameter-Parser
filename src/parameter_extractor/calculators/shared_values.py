@@ -1,5 +1,5 @@
 """
-Values the paper's experiments share -- filled into rows that don't state them (the user, 2026-11-12: papers state a
+Values the paper's experiments share -- filled into rows that don't state them (papers state a
 method once, in the Methods or a caption, without repeating it for every experiment; the datasets had it only on the rows
 where it was explicitly referenced).
 
@@ -13,7 +13,7 @@ rules, each configured in pack.json:
    (a pressure or flow rate given for one row of a series).
 2. `shared_columns` -- across the paper: when every measured row that states the column has the same value, every
    measured row gets it (analysis settings, vessel, solvent, suppliers). When they DISAGREE, nothing is filled and a
-   `method_differs` flag asks the user to set the rows that have none (the user: never guess between values).
+   `method_differs` flag asks the user to set the rows that have none (never guess between values).
 3. `column_pairs` -- related columns ([["sampled_temperature_C", "initial_temperature_C"], ...]): when at least two rows
    state both and in every one they are equal, a row stating one gets the other (Cleaves2008: the sampled temperature
    is the heating temperature on every row that gives both).
@@ -206,7 +206,7 @@ FILL_SCOPES = ("set", "paper")
 
 def uses_fill_settings(manifest) -> bool:
     """The pack says per kind of value whether to fill (category_fill, fill_columns, or `fill` in its own categories:
-    the Structure tab, 2026-11-18) -- else its older shared_columns / group_columns lists apply."""
+    the Structure tab) -- else its older shared_columns / group_columns lists apply."""
     own = getattr(manifest, "variable_categories", []) or []
     return bool(getattr(manifest, "category_fill", None) or getattr(manifest, "fill_columns", None)
                 or any(c.get("fill") for c in own))

@@ -221,7 +221,7 @@ def main() -> int:
     parser.add_argument("--skip-stage", action="append", default=[], metavar="STAGE",
                         help="Don't run this optional extraction stage (repeatable; --list-packs shows each "
                              "pack's stages), e.g. --skip-stage fit_models")
-    # sharing data packs (pack_sharing.py; the user, 2026-11-29): one .rummagedpack file each way
+    # sharing data packs (pack_sharing.py): one .rummagedpack file each way
     parser.add_argument("--export-pack", nargs=2, metavar=("PACK", "FILE"), default=None,
                         help="Write a data pack (by id; see --list-packs) to one .rummagedpack file to share, with "
                              "what your reviews remembered for it and its 'Must answer' columns, and exit")
@@ -231,12 +231,12 @@ def main() -> int:
     parser.add_argument("--import-as", metavar="ID", default=None, help="The id for --import-pack")
     parser.add_argument("--with-flag-profile", metavar="PROFILE", default="",
                         help="With --export-pack: include one of your flag profiles (by id; see --flag-profile)")
-    # sharing flag profiles (flag_sharing.py; the user, 2026-12-17): one .rummagedflags file each way
+    # sharing flag profiles (flag_sharing.py): one .rummagedflags file each way
     parser.add_argument("--export-flag-profile", nargs=2, metavar=("PROFILE", "FILE"), default=None,
                         help="Write one of your flag profiles (by id) to one .rummagedflags file to share, and exit")
     parser.add_argument("--import-flag-profile", metavar="FILE", default=None,
                         help="Add the flag profile in a .rummagedflags file beside yours, and exit")
-    # checking a data pack's rules on the user's own runs (pack_check.py; the user, 2026-12-02)
+    # checking a data pack's rules on the user's own runs (pack_check.py)
     parser.add_argument("--check-pack", nargs="+", type=Path, metavar="FOLDER", default=None,
                         help="Rebuild these runs (or queues) from their saved answers with the data pack as it is now: "
                              "what changed, which of your corrections the app now finds, and which values are "

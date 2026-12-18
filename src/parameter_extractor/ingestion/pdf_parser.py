@@ -292,7 +292,7 @@ def rasterize_table_pages(parsed: "ParsedPaper", out_dir: Path, dpi: int = 220,
     flagged, nothing more. Returns {} if none were found (e.g. a paper that
     reports everything in running text with no tables). `crop_tables`: a page whose
     every captioned table the table finder crops is sent as those crops instead of the
-    whole page (2026-11-03: Riggi2023's two table pages were 9.4K tokens as pages,
+    whole page (Riggi2023's two table pages were 9.4K tokens as pages,
     ~3K as crops -- a fifth of the paper's cached prefix)."""
     if not parsed.table_pages:
         return {}

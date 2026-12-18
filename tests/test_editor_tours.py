@@ -1,4 +1,4 @@
-"""The data pack editor's page walkthroughs (gui/editor_tours.py; the user, 2026-12-08): never started by themselves; the
+"""The data pack editor's page walkthroughs (gui/editor_tours.py): never started by themselves; the
 button under the sidebar starts the one for the page shown; every page has one, every step of it highlights something
 on that page (scrolled into view, inside the window); leaving the page or closing the editor ends it. No API calls."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
@@ -116,7 +116,7 @@ def test_leaving_the_page_or_closing_ends_it_and_input_stays_on_the_highlights()
         e.close()                                                         # closing the editor too
         _pump(0.4)
         assert not t.active
-        # a field's label is lit with it, as one highlight (2026-12-08, the user: the field alone was confusing)
+        # a field's label is lit with it, as one highlight (the field alone was confusing)
         e = _editor(pack.folder)
         e.tabs.setCurrentIndex(e.tab_index("General"))
         e.start_page_tour()

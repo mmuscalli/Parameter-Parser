@@ -1,5 +1,5 @@
 """
-Shared modules for data packs (modules/, pack_modules.py, 2026-11-09): linked by reference, not copied -- technique
+Shared modules for data packs (modules/, pack_modules.py): linked by reference, not copied -- technique
 detection in paper surveys, the analysis / solution-chemistry / kinetics / wet-dry / totals modules merged at load,
 the prebiotic pack built from them, migrating packs made with copies, drafting linking modules, the editor's Modules
 tab, and the app's own packs refused. No API, no network.
@@ -156,7 +156,7 @@ def test_a_module_brings_its_compounds():
 
 
 def test_the_sample_time_module():
-    """Each row's time in the module format (2026-11-25, the user): sample_time brings duration_hr (the row plan's time),
+    """Each row's time in the module format : sample_time brings duration_hr (the row plan's time),
     its label and fill settings and the is_last_sample formula; a pack can describe the time its own way (one
     row-planning rule) or switch it off (no column); the prebiotic pack's settings and prompts are as before."""
     from parameter_extractor import modules
@@ -189,7 +189,7 @@ def test_the_sample_time_module():
 
 
 def test_the_core_modules():
-    """Rows and Paper details (2026-11-25, the user: no app-only parts): part of every pack, never in its module list,
+    """Rows and Paper details (no app-only parts): part of every pack, never in its module list,
     never among the modules to link; they hold the row plan and the paper's details and the columns every pack gets
     (the same columns, in the same order, as packs/common_columns.json had)."""
     from PySide6.QtCore import Qt
@@ -311,7 +311,7 @@ def test_evidence_for_modules():
 
 def test_pages_and_module_groups():
     """The editor's pages in grouped sidebar entries (the tab bar hidden; names still work), and the module list in
-    two groups -- in this data pack, then not linked -- that a module moves between when ticked (2026-11-25)."""
+    two groups -- in this data pack, then not linked -- that a module moves between when ticked."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
@@ -353,7 +353,7 @@ def test_pages_and_module_groups():
         assert e.tabs.nav.isHidden()
         e.tabs.setCurrentIndex(e.tab_index("Columns"))
         assert not e.tabs.nav.isHidden() and not e.sidebar_btn.isChecked()
-        # it fits a laptop screen (2026-11-26: it opened past the edge): no page forces the window's size, and a window
+        # it fits a laptop screen (it opened past the edge): no page forces the window's size, and a window
         # asked to be larger than the screen is fitted to it and centred
         hint = e.minimumSizeHint()
         assert hint.width() < 1100 and hint.height() < 700, hint

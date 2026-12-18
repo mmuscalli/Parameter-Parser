@@ -1,5 +1,5 @@
 """
-What distinguishes the rows of a set, and what a set's rows should share (the user, 2026-11-17: row and set notation
+What distinguishes the rows of a set, and what a set's rows should share (row and set notation
 should be legible -- which variable a set varies was only in `source_notes`; and the starting conditions of a set's
 rows should be robust: a value reported for one row of a set usually holds for the others).
 
@@ -12,7 +12,7 @@ Local, no model, after every row is assembled (table, text and digitized figure 
    of one row, or one whose rows don't differ in any starting condition (replicates), gets ''.
 2. `set_gap` flags: a minority of a set's rows with NO value for a starting compound that the set's other rows all
    give with ONE value (a reagent stated once for a series, or a control run without it). Nothing is filled: which it is needs the
-   paper (the user: assumed values are flagged and offered, never written). Not flagged: a substitution, where every
+   paper (assumed values are flagged and offered, never written). Not flagged: a substitution, where every
    row without it has another compound the rows with it lack (H2S in some runs, CH3SH in the others). Methods and conditions (pH, pressure ...)
    are filled within a set by calculators/shared_values.py's group rule; compounds aren't, because a control row
    without the reagent is common.

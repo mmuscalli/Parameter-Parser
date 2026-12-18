@@ -1,4 +1,4 @@
-"""A notice when a long run ends while the app is in the background (W5, 2026-11-29): not for short runs, not while
+"""A notice when a long run ends while the app is in the background (W5): not for short runs, not while
 the window is in front, not when turned off in Settings; a run waiting for a review keeps its start. No API calls."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
 import os

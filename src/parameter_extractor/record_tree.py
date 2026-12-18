@@ -1,7 +1,5 @@
 """
-A paper's data as a tree of levels and facets (branch levels-and-facets, step 1; the user, 2026-11-18: "structuring our
-rows or experiments in a more object-oriented format ... as long as the formatting is known, we could still crunch each
-paper's object down into a flat .csv").
+A paper's data as a tree of levels and facets, which flattens back to the same CSV rows.
 
 LEVELS are what contains what: Paper > Set > Sample by default, named by the data pack ('planetary system' >
 'planet'); a pack may declare its own (`levels` in pack.json; at most MAX_LEVELS unless the pack's `level_limit` says
@@ -210,7 +208,7 @@ def _common_prefix(ids: List[str]) -> str:
 
 # A value stated by some rows of a node and assumed for the others (calculators/shared_values.py fills a value the
 # rows that state it agree on into the rows that don't, marking it "assumed shared"): held once, at the node, with the
-# rows it was assumed for and the assumed copy's provenance (step 3, 2026-11-18).
+# rows it was assumed for and the assumed copy's provenance (step 3).
 ASSUMED = "assumed_for"
 ASSUMED_MARK = " -- assumed shared ("
 

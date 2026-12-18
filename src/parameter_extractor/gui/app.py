@@ -18,8 +18,15 @@ def main() -> int:
         from parameter_extractor.diagnostics import main as self_check
         return self_check(sys.argv[1:])
 
+    # Windows starts a new process for every double-clicked file: hand it to the running app instead
+    from parameter_extractor.gui import single_instance
+    from parameter_extractor import dev_features
+    tag = "dev" if dev_features.enabled() else ""
+    if single_instance.hand_over([a for a in sys.argv[1:] if a.lower().endswith(SHARED)], tag):
+        return 0
+
     app = QApplication(sys.argv)
-    # the stored names stay (where QSettings keeps your preferences); the name shown is RUMMAGED (2026-11-26)
+    # the stored names stay (where QSettings keeps your preferences); the name shown is RUMMAGED
     app.setApplicationName("Parameter Extractor")
     app.setOrganizationName("Parameter Extractor")   # where QSettings stores preferences
     app.setApplicationDisplayName(APP_TITLE)
@@ -35,8 +42,9 @@ def main() -> int:
     from parameter_extractor.gui import themes
     themes.apply(app, str(QSettings().value(themes.THEME_KEY, themes.DEFAULT)))   # Settings > Theme
 
-    # a data pack file opened from the Finder (double-click: the app's document type) or given on the command line
+    # a data pack or flag profile file opened by double-click (the app's document types) or given on the command line
     opened = PackFiles(app)
+    receiver = single_instance.Receiver(tag, app)        # Windows: files from later launches
     opened.paths += [Path(a) for a in sys.argv[1:] if a.lower().endswith(SHARED)]
 
     from parameter_extractor.gui.main_window import MainWindow  # after QApplication exists
@@ -47,15 +55,25 @@ def main() -> int:
     QTimer.singleShot(4000, window.check_for_updates_quietly)   # a newer version? (gui/update_check.py)
     opened.window = window
     opened.deliver()
-    return app.exec()
+
+    def from_later_launch(paths):
+        single_instance.bring_to_front(window)
+        opened.paths += [Path(p) for p in paths]
+        opened.deliver()
+    receiver.received.connect(from_later_launch)
+    try:
+        return app.exec()
+    finally:
+        receiver.close()
 
 
 SHARED = (".rummagedpack", ".rummagedflags")       # a data pack (pack_sharing.py), a flag profile (flag_sharing.py)
 
 
 class PackFiles(QObject):
-    """macOS hands a double-clicked .rummagedpack to the running app as a FileOpen event (at launch, before the
-    window exists, too): kept until the window can import it (pack_share.py)."""
+    """Shared files to open: macOS hands a double-clicked one to the running app as a FileOpen event (at launch,
+    before the window exists, too); Windows passes them on the command line (single_instance.py). Kept until the
+    window can import them (pack_share.py, flag_share.py)."""
 
     def __init__(self, app):
         super().__init__(app)

@@ -1,6 +1,6 @@
 """
-The user's own flag rules (the user, 2026-12-17: "build a more robust framework where the user can actually create fully
-new flags through the application itself ... create flag rules from the logic and parameters we already have / use").
+The user's own flag rules: new flags made in the app, from the same kinds of logic and values the app's own
+checks use.
 
 A rule is part of a flag profile (flag_settings.Profile.rules, in <app data>/flag_profiles.json) and is checked on a
 run's finished values -- its observations: each cell's value with where it came from and its confidence -- after the

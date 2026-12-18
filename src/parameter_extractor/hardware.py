@@ -1,4 +1,4 @@
-"""What this computer can give a local model (Models window, Set up a local model; the user, 2026-12-13).
+"""What this computer can give a local model (Models window, Set up a local model).
 
 A model runs fast only while all of it fits in the GPU's memory (local_model_notes.md issues 13, 16, 19): on a Mac
 that is a share of the memory the CPU and GPU share (macOS's GPU limit: 19,069 MB of a 24 GB M2, ~78 %; raised with
@@ -41,7 +41,9 @@ class Hardware:
 
 def _run(*cmd: str) -> str:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.strip()
+        # no console window flashing up on Windows (the app has none of its own)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=5, creationflags=flags).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
 

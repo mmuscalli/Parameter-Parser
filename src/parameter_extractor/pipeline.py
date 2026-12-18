@@ -234,7 +234,7 @@ def _write_summary(ctx: RunContext, pdf_path: Path, started: datetime, **extra) 
         "provider": ctx.config.provider,
         **({"resumed_from": str(ctx.config.resume_from), "rebuilt": bool(ctx.config.rebuild),
             "reused_steps": [u.stage for u in ctx.usage if getattr(u, "reused", False)],
-            # with what the reused answers cost when they were asked (2026-11-18)
+            # with what the reused answers cost when they were asked
             "estimated_cost_total_usd": total_cost(ctx.usage, True)}
            if getattr(ctx.config, "resume_from", None) else {}),
         **extra,
@@ -262,7 +262,7 @@ class Extraction:
     chemistry: Optional[ChemistryExtraction] = None
     term_search: Optional[TermSearch] = None
     fit_models: Optional[FitModels] = None          # exoplanet pack: how the values were obtained
-    analysis: Optional[AnalysisResult] = None       # analytical techniques and instrument settings (2026-11-07)
+    analysis: Optional[AnalysisResult] = None       # analytical techniques and instrument settings
     # optional stages (the domain pack's stages/*.json) that ran: name -> (spec, result)
     optional: Dict[str, tuple] = field(default_factory=dict)
     equations: List[EquationCandidate] = field(default_factory=list)
@@ -455,7 +455,7 @@ def _range_flags(rows: List[ExtractedRow]) -> List[Flag]:
 
 def _tidy_figure_images(ex: "Extraction", summary: List[dict]) -> None:
     """Figure images were rendered for the review; keep those of digitized figures (and, with
-    save_all_figure_images, the others) -- or none when save_images is off (the user, 2026-10-31). The
+    save_all_figure_images, the others) -- or none when save_images is off. The
     digitized points (fig-N.digitized.json) are data and always kept."""
     config = ex.ctx.config
     digitized = {f["figure_id"] for f in summary if f["status"].startswith("digitized")}   # by hand or automatically
@@ -535,7 +535,7 @@ def extract_steps(ex: "Extraction") -> "Extraction":
             warm_cache(ctx)                   # Balanced: the steps' model caches the paper once, then they read it
 
         # a review, perspective, theory paper or abstract with no rows of its own: nothing for the extraction steps
-        # (the user, 2026-11-03: they cost a full run); a search for the user's own terms still runs
+        # (they cost a full run); a search for the user's own terms still runs
         kind = getattr(ex.structure, "paper_kind", "experimental")
         skip = not ex.structure.experiment_sets and (kind != "experimental" or ex.no_figure_rows)
         if skip and kind == "experimental" and config.paper_summary and _summary_steps_available(config):
@@ -616,7 +616,7 @@ def extract_steps(ex: "Extraction") -> "Extraction":
     return ex
 
 
-# In batch mode every step after the row plan is sent at once (the user, 2026-11-14: the data pack modules raised the
+# In batch mode every step after the row plan is sent at once (the data pack modules raised the
 # number of steps a paper can trigger; with the profile's 6 at a time, a 7th step waited for a free slot -- a third
 # queue wait of 2-5 minutes). A batched step only waits in Anthropic's queue, so the cap that keeps direct requests
 # under the API's rate limits does nothing for it. Measured 2026-11-12 (Riggi2023, eder1994): every step submitted
@@ -747,7 +747,7 @@ _BOOKKEEPING = {"full_id", "set_id", "sample_id", "row_type", "set_type", "entry
 
 def _has_content(row) -> bool:
     """A row with anything the paper states about its work -- a condition, a material, a method, a starting compound
-    or a result -- not only the paper's metadata. (the user, 2026-11-21: a paper without a results table gets its
+    or a result -- not only the paper's metadata. (a paper without a results table gets its
     'Paper summary' row whatever it states; before, only compounds or a duration made one, and Burchell2020's
     materials and methods made none.)"""
     from parameter_extractor.ingestion.flatten_to_template import row_to_template_dict
@@ -756,13 +756,13 @@ def _has_content(row) -> bool:
 
 def _chemistry_on(pack, config: RunConfig) -> bool:
     """The chemistry step runs: the pack has it and it isn't switched off (every compound unticked in the
-    Parameters panel, 2026-11-08)."""
+    Parameters panel)."""
     return pack.uses("chemistry") and config.optional_stages.get("chemistry", "auto") != "off"
 
 
 def _step_instructions(pack, config: RunConfig, tools: dict, vocab: dict) -> dict:
     """Every paper-reading step's static instructions (its prompt, with the structure plan's place marked), sent
-    in the cached system prompt BEFORE the paper (2026-11-07): identical for every paper of a pack and settings, so
+    in the cached system prompt BEFORE the paper: identical for every paper of a pack and settings, so
     in a queue (or any run within the cache's lifetime) they and the tool list are paid once and read at 10% by
     the following papers. Steps whose prompt has other per-paper parts (the user's search terms) aren't listed and
     send their prompt as before; nothing is listed without prompt caching or in developer handoff."""
@@ -857,7 +857,7 @@ def _collect(ctx: RunContext, running: dict) -> dict:
     """Wait for the parallel stages, reporting each as it finishes. The first error (or a
     cancellation) stops the run; calls already in flight finish in the background. On a local server an
     extraction step whose answer broke off twice is left out instead (flagged; its columns stay empty): local models
-    run on without finishing far more often than Claude, and the paper's other steps are kept (2026-12-10)."""
+    run on without finishing far more often than Claude, and the paper's other steps are kept."""
     by_future = {f: name for name, f in running.items()}
     pending = set(running)
     ctx.stages_started(list(running), f"Extracting in parallel: {_names(pending)}")
@@ -1173,7 +1173,7 @@ _STARTING_COLUMN = re.compile(r"^(?:initial|stock)_.+_(?:aq|gas|s)(?:_avg|_range
 
 
 def starting_composition_flags(rows) -> List[Flag]:
-    """Rows reporting products (or yields) with no starting compound at all (the user, 2026-11-12: Cleaves2008's Fig. 2
+    """Rows reporting products (or yields) with no starting compound at all (Cleaves2008's Fig. 2
     rows had peptide yields but no glycine concentration, though the series labels said '0.1 M'). One flag per data
     location, naming the rows and their product columns; nothing is filled in."""
     from parameter_extractor.ingestion.data_location import COLUMN as DATA_LOCATION
@@ -1376,7 +1376,7 @@ def finish(
     paper_flags += stage_flags
     paper_flags += [Flag("assumed_default", m) for m in ex.ambient_notes]
     # the second reading of tables and the identity check don't change the rows: run after the review (it opens ~1 s
-    # sooner -- The user, 2026-11-12, the pause after digitizing), their flags put back in this place
+    # sooner after digitizing), their flags put back in this place
     late_at = len(paper_flags)
     paper_flags += _not_a_compound_flags(ex.chemistry)
     paper_flags += [Flag("unit_conversion", n.message, quote=n.quote or None, source=n.source or None)
@@ -1429,7 +1429,7 @@ def finish(
                                    "series": len([s for s in fig.series if s.points]),
                                    "points": n_points, "annotated_image": annotated[fig.figure_id]})
     paper_flags += [Flag("figure_problem", f"Not digitized automatically -- {note}") for note in ex.auto_figure_notes]
-    # no rows from tables or figures: one 'Paper summary' row of the values stated for the whole paper (2026-11-17)
+    # no rows from tables or figures: one 'Paper summary' row of the values stated for the whole paper
     if not rows and config.paper_summary and not ex.skipped_kind and \
             getattr(ex.structure, "paper_kind", "experimental") == "experimental":
         plan = _summary_plan(ex.structure)
@@ -1559,7 +1559,7 @@ def finish(
     held_out = [v for g in left_out for v in g.values]
     paper_flags += [Flag("pass_disagreement", m, minor=minor) for m, minor in disagreements(ctx.vote_notes)]
     # what the user decided in the review ("Don't add", or values unticked) was just checked there: not flagged
-    # again (the user, 2026-11-11; the values stay in new_variables.json). Variables nobody decided on -- runs
+    # again (the values stay in new_variables.json). Variables nobody decided on -- runs
     # without a review (CLI, unattended queues) -- are still flagged.
     seen = set(by_key)
     paper_flags += _new_variable_flags([g for g in left_out if g not in unsuggested
@@ -1613,7 +1613,7 @@ def finish(
         from parameter_extractor.calculators.label_values import fill_from_labels
         paper_flags += fill_from_labels(rows, ex.structure, m.label_columns, m.column_pairs)
     # conditions the paper gives for a starting solution, on every row with that composition, figure rows too
-    # (calculators/keyed_conditions.py, 2026-11-17)
+    # (calculators/keyed_conditions.py)
     from parameter_extractor.calculators.keyed_conditions import apply_keyed_conditions
     paper_flags += apply_keyed_conditions(rows, ex.optional_list, registry)
     # methods the experiments share (calculators/shared_values.py)
@@ -1623,7 +1623,7 @@ def finish(
         from parameter_extractor.column_order import ColumnOrder
         paper_flags += fill_in(rows, shared, group, m.column_pairs, ColumnOrder(pack))
     # what each set varies (set_independent_variable / _value) and compounds missing on some rows of a set
-    # (calculators/set_variables.py, 2026-11-17)
+    # (calculators/set_variables.py)
     # -- the Rows core module's calculation (every pack has it: modules.core())
     if "set_variables" in {c for core in pack.core_modules for c in core.manifest.postprocess}:
         from parameter_extractor.calculators.set_variables import add_set_variables, set_gap_flags
@@ -1635,7 +1635,7 @@ def finish(
         paper_flags += plan_mismatch_flags(rows, ex.structure, pack.manifest.label_columns)
     except Exception as e:                   # noqa: BLE001
         ctx.note("assemble", f"the row-plan check was skipped ({type(e).__name__}: {e})")
-    # sets whose rows got nothing of their own from any step (calculators/plan_checks.py, 2026-12-13)
+    # sets whose rows got nothing of their own from any step (calculators/plan_checks.py)
     from parameter_extractor.calculators.plan_checks import empty_set_flags
     try:
         paper_flags += empty_set_flags(rows, ex.structure)
@@ -1657,8 +1657,8 @@ def finish(
     for fid, flags in summary_mixed_flags(rows, SUMMARY_SET).items():
         row_flags.setdefault(fid, []).extend(flags)
     paper_flags += _range_flags(rows)
-    paper_flags += check_concentrations(rows)                # more concentrated than pure water (2026-12-01)
-    paper_flags += starting_composition_flags(rows)          # products but no starting compounds (2026-11-12)
+    paper_flags += check_concentrations(rows)                # more concentrated than pure water
+    paper_flags += starting_composition_flags(rows)          # products but no starting compounds
     from parameter_extractor.parameter_checks import finish as check_answers
     paper_flags += check_answers(ctx, ex, Path(ctx.run_dir))   # answers for every parameter (when asked for)
     from parameter_extractor.calculators.label_values import label_gaps, label_mismatches
@@ -1710,7 +1710,7 @@ def finish(
     # the same data as a tree of levels and facets, for JSON-based data platforms (record_tree.py)
     record_path = _write_record(ctx, ex, observations, order, renames_for({o.column for o in observations}, registry))
 
-    # flags about exactly the same values become one entry (the user, 2026-11-11: BaCl2 of eder1994 flagged twice --
+    # flags about exactly the same values become one entry (BaCl2 of eder1994 flagged twice --
     # identity inferred, and medium confidence): the strongest reason leads, the others listed under it (flag_targets)
     from parameter_extractor.validation.quotes import unrelated_quotes
     paper_flags += unrelated_quotes(observations, ex.parsed.page_texts or [ex.parsed.text])   # quote misses its value
@@ -1913,7 +1913,7 @@ def _new_variable_flags(groups: List[VariableGroup]) -> List[Flag]:
 
 
 # a caption naming one of these is a picture, not a plot of values: no suggestions are asked for it in an unattended
-# run (2026-11-29, the user: read the figures automatically, but well -- in the 60 P1 papers 98 of 236 figures were
+# run (read the figures automatically, but well -- in the 60 P1 papers 98 of 236 figures were
 # schemes, chromatograms or spectra, each a $0.02 request; this skips 66 of them and no figure that was digitized)
 _NOT_A_PLOT = re.compile(r"\b(schemes?|schematic|chromatograms?|spectr(?:um|a)|micrographs?|photographs?|photos?|"
                          r"structures? of|apparatus|set-?up|mechanisms?|diagrams?|electropherograms?|"
@@ -1924,7 +1924,7 @@ _NOT_A_PLOT_ACRONYMS = re.compile(r"\b(SEM|TEM|AFM|NMR|ESI|MALDI|FTIR|XRD)\b")
 def not_a_plot(caption: str) -> str:
     """The word that shows a figure's caption describes a picture rather than a plot ('' when none does) -- in its
     title, the first sentence: a long caption's methods ('... the HPLC apparatus ...') say nothing about the figure
-    (2026-11-29, Imai1999 Fig. 2, time courses, was taken for a picture)."""
+    (Imai1999 Fig. 2, time courses, was taken for a picture)."""
     title = re.split(r"(?<=[a-z0-9)\]])\.\s+(?=[A-Z(])", re.sub(r"^\s*fig(?:ure)?\.?\s*\w+[.:]?\s*", "", caption or "",
                                                               flags=re.IGNORECASE), maxsplit=1)[0]
     m = _NOT_A_PLOT.search(title) or _NOT_A_PLOT_ACRONYMS.search(title)
@@ -1947,7 +1947,7 @@ def plots_results(fig: DigitizedFigure) -> bool:
 
 
 def auto_digitize_figures(ex: "Extraction", only: Optional[set] = None) -> Tuple[List[DigitizedFigure], List[str]]:
-    """Unattended runs with RunConfig.auto_digitize_figures (the user, 2026-11-03): suggestions for every figure of
+    """Unattended runs with RunConfig.auto_digitize_figures: suggestions for every figure of
     the paper itself (not the supplement's), kept when they parse cleanly (digitizing/auto_figure.py); `only`: just
     these figure ids (a resume: the figures the earlier run didn't digitize). Returns (digitized, skipped figure
     ids); why the others weren't is in ex.auto_figure_notes."""
@@ -1971,7 +1971,7 @@ def auto_digitize_figures(ex: "Extraction", only: Optional[set] = None) -> Tuple
         except Exception as e:                       # one figure never stops the paper
             return None, e
 
-    # every figure's suggestions requested at once (2026-11-14: one after another, each a batch wait of ~2 min,
+    # every figure's suggestions requested at once (one after another, each a batch wait of ~2 min,
     # Alargov2002's 7 figures took 14 min); the profile's 'steps at once' for direct requests. Kept in figure order.
     workers = max(1, min(len(figures), step_workers(ex.ctx.config))) if figures else 1
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="figure") as pool:

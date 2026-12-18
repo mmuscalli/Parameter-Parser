@@ -1,5 +1,5 @@
 """
-One column format for every compound (the user, 2026-11-04): '<role>_<name>_<phase>_<measure>', peptides named by
+One column format for every compound: '<role>_<name>_<phase>_<measure>', peptides named by
 their sequence ('Gly-Gly', '(Gly)4', 'cyclo_Gly-Gly') instead of '<n>peptide_<AA>'; old columns convert (datasets,
 saved digitizations, the registry). No API calls, no network.
 
@@ -135,7 +135,7 @@ def test_old_dataset_converts_and_active_names_follow():
 
 
 def test_repeated_units_are_shortened_for_any_compound():
-    """The user, 2026-11-04: the peptide rule for every polymer -- 4 or more identical hyphen-joined units."""
+    """The peptide rule for every polymer -- 4 or more identical hyphen-joined units."""
     packs.activate("prebiotic_chemistry")
     from parameter_extractor.ingestion.flatten_to_template import species_column
     from parameter_extractor.ingestion.normalize import normalize_chemistry
@@ -152,7 +152,7 @@ def test_repeated_units_are_shortened_for_any_compound():
 
 
 def test_new_peptides_are_reviewed():
-    """The user, 2026-11-04: peptides outside the vocabulary are new compounds -- reviewed, not written directly."""
+    """Peptides outside the vocabulary are new compounds -- reviewed, not written directly."""
     packs.activate("prebiotic_chemistry")
     from parameter_extractor.ingestion.flatten_to_template import column_for_solute
     from parameter_extractor.ingestion.new_variables import collect_new_variables
@@ -171,7 +171,7 @@ def test_new_peptides_are_reviewed():
 
 
 def test_new_oligonucleotides_are_reviewed():
-    """The user, 2026-11-04: new compounds of ANY type are reviewed -- oligonucleotides too."""
+    """New compounds of ANY type are reviewed -- oligonucleotides too."""
     packs.activate("prebiotic_chemistry")
     from parameter_extractor.registry import VariableRegistry, is_oligonucleotide_column
     reg = VariableRegistry(None)

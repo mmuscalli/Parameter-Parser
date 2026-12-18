@@ -1,5 +1,5 @@
 """
-Checks that the test suite doesn't depend on the exact contents of the app's own data packs (2026-11-09). Runs the whole
+Checks that the test suite doesn't depend on the exact contents of the app's own data packs. Runs the whole
 suite (scripts/run_tests.py) once per variation, each a change someone might make to a data pack, then restores the
 files and reports which test files failed:
 

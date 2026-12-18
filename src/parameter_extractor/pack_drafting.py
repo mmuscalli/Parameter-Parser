@@ -1,5 +1,5 @@
 """
-Draft a data pack from sample papers (the user, 2026-11-08): instead of starting a new data pack from the template
+Draft a data pack from sample papers: instead of starting a new data pack from the template
 or a copy, the user gives a name, a short description and a few typical papers; the app
 
 1. SURVEYS each paper (one cheap request per paper -- Claude Haiku 5.5 by default, the paper's text plus its table
@@ -327,7 +327,7 @@ def _survey_all(items, config, work_dir, area, description, cancel_event, passes
     return papers
 
 
-# Drafting from many papers (2026-11-29, the user: a pack drafted from 3-5 papers has no column for a third of what the
+# Drafting from many papers (a pack drafted from 3-5 papers has no column for a third of what the
 # rest of a batch reports -- survey the batch itself, or 10-30 typical papers; a survey pass is ~$0.0035 a paper).
 # Up to DIGEST_PAPERS the design request reads every survey as it is; beyond, one line per quantity over all papers
 # (how many report it, names, units, examples), so the request stays a size the model reads well.
@@ -505,7 +505,7 @@ def _module_own_columns(mod) -> List[str]:
 
 
 def _disciplined_stages(stages: List[ProposedStage], notes: List[str]) -> List[ProposedStage]:
-    """A stage costs a request on every paper it runs for (the user, 2026-11-08): a stage with fewer than three
+    """A stage costs a request on every paper it runs for: a stage with fewer than three
     parameters joins the stage closest to it, and at most two stages (the ones with the most parameters) run on every
     paper -- the others get trigger words (the model's, else derived from their parameters)."""
     stages = [s.model_copy(deep=True) for s in stages]
@@ -616,7 +616,7 @@ def write_pack(proposal: PackProposal, pack_id: str, label: str, description: st
                          + [v.unit for sp in surveys if getattr(sp, "survey", None) for v in sp.survey.variables
                             if v.kind != "text"])
     # a design that is mostly what a built-in pack records is drafted ON that pack: its steps, prompts and
-    # calculations kept, the design's other parameters added (2026-11-21: exoplanets)
+    # calculations kept, the design's other parameters added (exoplanets)
     on, covered = built_in_base(proposal, system) if on_built_in else (None, {})
     pack = packs.create_pack(pack_id, label, description or proposal.description, base=base, source=on,
                              units={"set": proposal.set_word, "sample": proposal.sample_word})
@@ -846,7 +846,7 @@ def write_report(result: DraftResult, by_column: Dict[str, ProposedParameter], a
     return "\n".join(lines)
 
 
-# The fill-in settings a drafted pack gets for the app's standard columns (the user, 2026-11-14: the pack drafting study
+# The fill-in settings a drafted pack gets for the app's standard columns (the pack drafting study
 # found drafted packs got only the template's empty ones -- duration filled on ~25% fewer rows than the curated pack).
 # Derived from the columns the draft and its modules have, so a pack gets exactly the settings its columns support.
 LABEL_KINDS = {"temperature": "initial_temperature_C", "time": "duration_hr", "pressure": "initial_pressure_bar",
@@ -1114,7 +1114,7 @@ def suggest_additions(folder: Path, items: Sequence, config: RunConfig,
         where = stage if stage in stage_names or stage in new_stage_names else next(iter(stage_names), stage)
         param_suggestions.append((where, column, unit, p))
     # a new stage costs a request on every paper it runs for: only with enough parameters of its own (else they join
-    # the closest existing stage) and always with trigger words (never run on every paper by default) -- The user
+    # the closest existing stage) and always with trigger words (never run on every paper by default)
     counts = {}
     for where, *_ in param_suggestions:
         counts[where] = counts.get(where, 0) + 1
@@ -1147,7 +1147,7 @@ def suggest_additions(folder: Path, items: Sequence, config: RunConfig,
     from parameter_extractor.compound_setup import is_compound_name
     norm = lambda n: " ".join(n.replace("′", "'").replace("’", "'").split()).lower()   # 2′,3′-cGMP = 2',3'-cGMP
     known = {norm(s) for s in draft.species}
-    # the same name filter as Find compounds (the user's DUPE pack had 'ab', 'b', 'A', 'DNA', 'DNase I', 'SYBR Green I')
+    # the same name filter as Find compounds (a drafted pack had 'ab', 'b', 'A', 'DNA', 'DNase I', 'SYBR Green I')
     answer.compounds = [c for c in answer.compounds if is_compound_name(c.name)]
     model_names = {norm(c.name) for c in answer.compounds}
     if chemistry:                     # every compound the surveys name, not only those the model picked out

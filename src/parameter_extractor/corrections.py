@@ -1,5 +1,5 @@
 """
-Corrections and checked marks (W2, 2026-11-11): the reviewer finishes the review in the app.
+Corrections and checked marks (W2): the reviewer finishes the review in the app.
 
 - A **correction** changes one value of a run's dataset: corrections.json in the run folder keeps, per cell, the row,
   the column, the value as extracted, the corrected value, when, and an optional note. The files follow at once:

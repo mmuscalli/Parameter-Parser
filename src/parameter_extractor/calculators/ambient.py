@@ -1,5 +1,5 @@
 """
-Ambient conditions (the user, 2026-11-01, Riggi2023: "Experiments were conducted at ambient temperature and
+Ambient conditions (Riggi2023: "Experiments were conducted at ambient temperature and
 pressure"): where a paper SAYS its experiments ran at ambient / room temperature, initial_temperature_C (and
 sampled_temperature_C) is 25 °C; ambient / atmospheric pressure is initial_pressure_bar 1 -- unless the paper
 gives a value for those experiments elsewhere. Marked derived, with one `assumed_default` flag each.

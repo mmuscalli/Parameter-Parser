@@ -1,5 +1,5 @@
 """
-Axes read from their tick numbers (digitizing/auto_axes.py, the user 2026-11-18: about 30 figures per pack weren't
+Axes read from their tick numbers (digitizing/auto_axes.py, about 30 figures per pack weren't
 calibrated automatically -- one misread or stray number spoiled an axis, or axis lines too faint or broken to find
 as a frame). Synthetic numbers and images only; no API calls, no papers.
 
@@ -87,7 +87,7 @@ def test_a_frame_is_read_from_its_numbers_and_its_box():
 
 def test_without_a_box_the_frame_ends_where_its_axis_lines_end():
     """No box: the plot ends where its axis lines end -- the y axis runs on to y = 50, past its last number (3, at
-    y = 160); the frame isn't a guess (2026-11-29: was 'estimated', ending a little past the last number, and points
+    y = 160); the frame isn't a guess (was 'estimated', ending a little past the last number, and points
     beyond it were missed: Alargov2002 Fig. 6, read to 15 of 30). (Walked from the last number, so a break lower
     down -- this axis is broken every few pixels -- doesn't stop it.) A plot with neither a box nor whole axis
     lines (numbers only) is still marked estimated: tests below."""

@@ -31,7 +31,7 @@ is read against one of them.
 'Use in every coordinate system' copies the current one's rounding, columns,
 log scales or category setting to all the others (one undo step).
 
-Layout (2026-11-08): suggestions (hidden when empty) and the Tool buttons on
+Layout: suggestions (hidden when empty) and the Tool buttons on
 top, then three tabs -- Axes (coordinate system, calibration, columns,
 rounding, automatic calibration, data reproduced from), Series (list,
 conditions, composition, additional options) and Points (series, automatic
@@ -366,7 +366,7 @@ class DigitizerWidget(QWidget):
                                        (x1 - x0 + 2 * pad) * s, (bottom - top + 2 * pad) * s))
 
     # ---- layout --------------------------------------------------------------
-    # (the user, 2026-11-12: less to read at once. Short labels on the controls, the explanations in their tooltips;
+    # (less to read at once. Short labels on the controls, the explanations in their tooltips;
     # settings only shown where they apply -- one coordinate system has no 'Read against' or 'Copy to all'; the
     # figure-wide settings and the automatic helpers' switches together on a Figure tab.)
 

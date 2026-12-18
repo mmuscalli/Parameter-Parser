@@ -1,5 +1,5 @@
 """
-A 'Paper summary' row holding reactants of different experiments (the user, 2026-11-18: Kawamura2009's summary row had
+A 'Paper summary' row holding reactants of different experiments (Kawamura2009's summary row had
 alanine 5 mM and aspartic acid 10 mM -- reactants of separate experiments, each stated once for the paper -- side by
 side; "flag the problematic cells ... be careful: some papers do use several amino acids together, and the paper will
 likely say so").

@@ -4,7 +4,7 @@ from parameter_extractor.config import settings
 
 import re
 
-# {{#NAME}}...{{/NAME}}: kept when the option NAME is on; {{^NAME}}...{{/NAME}}: kept when it is off (2026-11-12, rows
+# {{#NAME}}...{{/NAME}}: kept when the option NAME is on; {{^NAME}}...{{/NAME}}: kept when it is off (rows
 # from body text). Markers alone on their lines (a block) go with their line breaks; markers inside a line (inline)
 # leave the line as it is -- so a prompt with its options set reads exactly as if written without the markers.
 _BLOCK = re.compile(r"^\{\{([#^])(\w+)\}\}\n(.*?)^\{\{/\2\}\}\n", re.DOTALL | re.MULTILINE)
@@ -23,7 +23,7 @@ def load_prompt(name: str, sections: dict = None, **placeholders: str) -> str:
     """Load the prompt <name>.md -- the active domain pack's version if it has one,
     else the app's prompts/ -- and substitute {{TOKEN}} placeholders.
 
-    Pack-specific rules without a whole prompt of its own (2026-10-26): a pack's
+    Pack-specific rules without a whole prompt of its own: a pack's
     prompts/<name>.rules.md fills the shared prompt's {{PACK_RULES}} slot, under a
     "Rules for this research area" heading (nothing when the pack has none), and
     {{RESEARCH_AREA}} is the pack's label. So most packs need no copy of the shared

@@ -1,5 +1,5 @@
 """
-Locally hosted models (the user, 2026-11-08): the app's steps answered by a model running on the user's own machine or
+Locally hosted models: the app's steps answered by a model running on the user's own machine or
 network instead of the Anthropic API. Two kinds of server:
 
 - "ollama"  -- Ollama's own API (POST /api/chat). The only way to set the context length per request (`num_ctx`);
@@ -69,7 +69,7 @@ def flag_text(config) -> str:
 
 # A broken-off or malformed answer is asked again (api_client); at temperature 0 the model writes the same answer
 # again, so a repeating loop fails the step twice. The second attempt is sampled instead: gemma3:27b's paper details
-# looped on 2 of 4 first attempts at 0.3-0.7 and on every attempt at 0; every sampled retry finished (2026-12-13).
+# looped on 2 of 4 first attempts at 0.3-0.7 and on every attempt at 0; every sampled retry finished.
 RETRY_TEMPERATURE = 0.7
 
 
@@ -189,14 +189,14 @@ def reasoning_for(reasoning: Dict[str, str], stage: str, model_setting: str = "m
 
 # Steps with a short answer get a cap on a server even when the profile sets none: the paper details wrote at most
 # 878 tokens (reasoning included) in 23 local runs, and gemma3:27b at temperature 0 once wrote 471,000 characters of
-# a repeating list into its `source` field (30 minutes, 2026-12-13) while the row plan waited behind it.
+# a repeating list into its `source` field (30 minutes) while the row plan waited behind it.
 DEFAULT_OUTPUT_CAPS = {"metadata": 4096}
 
 
 def output_cap_for(caps: Dict[str, int], stage: str) -> Optional[int]:
     """The longest answer the profile lets a step write on a server (for_step; else DEFAULT_OUTPUT_CAPS), or None
     (the profile's output cap and the step's own budget only). A thinking model's reasoning counts: a runaway answer
-    (gpt-oss's chemistry step at medium, 64,000 tokens in 84 minutes on a laptop, 2026-12-10) then stops at the cap."""
+    (gpt-oss's chemistry step at medium, 64,000 tokens in 84 minutes on a laptop) then stops at the cap."""
     cap = for_step(caps, stage) or DEFAULT_OUTPUT_CAPS.get(stage)
     return int(cap) if cap else None
 
@@ -284,7 +284,7 @@ def list_models(local: LocalSettings) -> List[dict]:
 
 
 # requests someone is waiting for at the screen go first: figure suggestions (the digitizer waits on them) were
-# behind every queued step on a one-at-a-time server, minutes on a slow model (the user, 2026-12-13)
+# behind every queued step on a one-at-a-time server, minutes on a slow model
 URGENT_STAGES = frozenset({"figure_planner"})
 
 
@@ -356,7 +356,7 @@ def _system_text(system_prompt) -> str:
 # - `txt` in configurable steps' values (objects with `col`, each parameter declared text or number): qwen3.8:27b named
 #   experiment_type / solution_type but left the text out (eder1994, 2026-11-10; 84 values).
 # - `v` / `hi` / `u` / `txt` in the analysis step's settings (objects with `par`): with none required qwen left all
-#   four out on Riggi2023 (2026-12-14: every setting 0). `txt` alone required (2026-11-10) made it write numbers as
+#   four out on Riggi2023 (every setting 0). `txt` alone required made it write numbers as
 #   text ('200', '0.35'), which analysis_columns._NUMBER_AS_TEXT now reads; all four required, it has a place for each.
 # - `sample` wherever an answer names a set and a sample: qwen3.8:27b left it out of every planet row (teng2023,
 #   2026-11-10), so each value counted for the whole system -- planet c got planet b's numbers, joint-fit rows the
@@ -366,7 +366,7 @@ def _system_text(system_prompt) -> str:
 LOCAL_REQUIRED = (("txt", "col"), ("sample", "set"), ("mode", "col"), ("meth", "col"),
                   # an analysis setting's value (schemas/analysis.py requires only par / q / src / c, Claude fills
                   # the rest): qwen3.8:27b left all four out and every setting came back 0 -- Riggi2023 Table 2's
-                  # 1000 shots per set written as 0 (the user, 2026-12-14)
+                  # 1000 shots per set written as 0
                   ("v", "par"), ("hi", "par"), ("u", "par"), ("txt", "par"))
 
 
@@ -398,7 +398,7 @@ def estimate_tokens(text: str, images: int = 0) -> int:
     return int(len(text) / 3.5) + 600 * images
 
 
-# ---- E3 (2026-11-11): the real context, and the room left in it ---------------------------------------------------
+# ---- E3: the real context, and the room left in it ---------------------------------------------------
 _run_lock = threading.Lock()
 
 
@@ -458,7 +458,7 @@ def _check_spill(ctx, local: "LocalSettings", model: str) -> None:
         ctx.note("local", message)
 
 
-# ---- E1: priming (2026-11-11) ---------------------------------------------------------------------------------------
+# ---- E1: priming ---------------------------------------------------------------------------------------
 # Measured on qwen3.8:27b (Ollama 0.40.16, a hybrid model with recurrent layers): the server reuses what it read only
 # back to a checkpoint, and checkpoints sit near the end of each request -- after a long step, the next step could
 # not go back to "just after the paper" and read the whole paper again (eder1994: 27-44 s of reading per step, no
@@ -506,9 +506,9 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
             ctx.note(stage, f"{model} isn't marked as reading images: {len(images)} table/figure image(s) left out")
         parts, images = [p for p in parts if p[0] == "text"], []
     text = "\n\n".join(p for kind, p in parts if kind == "text")
-    # the estimate, scaled by what the server reported for earlier requests of this run (E3, 2026-11-11)
+    # the estimate, scaled by what the server reported for earlier requests of this run (E3)
     prompt_tokens = int(estimate_tokens(system + text, len(images)) * _calibration(ctx, model))
-    # E1 (2026-11-11): every step of a paper starts the same way -- a fixed system line, then the paper alone -- so
+    # E1: every step of a paper starts the same way -- a fixed system line, then the paper alone -- so
     # the server can reuse what it already read (Ollama / llama.cpp keep the previous prompt and reuse the part that is
     # the same from the start). The step's own instructions, images and answer format come after. Before, the step's
     # system prompt and schema came first and the paper sat inside each step's prompt: read again for every step.

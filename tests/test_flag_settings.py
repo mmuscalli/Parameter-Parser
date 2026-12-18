@@ -1,5 +1,5 @@
 """
-Flag settings and profiles (flag_settings.py, gui/flags_window.py; the user, 2026-12-14: flags edited in a window of
+Flag settings and profiles (flag_settings.py, gui/flags_window.py; flags edited in a window of
 their own, with profiles like the Models window's). The built-in profile changes nothing; a profile's conditions
 change what the checks flag; hidden kinds are kept, marked, and listed only on request. No API calls.
 """

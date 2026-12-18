@@ -137,7 +137,7 @@ def test_review_decisions_and_registry_memory():
 
 
 def test_variables_declined_in_the_review_are_not_flagged_again():
-    """The user, 2026-11-11: what the user just declined in the review isn't repeated in Things to check; what the
+    """What the user just declined in the review isn't repeated in Things to check; what the
     review didn't decide on still is. The values stay in new_variables.json."""
     if not PDF.is_file():
         print(f"SKIP: needs {PDF}"); return

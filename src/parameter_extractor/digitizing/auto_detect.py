@@ -1,5 +1,5 @@
 """
-Optional automatic data-point detection (the user, 2026-11-03): the tops of bars and the centres of
+Optional automatic data-point detection: the tops of bars and the centres of
 scatter markers inside a plot frame, found locally in the page image (numpy only -- no model call).
 
 Meant for clean, readable plots (Riggi2023's bar charts, vector-drawn scatter plots); the user checks
@@ -50,7 +50,7 @@ class Found:
     filled: float = 1.0          # share of the marker's area that is ink (1 solid, ~0.3-0.6 open)
     fill_ratio: float = 1.0      # area / bounding box (circle ~0.79, square 1, triangle / diamond ~0.5)
     pointing: float = 0.0        # centroid below (+) / above (-) the box centre, in heights: triangles
-    # corner tests on the marker's own ink (2026-11-12, Cleaves2008 Fig. 2: 8-px diamonds lost their tips to the
+    # corner tests on the marker's own ink (Cleaves2008 Fig. 2: 8-px diamonds lost their tips to the
     # opening and measured as circles): ink between the diamond and the circle through its tips (diamond ~0, circle
     # and square ~1), and between that circle and its square (square ~1, circle and diamond ~0); -1 = not measured
     round_corners: float = -1.0
@@ -651,7 +651,7 @@ def assign_to_series(groups: List[List[Found]], series_text: Sequence[str],
             continue
         out.setdefault(fits[0][1], []).extend(g)
     # by colour alone: a kind no description fits by shape goes to the series whose colour it clearly has, when the
-    # series' colours differ (2026-11-29, kumar2012: small markers with coloured lines through them read as circles,
+    # series' colours differ (kumar2012: small markers with coloured lines through them read as circles,
     # their colours named loosely -- red 'brown', green 'grey' -- but their hues are plain)
     if left:
         left = _by_hue(left, descs, out)
@@ -710,7 +710,7 @@ def _by_hue(groups: List[List[Found]], descs: List[dict], out: Dict[int, List[Fo
             continue
         near = sorted((_hue_gap(h, sh), si) for si, sh in hues.items())
         # (two series of nearly one colour -- purple and magenta, 0.79 and 0.83 -- can't be told apart by it:
-        # kumar2012 Fig. 2b gave one point to the other, 2026-11-29)
+        # kumar2012 Fig. 2b gave one point to the other)
         apart = len(near) == 1 or _hue_gap(hues[near[0][1]], hues[near[1][1]]) >= 0.1
         if apart and near[0][0] <= HUE_NEAR and (len(near) == 1 or near[1][0] >= HUE_MARGIN * max(near[0][0], 0.02)):
             out.setdefault(near[0][1], []).extend(g)
@@ -726,7 +726,7 @@ def _appearance(g: List[Found]) -> str:
     return f"{len(g)} {fill} {name} {shape_of(f)}" + ("s" if len(g) > 1 else "")
 
 
-# ---- error bars (the user, 2026-11-03) ------------------------------------------------------------------------------
+# ---- error bars ------------------------------------------------------------------------------
 # From a marker's top / bottom edge (a bar's top), follow a thin vertical line of ink; its end counts as an error
 # bar only where a short horizontal cap crosses it -- so a gridline, a connecting line or a neighbouring marker
 # isn't taken for one. Bars: the upper whisker only (the lower one is hidden in, or drawn over, the bar).

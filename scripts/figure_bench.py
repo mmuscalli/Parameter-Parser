@@ -1,4 +1,4 @@
-"""Re-read a queue's figures automatically with the suggestions it saved -- no requests, free (2026-11-29, the user:
+"""Re-read a queue's figures automatically with the suggestions it saved -- no requests, free (
 work on the figures automatic reading can't parse yet). Each paper's figures are found again in its PDF (cached),
 its saved figure_planner.fig<N>.output.json applied, and the automatic reader (digitizing/auto_figure.auto_digitize)
 run; how many figures it reads and why the others aren't is printed, and every figure's outcome saved as JSON.

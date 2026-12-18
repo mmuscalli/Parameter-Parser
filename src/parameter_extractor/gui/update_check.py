@@ -1,4 +1,4 @@
-"""The new-version check in the window (updates.py; the user, 2026-12-17).
+"""The new-version check in the window (updates.py).
 
 - Help > Check for updates…: asks now, says what it found (a newer version: download it for this computer, see what's
   new, or skip that version).

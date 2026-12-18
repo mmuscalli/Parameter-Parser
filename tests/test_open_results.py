@@ -1,5 +1,5 @@
 """
-Offline tests for opening an earlier run (W3, 2026-11-11): run_folder.load_result reads a run folder back into the
+Offline tests for opening an earlier run (W3): run_folder.load_result reads a run folder back into the
 same RunResult the window shows after a run, and File > Open a results folder… shows it. Uses the eder1994 replay
 (no API calls) and the older recorded fixtures in runs/.
 
@@ -169,7 +169,7 @@ def test_the_window_shows_an_opened_run():
 
 
 def test_the_results_window_groups_runs_by_data_pack():
-    """File > Open a results folder… (2026-12-03): the results folder's runs and queues, one group a data pack (the
+    """File > Open a results folder…: the results folder's runs and queues, one group a data pack (the
     group with the newest run first), newest first within it; a queue's papers under it; choosing records the folder
     (and the queue's paper) and closes."""
     import json

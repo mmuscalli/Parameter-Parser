@@ -118,7 +118,7 @@ def _prose(line: dict, width: float) -> bool:
 def _paragraph_above(words: List[dict], cap_top: float, caption_re) -> Optional[float]:
     """The bottom of the nearest paragraph above a full-width caption, read on whole lines (Riggi2023 p. 8: the body
     text sits right of the middle, so the column halves of its lines were too short to count as body text and Fig.
-    3's area ran to the top of the page, 2026-12-13). Two prose lines in a row, closely spaced: one long line inside
+    3's area ran to the top of the page). Two prose lines in a row, closely spaced: one long line inside
     a figure (a legend) doesn't stop it -- better a figure with some text than one cut short."""
     if not words:
         return None
@@ -136,7 +136,7 @@ def _paragraph_above(words: List[dict], cap_top: float, caption_re) -> Optional[
 
 def _with_its_image(bbox, page):
     """The figure's area grown to the whole embedded image it lies on, when the image reaches past it (a figure across
-    both columns whose caption sits in one: Imai1999 Fig. 2 -- panels B and C were outside its area, 2026-11-29).
+    both columns whose caption sits in one: Imai1999 Fig. 2 -- panels B and C were outside its area).
     A page-sized image (a scanned page) isn't a figure's own: left alone."""
     x0, top, x1, bottom = bbox
     for im in getattr(page, "images", []) or []:
@@ -248,7 +248,7 @@ _NUMBER = re.compile(r"[-−–]?\d+(?:[.,]\d+)?")
 
 def _not_prose(numbers, words):
     """The numbers that aren't part of a line of text (a caption or body text inside a figure's area -- 'times of 34
-    and 78 s' -- once the area grows to its image: Imai1999 Fig. 2, 2026-11-29): no three words on their line."""
+    and 78 s' -- once the area grows to its image: Imai1999 Fig. 2): no three words on their line."""
     def prose(n):
         return sum(1 for w in words if abs(w["top"] - n["top"]) < 2.5 and re.search(r"[A-Za-z]{2}", w["text"])
                    and abs(w["x0"] - n["x0"]) < 160) >= 3
@@ -264,7 +264,7 @@ def _numbers_in(words, figure_bbox, offset):
         if not _NUMBER.fullmatch(w["text"]):
             continue
         box = to_render_box([w["x0"], w["top"], w["x1"], w["bottom"]], offset)
-        # y-axis numbers can sit outside the estimated area's sides -- but not a column away (2026-11-29: the other
+        # y-axis numbers can sit outside the estimated area's sides -- but not a column away (the other
         # column's text beside Imai1999 Fig. 2 counted as its tick numbers)
         if ftop - 5 <= box[1] and box[3] <= fbottom + 5 and fx0 - 60 <= box[0] and box[2] <= fx1 + 60:
             out.append((box, float(w["text"].replace(",", ".").replace("−", "-").replace("–", "-"))))
@@ -305,7 +305,7 @@ def recognized_ticks(img, figure_bbox, render_scale: float):
 def recognized_words(img, figure_bbox, render_scale: float) -> list:
     """Boxes of the words drawn inside a figure's image, by text recognition -- labels written into a plot ('Gly',
     '(Gly)2', 'diketopiperazine') aren't in the PDF's text layer, and their letters ('o') were taken for markers
-    (Imai1999 Fig. 3, 2026-11-29). Only real words: at least two letters other than o, x and 0 (a row of open circles
+    (Imai1999 Fig. 3). Only real words: at least two letters other than o, x and 0 (a row of open circles
     can read as 'ooo'). [] without macOS Vision."""
     import tempfile
     from parameter_extractor.ingestion import table_ocr

@@ -1,7 +1,7 @@
 """
 What a run reads: a local PDF, or a paper named by identifier (arXiv ID, DOI, ADS bibcode) and
 read from arXiv. With RunConfig.prefer_arxiv a local PDF that names its arXiv ID or DOI is read
-from arXiv's HTML full text instead (the user, 2026-10-24: an option, default off), falling back to
+from arXiv's HTML full text instead (an option, default off), falling back to
 the PDF whenever arXiv has no HTML for it, can't be reached, or names a different paper.
 
 The arXiv text has no pages, figures or equation crops (those need a PDF); its tables are exact.

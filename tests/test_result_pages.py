@@ -1,4 +1,4 @@
-"""The results' Figures, Tables, Equations and Summary tabs as cards (gui/result_pages.py; the user, 2026-12-13): what
+"""The results' Figures, Tables, Equations and Summary tabs as cards (gui/result_pages.py): what
 each card says, images fitted to the width and never enlarged, a caption the PDF holds twice shown once, and the
 Summary keeping the main window's Open buttons across results. No API calls.
 
@@ -141,7 +141,7 @@ def test_long_captions_scroll():
 
 
 def test_a_digitized_figure_is_cut_around_what_was_read():
-    """Riggi2023's Fig. 2 (2026-12-13): the figure finder took most of the page as the figure; the saved image is cut
+    """Riggi2023's Fig. 2: the figure finder took most of the page as the figure; the saved image is cut
     around the points and calibration marks (room for the axes' labels left and below), and the box is saved, so the
     Flagged values window boxes points on it; older files (no box) keep the old cut."""
     from PIL import Image
@@ -172,7 +172,7 @@ def test_a_digitized_figure_is_cut_around_what_was_read():
 
 def test_a_muted_label_s_tooltip_keeps_the_theme_s_colours():
     """A style sheet without a selector reached the label's tooltip too: the estimate under Extract data showed its
-    tooltip in the muted colour, faint on Art Deco (the user, 2026-12-14). widgets.mute / style_own keep it out."""
+    tooltip in the muted colour, faint on Art Deco. widgets.mute / style_own keep it out."""
     import time as _time
     from PySide6.QtCore import QPoint
     from PySide6.QtGui import QPalette

@@ -55,7 +55,7 @@ class FigureCandidate(BaseModel):
 # ---- the model's suggestions (structured output of the figure_planner stage) ----
 
 # The figure planner answers through a NON-strict tool (prompt caching): a field with a default is optional
-# there, and Sonnet once left `panels` out entirely (Riggi2023 Fig. 2, 2026-10-31) and once poured everything
+# there, and Sonnet once left `panels` out entirely (Riggi2023 Fig. 2) and once poured everything
 # into an axis `note`. Every field of the plan is required in the schema sent; Python defaults stay.
 def _require_all(schema: dict) -> None:
     schema["required"] = list(schema.get("properties", {}))
@@ -76,7 +76,7 @@ class SpeciesAmount(BaseModel):
 
 
 class AxisVariable(BaseModel):
-    # every field required in the schema sent to the model: with the new optional fields (2026-10-31) Sonnet
+    # every field required in the schema sent to the model: with the new optional fields Sonnet
     # wrote everything into `note` and ran on ("ok. --- end. --- ok ...") until it stopped, one panel planned
     # (the same failure as aa57186-25's stages, stages/optional.py). Python defaults stay for old answers.
     model_config = ConfigDict(json_schema_extra=_require_all)
@@ -91,12 +91,12 @@ class AxisVariable(BaseModel):
                     "1000 for an axis in mol dm-3 going into an _mM column, 0.001 for an axis "
                     "labelled '10^3 x (% yield)'.")
     scale: Literal["linear", "log"] = "linear"
-    # The user, 2026-10-31 (Riggi2023: 'avg. max. linear oligomer length' over triplicates): averaged values
+    # averaged values (Riggi2023: 'avg. max. linear oligomer length' over triplicates)
     # -> '<name>_avg_<unit>' columns and set type "Average"
     average: bool = Field(default=False, description="True when the plotted values are AVERAGES over several runs "
                                                      "or replicates (axis label or caption: avg., mean, "
                                                      "averaged across triplicates).")
-    # The user, 2026-10-31 (Riggi2023 Fig. 2): the digitizer should already hold the column a value goes in, also
+    # the digitizer should already hold the column a value goes in, also (Riggi2023 Fig. 2)
     # when it's a new one, and a bar chart's x axis is a list of categories, not numbers
     new_column: str = Field(default="", description="Only when `column` is null because no listed column fits: "
                                                     "a short snake_case name for a NEW column, ending in the "
@@ -107,7 +107,7 @@ class AxisVariable(BaseModel):
                                                          "names): `column` is the column the category itself "
                                                          "goes in (e.g. 'solid_material_name'), and each series "
                                                          "gives its category as a condition in that column.")
-    # The user, 2026-11-12 (Cleaves2008 Fig. 2, 'Log % yield'): plotted values that are LOGARITHMS go in their own
+    # plotted values that are LOGARITHMS go in their own (Cleaves2008 Fig. 2, 'Log % yield')
     # '<name>_log10_<unit>' column as plotted -- not into the yield column, not converted
     log_values: bool = Field(default=False, description="True when the plotted values are LOGARITHMS of the "
                                                         "quantity (axis titled 'Log % yield', 'log [Gly]', 'log k'); "
@@ -118,7 +118,7 @@ class AxisVariable(BaseModel):
     # the user's rounding in the digitizer (values snap to this many decimals); not the model's
     decimals: SkipJsonSchema[Optional[int]] = None
     # ... and a value within this many pixels of a whole number becomes that whole number (0 = off): bars ending
-    # on whole lengths read 2.1 from a click or an axis line a few pixels off, while 3.5 averages stay (2026-11-03)
+    # on whole lengths read 2.1 from a click or an axis line a few pixels off, while 3.5 averages stay
     whole_within_px: SkipJsonSchema[float] = 0.0
     # False when the user chose '(none -- not stored)' in the digitizer: no column is made up for the axis
     store: SkipJsonSchema[bool] = True
@@ -190,7 +190,7 @@ class ConcentrationFound(BaseModel):
     value: str = Field(description="As printed, with its unit, e.g. '0.065 M', '1.0 mol dm-3', '50 mM'; a power "
                                    "of ten as '10^-1 M' (when the text shows '10 - 1 M' or '10-1 M', its superscript "
                                    "was lost: check the figure).")
-    # The user, 2026-11-12 (Cleaves2008 Fig. 2): series labels repeat across panels ('DKP' in A and B), so a
+    # series labels repeat across panels ('DKP' in A and B), so a (Cleaves2008 Fig. 2)
     # concentration for panel A also reached panel B's series
     panel: str = Field(default="", description="The panel it applies to, exactly as in `panels` (e.g. '(A)'); '' "
                                                "when it holds in every panel.")
@@ -217,7 +217,7 @@ class FigurePlan(BaseModel):
                                 "reference (e.g. a figure 'redrawn from ref. 12' -> that reference as the "
                                 "reference list gives it).")
     duplicate_note: Optional[str] = None
-    # The user, 2026-11-12 (Cleaves2008 Fig. 2): each temperature is its own experiment and the series are the products
+    # each temperature is its own experiment and the series are the products (Cleaves2008 Fig. 2)
     # measured in it -- one row per x value, one column per series, not one row per point
     rows_by_x: bool = Field(
         default=False,
@@ -226,7 +226,7 @@ class FigurePlan(BaseModel):
                     "app then makes one row per x value with each series in its own column -- give every series "
                     "its own `y_column`. False when each series is its own experiment followed over x (a time "
                     "course, a titration).")
-    # said once for the whole figure instead of on each of its series (2026-11-03: Riggi2023 Fig. 2 repeated
+    # said once for the whole figure instead of on each of its series (Riggi2023 Fig. 2 repeated
     # ten paper-wide conditions on all 29 bars -- 63% of a 13.6K-token answer)
     shared_conditions: List[SeriesCondition] = Field(
         default_factory=list,
@@ -269,7 +269,7 @@ class DigitizedPanel(BaseModel):
 class DigitizedPoint(BaseModel):
     px: float
     py: float
-    # an error bar (the user, 2026-11-03): the pixel heights of its upper and lower ends, None when not marked;
+    # an error bar: the pixel heights of its upper and lower ends, None when not marked;
     # written as '<y column>_err_plus' / '_err_minus' (the minus negative), like the conditions' uncertainties
     err_hi_py: Optional[float] = None
     err_lo_py: Optional[float] = None

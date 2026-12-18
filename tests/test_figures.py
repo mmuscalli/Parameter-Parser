@@ -75,7 +75,7 @@ PAPERS = Path(__file__).resolve().parents[2] / "Paper Files" / "Test Paper List"
 def test_full_width_figure_starts_below_the_paragraph_above():
     """A full-width figure under a paragraph whose lines cross the page's middle starts below that paragraph, not at
     the page's top (Riggi2023 p. 7, Fig. 2); a paragraph that would leave a thin strip leaves the area as it was, so
-    no figure is lost or cut short (kazemi2021 p. 3, 2026-12-13)."""
+    no figure is lost or cut short (kazemi2021 p. 3)."""
     import pdfplumber
     from parameter_extractor.ingestion.figure_finder import _find_on_page
     riggi, kazemi = PAPERS / "Riggi2023.pdf", PAPERS / "Organics in target/files/1126/kazemi2021.pdf"
@@ -114,7 +114,7 @@ def test_calibration_level_rotated_and_log():
 
 
 def test_misplaced_marker_does_not_leak_into_the_other_axis():
-    """The user's truman2024 report: with Y2 clicked a few pixels off the axis, moving the
+    """truman2024: with Y2 clicked a few pixels off the axis, moving the
     cursor straight up made x drift. Each axis is now read only from its own markers."""
     p = _panel()
     p.y_cal.p2 = C(px=108, py=200, value=1.2)                  # 8 px right of the true axis

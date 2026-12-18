@@ -1,14 +1,14 @@
 """
 total_sampled_peptides_yield = the sum of a row's sampled peptide % yields.
 
-In the original dataset this column was always calculated that way (the user,
+In the original dataset this column was always calculated that way (
 2026-10-15). A paper that states the total itself (truman2024's figures) keeps
 its stated value; otherwise, for any row with at least one sampled peptide
 %-yield, the sum is filled in and marked as calculated, listing what was
 added. Peptides are the columns of the peptide naming convention
 (registry.is_peptide_column): homopolymers of length >= 2 and sequences.
 Cyclic peptides (cyclo_*, e.g. the DKPs) count too: they draw on the same pool
-of amino-acid monomers (the user, 2026-10-15).
+of amino-acid monomers.
 
 Where the paper states the total, the sum is a check: a difference beyond
 rounding is reported (rounding in the paper, or lengths it doesn't list).

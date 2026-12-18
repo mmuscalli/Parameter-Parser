@@ -1,4 +1,4 @@
-"""Sharing data packs in the window (pack_sharing.py; the user, 2026-11-29): Data Packs > Export a data pack… / Import a
+"""Sharing data packs in the window (pack_sharing.py): Data Packs > Export a data pack… / Import a
 data pack…, the Data packs window's Export… / Import… buttons, a .rummagedpack file dropped on the main window or
 opened from the Finder (double-click; the app's document type).
 
@@ -11,6 +11,7 @@ import html
 from pathlib import Path
 from typing import Optional
 
+from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
@@ -35,7 +36,7 @@ def _note(text: str) -> QLabel:
 
 
 def _default_folder() -> str:
-    for d in (Path.home() / "Desktop", Path.home() / "Documents", Path.home()):
+    for d in (Path.home() / "Desktop", widgets.documents_dir(), Path.home()):
         if d.is_dir():
             return str(d)
     return ""
@@ -73,7 +74,7 @@ class ExportDialog(QDialog):
         self.must_box.setEnabled(bool(marked))
         v.addWidget(self.remembered_box)
         v.addWidget(self.must_box)
-        # a flag profile to use with the pack (flag_sharing.py; the user, 2026-12-17)
+        # a flag profile to use with the pack (flag_sharing.py)
         from parameter_extractor import flag_settings
         own = [p for p in flag_settings.profiles() if not p.built_in]
         flag_row = QFormLayout()

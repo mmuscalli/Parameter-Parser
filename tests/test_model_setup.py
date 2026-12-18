@@ -1,4 +1,4 @@
-"""Setting up a local model (the user, 2026-12-13): the advice for a computer's graphics memory, the download and the fit
+"""Setting up a local model: the advice for a computer's graphics memory, the download and the fit
 check against a fake Ollama, the profile they make, the setup page, the Models window's walkthroughs and the main tour's
 branch into it. No network beyond 127.0.0.1, no real Ollama."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
@@ -410,7 +410,7 @@ def test_the_main_tour_offers_a_local_model():
 
 
 def test_another_computers_graphics_memory():
-    """The user, 2026-12-13: Check again finds another computer's graphics memory through its Ollama (no hardware
+    """Check again finds another computer's graphics memory through its Ollama (no hardware
     report there): a loaded model that spills says the GPU's size; else the largest installed model is loaded for a
     moment and unloaded. Never evicts a loaded model; never measures over a value the user entered."""
     server = FakeOllama(fits_up_to=65536)

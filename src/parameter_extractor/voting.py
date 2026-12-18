@@ -1,5 +1,5 @@
 """
-Several passes and a vote (the user, 2026-10-29): a cheaper alternative to Standard for packs whose steps
+Several passes and a vote: a cheaper alternative to Standard for packs whose steps
 need it. With RunConfig.passes = 2 or 3, the extraction steps after the structure plan (chemistry and
 the pack's stage specs) are each run that many times on the same structure, and every value is decided
 by vote:

@@ -1,6 +1,5 @@
 """
-The Columns tab's category panel (pack editor; the user, 2026-11-19: "integrate the variable categories into the
-Data packs window ... merge with the existing Columns tab"): the settings of the kind of value (variable category)
+The Columns tab's category panel (pack editor): the settings of the kind of value (variable category)
 selected in the column tree, beside it.
 
 A category of the pack's own (pack.json "variable_categories") is edited here and saved with the pack: label,

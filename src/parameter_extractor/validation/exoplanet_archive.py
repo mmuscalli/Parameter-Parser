@@ -3,7 +3,7 @@ Check extracted exoplanet rows against the NASA Exoplanet Archive.
 
 The archive keeps every published parameter set of a planet (table `ps`, one
 row per planet and reference). The right one to compare with is the set whose
-PLANETARY PARAMETER reference (pl_refname) is the paper being extracted (the user,
+PLANETARY PARAMETER reference (pl_refname) is the paper being extracted (
 2026-10-20 -- not necessarily the default set, nor the discovery paper). It is
 fetched from the archive's public TAP service (no key), compared column by
 column, and the archive rows are saved in the run folder (archive_rows.json)
@@ -20,7 +20,7 @@ reference.
 Every value the row records counts: its own and each posterior mode's (a
 bimodal inclination's prograde / retrograde values) -- a match on any is a
 match (`matched_mode` says which -- a mode or another method's estimate). Differences where the paper's value is
-kept on purpose (the user, 2026-10-21) are `minor`, not `differs`: names worded
+kept on purpose are `minor`, not `differs`: names worded
 differently (NAME_COLUMNS sharing a word) and uncertainties within 20%.
 A value matches when it agrees to within the paper's rounding: 0.5% relative,
 or half the last printed digit (archive zero-padding ignored), whichever is
@@ -301,7 +301,7 @@ def check(records: List[dict], reference: str, run_dir, fetch: Optional[Callable
     return {"report": report, "error": "", "rows": archive_rows}
 
 
-# ---- catalogue facts filled from the archive (calculation 'archive_values'; the user, 2026-11-19) ---------------------
+# ---- catalogue facts filled from the archive (calculation 'archive_values') ---------------------
 # What the archive knows about a planet and its star that papers seldom state and no step asks for: catalogue names,
 # position, motion and brightness, the detection-method flags, where and when the discovery was published. Fetched
 # for the check anyway (archive_rows.json), so filled where a row has none -- marked as the archive's, never the

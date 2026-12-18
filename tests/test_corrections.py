@@ -1,5 +1,5 @@
 """
-Offline tests for corrections and checked marks (W2, corrections.py, 2026-11-11): a value corrected in the results
+Offline tests for corrections and checked marks (W2, corrections.py): a value corrected in the results
 window is saved with the run and in its files (the wide CSV, the observations CSV with the extracted value kept, a
 queue's combined files), checked against its column, reverted, carried over by a rebuild; entries of "Things to
 check" ticked, counted and filtered; all of it again after the run is reopened. eder1994 replay, no API.

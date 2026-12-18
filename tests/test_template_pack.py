@@ -1,5 +1,5 @@
 """
-The template pack (packs/_template/, 2026-11-05): hidden from every list, valid as it stands, and a pack created
+The template pack (packs/_template/): hidden from every list, valid as it stands, and a pack created
 from it (packs.create_pack) is a working research area -- found by the app, its example stage and rules used, one
 paper run end to end with stand-in model answers. No API calls.
 
@@ -71,7 +71,7 @@ def test_a_pack_created_from_the_template_runs():
 
         def send(ctx, *, model, system_prompt, content, response_model, **kw):
             name = response_model.__name__
-            # the step's instructions may be in the cached system prompt (2026-11-07): both are what the model reads
+            # the step's instructions may be in the cached system prompt: both are what the model reads
             system = system_prompt if isinstance(system_prompt, str) else system_prompt[0]["text"]
             seen[name] = system + (content if isinstance(content, str) else content[-1]["text"])
             if name == "StructurePlan":

@@ -1,5 +1,5 @@
 """
-Column-name conventions for drafted and suggested parameters (the user, 2026-11-08): a model proposing columns names
+Column-name conventions for drafted and suggested parameters: a model proposing columns names
 them freely ('pH', 'reaction_temperature_C', 'reaction_time_hr', 'wet_dry_cycles', 'analytical_method'); the app's
 datasets use one set of names for the same quantities -- the prebiotic pack's, which the curated dataset uses:
 initial_pH / sampled_pH, initial_temperature_C / sampled_temperature_C, initial_pressure_bar, duration_hr (filled by
@@ -26,7 +26,7 @@ GENERIC_QUALIFIERS = {"reaction", "incubation", "initial", "starting", "start", 
 
 # what a count of (wet-dry) cycles is called: the count, and which cycles. Any other word makes it something else that
 # happens over cycles ('pH drop upon rehydration cycles', 'water addition between cycles') or another process's count
-# ('PCR cycles'), which keeps its own name (2026-12-01; any name with 'cycles' and a digit in its value was cycle_number)
+# ('PCR cycles'), which keeps its own name (any name with 'cycles' and a digit in its value was cycle_number)
 _CYCLE_COUNT = {"number", "count", "cycles", "n"}
 _CYCLE_WORDS = _CYCLE_COUNT | GENERIC_QUALIFIERS | {
     "cycle", "cycling", "total", "of", "num", "no", "completed", "performed", "wet", "dry", "wetting", "drying",
@@ -69,7 +69,7 @@ class Convention:
 
 def strip_unit_words(base: str) -> str:
     """'primer_concentration_um' -> 'primer_concentration'; 'gas_flow_rate_ml_per_min' -> 'gas_flow_rate'. A word
-    after 'log' is the quantity, not a unit: 'stellar_log_g' (surface gravity) keeps its g (2026-11-20)."""
+    after 'log' is the quantity, not a unit: 'stellar_log_g' (surface gravity) keeps its g."""
     tokens = [t for t in base.split("_") if t]
     while len(tokens) > 1 and tokens[-1].lower() in UNIT_WORDS and tokens[-2].lower() != "log":
         tokens.pop()
@@ -152,7 +152,7 @@ def canonical(column: str, unit: str = "", kind: str = "number", description: st
     return out
 
 
-# ---- the research area's units (the user, 2026-11-20) ------------------------------------------------------------------
+# ---- the research area's units ------------------------------------------------------------------
 # Everything above is the lab-chemistry datasets' convention: °C, hours, mM, bar, initial_ / sampled_ columns. A
 # research area whose papers report astronomy units keeps the units of its field instead: the accuracy evaluation's
 # drafted exoplanet pack (Phase 1) had been given stellar temperatures in °C and orbital periods in hours, although the
@@ -218,7 +218,7 @@ def astronomy_column(base: str, unit: str):
     return base + suffix, stored
 
 
-# ---- the Exoplanet Archive's names for an astronomy design's parameters (2026-11-21) --------------------------------
+# ---- the Exoplanet Archive's names for an astronomy design's parameters --------------------------------
 # A pack drafted for exoplanet papers named its own columns ('orbital_period_d', 'stellar_mass_M_sun'), so it had none
 # of the built-in exoplanet pack's logic: fit models, Earth / Jupiter masses, the archive check and fill. Drafting now
 # recognises the quantities that pack records (pack_drafting._built_in_base) by the words in a column's name: every

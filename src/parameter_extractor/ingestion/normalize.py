@@ -128,7 +128,7 @@ def _rename_ratio_species(chemistry: ChemistryExtraction, original) -> None:
 
 
 def _range_text(s) -> None:
-    """A value printed as a range: 'low:high' -- as printed for a % or ratio, else in mM (the user, 2026-10-31)."""
+    """A value printed as a range: 'low:high' -- as printed for a % or ratio, else in mM."""
     from parameter_extractor.ingestion.flatten_to_template import is_percent
     from parameter_extractor.units import format_range, range_to_column_unit
     lo, hi, unit = s.concentration_value, s.concentration_high, (s.concentration_unit_raw or "").strip()

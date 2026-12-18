@@ -504,7 +504,7 @@ def _finished_steps(ctx: RunContext) -> list:
     return seen
 
 
-# a streamed answer cut off by the server or the network (2026-11-06, the user's Riggi run: httpx RemoteProtocolError
+# a streamed answer cut off by the server or the network (e.g. httpx RemoteProtocolError
 # "peer closed connection without sending complete message body" in the structure step). The SDK retries a request
 # only until the stream starts; a drop mid-stream came out as a raw transport error, i.e. "a bug in the app".
 STREAM_RETRY_WAITS = (3, 10)                  # seconds before the 2nd and 3rd try
@@ -663,10 +663,10 @@ def call_structured(
     shared = (paper_text is not None and ctx.paper is not None and ctx.config.prompt_caching
               and paper_text in user_content)
     _streamed.tool = None
-    # model servers (local_models.send): the paper's text, so the request can start with it (E1, 2026-11-11)
+    # model servers (local_models.send): the paper's text, so the request can start with it (E1)
     _streamed.paper_text = paper_text if paper_text and paper_text in (user_content or "") else None
     if on_paper and ctx.paper is not None and stage in ctx.paper.tools:
-        # a step that reads the cached paper and adds a cached layer of its own (figure_planner, 2026-11-03):
+        # a step that reads the cached paper and adds a cached layer of its own (figure_planner):
         # the paper (cached by the extraction steps), then `cached_prefix` -- the same for every figure of the
         # paper, cached as a second breakpoint --, then this request's images and text
         cache = {"type": "ephemeral", "ttl": "1h"} if ctx.config.batch_mode else {"type": "ephemeral"}

@@ -2,7 +2,7 @@
 Offline tests for the exoplanet pack: reading sideways (landscape) table pages,
 units as printed (rad, JD-2450000, L_sun -> log), the archive's derived
 columns (Earth-unit masses, best mass, reference names), and the comparison
-with the NASA Exoplanet Archive -- using the user's archive export of 11 Com b
+with the NASA Exoplanet Archive -- using an archive export of 11 Com b
 (the Teng et al. 2023 parameter set) instead of the network. No API calls.
 
 Run with: python tests/test_exoplanets.py
@@ -222,7 +222,7 @@ def test_estimates_by_other_methods():
         assert (cols["st_rotpalt1"], cols["st_rotpalt1lim"], cols["st_rotpalt1method"]) == (13, -1, "v sin i limit")
         assert (cols["st_rotpalt2"], cols["st_rotpalt2method"]) == (49, "GP fit") and "st_rotpalt3" not in cols
         # an estimate by another method given as a range (a local model's '[7, 172] deg' interval: a range column, no
-        # value of its own) is left out, not a failed paper (2026-11-21: KeyError 'pl_orbincl')
+        # value of its own) is left out, not a failed paper (KeyError 'pl_orbincl')
         bad = Item.model_validate(dict(set_label="TOI-3862", sample_label="", parameter="st_rotp", value=7, high=172,
                                        unit="d", err_plus=0, err_minus=0, limit="", method="interval", basis="stated",
                                        quote="[7,172]", source="Sect. 5", confidence="high"))
@@ -230,7 +230,7 @@ def test_estimates_by_other_methods():
         assert {k[2]: v.value for k, v in again.items()}.get("st_rotp") == 22 and not any("alt" in k[2] for k in again)
         assert _estimate(out, "TOI-3862", "", "st_rotpalt1") == "> 13"
         assert _estimate(out, "TOI-3862", "", "st_rotp") == "22 +3/-3"
-        # a value read as text is shown as it is (2026-11-21: ':g' on a str stopped a whole Economy queue)
+        # a value read as text is shown as it is (':g' on a str stopped a whole Economy queue)
         text = {("TOI-3862", "", "st_age"): SimpleNamespace(value="~2.5"), ("TOI-3862", "", "st_ageerr1"): SimpleNamespace(value=0.5),
                 ("TOI-3862", "", "st_ageerr2"): SimpleNamespace(value=-0.5)}
         assert _estimate(text, "TOI-3862", "", "st_age") == "~2.5 +0.5/-0.5"
@@ -323,7 +323,7 @@ def test_dense_table_pages_are_cut_into_readable_pieces():
 
 
 def test_what_the_archive_has_that_a_row_lacks():
-    """The user's teng2023 economy run (2026-10-23): 463 'not extracted' archive values, nearly all
+    """A teng2023 Economy run: 463 'not extracted' archive values, nearly all
     false -- bookkeeping fields, printed +-0 uncertainties, log-luminosity errors, a time system
     implied by the epochs' unit, and values in the planet's other solution row."""
     # log(L) uncertainties exactly as the archive computes them: log10(L + e) - log10(L)

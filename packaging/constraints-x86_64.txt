@@ -1,4 +1,4 @@
-# The x86_64 build environment's exact versions (../.venv-x86_64; docs/platform_builds_2026-12.md):
+# The x86_64 build environment's exact versions (../.venv-x86_64):
 #   arch -x86_64 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 -m venv ../.venv-x86_64
 #   arch -x86_64 ../.venv-x86_64/bin/python -m pip install --only-binary=:all: -c packaging/constraints-x86_64.txt -e ".[gui,build]"
 # The arm64 environment's versions, except cryptography: 48.0.1 is its last release with an Intel Mac wheel.

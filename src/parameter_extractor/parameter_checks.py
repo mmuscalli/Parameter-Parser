@@ -1,5 +1,5 @@
 """
-Answering for every parameter (the user, 2026-11-24): for controlled tests, the model says for each parameter it is
+Answering for every parameter: for controlled tests, the model says for each parameter it is
 asked for whether the paper reports it -- found or not -- instead of leaving out what it didn't find.
 
 - In an answer format: `checked`, an object with one REQUIRED entry per parameter (keyed by the column; other
@@ -25,12 +25,12 @@ from pydantic import ConfigDict, Field, create_model
 
 STATUSES = ("reported", "not reported", "unclear")
 CHECKS_FILE = "parameter_checks.csv"
-MARKINGS_FILE = "must_answer.json"      # <app data>: {data pack id: [columns]} (2026-11-25, the user)
+MARKINGS_FILE = "must_answer.json"      # <app data>: {data pack id: [columns]} 
 _lock = threading.Lock()
 
 
 # ---- the 'Must answer' columns ---------------------------------------------------------------------------------------
-# Kept in the user's app data, by data pack, not in the pack (the user, 2026-11-25: the app's own packs can be marked for
+# Kept in the user's app data, by data pack, not in the pack (the app's own packs can be marked for
 # tests without copying them). A pack's own check_columns (0.6.6 kept them in pack.json) still count; the editor moves
 # them here.
 
@@ -155,7 +155,7 @@ def record(ctx, step: str, result, columns: Sequence[str]) -> None:
         store.setdefault(step, found)
 
 
-# ---- the built-in steps' columns (2026-11-25, the user: every column that comes from a step can be marked) -------------
+# ---- the built-in steps' columns (every column that comes from a step can be marked) -------------
 
 PAPER_DETAILS = {"paper_title": "paper_title", "author_list": "authors", "year_published": "year_published",
                  "journal_published": "journal_published", "paper_DOI": "paper_doi"}     # column -> PaperMetadata field

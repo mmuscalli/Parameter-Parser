@@ -1,5 +1,5 @@
 """
-Every step's static instructions in the cached system prompt, before the paper (2026-11-07, structural change (2) of
+Every step's static instructions in the cached system prompt, before the paper (structural change (2) of
 the cost discussion): the tool list + system prompt are identical for every paper of a pack, so a queue's later
 papers read them from the cache. Each step's request then carries only its paper-specific part (the structure
 plan). Replays two reference papers and records the requests; no API calls.

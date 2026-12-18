@@ -1,5 +1,5 @@
 """
-Offline tests for the second reading of table values (F3, ingestion/table_check.py, 2026-11-11): the comparison
+Offline tests for the second reading of table values (F3, ingestion/table_check.py): the comparison
 rules on small grids, the readers of landscape pages (teng2023 Table 3: decimal points and superscript uncertainties),
 and replays of reference runs (Claude's answers: no flags expected).
 

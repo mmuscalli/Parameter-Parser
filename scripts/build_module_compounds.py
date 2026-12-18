@@ -1,4 +1,4 @@
-"""The compound vocabularies two app modules carry (2026-11-22, the user: bundle the built-in pack's vocabulary into the
+"""The compound vocabularies two app modules carry (bundle the built-in pack's vocabulary into the
 shared modules): the prebiotic pack's species split by subject -- amino acids, peptides, nucleotides and condensing
 agents to peptides_oligomers; salts, ions, phosphates, buffers and gases to solution_chemistry -- each with its dataset
 columns and its PubChem identities. A pack linking the module gets the species it lacks (packs.Pack.species_names);

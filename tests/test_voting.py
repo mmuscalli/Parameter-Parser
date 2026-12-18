@@ -78,7 +78,7 @@ def test_tie_goes_to_the_earliest_pass_and_species_names_are_matched():
 
 
 def test_solutions_named_differently_by_passes_are_one_list():
-    """kim2019 (2026-11-03): pass 1 says 'calcium chloride solution', pass 2 'CaCl2 stock'; voting per name kept
+    """kim2019: pass 1 says 'calcium chloride solution', pass 2 'CaCl2 stock'; voting per name kept
     both (16 uL of CaCl2) and the mixing calculation refused. One pass's list is kept, stock values point at it."""
     from parameter_extractor.calculators.mixing import derive_mixture_concentrations
     from parameter_extractor.schemas.chemistry import AddedSolution

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 T = TypeVar("T")
 
-# How much of the paper each value carries back (the user, 2026-10-22: quotes and notes were bulky --
+# How much of the paper each value carries back (quotes and notes were bulky --
 # output tokens are most of a long paper's cost). The model is asked for short ones; what's kept is
 # capped too (row_schema.CellSource, plausibility_checks.Flag), and every value keeps a precise
 # `source` plus the page its quote was found on (validation/quotes.py) to find the full context.

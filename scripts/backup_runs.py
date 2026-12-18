@@ -1,5 +1,5 @@
 """
-Back up runs/ (P2, 2026-11-11): the reference runs and fixtures the test suite replays, the local-model runs, the
+Back up runs/ (P2): the reference runs and fixtures the test suite replays, the local-model runs, the
 handoff answers. runs/ is never pushed (its audits hold the papers' text), so this archive is its only copy outside
 the working tree. Run it after recording or regenerating a reference, and before any change that regenerates one.
 

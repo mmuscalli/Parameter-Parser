@@ -1,11 +1,13 @@
 """
-Runs the test suite in parallel (2026-11-04): every tests/test_*.py file in its own process (they're independent:
+Runs the test suite in parallel: every tests/test_*.py file in its own process (they're independent:
 each writes only to temporary folders; the GUI tests keep their preferences under their own QSettings name), a few
 at a time, slowest first. Prints each file's time, then any FAILED (non-zero exit) and SKIPPED files (a SKIP prints
 but exits 0 -- e.g. a paper's PDF moved), with the end of their output. Exit code 1 when anything failed or skipped.
 
 Run with:  python scripts/run_tests.py             (all files, one worker per CPU core)
            python scripts/run_tests.py -j 4 pipeline reference   (4 workers; only files whose name contains a word)
+           python scripts/run_tests.py --allow-skips   (a fresh clone, e.g. CI: no recorded runs or papers, so the
+                                                         files that need them skip; skips listed, not failures)
 """
 import argparse
 import json
@@ -27,7 +29,8 @@ def run(path: Path) -> dict:
     with tempfile.TemporaryDirectory(prefix="pe-test-data-") as data:      # an empty app-data folder per file: never
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PARAMETER_EXTRACTOR_NO_KEYCHAIN="1",  # the user's packs,
                    PARAMETER_EXTRACTOR_DATA_DIR=data)                     # modules, registry, caches or keychain
-        proc = subprocess.run([sys.executable, str(path)], cwd=ROOT, env=env, capture_output=True, text=True)
+        proc = subprocess.run([sys.executable, str(path)], cwd=ROOT, env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
     out = proc.stdout + proc.stderr
     return {"file": path.name, "seconds": round(time.time() - start, 1), "code": proc.returncode,
             "skipped": "SKIP" in out, "tail": "\n".join(out.strip().splitlines()[-8:]), "out": out}
@@ -36,6 +39,7 @@ def run(path: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4, help="files run at once")
+    parser.add_argument("--allow-skips", action="store_true", help="skipped files don't fail the run (a fresh clone)")
     parser.add_argument("words", nargs="*", help="only test files whose name contains one of these")
     args = parser.parse_args()
     files = sorted((ROOT / "tests").glob("test_*.py"))
@@ -55,7 +59,7 @@ def main() -> int:
         TIMES.write_text(json.dumps({r["file"]: r["seconds"] for r in results}, indent=1))
     failed = [r for r in results if r["code"]]
     if failed:                  # the whole output of every failure, appended with a time stamp (rare, flaky ones)
-        with FAILURES.open("a") as f:
+        with FAILURES.open("a", encoding="utf-8") as f:
             for r in failed:
                 f.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} {r['file']} (exit {r['code']})\n{r['out']}\n")
     skipped = [r for r in results if r["skipped"] and not r["code"]]
@@ -64,7 +68,7 @@ def main() -> int:
             print(f"\n== {label}: {r['file']}\n{r['tail']}")
     print(f"\n{len(results)} files in {time.time() - start:.0f} s ({args.jobs} at a time): "
           f"{len(results) - len(failed) - len(skipped)} passed, {len(failed)} failed, {len(skipped)} skipped")
-    return 1 if failed or skipped else 0
+    return 1 if failed or (skipped and not args.allow_skips) else 0
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """
-Conditions the paper gives for a STARTING SOLUTION, applied to every row with that starting composition (the user,
+Conditions the paper gives for a STARTING SOLUTION, applied to every row with that starting composition (
 2026-11-17: mitsuzawa2004 prints the starting pH per starting material -- '100 mM G (6.1)', '3.7 mM GG (5.7)' -- in a
 rate-constant table, while its result rows come from figures; a condition stated somewhere other than the rows'
 own table never reached them).

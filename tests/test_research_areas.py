@@ -1,6 +1,6 @@
 """
 Offline tests for research areas in the variable registry, built-in column choices and the user's variable
-categories (the user, 2026-11-03): remembered columns / synonyms belong to a pack or to Standard; built-in columns'
+categories: remembered columns / synonyms belong to a pack or to Standard; built-in columns'
 category and data type can be changed; categories can be edited and added per area. Covers the registry, the
 pipeline helpers (column order, data types, prompt listing) and both windows. No API calls; GUI offscreen.
 
@@ -157,7 +157,7 @@ def test_remembered_variables_window():
         dlg.choose(item, dlg.A_AREA, STANDARD)
         dlg._refresh()
         assert [i.text(0) for i in dlg.leaves(dlg.columns_tree, STANDARD)] == ["data_licence", "hplc_column"]
-        dlg.tabs.setCurrentIndex(1)                     # a tab is filled when it's opened (2026-11-26)
+        dlg.tabs.setCurrentIndex(1)                     # a tab is filled when it's opened
         assert dlg.leaves(dlg.alias_tree, STANDARD)[0].text(dlg.S_COLUMN) == "hplc_column"   # synonym followed
 
         # built-in: grouped per area, changes asked about once, shown against the defaults

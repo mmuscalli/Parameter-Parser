@@ -1,5 +1,5 @@
 """
-Modules drafted from sample papers (the user, 2026-11-09: build up the shared modules future data packs draw from).
+Modules drafted from sample papers (build up the shared modules future data packs draw from).
 
 1. The papers are surveyed like for a data pack draft (pack_drafting.survey_paper; cached -- module drafting goes
    over many papers, round after round).

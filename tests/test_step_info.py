@@ -1,5 +1,5 @@
 """
-Offline tests for the built-in step pages (step_info.py; the user, 2026-11-11: what the chemistry step contains wasn't
+Offline tests for the built-in step pages (step_info.py; what the chemistry step contains wasn't
 shown anywhere): what a built-in step reads, records, fills and is told, for a data pack, read-only, in the pack
 editor's Steps tab and from a module's page.
 

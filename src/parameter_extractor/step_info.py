@@ -1,5 +1,5 @@
 """
-What a built-in step does, for people (the user, 2026-11-11: the chemistry step underlies most chemistry modules but
+What a built-in step does, for people (the chemistry step underlies most chemistry modules but
 nothing in the app showed what it contains). Read-only: built-in steps are code; a data pack can only switch them
 on (directly or through a module), add rules to them, and give them a compound list or vocabulary.
 

@@ -1,5 +1,5 @@
 """
-Digitizing a figure without the editor (the user, 2026-11-03): the model's suggestions (a FigurePlan) applied to a
+Digitizing a figure without the editor: the model's suggestions (a FigurePlan) applied to a
 DigitizedFigure, its axes calibrated (auto_axes.py), its bar tops / markers found and sorted into the series
 (auto_detect.py), error bars included -- the same steps the digitizer's buttons run (gui/digitizer.py calls these).
 
@@ -20,7 +20,7 @@ from parameter_extractor.schemas.figures import (AxisCalibration, AxisVariable, 
                                                  DigitizedPanel, DigitizedPoint, DigitizedSeries, FigurePlan,
                                                  SpeciesAmount)
 
-# automatic points snap to whole numbers within this many pixels, else to 2 decimals (2026-11-03: Riggi2023's bars
+# automatic points snap to whole numbers within this many pixels, else to 2 decimals (Riggi2023's bars
 # ending on whole lengths read 2.07 / 4.03 with the axis line a few pixels off; averages like 3.5 stay)
 AUTO_WHOLE_WITHIN_PX = 3.0
 AUTO_DECIMALS = 2
@@ -118,7 +118,7 @@ def apply_plan(fig: DigitizedFigure, plan: FigurePlan) -> bool:
     the list). False when the plan has no coordinate systems."""
     old_panels, old_series = fig.panels, fig.series
     panels, series = [], []
-    # a label used in several panels ('DKP' in A and B) gets its panel, so the series list tells them apart (2026-11-12:
+    # a label used in several panels ('DKP' in A and B) gets its panel, so the series list tells them apart (
     # a panel-B 'DKP' ended up read against panel A's axes)
     counts: Dict[str, int] = {}
     for pp in plan.panels or []:
@@ -151,7 +151,7 @@ def apply_plan(fig: DigitizedFigure, plan: FigurePlan) -> bool:
                 series.append(s.model_copy(update={"panel": min(s.panel, len(panels) - 1)}))
     fig.plan = plan
     fig.panels, fig.series = panels, series
-    if getattr(plan, "rows_by_x", False):          # one row per x value, the series its columns (2026-11-12)
+    if getattr(plan, "rows_by_x", False):          # one row per x value, the series its columns
         fig.rows_by_x = True
     return True
 
@@ -291,7 +291,7 @@ class PointsResult:
 
 def _one_per_marker(points: list) -> Tuple[list, int]:
     """A series' points with any two that overlap -- the same x within half a marker, y within two and a half --
-    merged into the first: one marker found twice (its body and an error bar's cap: kumar2012 Fig. 2a, 2026-11-29).
+    merged into the first: one marker found twice (its body and an error bar's cap: kumar2012 Fig. 2a).
     (points, how many were merged)"""
     kept: list = []
     merged = 0
@@ -372,7 +372,7 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
         stray = len(found) - sum(len(v) for v in assigned.values())
         if note and 0 < stray <= 2 and stray <= 0.05 * len(found):
             # one or two stray marks among dozens (a pale legend symbol, a misread blob): said, not a reason to leave
-            # the figure unread (2026-11-29, kumar2012 Fig. 7: 1 of 60)
+            # the figure unread (kumar2012 Fig. 7: 1 of 60)
             out.notes.append(f"{names}: {note}")
         elif note:
             out.problems.append(f"{names}: {note}")
@@ -435,7 +435,7 @@ class AutoResult:
 
 def markers_on_every_series(plan: FigurePlan) -> bool:
     """A line plot whose every series is drawn with a marker shape the detector finds ('filled circles', 'open
-    squares'): its points are the markers, and the connecting lines are opened away like other thin lines (the user,
+    squares'): its points are the markers, and the connecting lines are opened away like other thin lines (
     2026-11-14: 66 line plots of the pack study were left out). A series drawn only as a line ('dashed line', or no
     marker named) has no points to find."""
     from parameter_extractor.digitizing.auto_detect import describe
@@ -469,7 +469,7 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
     if plan.duplicates_tabulated_data:
         reasons.append("may repeat a table's data")
     # series drawn without a marker the detector finds (crosses, asterisks, a line alone) are left out and named,
-    # when other series have such markers (2026-11-29, the user: kumar2012's six figures, 9-16 series of diamonds,
+    # when other series have such markers (kumar2012's six figures, 9-16 series of diamonds,
     # squares and triangles, were refused for one series of crosses each)
     left_out = _unfindable_series(plan) if plan.plot_kind == "line" else []     # scatter plots as before
     all_series = [sr for p in plan.panels for sr in p.series]
@@ -497,7 +497,7 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
                 reasons.append(f"{panel.name}: {axis} axis not calibrated")
     for i, panel in enumerate(fig.panels):
         # a plot area read from its axis numbers without its box's top and right lines may end too early (at the last
-        # number read): points beyond it would be missed without a word (Steinman1966 Fig. 3, 2026-11-18)
+        # number read): points beyond it would be missed without a word (Steinman1966 Fig. 3)
         try:
             frame = frame_of(fig, image, i)
         except Exception:

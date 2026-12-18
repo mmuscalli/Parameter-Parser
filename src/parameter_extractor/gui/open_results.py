@@ -1,4 +1,4 @@
-"""File > Open a results folder… (the user, 2026-12-03: earlier runs listed like the data pack check's -- name, data pack,
+"""File > Open a results folder… (earlier runs listed like the data pack check's -- name, data pack,
 created; grouped by data pack, newest first within each; and a button for a folder elsewhere, as before).
 
 The runs and queues of the results folder (pack_check.list_runs), one group a data pack (groups ordered by their newest

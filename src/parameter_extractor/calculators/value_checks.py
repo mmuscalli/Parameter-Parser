@@ -1,4 +1,4 @@
-"""Checks on values against the paper's own structure (the user, 2026-12-03: safeguards for the mistakes the data pack check
+"""Checks on values against the paper's own structure (safeguards for the mistakes the data pack check
 planted unnoticed in Cleaves2008 and the synthetic papers; for any chemistry data pack, not the prebiotic pack alone).
 Flags only -- nothing is changed. Local and free. Declared as module calculations (packs' `postprocess`): the
 solution_chemistry module's `label_compounds`, `repeated_results`, `table_compounds` (they read compound columns,
@@ -160,7 +160,7 @@ RECOGNITION_SECONDS = 30         # text recognition of one table image, at most 
 
 def _table_words(pdf, entry):
     """The table's words: from the PDF's text layer, else by text recognition on its image -- in a thread with a time
-    limit (2026-12-03: a recognition call hung for 46 min in a test run); None when neither gives words in time."""
+    limit (a recognition call hung for 46 min in a test run); None when neither gives words in time."""
     import threading
     from parameter_extractor.ingestion.table_locate import TableWords
     words = TableWords(pdf, entry, recognise=False)

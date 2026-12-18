@@ -1,5 +1,5 @@
 """
-What a row's own label states (the user, 2026-11-12: Cleaves2008's '150 C, 20 min' row had 100 C; replaces a
+What a row's own label states (Cleaves2008's '150 C, 20 min' row had 100 C; replaces a
 temperature-only check -- one rule for every quantity a label gives, not one per parameter).
 
 The row plan names each set and row ('0.1 M glycine, 20 min, 2400 psi'; '150 C, 20 min'; 't = 15 min';
@@ -74,7 +74,7 @@ def label_quantities(label: str) -> List[LabelQuantity]:
                     break
         lead = ""
         if q is None:                                               # 'Gly-Gly 240 °C': a compound, then a quantity
-            # (2026-11-29, faisal2005's sets 'Gly-Gly 240 °C, 20 MPa': the temperature was never read). Only a
+            # (faisal2005's sets 'Gly-Gly 240 °C, 20 MPa': the temperature was never read). Only a
             # compound's name (and 'at') may come first: other words ('quench 5 °C', 'dry 80 °C') change what it is
             words = text.split()
             for k in range(1, min(4, len(words))):
@@ -245,7 +245,7 @@ def _set_description(row, structure) -> str:
 
 def _named_otherwise(q: LabelQuantity, target: str, described: str, record: dict) -> str:
     """The column of the same kind the row plan's description of the set names this quantity as, when it isn't the
-    label column (tingle1991: 'shock pressure' -- a shot's peak pressure, not its starting pressure; 2026-12-02).
+    label column (tingle1991: 'shock pressure' -- a shot's peak pressure, not its starting pressure).
     A phrase of the description holding the kind's word ('shock pressure', 'heating time') is matched by its other
     words against the columns of that kind the row and the app's modules have; '' when it names the label column,
     names nothing, or no other column fits."""
@@ -353,7 +353,7 @@ def fill_from_labels(rows, structure, label_columns: Optional[dict], pairs=()) -
             if value is None:
                 continue
             # already recorded under another column of its kind (an accepted new variable, a module's column the
-            # condition columns don't include): not written twice (tingle1991's peak pressure, 2026-12-02)
+            # condition columns don't include): not written twice (tingle1991's peak pressure)
             if any(_agrees(v, w) for c in _columns_of(record, q) if c != target
                    for v, w in [(_number(record.get(c)), _in_column_unit(q, c))] if v is not None and w is not None):
                 continue
@@ -396,7 +396,7 @@ def label_mismatches(rows, structure, label_columns: Optional[dict] = None, pair
             for sid, items in wrong.items()]
 
 
-# ---- a label's concentration that no row has (2026-11-21) ------------------------------------------------------------
+# ---- a label's concentration that no row has ------------------------------------------------------------
 # Eder1994's sets are its table's sub-headers ('Na+ 3.33 mol dm-3, 81 C'). One Standard run's chemistry answer gave only
 # the paper-wide glycine and CuCl2: every set lost its salt, and fill_from_labels couldn't help -- 'Na+' names no
 # compound the app knows, and a concentration goes only into its compound's existing column. A missing salt is a

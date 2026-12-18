@@ -1,4 +1,4 @@
-"""Sharing data packs (pack_sharing.py; the user, 2026-11-29): one .rummagedpack file with the pack, its modules of the
+"""Sharing data packs (pack_sharing.py): one .rummagedpack file with the pack, its modules of the
 user's own, what reviews remembered for it and its 'Must answer' columns; importing it as a new pack, a copy, or in
 place of the user's own; a module of the same id but different content renamed; files that aren't a data pack
 refused before anything is written. No API calls."""

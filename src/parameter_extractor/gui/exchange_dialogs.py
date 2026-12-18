@@ -57,7 +57,7 @@ def copy_prompts(folders: List[Path]) -> str:
 
 
 def copy_paths(folders: List[Path]) -> str:
-    """The package folders' full paths, one a line, put on the clipboard (the user, 2026-11-19); returns them."""
+    """The package folders' full paths, one a line, put on the clipboard; returns them."""
     from PySide6.QtWidgets import QApplication
     text = "\n".join(str(Path(f).resolve()) for f in folders)
     if text:

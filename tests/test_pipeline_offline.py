@@ -44,7 +44,7 @@ def _spec_stages() -> dict:
     return {spec.schema_name: name for name, spec in load_specs().items()}
 
 
-# code steps added after most runs were recorded: such a run found nothing for them (the analysis step, 2026-11-07)
+# code steps added after most runs were recorded: such a run found nothing for them (the analysis step)
 ADDED_LATER = {"analysis"}
 
 
@@ -54,14 +54,14 @@ def make_replay(replay_dir: Path):
         name = response_model.__name__        # optional stages: PlanetParametersResult -> planet_parameters
         stage = STAGE_FOR_MODEL.get(name) or _spec_stages().get(name) or re.sub(r"(?<!^)(?=[A-Z])", "_", name.removesuffix("Result")).lower()
         if stage == "experimental_conditions" and not (replay_dir / f"{stage}.output.json").is_file():
-            # recorded before the methodology step became the experimental_conditions stage (2026-10-22)
+            # recorded before the methodology step became the experimental_conditions stage
             from parameter_extractor.stages.conditions_migration import conditions_from_methodology
             audit = json.loads((replay_dir / "methodology.audit.json").read_text())
             output = json.dumps(conditions_from_methodology(
                 json.loads((replay_dir / "methodology.output.json").read_text())))
         elif not (replay_dir / f"{stage}.audit.json").is_file() and (stage in _spec_stages().values()
                                                                      or stage in ADDED_LATER):
-            # an optional stage added after the run was recorded (kinetics, 2026-11-03): it found nothing then
+            # an optional stage added after the run was recorded (kinetics): it found nothing then
             audit = {"raw_response": {}, "input_tokens": 0, "output_tokens": 0}
             output = response_model().model_dump_json()
         else:

@@ -1,5 +1,5 @@
-"""Walkthroughs of the Models window (the user, 2026-12-13: "the Models window should be given its own guided tour (in the
-format used for other windows) and should be integrated into the main guided tour as an alternative for Step 2").
+"""Walkthroughs of the Models window, in the format of the other windows' tours, and the main tour's branch into it
+as an alternative for step 2.
 
 - `page_steps(window, page)`: the button under the window's sidebar walks through the page shown (setup, profile,
   server), as the data pack editor's do (gui/editor_tours.py); leaving the page or closing the window ends it.

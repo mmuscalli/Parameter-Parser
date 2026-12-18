@@ -1,5 +1,5 @@
 """
-Where a value is in a saved table image (the user, 2026-11-12: the Flagged values window highlights it). Local only,
+Where a value is in a saved table image (the Flagged values window highlights it). Local only,
 no model: the table crops (tables/table-N.png, ingestion/table_finder.py) are renders of the PDF, and the PDF's text
 layer says where every word is, so the words that carry a cell's value can be boxed on the crop.
 

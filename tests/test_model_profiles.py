@@ -1,5 +1,5 @@
 """
-Offline tests for model profiles and connections (model_profiles.py, gui/models_window.py; 2026-11-11): the defaults
+Offline tests for model profiles and connections (model_profiles.py, gui/models_window.py): the defaults
 send Claude exactly the requests they did before; changed and user-made profiles, server connections, prices,
 temperature, the old local_models.json brought over, the command line, and the Models window.
 
@@ -193,7 +193,7 @@ def test_command_line_models_option():
 
 
 def test_opening_the_window_from_the_menu_and_closing_it():
-    """The user's crash (2026-11-11): add a server and a profile on it, remove both, close -- through open_models (the
+    """A crash: add a server and a profile on it, remove both, close -- through open_models (the
     menu / Models… button path), with Save and with Cancel."""
     from PySide6.QtCore import QCoreApplication, QSettings
     from PySide6.QtWidgets import QApplication

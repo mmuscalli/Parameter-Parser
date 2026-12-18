@@ -1,5 +1,5 @@
 """
-A finished run read back from its folder (W3, 2026-11-11): File > Open a results folder… shows an earlier run in the
+A finished run read back from its folder (W3): File > Open a results folder… shows an earlier run in the
 results tabs as if it had just finished (data with hover provenance, things to check, summary, figures, tables,
 equations). Nothing is asked of the model and nothing in the folder is changed.
 
@@ -66,7 +66,7 @@ def _json(path: Path, notes: List[str], what: str, default):
 def _flag(d: dict) -> Flag:
     known = {f.name for f in fields(Flag)}
     flag = Flag(**{k: v for k, v in d.items() if k in known})
-    if "minor" not in d:                       # saved before Flag.minor (2026-11-12): read from the wording
+    if "minor" not in d:                       # saved before Flag.minor: read from the wording
         flag.minor = legacy_minor(flag)
     return flag
 

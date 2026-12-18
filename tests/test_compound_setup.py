@@ -46,7 +46,7 @@ class FakePubChem:
 
 
 def _drafted_pack(base: Path):
-    """A pack shaped like the user's 'Prebiotic (nucleotide papers)' draft."""
+    """A pack shaped like a 'Prebiotic (nucleotide papers)' draft."""
     pack = packs.create_pack("nucleotide_like", "Nucleotide-like", base=base)
     d = PackDraft.load(pack.folder)
     for f in list(d.stages):
@@ -241,7 +241,7 @@ def test_review_windows_and_editor_buttons():
 
 
 def test_reported_misses_and_conventions():
-    """The user's nucleotide papers draft (2026-11-08): 'mg' from a column became elemental magnesium (the paper used MgCl2),
+    """A nucleotide papers draft: 'mg' from a column became elemental magnesium (the paper used MgCl2),
     ImpA / RCP matched unrelated compounds on PubChem, 'borate' became 'BORaTe'; names like 'pH' and
     'reaction_temperature_C' instead of the app's conventions."""
     from parameter_extractor.conventions import canonical
@@ -257,7 +257,7 @@ def test_reported_misses_and_conventions():
                   "wet_dry_cycle_count", "number_of_cycles"):                      # a count of wet-dry cycles...
         assert canonical(count, "", "number").column == "cycle_number", count
     for other in ("ph_drop_upon_rehydration_cycles", "water_addition_between_cycles", "pcr_cycles",
-                  "ph_after_cycles", "yield_cycles"):                              # ...and nothing else (2026-12-01)
+                  "ph_after_cycles", "yield_cycles"):                              # ...and nothing else
         assert canonical(other, "", "number") is None, other
     for whole in ("cycle_length", "evaporation_cycle_duration", "hydration_dehydration_cycle_length",
                   "wet-dry_cycle_length", "cycle_time", "time_per_cycle"):
@@ -302,7 +302,7 @@ def test_reported_misses_and_conventions():
         _, done, problems = compound_setup.set_up_compounds(pack.folder, fake, plan=plan)
         d = PackDraft.load(pack.folder)
         cols = [p["column"] for s in d.stages.values() for p in s["parameters"]]
-        # the chemistry step comes with the amounts calculation and the reaction volume it needs (2026-11-09): linked
+        # the chemistry step comes with the amounts calculation and the reaction volume it needs: linked
         # from the solution-chemistry module, merged into the pack's first stage at load
         from parameter_extractor.stages.optional import load_specs
         assert cols == ["initial_pH", "initial_temperature_C"] and "initial_MgCl2_aq_mM" in d.columns

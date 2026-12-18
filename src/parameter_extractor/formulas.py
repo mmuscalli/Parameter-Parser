@@ -1,5 +1,5 @@
 """
-Formulas: calculations a research area declares without code (the user, 2026-11-05). pack.json:
+Formulas: calculations a research area declares without code. pack.json:
 
     "formulas": [
       {"column": "temperature_K", "expression": "temperature_C + 273.15",
@@ -16,7 +16,7 @@ The expression language -- parsed with Python's `ast` and evaluated by a whiteli
   arithmetic       + - * / ** and parentheses; comparisons < <= > >= == != ; and, or, not
   functions        abs, min, max, round(x, digits), sqrt, exp, ln, log10
                    whole(x)                 x when it's a whole number (to 1e-6), else missing: counts from a
-                                            ratio (2026-11-29: cycle_number = whole(duration_hr / cycle_duration_hr))
+                                            ratio (cycle_number = whole(duration_hr / cycle_duration_hr))
                    first(a, b, ...)         the first value that's there (e.g. first(measured_T, set_T))
                    ifelse(test, a, b)       a when test is true, else b
                    sum_of("regex"), mean_of, max_of, min_of, count_of
@@ -27,7 +27,7 @@ The expression language -- parsed with Python's `ast` and evaluated by a whiteli
                                             series: its set's rows -- its run's, in a set with runs -- or the row
                                             alone in an Independent set (each row its own experiment). E.g.
                                             duration_hr == series_max(duration_hr): the series' last sample
-                                            (2026-11-19: the prebiotic dataset's is_last_sample, is_max_peptide_yield)
+                                            (the prebiotic dataset's is_last_sample, is_max_peptide_yield)
 A column without a numeric value is MISSING: the result is missing too (the cell stays empty), except inside
 first() / count_of() and the aggregates (which skip missing columns). Text values ('detected') count as missing.
 
@@ -259,7 +259,7 @@ def _eval(node, values):
             return _number(values.get(node.args[0].value))
         if name in _AGGREGATES:
             pattern = re.compile(node.args[0].value)
-            # a limit ('<0.2', its '<column>_lim' set) is a bound, not a value to add up or average (2026-11-21)
+            # a limit ('<0.2', its '<column>_lim' set) is a bound, not a value to add up or average
             nums = [n for c, v in values.items() if c != SERIES and pattern.search(c)
                     and _number(values.get(c + "_lim")) in (MISSING, 0.0)
                     and (n := _number(v)) is not MISSING]

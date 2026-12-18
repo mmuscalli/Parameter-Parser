@@ -110,7 +110,7 @@ def test_clicking_opens_a_step_or_kind_in_place():
 
 
 def test_calculations_and_formulas_are_dropdowns():
-    """The user, 2026-12-17: the calculations under the steps as two dropdowns, closed at first; an exported map draws
+    """The calculations under the steps as two dropdowns, closed at first; an exported map draws
     them as they are on screen."""
     from parameter_extractor.gui.structure_canvas import (KEY, StructureCanvas, build_scene, export_image,
                                                           structure_of)

@@ -138,7 +138,7 @@ def test_flag_quotes_must_be_the_papers_words():
 
 
 def test_quotes_are_capped_and_located_by_page():
-    """Quotes and notes kept short (schemas.common), with the page the quote is on (the user, 2026-10-22)."""
+    """Quotes and notes kept short (schemas.common), with the page the quote is on."""
     from parameter_extractor.schemas.common import QUOTE_MAX_CHARS, capped
     from parameter_extractor.schemas.row_schema import CellSource
     from parameter_extractor.validation.plausibility_checks import Flag
@@ -166,7 +166,7 @@ def test_quotes_are_capped_and_located_by_page():
 
 
 def test_quotes_must_name_the_species():
-    """Chen2007 (2026-10-23): a table of structure drawings gives quotes like 'Entry 1 ... Yield (%) 2',
+    """Chen2007: a table of structure drawings gives quotes like 'Entry 1 ... Yield (%) 2',
     a general procedure 'carboxylic acid (3 mmol)': the value is supported, its species inferred."""
     from parameter_extractor.validation.quotes import species_named_in, unnamed_species
     from parameter_extractor.schemas.chemistry import ChemistryExtraction
@@ -198,7 +198,7 @@ def test_quotes_must_name_the_species():
 
 
 def test_table_results_expand_to_species_entries():
-    """Chemistry tables in their own layout (2026-10-27, ~50-80% fewer output tokens): columns once,
+    """Chemistry tables in their own layout (~50-80% fewer output tokens): columns once,
     rows of values as printed -> the same species entries, quoted from the row label and value."""
     from parameter_extractor.schemas.chemistry import ChemistryExtraction
     chem = ChemistryExtraction.model_validate({"tables": [{"src": "Table 1", "c": "medium", "cols": [
@@ -235,7 +235,7 @@ def test_table_results_expand_to_species_entries():
 
 
 def test_nucleotides_linkage_polymers_rings():
-    """Peptides and oligomers module (2026-11-09): rings from one starting residue, dinucleotide linkage isomers,
+    """Peptides and oligomers module: rings from one starting residue, dinucleotide linkage isomers,
     nucleotide abbreviations, polymers of unstated length; ambiguous abbreviations never matched."""
     from parameter_extractor.calculators.oligomer_totals import _LENGTH
     from parameter_extractor.compound_setup import is_compound_name

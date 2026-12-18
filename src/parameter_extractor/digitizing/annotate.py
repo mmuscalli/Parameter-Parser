@@ -37,7 +37,7 @@ def figure_area_box(fig: DigitizedFigure, width: int, height: int) -> list:
 
 def crop_box(fig: DigitizedFigure, width: int, height: int) -> list:
     """Where fig-<N>.digitized.png is cut from the page render. The detected figure area -- unless it is far larger
-    than what was digitized (the figure finder took most of Riggi2023's page 7 for Fig. 2, 2026-12-13): then the
+    than what was digitized (the figure finder took most of Riggi2023's page 7 for Fig. 2): then the
     points and calibration marks, with room for the axes' numbers and titles. Saved in the file (annotated_box)."""
     area = figure_area_box(fig, width, height)
     xs = [p.px for s in fig.series for p in s.points]

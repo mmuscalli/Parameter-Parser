@@ -1,5 +1,5 @@
 """
-Which values a flag is about (the user, 2026-11-11, after an eder1994 review): the cells -- (row id, column) -- an entry
+Which values a flag is about (after an eder1994 review): the cells -- (row id, column) -- an entry
 of "Things to check" concerns, worked out from the run's own files, so it works for older run folders too.
 
 - the columns: dataset columns the message names (`experiment_type`), else the compounds it names, mapped to their
@@ -121,7 +121,7 @@ class Index:
 
 # a message that opens with the columns it is about ('is_last_sample calculated for 29 row(s) by the formula
 # is_last_sample = duration_hr == ...', 'a, b filled into 22 row(s)'): those columns only, not the inputs it names
-# after them (the user, 2026-12-02: duration_hr carried is_last_sample's flag)
+# after them (duration_hr carried is_last_sample's flag)
 _SUBJECT = re.compile(r"^([\w%()\-.+]+(?:, [\w%()\-.+]+)*) (?:calculated for|filled into) ")
 
 

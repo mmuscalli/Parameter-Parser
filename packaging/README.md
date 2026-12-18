@@ -29,8 +29,7 @@ run it too when reporting a problem.
 
 The default build is for Apple silicon (`arm64`). The Intel build
 (`--arch x86_64`) is made on the same Mac under Rosetta from `../.venv-x86_64`
-(python.org's Python; `packaging/constraints-x86_64.txt`;
-docs/platform_builds_2026-12.md) into `dist/x86_64/`. Both need macOS 15+.
+(python.org's Python; `packaging/constraints-x86_64.txt`, whose header has the setup) into `dist/x86_64/`. Both need macOS 15+.
 
 ### Signing and notarization
 
@@ -65,18 +64,30 @@ keychain entries are kept under it (Developer ID doesn't need a domain you own).
 
 ## Windows
 
-PyInstaller doesn't cross-compile. On a Windows machine with Python 3.10+:
+PyInstaller doesn't cross-compile, so the Windows build runs on Windows: on GitHub Actions
+(`.github/workflows/windows.yml`: Actions > Windows build > Run workflow, or a pushed `v*` tag; the installer is the
+run's artifact) or on a Windows PC with 64-bit Python 3.12 and Inno Setup 6:
 
-```bat
-py -m venv .venv
-.venv\Scripts\pip install -e ".[gui,build]"
-.venv\Scripts\python -m PyInstaller --noconfirm --clean packaging\parameter_extractor.spec
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install --only-binary=:all: -c packaging\constraints-x86_64.txt -e ".[gui,build]"
+packaging\build_windows.ps1
 ```
 
-This gives `dist\RUMMAGED\RUMMAGED.exe` (zip the
-folder, or wrap it with an installer such as Inno Setup). Unsigned Windows apps
-trigger a SmartScreen warning. A code-signing certificate removes it. Not yet
-tested on Windows.
+`build_windows.ps1` runs PyInstaller, then the app's self-check (`rummaged-cli.exe --self-check`, with a time limit),
+then Inno Setup (`windows_installer.iss`), giving `dist\RUMMAGED-<version>-windows-x64-setup.exe`. The installer
+installs for the current user (no administrator rights), adds a Start menu entry, opens `.rummagedpack` /
+`.rummagedflags` files with the app, and shows `TESTER_NOTE_WINDOWS.txt` first.
+
+What differs from macOS:
+
+- `RUMMAGED.exe` is the window; `rummaged-cli.exe` beside it is the command line (a window app has no console to
+  print to).
+- Both run in Python's UTF-8 mode (the spec's `OPTIONS`), so text files are UTF-8 whatever the system's code page.
+- A double-clicked file goes to the running app (`gui/single_instance.py`, a named pipe) instead of a second copy.
+- Text recognition (macOS Vision) isn't available: scanned pages, tables drawn as pictures and the tick numbers of
+  picture figures aren't read, as when it fails on a Mac.
+- Signing (Authenticode) isn't set up yet: SmartScreen warns ("More info" > "Run anyway").
 
 ## Icon
 

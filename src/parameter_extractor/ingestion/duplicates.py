@@ -7,14 +7,14 @@ volumes and concentrations of the solutions combined (kim2019: "nucleobase
 solution volume 20 µL" next to the chemistry step's added solution "nucleobase
 solution, 20 µL"). Two variables for the same amount invite double counting
 ("20 µL" twice reads like 40 µL), so the chemistry record is the one kept --
-it's what the mixture calculations use. (the user, 2026-10-15.)
+it's what the mixture calculations use. (2026-10-15.)
 
 Only exact repeats go: an other-parameter is dropped when it contains at least
 one volume or concentration, EVERY volume/concentration in it matches one
 recorded with the chemistry for the same set (or paper-wide), AND it says
 nothing else -- once the amounts, the species / solutions they belong to and
 filler words ('stock solution', 'prepared in ultrapure water') are taken out,
-nothing is left (the user, 2026-11-02: Riggi2023's "15 mM ImpA in saturated NaCl,
+nothing is left (Riggi2023's "15 mM ImpA in saturated NaCl,
 no solid phase" -- the halite experiments' extra negative control -- was dropped
 for repeating 15 mM ImpA; some redundancy is better than a lost value).
 Anything with an extra quantity (a redissolution volume, a total volume) or
@@ -142,7 +142,7 @@ _SOFTWARE_WORDS = {"the", "a", "an", "and", "with", "using", "via", "by", "of", 
 
 
 def drop_recorded_software(methodology: Methodology, fit_models) -> List[DroppedParameter]:
-    """Exoplanets (2026-10-27): the fitting-models step writes the modelling software into its own
+    """Exoplanets: the fitting-models step writes the modelling software into its own
     columns (pl_fitsoftware, st_fitsoftware, ...). A suggested data-reduction item that ONLY names
     software recorded there (+ descriptive words and versions) is a repeat and is dropped; one naming
     anything else (a reduction pipeline, a step like sigma clipping) is kept."""
@@ -190,7 +190,7 @@ def _parameter(column: str) -> str:
 
 
 def drop_repeated_values(methodology: Methodology, rows, rows_for) -> List[DroppedParameter]:
-    """One quantity, one variable (2026-10-27, nielsen2019: a suggested 'rotation period from activity
+    """One quantity, one variable (nielsen2019: a suggested 'rotation period from activity
     indicators = 42.5 ± 3.4 days' next to st_rotpalt1 = 42.5, err 3.4 from the stellar step). A
     suggestion is dropped only when its value is just numbers (+ units, at most 2 other words) that
     are ALL values of ONE parameter on its rows (the value and its uncertainties / other estimates),

@@ -2,7 +2,7 @@
 The Models window (Models > Model profiles… / Connections… / Set up a local model…; model_profiles.py): which models
 read a paper, where they run, and the request settings data packs and modules don't decide.
 
-Laid out like the data pack editor (2026-12-13, the user: "up to our recent standards"): a grouped sidebar --
+Laid out like the data pack editor: a grouped sidebar --
 - GET STARTED: Set up a local model -- this computer's graphics memory (hardware.py) or another computer's, Ollama's
   state, the measured models that fit (model_setup.ADVICE), then one button: download, check the fit (load the model
   and measure how much is on the GPU), and write a ready profile with that model's best settings.
@@ -241,7 +241,7 @@ class ModelsWindow(QDialog):
         self._loading = False
         self._fits: Dict[tuple, str] = {}       # (connection, model) -> the last fit check, as text
         self._rows: List[tuple] = []            # the steps table: (key, "role" | "step")
-        # steps added by hand in this window, per profile: their rows stay while still empty (2026-12-14: adding a
+        # steps added by hand in this window, per profile: their rows stay while still empty (adding a
         # second step dropped the first one's row when it wasn't one of the pack's steps)
         self._added_steps: Dict[str, List[str]] = {}
         self.page_tour = None

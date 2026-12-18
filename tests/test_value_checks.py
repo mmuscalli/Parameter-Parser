@@ -1,4 +1,4 @@
-"""Value checks against the paper's own structure (calculators/value_checks.py; the user, 2026-12-03): for any chemistry
+"""Value checks against the paper's own structure (calculators/value_checks.py): for any chemistry
 data pack -- labels naming a compound first, a result repeated on every row of a set, a figure's axis against its
 tick labels, a series stored under another compound. (Tables and labels end to end: tests/test_synthetic_answers.py.)
 No API calls."""

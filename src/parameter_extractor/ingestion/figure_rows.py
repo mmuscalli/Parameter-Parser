@@ -481,7 +481,7 @@ _MERGED_FIELDS = ("duration_hr", "initial_temperature_C", "sampled_temperature_C
 
 
 def _merge_rows_by_x(fig, fig_rows, meta, paper_prefix, first_set, first_entry, problems):
-    """One row per x value (the user, 2026-11-12, Cleaves2008 Fig. 2: each temperature its own experiment, the series
+    """One row per x value (Cleaves2008 Fig. 2: each temperature its own experiment, the series
     its products): the points of one coordinate system (with its other y axis) within 2% of the x axis's range become
     one row -- its x their average, each series' value in its own column; one experiment set per coordinate system,
     rows numbered by x. Two series writing different values into one column: the first kept, a problem reported.

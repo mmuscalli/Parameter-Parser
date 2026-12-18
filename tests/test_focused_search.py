@@ -58,7 +58,7 @@ def test_keyword_screening():
 
 
 def test_whole_tables_in_passages():
-    """teng2023's planet table (2026-10-24): rows separated by blank lines, a caption without a 'Table N'
+    """teng2023's planet table: rows separated by blank lines, a caption without a 'Table N'
     label ('Orbital parameters.') several lines above, rows with no search word in them. Whole tables
     keep every row; rows-only keeps just what's near a match."""
     text = "\n".join(["Title", "x" * 1600, *[f"intro {i}" for i in range(20)],
@@ -99,7 +99,7 @@ def test_answer_conversion_and_paper_lists():
 
 
 def test_results_one_row_per_object_and_a_column_per_parameter():
-    """The user, 2026-10-24: each parameter is its own column holding its value (not parameter/value
+    """Each parameter is its own column holding its value (not parameter/value
     pairs); a paper-wide value (the software) goes on each object's row; uncertainty columns, in the
     pack's naming, only when some value has one."""
     period = fs.FocusParameter("pl_orbper", "Planet", "orbital period", "d", "number",
@@ -125,7 +125,7 @@ def test_results_one_row_per_object_and_a_column_per_parameter():
 
 
 def test_rows_are_the_packs_samples_grouped_by_set():
-    """The user, 2026-10-30: eder1994's focused rows were whole experiment sets (every time point of a set
+    """Eder1994's focused rows were whole experiment sets (every time point of a set
     in one cell). Values now name their set and sample, as in a full run: one row per sample, a set's
     values on each of its rows, the paper's on every row, a set with no sample values as its own row."""
     v = lambda st, obj, col, value: fs.FocusedValue("p", obj, col, value, "", set=st)
@@ -219,7 +219,7 @@ def test_a_search_over_several_papers():
 
 
 def test_compounds_are_searchable_with_their_other_names():
-    """A compound column is a parameter (2026-11-24, the user): described with the compound's PubChem title and
+    """A compound column is a parameter : described with the compound's PubChem title and
     synonyms and the app's words for it, which are also the words a paper is screened for."""
     pack = packs.available()["prebiotic_chemistry"]
     params = {p.column: p for p in fs.available_parameters(pack)}
@@ -238,7 +238,7 @@ def test_compounds_are_searchable_with_their_other_names():
 
 
 def test_every_parameter_answered_for():
-    """--check-every-parameter (2026-11-24, the user: controlled tests): the answer has a required entry per parameter;
+    """--check-every-parameter (controlled tests): the answer has a required entry per parameter;
     parameter_checks.csv says what the model said about each, and where that disagrees with its values; a paper
     screened out locally has every parameter 'not searched'. Off, the request is as before."""
     if not EDER_PDF.is_file():

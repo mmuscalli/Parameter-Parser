@@ -1,5 +1,5 @@
 """
-The pack editor's Columns tab with the kinds of value (variable categories) in it (gui/category_panel.py; the user,
+The pack editor's Columns tab with the kinds of value (variable categories) in it (gui/category_panel.py; 
 2026-11-19), and the Map's double-click / right-click into the editor's tabs. A copy of the exoplanet pack in a temp
 folder; no API calls.
 
@@ -193,7 +193,7 @@ def test_the_map_exports_as_an_image():
 
 def test_the_map_heading_row_and_explanations():
     """The pack's name beside the column headings, not on a row of its own; one line under each heading; the
-    whole explanation opens from the heading -- not in an exported figure (2026-11-26, the user)."""
+    whole explanation opens from the heading -- not in an exported figure ."""
     from PySide6.QtWidgets import QGraphicsSimpleTextItem, QLabel
     from parameter_extractor.gui import structure_canvas as sc
     pack = packs.available()["prebiotic_chemistry"]

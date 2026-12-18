@@ -1,5 +1,5 @@
 """
-Build columns… (pack editor, Columns and Compounds tabs; the user, 2026-11-24): columns in the app's own formats
+Build columns… (pack editor, Columns and Compounds tabs): columns in the app's own formats
 from what the app already has -- variable_builder.py does the work.
 
 - Compounds: type names or formulas (one per line), Identify (the app's name rules, then PubChem), tick the roles,

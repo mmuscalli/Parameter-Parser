@@ -1,5 +1,5 @@
 """
-Locally hosted models (local_models.py, 2026-11-08): a fake Ollama / OpenAI-compatible server answers with eder1994's
+Locally hosted models (local_models.py): a fake Ollama / OpenAI-compatible server answers with eder1994's
 recorded answers; the run must reproduce the reference CSV byte for byte, with no API key, prompt caching or batches,
 and with the requests in the server's format (schema constraint, context length, images only for vision models).
 Also: profiles -> models, settings file, refusing a paper that won't fit, an unreachable server, one request at a time.
@@ -158,7 +158,7 @@ def test_ollama_run_reproduces_the_reference():
             assert chem["options"]["num_ctx"] == 131072 and chem["format"]["type"] == "object"
             assert chem["messages"][-1].get("images"), "a vision model gets the table images"
             assert "JSON Schema" in chem["messages"][-1]["content"] and chem["keep_alive"] == "30m"
-            # E1 (2026-11-11): every step that reads the whole paper starts the same way -- the fixed system line, then
+            # E1: every step that reads the whole paper starts the same way -- the fixed system line, then
             # the paper alone -- so the server can reuse what it read; the step's own part comes after
             whole = [r for _, s, r in server.requests if s != "metadata" and not s.endswith("-priming")]
             # each of them follows a priming request with the same opening (a checkpoint right after the paper)
@@ -228,7 +228,7 @@ def test_parallel_requests_and_listing():
 
 def test_figure_suggestions_go_first_at_the_server():
     """One request at a time: queued steps go in order, but figure suggestions (the digitizer waits on them) go
-    before every step still waiting; a cancelled run stops waiting (2026-12-13)."""
+    before every step still waiting; a cancelled run stops waiting."""
     import time as _time
     gate = local_models._Gate(1)
     order, started = [], []
@@ -344,7 +344,7 @@ def test_models_window_sets_up_a_local_run():
                 m.add_step_row(step)
             m.add_step_row("my_step")
             assert m.row_of("my_step") > m.row_of("*")
-            # every row added by hand stays while still empty, a step of the pack or not (2026-12-14)
+            # every row added by hand stays while still empty, a step of the pack or not
             assert all(m.row_of(s) >= 0 for s in ("chemistry", "kinetics", "analysis", "my_step"))
             box = row("chemistry")["reasoning"]
             box.setCurrentIndex(box.findData("high"))              # a step of its own: reasoning only
@@ -500,7 +500,7 @@ def test_thinking_off_spill_warning_and_calibration():
 
 
 def test_text_values_a_local_model_must_give():
-    """qwen3.8:27b on eder1994 (2026-11-10) named experiment_type / solution_type but left their text out (v = 0):
+    """qwen3.8:27b on eder1994 named experiment_type / solution_type but left their text out (v = 0):
     local requests now require `txt`; an empty text value is reported, never skipped; the flag shows no '= 0'."""
     from parameter_extractor.stages.optional import load_specs, stage_values
     spec = pf.pack("prebiotic_chemistry")
@@ -566,7 +566,7 @@ def test_text_values_a_local_model_must_give():
 
 
 def test_analysis_numbers_given_as_text():
-    """qwen3.8:27b (2026-11-10, with `txt` required) wrote HPLC settings as text: '200', '0.35'. A number setting
+    """qwen3.8:27b (with `txt` required) wrote HPLC settings as text: '200', '0.35'. A number setting
     answered with one number (and maybe its unit) in the text is read as that number, in the setting's unit."""
     from types import SimpleNamespace
     from parameter_extractor import analysis_vocab as av
@@ -588,7 +588,7 @@ def test_analysis_numbers_given_as_text():
 
 
 def test_analysis_settings_left_without_values():
-    """qwen3.8:27b on Riggi2023 (2026-12-14) gave each analysis setting only its name and quote: the value fields
+    """qwen3.8:27b on Riggi2023 gave each analysis setting only its name and quote: the value fields
     defaulted to 0, and the whole-number ones were written as 0 ('Shots Per Set 1000' -> 0). Servers are now asked
     for all four value fields; a whole-number setting with no value is flagged as unvalued, never written as 0.
     Claude's schema is unchanged."""

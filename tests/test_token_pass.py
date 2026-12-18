@@ -97,7 +97,7 @@ def test_new_prebiotic_parameters():
 
 def test_structure_plan_short_names():
     """The model answers with short names; the code, saved answers and other prompts keep the full ones,
-    and plans recorded with the full names still load (2026-11-03)."""
+    and plans recorded with the full names still load."""
     from parameter_extractor.schemas.structure_plan import StructurePlan
     short = {"sets": [{"set": "A", "type": "Time Series", "varies": "T = 80 C", "src": "Table 1", "ds": "",
                        "samples": [{"label": "t = 1 h", "hr": 1.0, "src": "Table 1, row 1"}]}],
@@ -145,7 +145,7 @@ def test_series_conditions_with_restatements_and_ambient():
 
 
 def test_other_items_written_like_parameter_values():
-    """Haiku (kim2017, 2026-11-03) wrote `other` items as v number + u unit / txt: read as the one string."""
+    """Haiku (kim2017) wrote `other` items as v number + u unit / txt: read as the one string."""
     packs.activate("prebiotic_chemistry")
     from parameter_extractor.stages.optional import load_specs
     _, Result = load_specs()["experimental_conditions"].models()

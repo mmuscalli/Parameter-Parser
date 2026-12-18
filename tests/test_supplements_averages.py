@@ -118,7 +118,7 @@ def test_digitized_averages():
     rows, problems, new_vars = build_figure_rows([fig], meta, empty_methodology("p"), "001", 1, 1,
                                                  registry=VariableRegistry(None))
     assert not problems and rows[0].set_type == "Average"
-    # an average column is a new variable, reviewed like any compound's (2026-11-04)
+    # an average column is a new variable, reviewed like any compound's
     assert rows[0].species_mM == {} and "sampled_Gly-Gly_aq_avg_%yield" not in rows[0].extra
     assert [(v.proposed_column, v.value) for v in new_vars if v.proposed_column.startswith("sampled_")] == \
         [("sampled_Gly-Gly_aq_avg_%yield", 4.0)]

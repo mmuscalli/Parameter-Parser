@@ -1,5 +1,5 @@
 """
-Offline window tests for resume and rebuild (W1, 2026-11-11): File > Resume a stopped run… / Rebuild a run's
+Offline window tests for resume and rebuild (W1): File > Resume a stopped run… / Rebuild a run's
 dataset…, the Resume link after a stopped run, and a queue folder resumed in the window. eder1994 replay, no API.
 
 Run with: python tests/test_resume_window.py

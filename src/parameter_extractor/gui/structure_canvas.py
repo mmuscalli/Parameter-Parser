@@ -1,6 +1,5 @@
 """
-A data pack's structure as one picture (branch levels-and-facets; the user, 2026-11-19: "a node-editor style gui for
-displaying / editing how data packs (levels, facets, etc.) are structured").
+A data pack's structure as one picture, node-editor style: its levels, facets, steps and calculations.
 
 Left to right: the paper; the steps that read it (one model request each per paper -- the app's, the pack's own and
 its modules', coloured by where they come from), with the calculations done on this computer below them; then the
@@ -126,7 +125,7 @@ def structure_of(pack) -> Structure:
     cats, _cols = fill_choices(pack)
     own = {c.get("id") for c in pack.own_manifest.variable_categories}
     module_of = {c.get("id"): m.label for m in getattr(pack, "modules", []) for c in m.manifest.variable_categories}
-    # the columns the Columns tab lists: the pack's own, then its linked modules' (2026-11-19: counting every
+    # the columns the Columns tab lists: the pack's own, then its linked modules' (counting every
     # column a step could fill -- uncertainties, modes, other estimates -- gave 849 'Planet parameters' columns
     # against the tab's 123, and module columns the tab didn't show at all)
     from parameter_extractor.pack_editing import PackDraft
@@ -311,7 +310,7 @@ class _Drawing:
             item.setData(TAGS, frozenset(tags))
 
 
-# one line under each column's heading; the whole explanation opens from the heading (2026-11-26, the user: the
+# one line under each column's heading; the whole explanation opens from the heading (the
 # descriptions took three lines of the picture)
 STEPS_HEAD = "One request to the AI model per paper, by where it comes from."
 LEVELS_HEAD = "From the whole paper down to one row; each card is a kind of value."
@@ -398,7 +397,7 @@ def build_scene(pack, palette: Optional[QPalette] = None, opened: Optional[Set[s
     set_word = units.get("set", "set")
     sub_font, sub_h = _font(SUB_PT), QFontMetricsF(_font(SUB_PT)).height()
 
-    # the pack's name over the paper's column, level with the column headings (2026-11-26, the user: it took a row of
+    # the pack's name over the paper's column, level with the column headings (it took a row of
     # its own above them); over each column its title, one line on what it shows, and an 'ⓘ' for the rest
     y = 0
     title_font = _font(15, True)
@@ -459,7 +458,7 @@ def build_scene(pack, palette: Optional[QPalette] = None, opened: Optional[Set[s
         d.curve(QPointF(paper_rect.right(), paper_rect.center().y()), QPointF(rect.left(), step_out[st.name].y()),
                 line, 1.0, tags={key})
         y += height + STEP_GAP
-    # on your computer: two dropdowns, calculations and formulas, closed at first (the user, 2026-12-17: the chips
+    # on your computer: two dropdowns, calculations and formulas, closed at first (the chips
     # crowded the map of a large pack). Opened (key 'calcs:<group>'): a chip each; a chip clicked
     # ('calcs:<group>:about'): each with what it does. An exported map draws them as they are on screen.
     groups = [(gid, title, [(lbl.removeprefix("formula: ") if gid == "formulas" else lbl, src, what)
@@ -862,10 +861,9 @@ def render_png(pack, path, palette: Optional[QPalette] = None, scale: float = 2.
     image.save(str(path))
 
 
-# ---- the map as a figure (the user, 2026-11-19: "export a .png ... with no window background ... for building
-# figures") -----------------------------------------------------------------------------------------------------------
+# ---- the map as a figure: an exported PNG with no window background, for use in figures ----------------------------
 
-PRINT_COLOURS = {     # an exported map's colours, whatever the window's theme (2026-11-19)
+PRINT_COLOURS = {     # an exported map's colours, whatever the window's theme
     "light": (("Window", "#ffffff"), ("Base", "#ffffff"), ("Text", "#1d1d1f"), ("WindowText", "#1d1d1f"),
               ("Highlight", "#0a64d6")),                       # dark text, white cards: for a white page
     "dark": (("Window", "#1e1f22"), ("Base", "#2a2b2f"), ("Text", "#ececef"), ("WindowText", "#ececef"),

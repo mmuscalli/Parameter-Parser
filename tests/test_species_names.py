@@ -1,6 +1,6 @@
 """
 Offline tests for one name per species within a paper (names.abbreviations_in / preferred_name), calculated
-values that repeat a stated one, and stock concentrations as solution preparation (the user, 2026-11-02,
+values that repeat a stated one, and stock concentrations as solution preparation (
 Riggi2023: ImpA under three names and three identical values). No API calls.
 
 Run with: python tests/test_species_names.py

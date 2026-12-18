@@ -1,6 +1,5 @@
 """
-Offline tests for which values a flag is about and the Flagged values window (flag_targets.py, gui/flagged_values.py;
-The user, 2026-11-11, after an eder1994 review): flags about exactly the same values merged (different kinds, located
+Offline tests for which values a flag is about and the Flagged values window (flag_targets.py, gui/flagged_values.py): flags about exactly the same values merged (different kinds, located
 precisely), older run folders consolidated when opened, the window's rows / every-row flags / details / image / ticks /
 corrections. eder1994 replay, no API.
 
@@ -55,7 +54,7 @@ def test_flags_about_the_same_values_are_merged():
     a = Flag("low_confidence", "experiment_type = 'Batch' for every experiment set has confidence 'medium'.")
     b = Flag("derived_value", "experiment_type filled from the setup.")
     assert not ft.located(a, idx)[1] and len(ft.consolidate([a, b], {}, idx)[0]) == 2
-    # a location every cell of the column shares tells nothing apart; the quote does (eder1994 CaCl2, 2026-11-11)
+    # a location every cell of the column shares tells nothing apart; the quote does (eder1994 CaCl2)
     ca = [{"full_id": f"00101{n}00{i}", "column": "initial_CaCl2_aq_mM", "value": "2500.0",
            "source": "Table 2, Conditions [mM computed by the pipeline from 2.5 mol dm-3]",
            "quote": q} for n, q in (("2", "2.50 mol dm-3 80 °C"), ("3", "2.50 mol dm-3 87 °C")) for i in (1, 2, 3)]
@@ -71,7 +70,7 @@ def test_flags_about_the_same_values_are_merged():
 
 
 def test_a_quote_that_doesnt_contain_its_value():
-    """The user's eder1994 run: reagent_suppliers 'Fluka (...); Merck (...); Senn Chemical (...)' quoted as 'All chemicals
+    """An eder1994 run: reagent_suppliers 'Fluka (...); Merck (...); Senn Chemical (...)' quoted as 'All chemicals
     were used without further purification.' -> one flag for the column, with the passage naming the suppliers; it
     merges with the column's medium-confidence flag (same cells). Numbers, the app's own values and quotes sharing a
     word with their value aren't flagged."""
@@ -101,7 +100,7 @@ def test_a_quote_that_doesnt_contain_its_value():
 
 
 def test_a_flag_naming_a_set_is_placed_on_that_set():
-    """The user's eder1994 run (2026-11-12): "initial BaCl2 = 2.5 mol dm-3 (set 'Ba2+ 2.50 mol dm-3, 87 C') has confidence
+    """An eder1994 run: "initial BaCl2 = 2.5 mol dm-3 (set 'Ba2+ 2.50 mol dm-3, 87 C') has confidence
     'medium'" had no quote and the source every BaCl2 cell shares, so it was shown on the 1.67 M cells too. The set
     label it names places it."""
     labels = ["Ba2+ 1.67 mol dm-3, 80 C", "Ba2+ 2.50 mol dm-3, 87 C"]
@@ -134,7 +133,7 @@ def test_the_details_show_the_part_about_this_value():
 
 
 def test_flag_text_is_laid_out():
-    """A grouped flag's message as a lead-in, one value per line and its closing sentences (the user, 2026-12-02: one
+    """A grouped flag's message as a lead-in, one value per line and its closing sentences (one
     block of text); quoted values and sentences joined by '; ' stay whole; a value's printed form from its notes."""
     from parameter_extractor.gui.flagged_values import flag_body_html, printed_form
     html = flag_body_html("CaCl2: the quotes for 3 value(s) don't name it -- inferred: Ca2+ 1.67 mol dm-3, 85 C (a; b); "
@@ -155,7 +154,7 @@ def test_flag_text_is_laid_out():
 
 
 def test_values_the_app_wrote_say_how():
-    """A value the app wrote shows how (the user, 2026-12-02): a row label's quantity, a formula and its inputs, a sum and
+    """A value the app wrote shows how: a row label's quantity, a formula and its inputs, a sum and
     its parts; source_notes as fields; a derived_value flag titled by what it did; a formula's flag on the column it
     calculates, not its inputs."""
     from types import SimpleNamespace as NS
@@ -182,7 +181,7 @@ def test_values_the_app_wrote_say_how():
 
 
 def test_values_are_located_on_table_images():
-    """table_locate (the user, 2026-11-12): a cell's value boxed on its table image, from the PDF's text layer -- the
+    """table_locate: a cell's value boxed on its table image, from the PDF's text layer -- the
     value itself ('5.6' printed '5.60'), else the numbers of its quote where they occur together (eder1994 Table 2:
     '2.50 mol dm-3 80 °C' and '... 87 °C' both print 2.50); exponents and charges are not numbers."""
     from parameter_extractor.ingestion.table_locate import Word, locate, numbers_in

@@ -1,5 +1,5 @@
 """
-Offline tests for the user's Cleaves2008 round (2026-11-12): values the paper calculated (calculated_ columns), rows with
+Offline tests from a Cleaves2008 run: values the paper calculated (calculated_ columns), rows with
 products but no starting composition, scientific notation on table images, "Replace whole column with value" and
 Ctrl+Z in the Flagged values window, a row's table / figure for any of its cells, and "Find similar points" clicked
 outside a plot frame (it crashed).
@@ -91,7 +91,7 @@ def test_scientific_notation_on_table_images():
 
 
 def test_log_valued_axes_get_their_own_column():
-    """Cleaves2008 Fig. 2 ('Log % yield'): plotted logarithms go in '<name>_log10_<unit>' as plotted (the user: their own
+    """Cleaves2008 Fig. 2 ('Log % yield'): plotted logarithms go in '<name>_log10_<unit>' as plotted (their own
     column; converting is left to the user) -- from the plan's `log_values`, the axis title, or the digitizer's box;
     a unit multiplier becomes an offset; not counted as yields; known with the yield column; unit 'log10(%)'."""
     from types import SimpleNamespace as N
@@ -181,7 +181,7 @@ def test_one_row_per_x_value():
 
 
 def test_a_failure_while_building_the_dataset_ends_the_run():
-    """The user's run stayed on 'Step 10 of 10' until force-closed: an unexpected error while building the dataset now
+    """A run stayed on 'Step 10 of 10' until force-closed: an unexpected error while building the dataset now
     ends the run (recorded, figures kept, the window usable again)."""
     from types import SimpleNamespace
     from PySide6.QtWidgets import QApplication
@@ -272,7 +272,7 @@ def test_find_similar_points_outside_a_frame():
 
 
 def test_cleaves_figure_2_markers_in_their_series():
-    """The user's Cleaves2008 Fig. 2 (2026-11-12): 8-px filled diamonds with error bars were taken for filled circles
+    """Cleaves2008 Fig. 2: 8-px filled diamonds with error bars were taken for filled circles
     (gly2 got the glycine points) and two were missed (a 3-px error bar kept them 'a line'); the gly4 square on top
     of a gly2 circle was a circle; panel C's x axis ('1' '00') didn't calibrate. Now every marker in its series."""
     if not CLEAVES.is_file():
@@ -381,7 +381,7 @@ def test_table_images_without_text_are_read_by_text_recognition():
 
 
 def test_rows_say_whether_their_results_are_measured_or_calculated():
-    """result_basis per row (the user: Cleaves2008 Table 1 is a model's equilibrium values): 'measured' for sampled_
+    """result_basis per row (Cleaves2008 Table 1 is a model's equilibrium values): 'measured' for sampled_
     results, 'calculated' for calculated_ ones or a set described as calculated -- whose sampled_ values then move to
     calculated_ columns (flagged); nothing on a row without results."""
     from parameter_extractor.calculators.result_basis import apply_result_basis, says_calculated
@@ -409,7 +409,7 @@ def test_rows_say_whether_their_results_are_measured_or_calculated():
 
 
 def test_figure_concentrations_per_panel_and_lost_superscripts():
-    """Cleaves2008 Fig. 2 (2026-11-12): the caption's '(A) 10 − 1 M, (B) 10 − 2 M, (C) 10 − 3 M' came back as '10-1 M'
+    """Cleaves2008 Fig. 2: the caption's '(A) 10 − 1 M, (B) 10 − 2 M, (C) 10 − 3 M' came back as '10-1 M'
     (superscripts lost in the PDF's text) with series labels repeated across panels -- no glycine reached the rows. Now:
     '10-n M' read as 10^-n M (noted), each concentration only in its panel (`panel`, else 'panel (A)' in its source),
     repeated labels get their panel, and a point far outside its axes' range is reported."""
@@ -456,7 +456,7 @@ def test_figure_concentrations_per_panel_and_lost_superscripts():
 
 
 def test_fill_in_within_groups_related_columns_and_conflicts():
-    """The fill-in rules (the user, 2026-11-12): within an experiment set / figure when its rows agree; across the paper
+    """The fill-in rules: within an experiment set / figure when its rows agree; across the paper
     when every row agrees, else a 'differs' flag and nothing filled; related columns (sampled = initial temperature)
     when every row giving both has them equal -- never over a stated value, measured rows only."""
     from parameter_extractor.calculators.shared_values import fill_in
@@ -506,7 +506,7 @@ def test_fill_in_within_groups_related_columns_and_conflicts():
 
 
 def test_values_listed_for_a_set_go_to_the_rows_their_labels_name():
-    """Cleaves2008 (2026-11-12): '99.9% ... from 100°C, 150°C, 200°C and 250°C' came back as four set-wide temperatures,
+    """Cleaves2008: '99.9% ... from 100°C, 150°C, 200°C and 250°C' came back as four set-wide temperatures,
     so every row got 100 °C. Each value now goes to the row whose label names it (only when each matches exactly one
     row); a row whose label names another temperature than its value is flagged."""
     from parameter_extractor.calculators.label_values import label_mismatches
@@ -525,7 +525,7 @@ def test_values_listed_for_a_set_go_to_the_rows_their_labels_name():
     got = {k[1]: x.value for k, x in optional_values(spec, res, plan).items() if k[2] == "initial_temperature_C"}
     assert got == {"100 C, 20 min": 100.0, "150 C, 20 min": 150.0, "200 C, 20 min": 200.0, "250 C, 20 min": 250.0}
     # not one row each (two labels name 100): the conflict is reported, the set keeps the first, and each row whose
-    # label states one of the values as a temperature takes it (2026-11-24, Rode1990: two rows per temperature)
+    # label states one of the values as a temperature takes it (Rode1990: two rows per temperature)
     plan2 = plan.model_copy(deep=True)
     plan2.experiment_sets[0].samples[1].sample_label = "100 C, 40 min"
     conflicts = []
@@ -545,7 +545,7 @@ def test_values_listed_for_a_set_go_to_the_rows_their_labels_name():
 
 
 def test_a_summary_row_with_only_materials_and_methods_is_kept():
-    """The user, 2026-11-21: a paper without a results table gets its 'Paper summary' row whatever it states (Burchell2020:
+    """A paper without a results table gets its 'Paper summary' row whatever it states (Burchell2020:
     a target material and the analyses, no compounds -- no row before); metadata alone is still no row."""
     from parameter_extractor.pipeline import _has_content
     from parameter_extractor.schemas.row_schema import ExtractedRow
@@ -584,7 +584,7 @@ def test_a_label_concentration_no_row_has_is_flagged():
 
 
 def test_row_labels_checked_and_filled_for_every_kind_of_quantity():
-    """The user (2026-11-12): one rule for every quantity a row label states, not a temperature-only check. Read with the
+    """One rule for every quantity a row label states, not a temperature-only check. Read with the
     unit table: temperature, time, pressure (any unit), pH, a concentration only with its compound named; two
     quantities of one kind in a label are ambiguous and skipped. Gaps filled into the pack's label_columns."""
     from parameter_extractor.calculators.label_values import fill_from_labels, label_mismatches, label_quantities
@@ -599,7 +599,7 @@ def test_row_labels_checked_and_filled_for_every_kind_of_quantity():
     assert kinds("25/300 C") == [] and kinds("100 °C and 200 °C") == [] and kinds("T series") == []
     assert kinds("0.1 M") == [("concentration", "")]              # no compound named: matches no column
     assert kinds("Gly 0.0875 M, 130 C, pH 9.8, 24 h wet-dry cycles") == [("temperature", ""), ("pH", "")]  # truman2024
-    # a condition after a compound's name (faisal2005's sets, 2026-11-29); other leading words still skip it
+    # a condition after a compound's name (faisal2005's sets); other leading words still skip it
     assert kinds("Gly-Gly 240 °C, 20 MPa") == [("temperature", ""), ("pressure", "")]
     assert kinds("glycine at 240 °C") == [("temperature", "")]
     assert kinds("quench 5 °C") == [] and kinds("dry 80 °C") == [] and kinds("Gly 10 mM") == []
@@ -638,7 +638,7 @@ def test_row_labels_checked_and_filled_for_every_kind_of_quantity():
 
 
 def test_a_label_quantity_recorded_elsewhere_isnt_written_again():
-    """tingle1991 (2026-12-02): 'Shot 40-818, 20.0 GPa' is the shot's PEAK pressure, not its starting pressure. A label's
+    """tingle1991: 'Shot 40-818, 20.0 GPa' is the shot's PEAK pressure, not its starting pressure. A label's
     quantity isn't written into the label column when another column of its kind already holds it, or when the row
     plan's description of the set names it as another column of that kind ('shock pressure' -> peak_shock_pressure_bar,
     from the app's modules); a description naming the label column itself, or naming nothing, still fills."""
@@ -685,7 +685,7 @@ def test_a_label_quantity_recorded_elsewhere_isnt_written_again():
 
 
 def test_one_value_for_rows_whose_labels_differ_is_replaced():
-    """shanker2012 (2026-12-02): 'heated at 50, 90 and 120 °C' given once as 50 for the whole paper put 50 on rows
+    """shanker2012: 'heated at 50, 90 and 120 °C' given once as 50 for the whole paper put 50 on rows
     labelled 'Gly 90 C' and 'Gly 120 C'. One value on every row of a set whose labels give different values: each row
     whose label disagrees gets its label's value, flagged; values that already differ between rows stay."""
     from parameter_extractor.calculators.label_values import fill_from_labels
@@ -714,7 +714,7 @@ def test_one_value_for_rows_whose_labels_differ_is_replaced():
     r = rows([50.0, 95.0, 120.0])                    # read row by row (one disagrees): left for the mismatch flag
     assert fill_from_labels(r, plan, m.label_columns, m.column_pairs) == []
     assert row_to_template_dict(r[1])["initial_temperature_C"] == 95.0
-    # synthetic S3 (2026-12-02): a value no label gives is a condition the rows share (capsules at 25 C; the shots
+    # synthetic S3: a value no label gives is a condition the rows share (capsules at 25 C; the shots
     # labelled with their PEAK temperature) -- not replaced
     r = rows([25.0, 25.0, 25.0])
     assert fill_from_labels(r, plan, m.label_columns, m.column_pairs) == []

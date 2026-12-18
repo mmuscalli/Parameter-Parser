@@ -1,5 +1,5 @@
 """
-Two helpers of the research-area editor (the user, 2026-11-08), each a review window -- nothing changes until Apply:
+Two helpers of the research-area editor, each a review window -- nothing changes until Apply:
 
   CompoundSetupDialog  'Find compounds…': compound_setup.find_compounds -- LOCAL (column names, the draft's surveys,
                        description examples) + PubChem's free name lookups, no model. Lists the compounds found (CID,
@@ -313,7 +313,7 @@ class AdditionsDialog(QDialog):
         self.reject()
 
 
-# ---- modules from sample papers (2026-11-09) ----------------------------------------------------------------------------
+# ---- modules from sample papers ----------------------------------------------------------------------------
 
 class ModuleDraftDialog(QDialog):
     """Sample papers -> proposed modules (module_drafting) -> the ticked ones written to the user's modules folder;

@@ -1,5 +1,5 @@
 """
-Full extraction for many papers (the user, 2026-10-27), built like the focused search (papers as PDFs
+Full extraction for many papers, built like the focused search (papers as PDFs
 or arXiv IDs / DOIs / ADS bibcodes / reference links, from a list) but running the whole parser:
 
 1. every paper is READ first (pipeline.read_paper: source, PDF parsed, table pages rendered, figures
@@ -299,7 +299,7 @@ class PaperQueue:
         with open(out["papers_csv"], "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             # cost_usd: what this run spent; cost_total_usd: with what the answers it reused from an earlier run
-            # cost when they were asked (a resumed or rebuilt queue; 2026-11-18)
+            # cost when they were asked (a resumed or rebuilt queue)
             w.writerow(["prefix", "item", "label", "status", "rows", "flags", "figures_digitized", "cost_usd",
                         "run_folder", "error", "cost_total_usd"])
             for p in self.papers:
@@ -327,7 +327,7 @@ def run_queue(items: Sequence[PaperItem], config: RunConfig, on_change=None, can
     queue.start()
     queue.wait()
     extracted = [p for p in queue.papers if p.status == "extracted"]
-    # the easy figures, from their suggestions: every paper's at once (2026-11-14: paper after paper, each figure a
+    # the easy figures, from their suggestions: every paper's at once (paper after paper, each figure a
     # batch wait, a 56-paper queue would have needed ~9 h for its figures); as many papers as the queue runs at once
     # each paper's own settings decide (a resumed paper's are its earlier run's, plus what the resume turned on); a
     # resumed paper keeps the figures its earlier run digitized and reads the others

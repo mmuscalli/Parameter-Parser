@@ -1,5 +1,5 @@
 """
-Scrolling past a dropdown or number box doesn't change it (the user, 2026-11-12: the Model dropdown and the digitizer's
+Scrolling past a dropdown or number box doesn't change it (the Model dropdown and the digitizer's
 coordinate system changed while scrolling the page). gui/widgets.WheelGuard, installed on the application by
 gui/app.py: the wheel changes such a field only after it was clicked; otherwise the scroll area behind it scrolls.
 

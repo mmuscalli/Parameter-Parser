@@ -1,5 +1,5 @@
 """
-Tables probably read incompletely (calculators/plan_checks.py, the user 2026-11-17: Huber1998's Table 1 -- a pH per run,
+Tables probably read incompletely (calculators/plan_checks.py, Huber1998's Table 1 -- a pH per run,
 legible -- came back without pH): a set whose row plan says a condition differs per row, but whose rows have none (or
 one value). Only explicit evidence counts; a set's own single value ('T = 50 C') never does. No API calls.
 
@@ -128,7 +128,7 @@ def test_a_failed_repair_is_a_note_not_a_failed_run():
 
 
 def test_a_set_with_no_values_of_its_own_is_flagged():
-    """The user, 2026-12-13: gpt-oss:20b planned eder1994's Table 3 (literature stability constants) as 9 experiment
+    """Gpt-oss:20b planned eder1994's Table 3 (literature stability constants) as 9 experiment
     rows; no step gave them a value, only the paper's shared conditions. Such a set is flagged; a set with values of
     its own isn't, nor is a paper-wide condition counted as a set's own."""
     from parameter_extractor.calculators.plan_checks import empty_set_flags

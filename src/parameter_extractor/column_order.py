@@ -1,5 +1,5 @@
 """
-The order of a dataset's columns -- in the CSV and the GUI's Rows tab (the user, 2026-11-02): the row's
+The order of a dataset's columns -- in the CSV and the GUI's Rows tab: the row's
 identifiers (entry_number, full_id, set_id, sample_id), then one block per variable category in its
 `table_order` (Metadata, Experimental Methodology, ..., the solution chemistry: starting species, then
 products), then Other, then the pipeline's provenance columns.

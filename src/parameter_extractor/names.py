@@ -61,11 +61,11 @@ _AA_CODE = "(?:" + "|".join(AMINO_ACIDS) + ")"
 _STEREO = re.compile(r"(?<![A-Za-z])(?:DL|L|D)-(?=[A-Z])")
 
 
-COMPACT_RUN = 4        # 4 or more identical hyphen-joined units are written '(X)n' (the user, 2026-11-04)
+COMPACT_RUN = 4        # 4 or more identical hyphen-joined units are written '(X)n'
 
 
 def compact_repeats(name: str) -> str:
-    """Any compound name built of identical hyphen-joined units (the user, 2026-11-04: polymers of every kind, to
+    """Any compound name built of identical hyphen-joined units (polymers of every kind, to
     keep variable names short): a run of COMPACT_RUN or more of one unit becomes '(unit)n' -- 'Gly-Gly-Gly-Gly-Gly'
     -> '(Gly)5', 'TEST-TEST-TEST-TEST' -> '(TEST)4', 'Gly-Ala-Ala-Ala-Ala' -> 'Gly-(Ala)4'. Runs of 2-3 stay
     written out ('Gly-Gly-Gly'); names without such a run are returned unchanged."""
@@ -84,7 +84,7 @@ def compact_repeats(name: str) -> str:
 
 
 def peptide_name(codes: List[str]) -> str:
-    """A peptide's name (the user, 2026-11-04; replaces '<n>peptide_<AA>'): its sequence, N- to C-terminus, in
+    """A peptide's name (replaces '<n>peptide_<AA>'): its sequence, N- to C-terminus, in
     three-letter codes joined by '-' -- 'Gly-Gly', 'Gly-Gly-Gly', 'Gly-Ala-Ala' -- shortened like any repeated
     name (compact_repeats): '(Gly)4', '(Gly)10', 'Gly-(Ala)4'. A peptide is a compound like any other: its
     columns are '<role>_<name>_<phase>_<unit>', a new one is reviewed, and it can be shown under a PubChem synonym
@@ -99,8 +99,8 @@ def peptide_length(name: str) -> Optional[int]:
 
 
 def cyclic_name(codes: List[str]) -> str:
-    """Cyclic peptides, homo- or heteromeric (the user, 2026-10-15): 'cyclo_' + the sequence. A ring has no first
-    residue, so every rotation is the same compound (2026-11-09): the sequence starts where it reads first
+    """Cyclic peptides, homo- or heteromeric: 'cyclo_' + the sequence. A ring has no first
+    residue, so every rotation is the same compound: the sequence starts where it reads first
     alphabetically -- cyclo(Val-Gly) and cyclo(Gly-Val) are both 'cyclo_Gly-Val'. The reverse direction is a different
     molecule and stays apart."""
     rotations = [codes[i:] + codes[:i] for i in range(len(codes))] or [codes]
@@ -162,7 +162,7 @@ def peptide_codes(name: str) -> Optional[List[str]]:
     return None
 
 
-# ---- nucleic-acid oligomers (the user, 2026-11-03; the counterpart of the peptide convention) ----
+# ---- nucleic-acid oligomers (the counterpart of the peptide convention) ----
 # '<n>mer_<nucleotide>': n = chain length, the nucleotide by its base letter (RNA A C G U; DNA dA dC dG dT):
 # '4mer_A' (adenylate tetramer, (pA)4), '43mer_U', '12mer_dT'; a mixed oligomer by its letters as the paper gives
 # them -- a sequence, or a composition when the order wasn't determined -- '3mer_AAU', '3mer_dATG'.
@@ -341,7 +341,7 @@ def closest_names(name: str, choices, n: int = 1, cutoff: float = 0.75) -> List[
     return difflib.get_close_matches(name, list(choices), n=n, cutoff=cutoff)
 
 
-# ---- one name per species within a paper (the user, 2026-11-02, Riggi2023: the chemistry step wrote
+# ---- one name per species within a paper (Riggi2023: the chemistry step wrote
 # "adenosine 5'-phosphorimidazolide (ImpA)", the figure suggestions "ImpA" -- two variables for one molecule) ----
 
 _DEFINED = re.compile(r"^(?P<full>.+?)\s*\(\s*(?P<abbr>[A-Za-z][A-Za-z0-9'′+\-]{0,11})\s*\)\s*$")
@@ -388,7 +388,7 @@ def preferred_name(name: str, abbreviations: dict) -> str:
     return abbr
 
 
-# ---- series of one repeated unit (the user, 2026-11-09: a survey that saw Gly2, Gly3 and Gly13 should also expect
+# ---- series of one repeated unit (a survey that saw Gly2, Gly3 and Gly13 should also expect
 # Gly4 ... Gly12) -------------------------------------------------------------------------------------------------
 
 _NMER = re.compile(r"^(\d+)mer_(d?[ACGTU])$")
@@ -413,9 +413,9 @@ def homopolymer_name(kind: str, unit: str, n: int) -> str:
     return peptide_name([unit] * n) if kind == "peptide" else oligonucleotide_name(n, unit)
 
 
-# ---- nucleotides, linkage isomers, polymers of unstated length (Peptides and oligomers module, 2026-11-09) ----------
+# ---- nucleotides, linkage isomers, polymers of unstated length (Peptides and oligomers module) ----------
 
-# abbreviations that name different compounds in different papers: never matched, never looked up (the user's DUPE pack:
+# abbreviations that name different compounds in different papers: never matched, never looked up (e.g.
 # 'TMP' = trimetaphosphate in one paper, thymidine monophosphate in another)
 AMBIGUOUS = {"TMP", "TDP", "TTP", "p2A", "p3A"}
 _PHOS = {"M": 1, "D": 2, "T": 3}

@@ -1,6 +1,4 @@
-"""The results' Figures, Tables, Equations and Summary tabs (the user, 2026-12-13: "text size and formatting should be
-cleaned up ... the images more well-framed ... consistent between the three tabs"; the Summary "brought up to our more
-recent standards").
+"""The results' Figures, Tables, Equations and Summary tabs: framed images and the same text formatting on every tab.
 
 - `CardList`: a scrolling column of cards, one per figure / table / equation. A card: the name, chips (its state) and
   its page on one line; the image centred on a tinted mat, scaled to the window (never enlarged; double-click opens
@@ -25,6 +23,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIma
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton, QScrollArea,
                                QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor.gui import themes
 from parameter_extractor.gui.run_progress import clock
 
@@ -188,7 +187,7 @@ class Card(QFrame):
         h = QHBoxLayout(box)
         h.setContentsMargins(10, 8, 8, 8)
         text = _label(spec.code, selectable=True)
-        mono = QFont("Menlo")
+        mono = QFont(widgets.mono_family())
         mono.setStyleHint(QFont.StyleHint.Monospace)
         text.setFont(mono)
         h.addWidget(_label(spec.code_label, size=11, weight=600, muted=True, wrap=False), 0, Qt.AlignmentFlag.AlignTop)
@@ -512,7 +511,7 @@ class SummaryView(_Column):
         # the files
         files = _Section("Files")
         folder = _label(str(r.run_dir), size=12, selectable=True)
-        folder.setFont(QFont("Menlo"))
+        folder.setFont(QFont(widgets.mono_family()))
         files.body.addWidget(folder)
         names = [f"{r.csv_path.name}: the dataset, one row per sample"]
         if r.observations_path:
@@ -597,7 +596,7 @@ class SummaryView(_Column):
             add([step_label(u.stage), model, f"{u.prompt_tokens:,}", f"{u.cache_read_tokens:,}",
                  f"{u.output_tokens:,}", "free" if on_server(u) else format_usd(u.cost_usd), clock(u.elapsed_sec)])
         # the Time total is the run's start to finish, as the main window's "Took" line: the steps' own times overlap
-        # (side by side, or waiting in turn at a model server), so their sum said more than the run took (the user,
+        # (side by side, or waiting in turn at a model server), so their sum said more than the run took (
         # 2026-12-14: 24:23 here, "Took 9:05" there)
         steps_sum = sum(u.elapsed_sec for u in r.usage)
         wall = wall_seconds(saved)

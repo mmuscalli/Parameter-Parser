@@ -89,7 +89,7 @@ def run_structure_planner(
     )
     fill_durations(plan)
     from parameter_extractor.calculators.plan_checks import merge_product_rows
-    plan._merged = merge_product_rows(plan)       # a row per product merged back (local models; 2026-12-10)
+    plan._merged = merge_product_rows(plan)       # a row per product merged back (local models)
     if plan._merged:
         ctx.note("structure_planner", f"The row plan made a row per product: merged, "
                                       f"{sum(m['before'] for m in plan._merged)} rows -> "

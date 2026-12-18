@@ -1,5 +1,5 @@
 """
-Text recognition on a table image (the user, 2026-11-12: Cleaves2008's Table 1 is drawn as shapes -- its PDF has no text
+Text recognition on a table image (Cleaves2008's Table 1 is drawn as shapes -- its PDF has no text
 for the values, so the Flagged values window couldn't box '25 °C' or '5×10-34'). macOS only: the system's Vision
 framework (pyobjc), offline and free; elsewhere `available()` is False and such tables stay unmarked, as before.
 
@@ -37,7 +37,7 @@ def _clean(text: str) -> str:
 
 def recognize_text(img, language_correction: bool):
     """Vision's text recognition run on a CGImage: the finished request, or None. 'Accurate' first; when it fails,
-    'fast' (2026-12-17: the accurate model doesn't run for an x86_64 process under Rosetta -- performRequests returns
+    'fast' (the accurate model doesn't run for an x86_64 process under Rosetta -- performRequests returns
     False -- while fast does; on Apple silicon accurate always succeeds, so nothing changes there)."""
     import Vision
     for level in (Vision.VNRequestTextRecognitionLevelAccurate, Vision.VNRequestTextRecognitionLevelFast):

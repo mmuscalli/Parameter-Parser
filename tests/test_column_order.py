@@ -1,5 +1,5 @@
 """
-Offline tests for the dataset's column order (column_order.py, the user 2026-11-02): row identifiers, then
+Offline tests for the dataset's column order (column_order.py): row identifiers, then
 one block per variable category in its table_order -- configured in the categories, not coded -- then
 provenance. No API calls.
 

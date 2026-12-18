@@ -2,7 +2,7 @@
 Find the equations a paper's authors explicitly label, and crop each one as an
 image (no API calls).
 
-Strict on purpose (the user, 2026-10-15): chemistry papers are full of things
+Strict on purpose: chemistry papers are full of things
 that look like equations (reaction arrows, formulas, rate laws in prose); only
 equations the authors highlight with a label count:
 

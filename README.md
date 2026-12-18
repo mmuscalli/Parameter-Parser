@@ -187,7 +187,5 @@ read its figures automatically offers the same at its end (a link under the prog
 - Tests: `python scripts/run_tests.py` runs every offline test (no API calls, about two minutes). Many tests replay
   recorded runs in `runs/`, which isn't in the repository (it contains the papers' text), so on a fresh clone those
   tests skip.
-- `CLAUDE.md` is the guide for AI agents working on the code; `docs/history/` holds the dated record of every
-  decision and measurement, `eval/` the write-ups of measurements.
 
-Before a public release: a project license, a final name, code signing for macOS, and a Windows build.
+Before a public release: a project license and a Windows build.

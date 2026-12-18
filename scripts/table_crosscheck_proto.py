@@ -1,5 +1,5 @@
 """
-F3 prototype (2026-11-11): a free second reading of table values. For each value a step read from a table (its
+F3 prototype: a free second reading of table values. For each value a step read from a table (its
 answer names the table, row and column), the same row is looked up in a second, local reading of the paper's tables
 -- the PDF's text layer (ingestion/table_grid.pdf_grids) or the arXiv HTML text (text_grids) -- and the value and its
 uncertainties are compared with the cell. Measured against ground truth: the NASA Exoplanet Archive comparison of each

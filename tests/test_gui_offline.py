@@ -194,7 +194,7 @@ def test_full_run_fills_results():
         assert w.flags_tree.topLevelItemCount() == before
         # identifiers, then the categories' blocks: metadata ... starting species, then products (column_order.py)
         assert headers[:7] == ["entry_number", "full_id", "set_id", "sample_id", "row_type",
-                               "set_independent_variable", "set_independent_value"]   # what each set varies (2026-11-17)
+                               "set_independent_variable", "set_independent_value"]   # what each set varies
         assert headers.index("paper_title") < headers.index("experiment_type") < headers.index("duration_hr") \
             < headers.index("initial_NaCl_aq_mM") < headers.index("sampled_Gly-Gly_aq_%yield") < headers.index("source_notes")
         bands = {label: (first, last) for label, first, last in w.rows_band.groups}
@@ -481,7 +481,7 @@ class HeldPlans:
 
 
 def test_the_overview_of_the_chosen_figures():
-    """The user, 2026-12-14: after choosing, an overview of the chosen figures (cards: waiting, ready, done) that
+    """After choosing, an overview of the chosen figures (cards: waiting, ready, done) that
     nothing leaves by itself; ◀ / ▶ and 'Back to the overview' in the editor, work kept while moving; saving goes
     on to the next figure whose suggestions are in, else back to the overview; Finish digitizing ends it."""
     if not PDF.is_file():
@@ -701,7 +701,7 @@ def _panel_steps(pack_id) -> list:
 
 
 def test_stage_toggles():
-    """Research area -> its switchable stages, as groups in the Parameters panel (2026-11-08); a stage unticked is
+    """Research area -> its switchable stages, as groups in the Parameters panel; a stage unticked is
     skipped (checked with a cycling paper, truman2024, whose wet-dry stage would otherwise run); choices are kept per
     area; area and parameters are locked during a run. No API calls."""
     from test_pipeline_offline import make_replay
@@ -819,7 +819,7 @@ def test_settings_and_run_options():
 
 
 def test_tokens_are_remembered_without_a_run():
-    """The user, 2026-10-29: the ADS token typed into Settings was gone after reopening the app --
+    """The ADS token typed into Settings was gone after reopening the app --
     keys were only saved when an extraction started. Now: on closing Settings and on quitting."""
     keys = FakeKeyStore()
     with tempfile.TemporaryDirectory() as tmp, patch.object(main_window, "key_store", keys):
@@ -870,7 +870,7 @@ def test_a_paper_by_arxiv_id_from_the_window():
 
 
 def test_focused_search_from_the_main_page():
-    """Single parameters unticked -> a focused search over the papers, from the main page (2026-11-08)."""
+    """Single parameters unticked -> a focused search over the papers, from the main page."""
     from parameter_extractor import packs
     from parameter_extractor.ingestion import arxiv_source as ax
     from test_arxiv_source import fake_get
@@ -952,7 +952,7 @@ class SkipReview(QObject):
 
 
 def test_several_papers_from_the_main_page():
-    """A full extraction of several papers from the main page (2026-11-08): papers read first, each paper's figures
+    """A full extraction of several papers from the main page: papers read first, each paper's figures
     reviewed as it's read, the rest without the user, then a combined CSV; each paper's results selectable."""
     from parameter_extractor.gui import figure_dialog
     from test_paper_queue import EDER, TRUMAN, routed_send

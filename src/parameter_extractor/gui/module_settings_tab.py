@@ -1,5 +1,5 @@
 """
-The settings part of the data pack editor's Modules tab (the user, 2026-11-09): this pack's changes to the modules it links --
+The settings part of the data pack editor's Modules tab: this pack's changes to the modules it links --
 which of a module's steps, values, calculations and rules it uses, the unit a value is stored in, a step's trigger
 words. The module itself stays shared (modules/<id>/, linked by reference); only the differences are kept, in the
 pack's pack.json "module_settings" (module_settings.py), so anything left alone follows the module and its updates.
@@ -46,7 +46,7 @@ def _unticked(lst: QListWidget) -> List[str]:
 class ModuleSettingsEditor:
     """This pack's settings for its linked modules, edited one module at a time: `build(mod)` returns the settings
     section for the editor's Modules tab (the module's steps, values, calculations, rules, instrument families);
-    `values(linked ids)` -> the pack.json "module_settings" (the user, 2026-11-09: one Modules tab, not two)."""
+    `values(linked ids)` -> the pack.json "module_settings" (one Modules tab, not two)."""
 
     def __init__(self, raw: Optional[dict], read_only: bool = False, on_change=None):
         self.read_only = read_only

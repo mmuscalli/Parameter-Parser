@@ -1,18 +1,17 @@
 """
-Flags > Flag settings… (the user, 2026-12-14): every kind of flag the app raises, how each is shown, its name and its
+Flags > Flag settings…: every kind of flag the app raises, how each is shown, its name and its
 group, and the conditions that decide when some are raised -- as flag profiles, shared by every data pack and model
 (flag_settings.py), like the Models window's model profiles.
 
 Left: the profiles (the built-in 'Cautious' first, read-only; New / Duplicate / Delete; the one in use marked, "Use
 for runs"). Right: the flags by section (flag_settings.SECTIONS: what they are about) as a tree -- each section a
-taller banded line in a larger face that opens and closes on a click (all closed when the window opens; the user,
+taller banded line in a larger face that opens and closes on a click (all closed when the window opens; 
 2026-12-17: the section lines didn't stand out from the flags under them), its box setting all of its flags at once;
 one line per flag: its name, the “Things to check” heading it is listed under, how it's shown (Listed / Listed as a
 note / Hidden) and its settings. Last, the profile's own rules (flag_rules.py; "New rule").
 
 Under the list, for a flag: its name in lists, its heading, and HOW IT'S CHECKED (flag_settings.HOW: when in a run,
-what it looks at, the test with its numbers; the user, 2026-12-17: "none of the actual parameters being checked (and
-what the logic of that check is) are viewable") with its conditions, or "Make a rule like this" where the test is
+what it looks at, the test with its numbers) with its conditions, or "Make a rule like this" where the test is
 fixed. For a rule: its editor (type, columns, the test, a note), the rule in one sentence, and "Try on a run…" (what it
 would flag on a finished run's saved values; free). Save writes <app data>/flag_profiles.json; the window never opens
 another (the folder chooser of "Try on a run…" is a file dialog).
@@ -30,6 +29,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
                                QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QSpinBox,
                                QSplitter, QStackedWidget, QStyleOptionViewItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor import flag_rules as fr
 from parameter_extractor import flag_settings as fs
 from parameter_extractor.gui.widgets import fit_to_screen, mute
@@ -40,7 +40,7 @@ MIXED = "mixed"
 RULES = "rules"                        # the rules' section
 PAGE_FLAG, PAGE_RULE, PAGE_BLANK, PAGE_SECTION = range(4)
 LABEL_WIDTH = 120                      # the details' label column
-THINGS = "“Things to check”"           # the results' list of flags, named so (the user, 2026-12-17: it blended in)
+THINGS = "“Things to check”"           # the results' list of flags, named so (it blended in)
 SECTION_HEIGHT = 38                    # a section's line
 SECTION_GAP = 18                       # the space above a section (but the first), a thin line in its middle
 TYPE_WORDS = {"range": "range", "compare": "comparison", "requires": "needs another", "text": "text",
@@ -103,7 +103,7 @@ class FlagsWindow(QDialog):
         for b in (self.new_btn, self.duplicate_btn, self.delete_btn):
             row.addWidget(b)
         v.addLayout(row)
-        # one profile as one file to share, or bundled with a data pack (flag_sharing.py; the user, 2026-12-17)
+        # one profile as one file to share, or bundled with a data pack (flag_sharing.py)
         share = QHBoxLayout()
         self.import_btn = QPushButton("Import…", clicked=lambda: self.import_profile())
         self.import_btn.setToolTip("Add a flag profile someone sent you (a .rummagedflags file). It's added beside "
@@ -330,7 +330,7 @@ class FlagsWindow(QDialog):
         return label
 
     def _flag_details(self) -> QWidget:
-        """A flag's page (the user, 2026-12-17: laid out more cleanly): its name and what it is; how it is shown in the
+        """A flag's page (laid out more cleanly): its name and what it is; how it is shown in the
         lists; how it's checked; its settings -- each part under a small heading, with a thin line between them,
         the labels in one right-aligned column."""
         w = QWidget()
@@ -663,7 +663,7 @@ class FlagsWindow(QDialog):
     def _section_item(self, sid: str, title: str, kinds, p: fs.Profile, editable: bool) -> QTreeWidgetItem:
         """A section: a taller line in a larger bold face with a count of its flags (and how many are notes or
         hidden) and a box that sets all of its flags at once; a thin line above it with space on both sides
-        (_FlagTree.drawRow), the band only on the current section (the user, 2026-12-17). Opens and closes on a
+        (_FlagTree.drawRow), the band only on the current section. Opens and closes on a
         click."""
         n_hidden = sum(p.shown(k) == "hidden" for k in kinds)
         n_notes = sum(p.shown(k) == "note" for k in kinds)
@@ -1043,7 +1043,7 @@ class FlagsWindow(QDialog):
         if rule is None:
             return
         if folder is None:
-            start = Path.home() / "Documents" / "Parameter Extractor"
+            start = widgets.documents_dir() / "Parameter Extractor"
             folder = QFileDialog.getExistingDirectory(self, "A finished run's or queue's folder",
                                                       str(start if start.is_dir() else Path.home()))
         if not folder:
@@ -1150,7 +1150,7 @@ class FlagsWindow(QDialog):
         p.conditions, p.groups = {}, {}
         self._show_profile()
 
-    # ---- the walkthrough (the user, 2026-12-17: the same form as the other windows' walkthroughs) --------------------------
+    # ---- the walkthrough (the same form as the other windows' walkthroughs) --------------------------
 
     def start_tour(self) -> None:
         from parameter_extractor.gui.tour import GuidedTour

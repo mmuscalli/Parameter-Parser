@@ -1,5 +1,5 @@
 """
-The main window's runs over several papers, or for a few parameters (the user, 2026-11-08: one search page instead of
+The main window's runs over several papers, or for a few parameters (one search page instead of
 the Focused search and Paper queue windows). Controllers, not windows: they report to the main window's status line,
 progress bar and Papers list.
 

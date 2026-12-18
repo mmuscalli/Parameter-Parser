@@ -1,5 +1,5 @@
 """
-Supplementary information (SI) that comes with a paper (the user, 2026-10-31: pulletikurti2022.pdf +
+Supplementary information (SI) that comes with a paper (pulletikurti2022.pdf +
 pulletikurti2022_SI.pdf). A PDF next to the paper whose name is the paper's plus an SI marker --
 '<paper>_SI.pdf', '<paper> SI.pdf', '<paper>-ESI.pdf', '<paper>_supplementary.pdf',
 '<paper>_supporting information.pdf', '<paper>_SI2.pdf' -- is read WITH the paper: its text is

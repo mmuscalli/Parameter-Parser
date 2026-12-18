@@ -1,5 +1,5 @@
 """
-Module settings (module_settings.py, 2026-11-09): a data pack's own changes to the modules it links -- steps,
+Module settings (module_settings.py): a data pack's own changes to the modules it links -- steps,
 values, calculations, rules and instrument families on/off, a value stored in another unit (its column renamed),
 trigger words, table images, extra rules -- applied when the pack loads, while the module stays shared; the check's
 findings; the paper flow (pack_overview.py); one paper run end to end with a renamed column. No API calls.
@@ -181,7 +181,7 @@ def test_a_paper_runs_with_module_settings():
 
 
 def test_modules_tab_settings():
-    """One Modules tab (2026-11-09): tick to link; a linked module's page holds this pack's settings for it."""
+    """One Modules tab: tick to link; a linked module's page holds this pack's settings for it."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox

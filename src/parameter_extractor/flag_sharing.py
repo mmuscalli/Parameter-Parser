@@ -1,4 +1,4 @@
-"""Sharing flag profiles (the user, 2026-12-17: flag settings can differ a lot between data packs, so they should travel
+"""Sharing flag profiles (flag settings can differ a lot between data packs, so they should travel
 like data packs do).
 
 A flag profile travels as ONE file, `<name>.rummagedflags` (plain JSON, readable in any text editor):

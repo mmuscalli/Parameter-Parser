@@ -1,5 +1,5 @@
 """
-The 'analysis' step (the user, 2026-11-07): every analytical technique a paper used and its instrument settings
+The 'analysis' step: every analytical technique a paper used and its instrument settings
 (schemas/analysis.py), named from the pack's vocabulary (analysis_vocab.json). One call; table images go along,
 since instrument settings are often tabulated (Riggi2023 Table 2). calculators/analysis_columns.py writes the
 analysis_<technique>_<setting>[_<unit>] columns.

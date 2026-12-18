@@ -3,7 +3,7 @@ The exoplanet pack's fitting-model columns: how each row's values were obtained
 (stage `fit_models`, schemas/fit_models.py), as columns named in the NASA
 Exoplanet Archive's style -- prefix pl_/st_ for the object they describe, then
 "fit", lower case, flags ending in _flag, no underscores inside a name
-(an exoplanet subject-matter expert's request, 2026-10-21).
+(an exoplanet subject-matter expert's request).
 
 Planet side (the model(s) that produced this row's planet values):
   pl_fitlabel          the paper's name(s) for the model, '; '-separated
@@ -279,7 +279,7 @@ def model_flags(rows: List[ExtractedRow], fits: FitModels) -> list:
                   source=m.source or None)
              for m in fits.models if m.confidence != "high"]
     for m in fits.models:
-        # joint star + planet fit (expert, 2026-10-21): a stellar model and the planet models with their
+        # joint star + planet fit (expert): a stellar model and the planet models with their
         # sampled parameters linked in ONE likelihood; earlier stellar results used as priors are not.
         # The model's answer is kept; a claim its own listing doesn't support is flagged, both ways.
         stellar_model = (any(d.kind == "SED photometry" for d in m.datasets)

@@ -1,4 +1,4 @@
-"""The new-variables review with a drafted pack (the user, 2026-11-30, a MALDI paper): a range with no unit becomes a
+"""The new-variables review with a drafted pack (a MALDI paper): a range with no unit becomes a
 range column; a value that doesn't fit its category's type opens as 'Any (as found)', not on an error; suggested
 column names stay short; a message box never comes back hidden under the window it blocks. No API calls."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
@@ -56,7 +56,7 @@ def test_the_review_opens_without_errors():
 
 def test_remember_all_at_once():
     """One box ticks or unticks Remember for every variable (the heading too), skips assumed values, shows a mixed
-    state, and is the next review's default (the user, 2026-12-13)."""
+    state, and is the next review's default."""
     from PySide6.QtCore import Qt
     from parameter_extractor.gui.variable_review import REMEMBER_COL, VariableReviewDialog
     from parameter_extractor.ingestion.new_variables import VariableGroup
@@ -141,7 +141,7 @@ def test_a_suggestion_a_step_already_wrote():
 
 
 def test_repeats_listed_last_and_similar_columns_first():
-    """The user, 2026-12-14: what the dataset already holds goes to the end, muted, under its own header, Don't add;
+    """What the dataset already holds goes to the end, muted, under its own header, Don't add;
     an Existing column's list starts with the similar columns, a separator, then the rest."""
     from parameter_extractor.gui.variable_review import VariableReviewDialog
     from parameter_extractor.registry import VariableRegistry

@@ -1,6 +1,6 @@
 """
 A row plan that splits one experiment into a row per product, merged back before the extraction steps
-(calculators/plan_checks.merge_product_rows; the user 2026-12-10, eval/row_plan_check_2026-12: qwen3.8:27b planned
+(calculators/plan_checks.merge_product_rows; e.g. qwen3.8:27b planned
 '(Gly)2 @ 50 °C', '(Gly)3 @ 50 °C', 'DKP(Gly) @ 50 °C' for one experiment). Invented plans; no API calls.
 
 Run with: python tests/test_plan_merge.py

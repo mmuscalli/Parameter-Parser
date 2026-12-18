@@ -1,9 +1,9 @@
 """
-Pre-parse (the user's question, 2026-11-08): before a full extraction, one cheap request per paper (Claude Haiku, text
+Pre-parse: before a full extraction, one cheap request per paper (Claude Haiku, text
 only) says which of the research area's stage parameters the paper reports; the others are left out of the run
 (RunConfig.parameters_off -- not in the steps' prompts or answer schemas; a step left with nothing to ask doesn't run).
 
-EVALUATED, NOT WIRED INTO THE APP (eval/preparse_2026-11-08.md): on the reference papers it saved ~3% net and cost ~8
+EVALUATED, NOT WIRED INTO THE APP: on the reference papers it saved ~3% net and cost ~8
 points of accuracy -- the savings came from values the run then missed. The pre-parse drops parameters a run fills by
 rule or inference (sampled_temperature_C = the heating temperature, a summed solvent volume), and the parameters'
 own share of a run is small (~2K of ~30K cached tokens; output only exists for values a paper has anyway). Kept as

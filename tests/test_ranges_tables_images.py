@@ -84,7 +84,7 @@ def test_stage_values_with_hi_and_negative_values():
 
 
 def test_limits_kept_with_a_limit_column():
-    """'<0.2' (Mukhin1989's Table 1, 2026-11-21): the bound is the value and '<column>_lim' says which limit, 1 upper /
+    """'<0.2' (Mukhin1989's Table 1): the bound is the value and '<column>_lim' says which limit, 1 upper /
     -1 lower, as the exoplanet pack's lim columns; dropped before. A limit isn't added up in a formula's total."""
     packs.activate("prebiotic_chemistry")
     import ast
@@ -115,7 +115,7 @@ def test_limits_kept_with_a_limit_column():
 
 
 def test_number_parameter_answered_in_its_text():
-    """Huber1998 (2026-11-17): pH came back as v 0 with txt '7.5-9.9 (varies by run, see sample)' and was written as
+    """Huber1998: pH came back as v 0 with txt '7.5-9.9 (varies by run, see sample)' and was written as
     pH 0.0 on 12 rows. The text is read: a range, a number or a quantity; anything else is left out and said."""
     packs.activate("prebiotic_chemistry")
     from parameter_extractor.stages.optional import load_specs, stage_values
@@ -133,7 +133,7 @@ def test_number_parameter_answered_in_its_text():
     left, problems = values(col="initial_pH", v=0, txt="varies by run")
     assert left == {} and "given as text" in problems[0], problems
     assert values(col="initial_pH", v=0)[0] == {"initial_pH": 0}            # a real 0 with no text is kept
-    # a table cell with a quantity in brackets beside its value (Eder1992's '0.20 (106 h)', 2026-11-29): the value is
+    # a table cell with a quantity in brackets beside its value (Eder1992's '0.20 (106 h)'): the value is
     # read; a bare bracket ('2.3 (0.4)', maybe an uncertainty) stays unread
     from parameter_extractor.schemas.chemistry import _cell_with_aside
     assert _cell_with_aside("0.20 (106 h)")[0] == 0.2 and _cell_with_aside("12 (25 °C)")[0] == 12

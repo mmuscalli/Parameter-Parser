@@ -1,5 +1,5 @@
 """
-Drafting a research area from sample papers (pack_drafting.py, 2026-11-08) with canned answers: column names get the
+Drafting a research area from sample papers (pack_drafting.py) with canned answers: column names get the
 app's unit suffixes, the template's examples are replaced, categories / stages / row rules land in the pack format,
 the pack loads and passes its check, the report is written, a paper that fails doesn't stop the rest, the id is
 checked before anything is paid for; the New research area dialog runs it end to end. No API, no network.
@@ -110,7 +110,7 @@ def test_draft_writes_a_working_pack():
         manifest = json.loads((folder / "pack.json").read_text())
         assert manifest["units"] == {"set": "reaction condition", "sample": "time point"}
         assert manifest["formulas"] == [] and not manifest.get("is_template")
-        # fill-in settings for the standard columns it has (2026-11-14: drafted packs had none -- the pack study)
+        # fill-in settings for the standard columns it has (drafted packs had none -- the pack study)
         assert manifest["label_columns"] == {"temperature": "initial_temperature_C", "time": "duration_hr",
                                              "pH": "initial_pH"}                  # no pressure column here
         assert "column_pairs" not in manifest or manifest["column_pairs"] == []   # no related pair present
@@ -198,7 +198,7 @@ def test_new_pack_dialog_drafts():
 
 def test_stage_discipline():
     """A stage costs a request per paper: < 3 parameters -> merged into the closest stage; at most two stages run on
-    every paper, the others get trigger words (2026-11-08)."""
+    every paper, the others get trigger words."""
     from parameter_extractor.pack_drafting import _disciplined_stages
     par = lambda c, d: ProposedParameter(column=c, unit="", kind="number", description=d, category="x", choices=[],
                                          uncertainties=False, papers=1)
@@ -243,7 +243,7 @@ ASTRO_PROPOSAL = PackProposal(
 
 
 def test_units_follow_the_research_area():
-    """The user, 2026-11-20 (accuracy evaluation, Phase 1): a drafted exoplanet pack had stellar temperatures in °C and
+    """a drafted exoplanet pack had stellar temperatures in °C and (accuracy evaluation, Phase 1)
     orbital periods in hours although the design asked for K and days -- the lab datasets' conventions applied to an
     astronomy field. A pack whose units are astronomy's keeps the field's own; a lab pack is drafted as before."""
     from parameter_extractor import conventions
@@ -286,7 +286,7 @@ def test_units_follow_the_research_area():
 
 
 def test_a_drafted_lab_pack_gets_the_lab_experiment_module():
-    """Accuracy evaluation (2026-11-21): drafted lab packs lacked the general experiment conditions (experiment and
+    """Accuracy evaluation: drafted lab packs lacked the general experiment conditions (experiment and
     solution type, vessel, sampled temperature, suppliers, controls, ...) and so the rules built on them. The
     lab-experiment module brings the step, its calculations, its sampled / starting pairs and its paper-wide fills;
     the pack's own settings win; a pack drafted without modules doesn't get it."""
@@ -325,7 +325,7 @@ def test_a_drafted_lab_pack_gets_the_lab_experiment_module():
 
 
 def test_an_exoplanet_design_is_drafted_on_the_exoplanet_pack():
-    """Accuracy evaluation (2026-11-21): the drafted exoplanet pack named its own columns and had none of the exoplanet
+    """Accuracy evaluation: the drafted exoplanet pack named its own columns and had none of the exoplanet
     pack's logic (fit models, Earth / Jupiter masses, the archive check and fill). A design mostly of the archive's
     quantities is now drafted on that pack: its steps kept, the design's parameters it records left to it, the rest
     added as the design's own step."""

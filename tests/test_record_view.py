@@ -157,7 +157,7 @@ def test_the_experiment_sets_tab_shows_and_corrects():
 
 
 def test_the_values_panel_keeps_its_place_between_samples():
-    """Scrolled down to one sample's results, the next sample opens at the same value (the user, 2026-11-19)."""
+    """Scrolled down to one sample's results, the next sample opens at the same value."""
     if not _have_inputs():
         return
     from parameter_extractor.gui.record_view import RecordView, TIER_ROLE

@@ -58,7 +58,7 @@ class VariableGroup:
 
     @property
     def merged(self) -> bool:
-        """Values of one compound from a table (or the text) AND a figure, shown as one line (2026-11-04)."""
+        """Values of one compound from a table (or the text) AND a figure, shown as one line."""
         return any(v.kind == "figure_axis" for v in self.values) and any(v.kind != "figure_axis" for v in self.values)
 
 
@@ -135,7 +135,7 @@ def collect_new_variables(
             row_ids=rows_for(s.set_label, s.sample_label), pubchem_cid=s.pubchem_cid,
             pubchem_title=s.pubchem_title, pubchem_synonyms=list(getattr(s, "pubchem_synonyms", []) or []),
             **_errors(s),
-            # a stock solution's concentration is how the solution was prepared (the user, 2026-11-02)
+            # a stock solution's concentration is how the solution was prepared
             category=categories.for_source("species", "calculated" if getattr(s, "calculated", False) else
                                             "stock" if s.concentration_basis == "stock" else s.role) or ""))
     for sol in chemistry.added_solutions:
@@ -215,10 +215,10 @@ def _categorised(v: NewVariable, category: str, keep_column: bool = False) -> Ne
     ids = {c.id for c in categories.assignable()}
     v.category = category if category in ids else categories.guess(v.value_text or "")
     number, unit, v.format_note = categories.check_format(categories.by_id(v.category), v.value_text)
-    # a range ('10-200 s'; also a unitless one, '220-280' for a resolution -- The user, 2026-11-30)
+    # a range ('10-200 s'; also a unitless one, '220-280' for a resolution)
     rng = _printed_range(v.value_text, unitless=True) if number is None else None
     if rng and categories.by_id(v.category) and categories.by_id(v.category).value_type in ("number", "any"):
-        # a range ('10-200 s'): kept, as 'low:high' in '<name>_range_<unit>' (the user, 2026-10-31)
+        # a range ('10-200 s'): kept, as 'low:high' in '<name>_range_<unit>'
         from parameter_extractor.ingestion.flatten_to_template import with_range
         v.unit, v.format_note = rng[2], ""
         suffix = categories.unit_suffix(rng[2])
@@ -307,7 +307,7 @@ def mark_duplicates(groups: List["VariableGroup"], rows) -> None:
             g.duplicate_of, g.duplicate_why = column, "its rows name it"
 
 
-# ---- a suggestion whose values a step already wrote (2026-12-14, the topic-module test run: the general conditions
+# ---- a suggestion whose values a step already wrote (the topic-module test run: the general conditions
 # step offered 'ribose δ13C +8 ‰', 'Ar-TT+ reduction potential ≈ −1.5 V vs SCE', 'TXO triplet energy 65.5 kcal/mol'
 # as new columns while light_stable_isotopes, redox_potentials and photophysics had written the same values) ----
 
@@ -419,7 +419,7 @@ def group_new_variables(new_vars: List[NewVariable]) -> List[VariableGroup]:
 def _merge_figure_axes_into_compounds(groups: Dict[Tuple[str, str], "VariableGroup"]) -> None:
     """A compound read off a figure axis and the same compound from a table / the text propose ONE column
     (flatten_to_template.canonical_compound_column): their values go on one review line, decided together
-    (the user, 2026-11-04 -- accepting one and rejecting the other left the column half filled in this paper and
+    (2026-11-04 -- accepting one and rejecting the other left the column half filled in this paper and
     filled automatically in later ones)."""
     by_column = {}
     for key, g in groups.items():
@@ -434,7 +434,7 @@ def _merge_figure_axes_into_compounds(groups: Dict[Tuple[str, str], "VariableGro
 def _without_repeated_calculations(values: List[NewVariable]) -> List[NewVariable]:
     """A calculated value (a mixture concentration from a stock) is left out where the paper states the same
     value for the same rows (Riggi2023: ImpA 15 mM stated on the digitized series, and 15 mM calculated from
-    its 15 mM stock) -- one value, the paper's (the user, 2026-11-02)."""
+    its 15 mM stock) -- one value, the paper's."""
     stated = [v for v in values if v.origin != "calculated" and v.value is not None]
 
     def repeated(v: NewVariable) -> bool:
@@ -487,7 +487,7 @@ def _in_column_unit(v: NewVariable, column: str):
     if not column_unit and v.value is not None and v.unit and v.value_text:
         return v.value_text, ""              # a column with no unit keeps the unit with the value
     if not column_unit and v.value is None and re.search(r"(^|_)range(_|$)", column):
-        rng = _printed_range(v.value_text, unitless=True)   # a unitless range column: 'low:high' (2026-11-30)
+        rng = _printed_range(v.value_text, unitless=True)   # a unitless range column: 'low:high'
         if rng and not rng[2]:
             from parameter_extractor.units import format_range
             return format_range(rng[0], rng[1]), ""
@@ -538,13 +538,13 @@ def write_values(rows: List[ExtractedRow], column: str, values: List[NewVariable
                             source=(v.source or "") + (f" [{note}]" if note else ""), confidence=v.confidence)
         errors = {}
         if (v.err_plus or v.err_minus) and isinstance(value, (int, float)) and isinstance(v.value, (int, float)) \
-                and v.value:                     # the uncertainty, converted like the value (2026-11-03)
+                and v.value:                     # the uncertainty, converted like the value
             factor = value / v.value
             from parameter_extractor.units import _tidy
             errors = {column + suffix: _tidy(e * factor) for suffix, e in (("_err_plus", v.err_plus),
                                                                           ("_err_minus", v.err_minus)) if e}
         if getattr(v, "limit", 0) and isinstance(value, (int, float)):
-            errors[column + "_lim"] = v.limit               # '<0.2': the bound is the value (2026-11-21)
+            errors[column + "_lim"] = v.limit               # '<0.2': the bound is the value
         for rid in v.row_ids:
             if rid in by_id:
                 set_row_value(by_id[rid], column, value, source)

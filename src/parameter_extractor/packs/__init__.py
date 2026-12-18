@@ -29,7 +29,7 @@ A pack is a folder with a pack.json manifest:
                     pack's own manifest with the modules' steps, calculations, categories and columns merged in
                     (`own_manifest` is the file as written); prompts, rules, standard columns, stages and data files
                     (analysis_vocab.json) come from the pack first, then its modules
-  is_template       the TEMPLATE pack (packs/_template/, 2026-11-05): a complete, working pack with every
+  is_template       the TEMPLATE pack (packs/_template/): a complete, working pack with every
                     file explained, copied by create_pack() to start a new data pack. Never listed
                     (available() leaves it out) and never run directly.
 
@@ -109,7 +109,7 @@ class PackManifest(BaseModel):
     column_pairs: List[List[str]] = Field(default_factory=list)
     # the column a row label's quantity of each kind fills when the row has none (calculators/label_values.py)
     label_columns: Dict[str, str] = Field(default_factory=dict)
-    # columns a run must answer for, found or not (parameter_checks.py; the Columns tab's 'Must answer', 2026-11-25):
+    # columns a run must answer for, found or not (parameter_checks.py; the Columns tab's 'Must answer'):
     # a step's parameters and compound columns; the pack's own setting, not merged from modules
     check_columns: List[str] = Field(default_factory=list)
     # shared modules the pack uses (parameter_extractor/modules/), linked in when the pack loads
@@ -226,7 +226,7 @@ class Pack:
     def _template(self) -> dict:
         """The pack's columns and compound vocabulary, then the compounds its linked modules bring (a module's
         compounds.json: species and their columns) that it lacks -- after its own, so a pack with them all (the
-        prebiotic pack, the modules' source) is unchanged (2026-11-22). Its modules' row values (sample_time's
+        prebiotic pack, the modules' source) is unchanged. Its modules' row values (sample_time's
         duration_hr) are columns too, after its own; one switched off in the module settings is left out."""
         own = self._own_template()
         values = self.row_values()
@@ -361,7 +361,7 @@ def row_word(pack: Optional["Pack"] = None) -> str:
 def common_columns() -> List[dict]:
     """[{column, description}] every pack gets: the core modules' standard columns (Paper details: bibliographic
     metadata, the arXiv version read; Rows: where a row's data are, the kind of result), in their `order`
-    (2026-11-25: before, packs/common_columns.json)."""
+    (before, packs/common_columns.json)."""
     from parameter_extractor import modules
     entries = [e for m in modules.core().values() for e in m.manifest.standard_columns]
     return [{k: v for k, v in e.items() if k != "order"} for e in sorted(entries, key=lambda e: e.get("order", 999))]

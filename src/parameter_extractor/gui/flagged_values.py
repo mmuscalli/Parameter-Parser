@@ -1,5 +1,5 @@
 """
-Flagged values (the user, 2026-11-11): the review of a run's flagged values in one place. Opened from "Things to check"
+Flagged values: the review of a run's flagged values in one place. Opened from "Things to check"
 (Review flagged values…).
 
 - A table in the format of "Extracted data", with only the rows that have a flagged value: the flagged cells in a
@@ -13,12 +13,12 @@ Flagged values (the user, 2026-11-11): the review of a run's flagged values in o
   refreshed after.
 - Flags about a column on every row, or about ONE value stated for several rows (one column, one value: a method
   'for every experiment set'), are in a collapsed "Same value on several rows" list, checked once; "Add their columns
-  to the table" puts their values in the table too (the user, 2026-11-11 / 11-12). Flags that question each value on
+  to the table" puts their values in the table too (2026-11-11 / 11-12). Flags that question each value on
   its own (flag_targets.PER_VALUE) stay on their cells.
 - Minor notes (Flag.minor: 'medium' confidence, a clear majority of passes) only with "Show minor notes"; "Mark all
-  flags checked" includes them. Things to check lists every flag (the user, 2026-11-12: they clogged this window). source_notes is always the last column (it says what the row is).
+  flags checked" includes them. Things to check lists every flag (they clogged this window). source_notes is always the last column (it says what the row is).
 - The table / figure image zooms: buttons, Cmd + scroll, pinch. The SELECTED value alone decides what is shown (not
-  the mouse: hovering had shown another value's table beside this one's flags -- The user, 2026-11-12); on a saved
+  the mouse: hovering had shown another value's table beside this one's flags); on a saved
   table it is boxed where the PDF's text layer has it (ingestion/table_locate.py; local, no model).
 - The details panel: this value (column, row, value, quote, where), then each flag on it -- in plain words, only the
   part of a grouped flag about this value ("Show the whole flag" for the rest), its quote only when it is this
@@ -33,6 +33,7 @@ from html import escape
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QObject, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
@@ -118,7 +119,7 @@ def kind_label(kind: str) -> str:
     return KIND_LABELS.get(kind) or flag_settings.kind(kind).label
 
 
-# "Calculated by the app" covers several things the app does to values (the user, 2026-12-02: a temperature from a row's
+# "Calculated by the app" covers several things the app does to values (a temperature from a row's
 # label read as calculated); the flag's own words say which -- its title in this window
 _DERIVED_TITLES = [("taken from the rows' own labels", "Taken from the row's label"),
                    ("by the research area's formula", "Calculated by a formula"),
@@ -221,7 +222,7 @@ def _pretty(text: str) -> str:
 
 def flag_body_html(text: str) -> str:
     """A flag's message laid out: its lead-in, the values it lists one per line, its closing sentences on their own
-    (the user, 2026-12-02: a grouped flag read as one block of text). Messages with no list stay a paragraph."""
+    (a grouped flag read as one block of text). Messages with no list stay a paragraph."""
     text = (text or "").strip()
     if not text:
         return ""
@@ -307,7 +308,7 @@ def _lines(items) -> str:
 
 def how_made(origin: str, where: str):
     """(what the app did, [(label, html)]) for a value the app wrote rather than read from the paper -- a row label's
-    quantity, the row plan's, a calculation (formula, sum); None for a value a step read (the user, 2026-12-02: these
+    quantity, the row plan's, a calculation (formula, sum); None for a value a step read (these
     showed only 'Value' and a 'Where' that was really a recipe)."""
     origin = (origin or "").split(" -- ")[0].strip()
     if origin == "row label":
@@ -344,7 +345,7 @@ def _yes_no(column: str, value: str) -> str:
 
 def source_note_rows(text: str) -> List[Tuple[str, str]]:
     """A row's source_notes as fields ('set: ...; sample source: ...; digitized from Fig. 2 ...'), empty ones left
-    out (the user, 2026-12-02: one block of text)."""
+    out (one block of text)."""
     fields: List[List[str]] = []
     for item in _top_level_items(text):
         m = re.match(r"^([A-Za-z][A-Za-z ]{0,24}):\s*(.*)$", item)
@@ -465,7 +466,7 @@ class FlaggedValuesWindow(QDialog):
     def __init__(self, result, registry=None, parent=None, on_changed=None, focus=None, read_only: bool = False,
                  note: str = ""):
         """`focus` (row, column): the value to open at -- shown even when it has no flag (Data Packs > Check a data
-        pack on past runs: a changed value, 2026-12-03). `read_only`: no corrections or ticks (a check's rebuild, in
+        pack on past runs: a changed value). `read_only`: no corrections or ticks (a check's rebuild, in
         a scratch folder: they wouldn't be kept); `note` says why, above the table."""
         super().__init__(parent)
         self.setWindowTitle(f"Flagged values — {result.paper_id}" + (" (a check's rebuild)" if read_only else ""))
@@ -502,10 +503,10 @@ class FlaggedValuesWindow(QDialog):
         self.open_only_box = QCheckBox("Only values with flags not checked yet")
         self.open_only_box.toggled.connect(lambda _on: self._fill_table())
         self.change_btn = QPushButton("Change selected values…", clicked=self.change_selected)
-        self.change_btn.setToolTip("Select several values (Shift / Cmd-click, or click a column's header), then "
+        self.change_btn.setToolTip(f"Select several values (Shift / {widgets.MOD_KEY}-click, or click a column's header), then "
                                    "give them one new value")
         # notes rather than doubts (Flag.minor: 'medium' confidence, a clear majority of passes): hidden here until
-        # asked for -- still in Things to check (the user, 2026-11-12: they clogged this window)
+        # asked for -- still in Things to check (they clogged this window)
         self.minor_box = QCheckBox("Show minor notes")
         self.minor_box.setToolTip("Also show the minor notes: values a step gave 'medium' confidence, and values the "
                                   "passes disagreed on where most passes agreed. They are always listed under "
@@ -606,7 +607,7 @@ class FlaggedValuesWindow(QDialog):
             zoom_row.addWidget(wdg)
         zoom_row.addWidget(self.zoom_label)
         zoom_row.addStretch(1)
-        zoom_row.addWidget(QLabel("<span style='color:gray'>Cmd + scroll or pinch to zoom</span>"))
+        zoom_row.addWidget(QLabel(f"<span style='color:gray'>{widgets.MOD_KEY} + scroll or pinch to zoom</span>"))
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
@@ -913,7 +914,7 @@ class FlaggedValuesWindow(QDialog):
 
     def _this_value(self, cell) -> str:
         """The selected cell's own value, quote and location (from the observations file). A value the app converted
-        or calculated from what the paper prints shows both side by side (the user, 2026-12-02: the image boxes the
+        or calculated from what the paper prints shows both side by side (the image boxes the
         paper's value, which was only in a note)."""
         o = self.cell_info.get(cell) or {}
         row = next((r for r in self.rows if r.get("full_id") == cell[0]), {})
@@ -983,7 +984,7 @@ class FlaggedValuesWindow(QDialog):
         return None, ""
 
     def _row_place(self, fid: str) -> Tuple[Optional[str], str, Optional[dict]]:
-        """The table or figure a ROW comes from (the user, 2026-11-12: any cell of a row shows it): its flagged
+        """The table or figure a ROW comes from (any cell of a row shows it): its flagged
         values' locations first, then the row's data_location ('Table. 1', 'Figure. 2') and source_notes."""
         row = next((r for r in self.rows if r.get("full_id") == fid), {})
         texts = [(self.cell_info.get(c) or {}).get("source", "") for c in self.cell_flags if c[0] == fid]

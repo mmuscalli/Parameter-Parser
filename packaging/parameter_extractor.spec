@@ -1,9 +1,9 @@
 # PyInstaller recipe for the desktop app. Build with packaging/build_macos.sh
 # (or: pyinstaller packaging/parameter_extractor.spec from the repo root).
 #
-# Produces dist/RUMMAGED.app on macOS, or dist/RUMMAGED/
-# with "RUMMAGED.exe" on Windows. PyInstaller doesn't cross-compile:
-# build each platform's app on that platform.
+# Produces dist/RUMMAGED.app on macOS, or dist/RUMMAGED/ with RUMMAGED.exe (the window) and rummaged-cli.exe (the
+# command line, and --self-check) on Windows (packaging/build_windows.ps1). PyInstaller doesn't cross-compile: build
+# each platform's app on that platform.
 import os
 import sys
 from pathlib import Path
@@ -18,6 +18,7 @@ from parameter_extractor import __version__  # noqa: E402
 # (answering model steps in Claude Code; dev_features.py). The PUBLIC build leaves handoff.py out and
 # has no DEV_BUILD marker, so that mode can't be switched on in it.
 DEV = os.environ.get("PE_DEV_BUILD") == "1"
+WINDOWS = sys.platform == "win32"
 APP_NAME = "RUMMAGED Dev" if DEV else "RUMMAGED"   # was "Parameter Extractor" (bundle id and data folder unchanged)
 BUNDLE_ID = "io.github.parameter-extractor" + (".dev" if DEV else "")   # placeholder -- set before a signed release
 datas = collect_data_files("parameter_extractor")
@@ -27,16 +28,17 @@ if DEV:
     marker.write_text("developer build: handoff mode available\n")
     datas.append((str(marker), "parameter_extractor"))
 
-a = Analysis(
-    [str(ROOT / "packaging" / "launch_gui.py")],
+ANALYSIS = dict(
     pathex=[str(ROOT / "src")],
     # prompts/*.md, schemas/*.json, gui/resources/*.png
     datas=datas,
     # imported lazily inside functions, so make sure they're bundled
     hiddenimports=["parameter_extractor.diagnostics", "pdfplumber", "pypdfium2", "anthropic",
-                   "requests", "keyring",
-                   # macOS text recognition on table images (ingestion/table_ocr.py)
-                   "objc", "Foundation", "Quartz", "Vision", "parameter_extractor.ingestion.table_ocr"]
+                   "requests", "keyring", "parameter_extractor.ingestion.table_ocr"]
+                  # macOS text recognition on table images (ingestion/table_ocr.py)
+                  + (["objc", "Foundation", "Quartz", "Vision"] if sys.platform == "darwin" else [])
+                  # the Windows Credential Manager backend of keyring
+                  + (["keyring.backends.Windows"] if WINDOWS else [])
                   + (["parameter_extractor.handoff"] if DEV else []),
     # numpy is needed (digitizer automation); pandas/matplotlib are not
     excludes=["tkinter", "matplotlib", "pandas", "IPython", "pytest",
@@ -45,6 +47,7 @@ a = Analysis(
              + ([] if DEV else ["parameter_extractor.handoff"]),     # public build: no developer handoff
     noarchive=False,
 )
+a = Analysis([str(ROOT / "packaging" / "launch_gui.py")], **ANALYSIS)
 pyz = PYZ(a.pure)
 
 # an Intel build (packaging/build_macos.sh --arch x86_64): every binary must be x86_64, so a wrong wheel stops the
@@ -54,17 +57,43 @@ TARGET_ARCH = os.environ.get("PE_TARGET_ARCH") or None
 # hardened runtime and a timestamp, as notarization requires; none -> ad-hoc, re-signed locally by the script
 SIGN = os.environ.get("PE_SIGN_IDENTITY") or None
 ENTITLEMENTS = os.environ.get("PE_ENTITLEMENTS") or None
+# Windows: Python's UTF-8 mode, so text files are read and written as UTF-8 whatever the system's code page
+# (open() without an encoding would use cp1252 and garble 'µM', '°C', ...)
+OPTIONS = [("X utf8", None, "OPTION")] if WINDOWS else []
+
+
+def version_info():
+    """The Windows version resource (the exe's Properties > Details)."""
+    from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, StringStruct, StringTable,
+                                                     VarFileInfo, VarStruct, VSVersionInfo)
+    numbers = tuple((list(map(int, __version__.split("."))) + [0, 0, 0, 0])[:4])
+    strings = [StringStruct("CompanyName", "RUMMAGED"), StringStruct("FileDescription", APP_NAME),
+               StringStruct("FileVersion", __version__), StringStruct("ProductName", APP_NAME),
+               StringStruct("ProductVersion", __version__), StringStruct("OriginalFilename", f"{APP_NAME}.exe")]
+    return VSVersionInfo(ffi=FixedFileInfo(filevers=numbers, prodvers=numbers),
+                         kids=[StringFileInfo([StringTable("040904B0", strings)]),
+                               VarFileInfo([VarStruct("Translation", [0x0409, 1200])])])
+
+
 exe = EXE(
-    pyz, a.scripts, [],
+    pyz, a.scripts, OPTIONS,
     exclude_binaries=True,
     target_arch=TARGET_ARCH,
     codesign_identity=SIGN,
     entitlements_file=ENTITLEMENTS,
     name=APP_NAME,
     console=False,            # GUI app: no terminal window on Windows
-    icon=str(ROOT / "packaging" / "icons" / ("app.ico" if sys.platform == "win32" else "app.icns")),
+    icon=str(ROOT / "packaging" / "icons" / ("app.ico" if WINDOWS else "app.icns")),
+    version=version_info() if WINDOWS else None,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name=APP_NAME)
+parts = [exe, a.binaries, a.datas]
+if WINDOWS:
+    # the command line beside the window (a window app has no console to print to): rummaged-cli.exe --self-check
+    c = Analysis([str(ROOT / "packaging" / "launch_cli.py")], **ANALYSIS)
+    cli = EXE(PYZ(c.pure), c.scripts, OPTIONS, exclude_binaries=True, name="rummaged-cli", console=True,
+              icon=str(ROOT / "packaging" / "icons" / "app.ico"), version=version_info())
+    parts += [cli, c.binaries, c.datas]
+coll = COLLECT(*parts, name=APP_NAME)
 
 if sys.platform == "darwin":
     app = BUNDLE(
@@ -78,7 +107,7 @@ if sys.platform == "darwin":
             "CFBundleShortVersionString": __version__,
             "NSHighResolutionCapable": True,
             # the oldest macOS the bundle runs on: PySide6 6.11's own binaries are built for 15.0 (their wheels say
-            # 13, the files' LC_BUILD_VERSION says 15), on both processors (docs/platform_builds_2026-12.md)
+            # 13, the files' LC_BUILD_VERSION says 15), on both processors
             "LSMinimumSystemVersion": "15.0",
             "NSRequiresAquaSystemAppearance": False,   # follow light/dark mode
             "CFBundleDocumentTypes": [{               # lets users drop PDFs on the Dock icon later

@@ -1,5 +1,5 @@
 """
-The 2026-11-08 audit (the user: improvements made in one search path must reach the others): the naming conventions in a
+The 2026-11-08 audit (improvements made in one search path must reach the others): the naming conventions in a
 normal run's review suggestions, PubChem's answer for a code corroborated before a normal run uses it, species names
 that aren't compounds flagged in a normal run, the user's accepted columns not suggested again as additions.
 No API, no network.

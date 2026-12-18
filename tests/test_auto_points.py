@@ -1,7 +1,7 @@
 """
 Offline tests for automatic data-point finding (digitizing/auto_detect.py: bar tops and marker centres) and
 the digitizer's new controls -- 'Clear all axis markers', Tab / Shift+Tab to the next / previous series,
-'Find points automatically' (the user, 2026-11-03). Synthetic charts with known positions, plus Riggi2023
+'Find points automatically'. Synthetic charts with known positions, plus Riggi2023
 Fig. 3 (bars) and alargov2002 Fig. 3 (markers on two y axes) when the PDFs are present. No API calls; the
 GUI part runs offscreen.
 
@@ -260,7 +260,7 @@ def test_riggi_figure_2_five_bar_panels():
 
 
 def test_unattended_reading_keeps_plots_of_results():
-    """Reading figures in an unattended run (2026-11-29, the user): a caption naming a picture asks nothing; a plot read
+    """Reading figures in an unattended run : a caption naming a picture asks nothing; a plot read
     is added only when its values are results -- a sampled yield or concentration, or a yield / recovery under
     another name -- not pH, a temperature calibration or a fluorescence signal."""
     from parameter_extractor.pipeline import not_a_plot, plots_results
@@ -268,7 +268,7 @@ def test_unattended_reading_keeps_plots_of_results():
     assert not_a_plot("Figure 1. Scheme of the flow reactor") == "Scheme" and not_a_plot("HPLC chromatograms of ...")
     assert not_a_plot("Fig. 3. ESI mass spectra") and not not_a_plot("Fig. 2 Yields vs. temperature (TEMp)")
     assert not not_a_plot("Figure 4. Plot of pH as a function of temperature")             # a plot (of no result)
-    # only the caption's title counts: its methods may mention an apparatus (Imai1999 Fig. 2, 2026-11-29)
+    # only the caption's title counts: its methods may mention an apparatus (Imai1999 Fig. 2)
     assert not not_a_plot("Fig. 2. Time courses of the reaction yields. Samples were analyzed with an HPLC apparatus")
 
     def figure(column):

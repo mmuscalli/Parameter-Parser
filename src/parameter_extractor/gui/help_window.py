@@ -1,5 +1,5 @@
 """
-Getting started (Help menu; also offered on first launch). Rewritten 2026-11-12 (the user): the workflow as it is now --
+Getting started (Help menu; also offered on first launch). Rewritten 2026-11-12: the workflow as it is now --
 the five numbered steps of the main window, what happens during a run (figures, new columns), how to check the
 results (Things to check, Review flagged values), and what to do later – in short sections, in the window's theme.
 """

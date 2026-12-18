@@ -1,5 +1,5 @@
 """
-Offline tests for resume and rebuild (W1, 2026-11-11): a run's saved answers reused by a new run in a new folder.
+Offline tests for resume and rebuild (W1): a run's saved answers reused by a new run in a new folder.
 Uses the eder1994 replay (no API calls).
 
 Run with: python tests/test_resume.py
@@ -80,7 +80,7 @@ def test_rebuild_asks_nothing_and_reproduces_the_dataset():
 
 
 def test_a_saved_answer_no_step_asks_for_is_flagged():
-    """A step the data pack no longer runs on its own (2026-11-24: lab_experiment's conditions joined the pack's first
+    """A step the data pack no longer runs on its own (lab_experiment's conditions joined the pack's first
     step): its saved answer isn't used, and the rebuild says so."""
     if not _have_inputs():
         return
@@ -228,7 +228,7 @@ def test_a_stopped_queue_resumes_into_a_new_queue_folder():
         assert paper.status == "finished" and paper.prefix == "001" and paper.result.csv_path.read_text() == \
             COMMITTED.read_text()
         assert json.loads((queue.out_dir / "queue.json").read_text())["resumed_from"] == str(old_queue.out_dir)
-        # the cost of the answers reused from the stopped queue counts in the totals (the user 2026-11-18: a resumed
+        # the cost of the answers reused from the stopped queue counts in the totals (a resumed
         # queue showed $3.6-4.5 of the $14-17 spent)
         import csv
         summary = json.loads((queue.out_dir / "queue_summary.json").read_text())
@@ -256,7 +256,7 @@ def _planning(log: list):
 
 
 def test_a_resume_can_turn_on_automatic_plot_reading():
-    """The user, 2026-11-20 (the accuracy evaluation's arm F): an earlier run's answers plus its plots read
+    """an earlier run's answers plus its plots read (the accuracy evaluation's arm F)
     automatically -- only the figures' suggestions are new requests; a rebuild asks nothing, so it can't."""
     if not _have_inputs():
         return

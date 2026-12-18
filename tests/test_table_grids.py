@@ -1,5 +1,5 @@
 """
-Tables read by the app (2026-11-07, ingestion/table_grid.py): cells from the PDF's text layer (or an arXiv text's
+Tables read by the app (ingestion/table_grid.py): cells from the PDF's text layer (or an arXiv text's
 ' | ' rows) as numbered grids; the chemistry step and the table-reading stages answer with a mapping (grid column
 -> variable, grid row -> sample) and the app reads the cells. No API calls; the PDF checks skip when a paper isn't
 on this computer.

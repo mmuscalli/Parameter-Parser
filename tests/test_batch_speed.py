@@ -1,5 +1,5 @@
 """
-Offline tests for faster searches over many papers (2026-10-25, after the user's 1,389-paper run took
+Offline tests for faster searches over many papers (a 1,389-paper run took
 14 h: one-request batches waiting ~2.5 min each, 4 at a time): requests pooled into shared Message
 Batches (api_client.BatchCollector), identifiers looked up in batches and cached, full texts cached,
 patient retries that slow down when arXiv is busy, long-page bibcodes, retrying failed papers.
@@ -94,7 +94,7 @@ def test_figure_suggestions_are_requested_together():
     figs = [SimpleNamespace(figure_id=f"Fig. {i}", supplement=False, caption=f"Fig. {i} Yields vs time")
             for i in range(1, 7)]
     figs.append(SimpleNamespace(figure_id="Fig. S1", supplement=True, caption=""))
-    # a picture by its caption: no suggestions asked (2026-11-29)
+    # a picture by its caption: no suggestions asked
     figs.append(SimpleNamespace(figure_id="Fig. 7", supplement=False, caption="Fig. 7 Scheme of the reactor"))
     ex = SimpleNamespace(figures=figs, auto_figure_notes=[],
                          ctx=SimpleNamespace(config=RunConfig.from_settings(api_key="x", batch_mode=True)))
@@ -251,7 +251,7 @@ def test_bibcodes_with_long_page_numbers():
 
 
 def test_bibcode_fallbacks_without_a_label():
-    """Label-less journal bibcodes (2026-10-25: 20 of 22 missed by the volume + page search): older ApJ
+    """Label-less journal bibcodes (20 of 22 missed by the volume + page search): older ApJ
     / AJ DOIs from volume / issue / page; otherwise the journal's listing for the year."""
     asked = []
     def get(url, params=None, headers=None, arxiv=True):

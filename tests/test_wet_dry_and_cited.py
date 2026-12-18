@@ -1,6 +1,6 @@
 """
 Offline tests: wet-dry cycling fields (per-set cycle conditions into the app's
-standard wet/dry columns; cycle_number / cycle_duration_hr were removed, 2026-10-22) and
+standard wet/dry columns; cycle_number / cycle_duration_hr were removed) and
 data cited from other publications (original_data_reference + warning).
 No API calls.
 
@@ -208,7 +208,7 @@ def test_review_window_never_auto_includes_assumed_values():
 def test_standard_columns_file():
     """The pack's own columns beyond the template: the conditions stage's uncertainties and other
     estimates, then the wet-dry stage's (cycle number and duration included -- not in the main
-    vocabulary, 2026-10-22), in spec order."""
+    vocabulary), in spec order."""
     cols = standard_columns()
     assert cols[cols.index("cycle_number"):cols.index("cycle_number") + 7] == ["cycle_number", "cycle_duration_hr", "wet_phase_temperature_C", "wet_phase_duration_hr",
                          "wet_phase_relative_humidity_pct", "dry_phase_temperature_C", "dry_phase_duration_hr"]

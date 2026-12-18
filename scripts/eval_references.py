@@ -1,6 +1,6 @@
 """
 Live runs of the reference papers (runs/reference/<name>/) scored against their expected CSVs -- the measure for
-changes to accuracy or cost (2026-11-07: local table reading; method of the 2026-11-03 model comparison).
+changes to accuracy or cost (local table reading; method of the 2026-11-03 model comparison).
 
     python scripts/eval_references.py --out DIR [--models standard] [--only eder1994 kim2017] [--src PATH]
     python scripts/eval_references.py --score DIR          # score runs already in DIR, no API calls

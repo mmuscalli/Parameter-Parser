@@ -1,5 +1,5 @@
 """
-What happens to each paper with a data pack (the user, 2026-11-09: show users where the model requests come from).
+What happens to each paper with a data pack (show users where the model requests come from).
 
 `paper_flow(pack)` lists, in run order, every REQUEST to the AI model a paper can get -- the row planning, the paper's
 details, each step (built-in or configurable) with what triggers it and where it comes from (the app, the data pack,
@@ -120,7 +120,7 @@ def summary(steps: List[FlowStep]) -> str:
     return text + f"; {local} calculations on your computer (free)."
 
 
-# the terms, for the editor's Overview tab and Help > How data packs work (the user, 2026-11-09: steps / stages /
+# the terms, for the editor's Overview tab and Help > How data packs work (steps / stages /
 # modules were ambiguous)
 PARTS = [
     ("Step", "One request to the AI model for each paper it runs for. <i>Built-in steps</i> are written in the app's "

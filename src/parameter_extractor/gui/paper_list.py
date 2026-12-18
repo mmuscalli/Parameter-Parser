@@ -1,5 +1,5 @@
 """
-The main window's Papers panel (one search page, the user 2026-11-08): the papers to work on -- PDFs (Add PDFs…, or
+The main window's Papers panel: the papers to work on -- PDFs (Add PDFs…, or
 dropped on the window), identifiers typed or pasted (arXiv ID, DOI, ADS bibcode, a reference link), or a CSV list
 (Add list…; an earlier run's papers.csv too). Items are kept as Path / PaperRef (with its label). A status column
 shows each paper's progress in a run of several papers; selecting a finished one shows its results.
@@ -18,7 +18,7 @@ EMPTY_TEXT = "Drop PDFs here, or use Add PDFs… below"
 
 
 class _PaperTable(QTableWidget):
-    """The papers; while it's empty, where they come from, written faintly in the middle (the user, 2026-12-17)."""
+    """The papers; while it's empty, where they come from, written faintly in the middle."""
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)

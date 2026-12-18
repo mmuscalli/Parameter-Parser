@@ -1,5 +1,5 @@
 """
-Model profiles and connections (the user, 2026-11-11): which models read a paper, where they run, and the settings of
+Model profiles and connections: which models read a paper, where they run, and the settings of
 those requests that data packs and modules don't decide.
 
 - A **connection** is where requests go: the Anthropic API (built in; its key is the one in Settings), or a model

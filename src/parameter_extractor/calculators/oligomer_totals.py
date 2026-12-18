@@ -1,5 +1,5 @@
 """
-Nucleic-acid oligomers per row (the user, 2026-11-03; the counterpart of peptide_totals.py):
+Nucleic-acid oligomers per row (the counterpart of peptide_totals.py):
 
   total_sampled_oligomers_yield -- the sum of the row's oligomer % yields, 2-mers and longer, of the naming
       convention ('sampled_<n>mer_<letters>_aq_%yield', names.oligonucleotide_name). Monomers (1mer) don't count.

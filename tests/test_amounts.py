@@ -1,7 +1,7 @@
 """
 Offline tests for results named without an amount ('detected' -> text, 'not detected'
 -> 0) and amounts converted to mM with the reaction volume (calculators/amounts.py,
-The user 2026-10-23, from Chen2007). No API calls.
+from Chen2007). No API calls.
 
 Run with: python tests/test_amounts.py
 """
@@ -137,7 +137,7 @@ def test_totals_split_in_their_ratio():
                for n in notes)
 
 def test_impossible_concentrations():
-    """Bujdak1994 (2026-12-01): 'c(gly)/mmol' read as an amount -> glycine up to 1,000 M; flagged with the values the
+    """Bujdak1994: 'c(gly)/mmol' read as an amount -> glycine up to 1,000 M; flagged with the values the
     same reading made, and only those."""
     from parameter_extractor.schemas.row_schema import CellSource, ExtractedRow
     from parameter_extractor.validation.plausibility_checks import check_concentrations

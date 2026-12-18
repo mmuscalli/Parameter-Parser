@@ -48,7 +48,7 @@ def test_truman2024_replay_reproduces_reference():
         assert [r["sampled_Gly-Gly_aq_%yield"] for r in table1] == ["13.96", "10.26", "9.42", "8.36"]
         assert all(r["initial_pH"] == "9.8" for r in table1)
         # the recording's wet-dry answer gave no cycle numbers: the wet_dry module's formula calculates them from the
-        # total time and the 24 h cycle (2026-11-29; was: no cycle_number column)
+        # total time and the 24 h cycle (was: no cycle_number column)
         assert [r["cycle_number"] for r in table1] == ["1.0", "2.0", "3.0", "4.0"]
         starting = sorted(float(r["initial_Gly_aq_mM"]) for r in rows if r["sampled_Gly-Gly_aq_mM"])
         assert starting == [0.1, 1.0, 10.0, 100.0]                         # Table 2, per sample
@@ -57,11 +57,11 @@ def test_truman2024_replay_reproduces_reference():
         assert all(r["dry_phase_temperature_C"] == "120.0" for r in campbell)
 
         flags = json.loads(result.flags_path.read_text())["paper_level"]
-        # one flag per publication the data is reproduced from (2026-11-03; was one per set: 8)
+        # one flag per publication the data is reproduced from (was one per set: 8)
         refs = {r["original_data_reference"] for r in rows if r["original_data_reference"]}
         assert sum(f["kind"] == "cited_data" for f in flags) == len(refs) < 8
         assert not any(f["kind"] == "assumed_value" for f in flags)
-        # Table 1's stated totals are kept. Peptides outside the vocabulary await the review (2026-11-04: (Gly)7,
+        # Table 1's stated totals are kept. Peptides outside the vocabulary await the review ((Gly)7,
         # (Gly)9-13 % yields have no column), so before it the accepted yields don't add up to the stated
         # totals -- each row flagged; the Campbell sets name only such lengths, so they have nothing to check
         assert [r["total_sampled_peptides_yield"] for r in table1] == ["47.15", "39.42", "33.45", "28.9"]

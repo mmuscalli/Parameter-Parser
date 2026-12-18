@@ -1,5 +1,5 @@
 """
-Making and editing research areas in the app (2026-11-05, menu Data Packs): pack_editing.PackDraft (load, change,
+Making and editing research areas in the app (menu Data Packs): pack_editing.PackDraft (load, change,
 save), pack_editing.check (errors, warnings, notes), packs.create_pack from the template or a copy of a pack, and the
 windows (gui/pack_windows.py: New research area, the editor's tabs, read-only built-in packs). No API calls.
 
@@ -124,7 +124,7 @@ def test_windows():
         editor.label_edit.setText("Soil carbon cycling")
         editor.add_column_named("depth_cm")
         # calculations: none suits the template's (no) built-in steps -> all under "Other calculations"; ticking one
-        # moves it up (2026-11-05)
+        # moves it up
         # (tables since 2026-11-06: Calculator, Description, Requirements, Written for)
         assert editor.calc_table.rowCount() == 0 and editor.other_calc_table.rowCount() == len(editor_calcs())
         assert all(editor.other_calc_table.item(r, 2).text() for r in range(editor.other_calc_table.rowCount()))
@@ -145,7 +145,7 @@ def test_windows():
         editor.calc_table.item(2, 0).setCheckState(Qt.CheckState.Unchecked)
         editor.builtin_boxes["chemistry"].setChecked(False)
         assert editor._chosen_calculations() == ["normalize_species"]
-        # optimization options collapsed, row options grouped (2026-11-06)
+        # optimization options collapsed, row options grouped
         editor.tabs.setCurrentIndex(editor.tab_index("General"))                  # Overview is first (2026-11-09)
         assert not editor.optimization_box.isVisibleTo(editor)
         editor.optimization_btn.setChecked(True)
@@ -208,7 +208,7 @@ def test_windows():
 
 
 def test_compound_and_analysis_tabs():
-    """Compounds tab (enabled with the chemistry step) and the analysis vocabulary (2026-11-07; since 2026-11-09 on the
+    """Compounds tab (enabled with the chemistry step) and the analysis vocabulary (since 2026-11-09 on the
     Modules tab: the Analysis methods module's, read-only, or a pack's own file, editable): edits saved to the pack's
     species list + species_cids.json and analysis_vocab.json, problems checked."""
     from PySide6.QtWidgets import QApplication, QComboBox
@@ -372,7 +372,7 @@ def test_menu():
     from parameter_extractor.gui import main_window
     w = main_window.MainWindow()
     titles = [a.text() for a in w.menuBar().actions()]
-    # one menu for research areas: what packs define, then what you taught the app in reviews (2026-11-07)
+    # one menu for research areas: what packs define, then what you taught the app in reviews
     assert titles[:4] == ["File", "Settings", "Models", "Data Packs"] and "Variables" not in titles, titles   # Models: 2026-11-11
     menu = next(a.menu() for a in w.menuBar().actions() if a.text() == "Data Packs")
     assert [a.text() for a in menu.actions() if a.text()] == ["All data packs and modules…", "New data pack…", "Edit data pack…",

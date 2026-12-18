@@ -1,4 +1,4 @@
-"""Sharing flag profiles (flag_sharing.py; the user, 2026-12-17): one .rummagedflags file each way, or a profile
+"""Sharing flag profiles (flag_sharing.py): one .rummagedflags file each way, or a profile
 bundled in a data pack file; everything checked before it's added (unknown kinds, conditions and rule types left out
 and named; a newer format refused); a profile of the same name gets '(imported)'; the one in use only changes when
 asked. The Flags window's Import… / Export…, the Flags menu, drop and the Finder. No API calls."""

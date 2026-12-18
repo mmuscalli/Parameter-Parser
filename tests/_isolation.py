@@ -1,5 +1,5 @@
 """
-Imported first by every test file (2026-11-09): the tests never see the user's own data. Everything the app keeps per
+Imported first by every test file: the tests never see the user's own data. Everything the app keeps per
 user -- data packs and modules made in the app, remembered variables and compounds, category edits, PubChem / arXiv
 caches, local model settings -- lives in one folder (registry.default_registry_path); this points it at an empty
 temporary folder for the process (removed at exit), unless the runner (scripts/run_tests.py) already gave one. The

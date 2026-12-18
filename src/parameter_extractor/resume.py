@@ -1,5 +1,5 @@
 """
-Resume and rebuild (W1, 2026-11-11): a run that reuses the answers saved in an earlier run's folder.
+Resume and rebuild (W1): a run that reuses the answers saved in an earlier run's folder.
 
 - **Resume**: a run that stopped part-way (network, out of credits, Cancel, a crash) is run again; each step whose
   request is the same as before is answered from the old folder (no tokens, no cost) and only the others are asked.
@@ -8,7 +8,7 @@ Resume and rebuild (W1, 2026-11-11): a run that reuses the answers saved in an e
   differs from the saved one (the data pack's prompts changed) still uses the saved answer and is flagged; a step
   with no saved answer stops the rebuild (Resume asks the model for it).
 
-Both write a NEW run folder (the user: never write into the old one); its run_summary.json names the old folder
+Both write a NEW run folder (never write into the old one); its run_summary.json names the old folder
 (`resumed_from`, `rebuilt`), and the reused answers are copied into it with `reused_from` in their audits. The old
 run's settings (data pack, models, passes, options; run_config.json, else its run_summary.json) are used, so the
 requests match; the key, output folder and registry are the current ones. Digitized figures and review decisions
@@ -161,7 +161,7 @@ def saved_settings(old: Path) -> dict:
 
 # settings a resume may turn on for the run it finishes, when asked (`turn_on`; the command line's --auto-figures with
 # --resume): the earlier run's answers, plus its plots read automatically -- only their figure suggestions are new
-# requests (the user, 2026-11-20: the accuracy evaluation's arm F). Everything else stays as the earlier run had it. A
+# requests (the accuracy evaluation's arm F). Everything else stays as the earlier run had it. A
 # rebuild asks the model nothing, so it can't turn them on.
 CAN_TURN_ON = ("auto_digitize_figures",)
 
@@ -188,7 +188,7 @@ def config_for(old: Path, base: RunConfig, rebuild: bool = False, turn_on: Seque
     if rebuild:
         config.batch_mode = False                      # nothing is sent: no batches to wait for
         # the paper from the source the earlier run read: one read from its PDF isn't looked up on arXiv again
-        # (2026-12-02: a Cleaves2008 rebuild spent 290 of 299 s on a DOI lookup it had already found wanting)
+        # (a Cleaves2008 rebuild spent 290 of 299 s on a DOI lookup it had already found wanting)
         if not (_read(Path(old) / "source.json").get("arxiv") or {}):
             config.prefer_arxiv = False
     return config
@@ -227,7 +227,7 @@ NOT_READ = "Not digitized automatically -- "
 
 def saved_figure_notes(old: Path, skipped: Sequence[str]) -> List[str]:
     """Why automatic reading left each of `skipped` out in the old run (its figure_problem flags, 'Fig. N: why'):
-    a rebuild reads no figure again, so it says the same (2026-11-29: the Figures tab shows the reason)."""
+    a rebuild reads no figure again, so it says the same (the Figures tab shows the reason)."""
     flags = _read(Path(old) / "plausibility_flags.json").get("paper_level", [])
     notes = [f["message"][len(NOT_READ):] for f in flags
              if isinstance(f, dict) and f.get("kind") == "figure_problem" and f.get("message", "").startswith(NOT_READ)]

@@ -1,18 +1,17 @@
-"""The guided tour (the user, 2026-12-08): a one-time walkthrough for a new user -- choosing a data pack (a built-in one,
+"""The guided tour: a one-time walkthrough for a new user -- choosing a data pack (a built-in one,
 or drafting one with New…), adding papers, and running them, with each step explained -- that restricts input to the
 highlighted controls. Shown once, on a first launch (QSettings TOUR_DONE); Help > Guided tour… replays it; Skip ends
 it at any step.
 
 A tour runs on one window (GuidedTour(window, steps)); the main window's (main_steps) branches into the windows its
 highlighted controls open, each with a tour of its own in the same form -- the guided New data pack window
-(assistant_steps) and Settings (settings_steps) -- and picks up again when that window closes (2026-12-08, the user's
-live run: "branches ... smoothly transition back into the main tour").
+(assistant_steps) and Settings (settings_steps) -- and picks up again when that window closes.
 
 How input is restricted: an overlay over the window paints the dimming, leaving the highlighted controls unpainted, and
 lets every event through (it is transparent for the mouse); an application event filter drops mouse presses, wheel
 and key presses meant for that window outside the highlighted controls and the bubble. (A first version cut the holes
 with a mask: on macOS a changed mask left stale drawing -- controls dimmed until hovered, the last step's bubble and
-highlights behind -- The user, 2026-12-08.) Highlights that touch are drawn as one."""
+highlights behind.) Highlights that touch are drawn as one."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -30,7 +29,7 @@ MERGE = 18                               # highlights closer than this are drawn
 BLOCKED = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick,
            QEvent.Type.Wheel, QEvent.Type.ContextMenu, QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride,
            QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop,
-           QEvent.Type.ToolTip)                  # a dimmed control's tooltip over the bubble (2026-12-08)
+           QEvent.Type.ToolTip)                  # a dimmed control's tooltip over the bubble
 
 
 @dataclass
@@ -71,7 +70,7 @@ def shown_rect(widget: QWidget, window: QWidget) -> QRect:
 
 
 def rich(lead: str = "", items=(), note: str = "") -> str:
-    """A bubble's text laid out for reading (2026-12-08, the user: long ones were 'chunky'): a lead sentence, then each
+    """A bubble's text laid out for reading (long ones were 'chunky'): a lead sentence, then each
     (term, what it is) with the term on a line of its own, then a muted note."""
     from parameter_extractor.gui import themes
     parts = [f"<p style='margin:0 0 10px 0; line-height:125%'>{lead}</p>"] if lead else []
@@ -84,8 +83,7 @@ def rich(lead: str = "", items=(), note: str = "") -> str:
 
 
 def form_label(widget: QWidget) -> Optional[QWidget]:
-    """The label that names `widget`, if any (a highlighted field takes its name with it; the user, 2026-12-17: "the
-    highlight regions should capture the text headers / preceding descriptors"): its form label -- also when the
+    """The label that names `widget`, if any (a highlighted field takes its name with it): its form label -- also when the
     field is a row of the form (a line edit and its Choose… button), or a part of one --, else a label just before it
     in its row or grid row, else a short one-line label just above it."""
     w = widget
@@ -187,7 +185,7 @@ class _Overlay(QWidget):
             shade = shade.subtracted(hole)
         p.fillPath(shade, QColor(0, 0, 0, 150))
         # the spotlight: an amber ring with a soft glow outside it, never the window's highlight colour -- so it
-        # reads as "this part of the window", apart from the tour's card (the user, 2026-12-17)
+        # reads as "this part of the window", apart from the tour's card
         from parameter_extractor.gui import themes
         spot = QColor(themes.MARKS["tour_spot"])
         for width, alpha, grow in ((10, 45, 5), (6, 90, 3)):
@@ -202,7 +200,7 @@ class _Overlay(QWidget):
 
 
 class _Bubble(QFrame):
-    """The tour's card: one look on every theme (the user, 2026-12-17: it took the window's colours, like the highlights,
+    """The tour's card: one look on every theme (it took the window's colours, like the highlights,
     so the two were hard to tell apart) -- a light card with a blue border and a 'Guide' line, a shadow under it; the
     controls it is about get an amber ring instead (_Overlay)."""
 
@@ -257,7 +255,7 @@ class _Bubble(QFrame):
         extra_row.addStretch(1)
         v.addLayout(extra_row)
         row = QHBoxLayout()
-        self.skip = QPushButton(skip_label)          # a button of its own (2026-12-08, the user: bare text was lost)
+        self.skip = QPushButton(skip_label)          # a button of its own (bare text was lost)
         self.back = QPushButton("Back")
         self.next = QPushButton("Next")
         self.next.setObjectName("tourNext")
@@ -380,7 +378,7 @@ class GuidedTour(QObject):
 
     def _place_bubble(self, holes: List[QRect]) -> None:
         """Beside the highlights where it fits; else where it hides the least of what the step leaves usable -- the
-        highlighted controls first, then the highlights (the user, 2026-12-08: in New data pack the bubble sat on
+        highlighted controls first, then the highlights (in New data pack the bubble sat on
         'Survey the papers'). Worked out again only when the highlights, the controls in them (papers added to a
         list) or the bubble's size change."""
         b, area = self.bubble, self.w.rect()

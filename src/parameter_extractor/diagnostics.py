@@ -45,7 +45,7 @@ def run_checks(pdf: Optional[Path] = None, api_key: Optional[str] = None) -> Lis
         prompts = sorted({p.stem for p in settings.PROMPTS_DIR.glob("*.md")}
                          | {p.stem for p in (pack.folder / "prompts").glob("*.md")}
                          | {p.stem for m in pack.modules for p in (m.folder / "prompts").glob("*.md")})
-        # the methodology step became the pack's experimental_conditions stage (2026-10-22): its
+        # the methodology step became the pack's experimental_conditions stage: its
         # prompt is the shared optional_stage one
         expected = {"chemistry", "figure_planner", "metadata", "optional_stage", "structure_planner",
                     "triage", "focused_search"}
@@ -150,6 +150,20 @@ def run_checks(pdf: Optional[Path] = None, api_key: Optional[str] = None) -> Lis
                     f"{sorted(parsed.table_pages)}, rendered {len(sizes)} image(s), figures found: "
                     f"{', '.join(f.figure_id for f in figures) or 'none'}")
         checks.append(_run(f"Parse & render {pdf.name}", parse_and_render))
+
+    if sys.platform == "win32":
+        def windows() -> str:
+            """The Windows build runs in Python's UTF-8 mode (the spec's OPTIONS): text files read and written as
+            UTF-8, not the system's code page; and a text file with 'µ' and '°' survives a round trip."""
+            if getattr(sys, "frozen", False) and not sys.flags.utf8_mode:
+                raise RuntimeError("the app isn't running in UTF-8 mode: text files would use the system code page")
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "µ.txt"
+                path.write_text("7.25 µM at 25 °C")
+                if path.read_text(encoding="utf-8") != "7.25 µM at 25 °C":
+                    raise RuntimeError("text files aren't written as UTF-8")
+            return f"UTF-8 mode {'on' if sys.flags.utf8_mode else 'off (running from source)'}, Windows {platform.version()}"
+        checks.append(_run("Windows set-up", windows))
 
     def keychain() -> str:
         import keyring

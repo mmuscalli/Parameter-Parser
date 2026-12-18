@@ -1,14 +1,13 @@
 """
-A free second reading of table values (F3, 2026-11-11; prototype and measurements: scripts/table_crosscheck_proto.py,
-eval/table_crosscheck_2026-11-11.md). Every value a step read from a table cell -- its answer names the table and the
+A free second reading of table values (prototype: scripts/table_crosscheck_proto.py). Every value a step read from a table cell -- its answer names the table and the
 row -- is looked up in a second, local reading of the paper's tables, and compared:
 
 - the same number in the row with other ± uncertainties -> a `table_check` flag (strong evidence: on teng2023 it
   caught 54 of 58 misread uncertainties of local-model runs, flagging 2% of the right ones);
 - the number not in its row at all -> a `table_not_found` flag, only where the second reading's table is positively
-  the one the answer names (the user, 2026-11-11: flagged for now, kept or dropped after he has seen its noise).
+  the one the answer names (flagged for now, kept or dropped after he has seen its noise).
 
-The second reading (the user: the arXiv version when there is one, as the least likely to cause problems): the paper's
+The second reading (the arXiv version when there is one, as the least likely to cause problems): the paper's
 arXiv HTML text, when online lookups are on and the paper is on arXiv (found from an arXiv ID or DOI on its first
 pages; cached); else the PDF's text layer (table_grid.pdf_grids, without the table-grid feature's reliability gate:
 a cross-check only needs rows; garbled grids -- decimal points lost -- are skipped). Never on a run that read the
@@ -286,7 +285,7 @@ def _arxiv_text(ex, config) -> Tuple[str, str]:
             try:
                 record = ax.resolve(ident)
             except ax.PaperSourceError as e:
-                # 'not on arXiv' is cached too (2026-11-17: it raised past the cache, so every run and rebuild asked
+                # 'not on arXiv' is cached too (it raised past the cache, so every run and rebuild asked
                 # arXiv again for each paper, 3 s apart and backing off -- a 56-paper rebuild crawled); network
                 # trouble isn't cached (LookupCache.put)
                 if cache is not None:

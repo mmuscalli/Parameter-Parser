@@ -1,7 +1,5 @@
 """
-Row types (the user, 2026-12-14: "Seeing that the figure 1 rows are not considered rows by the Standard Claude run, but
-are considered rows by the local model, has convinced me that we should provide a better structure / definition for
-what a row is ... allow for multiple types of 'rows' and corresponding 'sets of rows' to be defined for a pack").
+Row types: a data pack can define what a row is, and several kinds of row and of set of rows.
 
 A data pack may declare several kinds of row in pack.json, each with its own words for a group of them and for one of
 them and a definition the row plan is told:

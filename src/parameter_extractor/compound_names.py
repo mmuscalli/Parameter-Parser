@@ -1,5 +1,5 @@
 """
-Compound names in the output (the user, 2026-11-03): every compound the app knows has a DEFAULT name -- the one the
+Compound names in the output: every compound the app knows has a DEFAULT name -- the one the
 pipeline matches and builds columns with (the vocabulary's 'NaCl', 'Gly'; a newly accepted compound keeps the
 paper's name) -- plus the synonyms PubChem lists for it (pubchem.useful_synonyms; bundled in the pack's
 species_cids.json for vocabulary species, kept in the registry for compounds accepted in a review). One of them
@@ -47,7 +47,7 @@ class Compound:
 
 def bundled(pack=None) -> Dict[str, dict]:
     """The pack's vocabulary species with a PubChem CID: {name: {cid, title, synonyms}} -- its own, then those its
-    linked modules bring (their species_cids.json, 2026-11-22), the pack's own first."""
+    linked modules bring (their species_cids.json), the pack's own first."""
     from parameter_extractor import packs
     pack = pack or packs.current()
     out: Dict[str, dict] = {}

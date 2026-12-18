@@ -263,7 +263,7 @@ def unnamed_species(solutes, page_texts: Optional[List[str]] = None) -> list:
     return out
 
 
-# ---- quotes that don't contain their value (2026-11-11, the user's eder1994 review: reagent_suppliers 'Fluka (...);
+# ---- quotes that don't contain their value (e.g. eder1994's reagent_suppliers 'Fluka (...);
 # Merck (...)' quoted as "All chemicals were used without further purification.") ------------------------------------
 _STOP = set("the and with was were for from that this used each all other into than then only also been have has not "
             "are its their which these those under using without some such more most most very".split())

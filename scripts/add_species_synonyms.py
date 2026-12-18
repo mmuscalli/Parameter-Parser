@@ -1,5 +1,5 @@
 """
-Adds PubChem synonyms to packs/prebiotic_chemistry/species_cids.json (the user, 2026-11-03): for each template species
+Adds PubChem synonyms to packs/prebiotic_chemistry/species_cids.json: for each template species
 with a confirmed CID, its useful names (pubchem.useful_synonyms: no registry numbers or database codes), so a
 compound can be shown under another name in the output (the Remembered variables window's Compounds tab) and a
 paper's name for it matched offline. Network: one PUG REST request per CID (~30 s).

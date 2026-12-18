@@ -5,7 +5,7 @@ call for the whole paper. Off unless the user turns it on (RunConfig.
 equations_to_latex); finding and cropping the equations costs nothing.
 
 Chosen over local formula-OCR packages after testing on the 13 labelled
-equations in the test papers (2026-10-15): pix2tex got about half wrong (O
+equations in the test papers: pix2tex got about half wrong (O
 read as G, delta as 4) and pix2text was accurate except for the per-mille
 sign, but both need PyTorch (1-2 GB) -- too heavy for the desktop app. A
 batched call is a few thousand tokens per paper.

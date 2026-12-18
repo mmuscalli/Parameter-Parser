@@ -1,4 +1,4 @@
-"""Checking a data pack on the user's own runs (pack_check.py; the user, 2026-12-02): what a change did against the saved
+"""Checking a data pack on the user's own runs (pack_check.py): what a change did against the saved
 dataset and the user's corrections, and which values planted step mistakes leave repaired, flagged or silent. On the
 synthetic papers' recorded answers (tests/fixtures/synthetic). No API calls; the runs checked are never written to."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)

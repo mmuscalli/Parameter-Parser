@@ -1,4 +1,4 @@
-"""The guided New data pack window (the user, 2026-11-30: pack creation usable and understandable for new users --
+"""The guided New data pack window (pack creation usable and understandable for new users --
 especially for a field none of the app's own data packs is close to). Four pages:
 
   1. What will you extract?  a name, a sentence, the papers (the papers to run, or 5-10 typical ones), the cost;

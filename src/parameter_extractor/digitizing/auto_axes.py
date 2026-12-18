@@ -388,7 +388,7 @@ def calibrate_axis(gray: np.ndarray, frame: Frame, side: str, labels: List[float
             ordered = [float(t) for t in marks]
         if len(ordered) != len(values) or not _even(ordered):
             # the numbers found don't line up one to one: a split number, one not found, a centre pulled in at the
-            # frame's edge -- matched to the values by one straight line instead (2026-11-29: 65 axes of P1 failed so)
+            # frame's edge -- matched to the values by one straight line instead (65 axes of P1 failed so)
             lo, hi = ((frame.left, frame.right) if horizontal_axis else (frame.bottom, frame.top))
             matched = match_labels(ordered, values, lo, hi)
             if matched is not None:
@@ -541,7 +541,7 @@ def _pair_with_text(horizontal_axis, line_pos, frame, text_numbers):
 
 
 # ---- axes read from their numbers -----------------------------------------------------------------------------------
-# (the user, 2026-11-18: of the pack study's line and scatter plots, 54 figures failed calibration; in most of them the
+# (of the pack study's line and scatter plots, 54 figures failed calibration; in most of them the
 # tick numbers were all there -- in the text layer or read from the image -- but one misread ('1.09' for 1.8), one
 # stray number near the axis, or axis lines too faint or broken to find as a frame stopped it.)
 
@@ -760,7 +760,7 @@ def number_frames(gray: np.ndarray, text_numbers: Sequence[Tuple[float, float, f
         # (from just inside the last numbers: a box often ends at the last tick)
         right = _line_near(gray, True, x_hi - 6, beyond_x, y_top, y_low, share_min=0.8, ink=BOX_INK)
         top = _line_near(gray, False, above_y, y_top + 6, x_lo, x_hi, from_hi=True, share_min=0.8, ink=BOX_INK)
-        # where the axis lines themselves end (2026-11-29, Alargov2002 Fig. 6: 20, 25 and 30 weren't read, so the
+        # where the axis lines themselves end (Alargov2002 Fig. 6: 20, 25 and 30 weren't read, so the
         # numbers ended at 15 while the y axis line runs on to 30): a found axis line reaching past the last number
         # sets the frame's side there
         # (where the axis line ends, the plot ends: a side found so counts as found -- the frame isn't a guess)
@@ -829,7 +829,7 @@ def choose_frame(frames: List[Frame], view_centre: Optional[Tuple[float, float]]
 
 def reading_order(frames: List[Frame]) -> List[Frame]:
     """Rows of frames top to bottom, each left to right; frames are in one row when they overlap vertically by more
-    than half the shorter one (2026-11-18: rounding the tops to 50 px split side-by-side panels whose tops differ a
+    than half the shorter one (rounding the tops to 50 px split side-by-side panels whose tops differ a
     little -- frames read from numbers -- and swapped panels (a) and (b))."""
     rows: List[List[Frame]] = []
     for f in sorted(frames, key=lambda f: f.top):

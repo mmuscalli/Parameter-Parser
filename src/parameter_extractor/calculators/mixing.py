@@ -8,7 +8,7 @@ marks such values concentration_basis="stock" and lists every solution
 combined (added_solutions); this module -- not the model -- does the
 arithmetic, and adds the mixture value as a separate entry marked `derived`
 (origin "calculated" in the provenance). The stock value is kept too, in its
-own stock_<name>_aq_mM column (the user, 2026-10-15: include both).
+own stock_<name>_aq_mM column (include both).
 
 Molar ratios (derive_from_ratios): when a paper gives "3 : cytosine = 1:2"
 instead of the cytosine concentration, the amounts in one mixture are in that

@@ -1,5 +1,5 @@
 """
-Offline tests for Build columns… (variable_builder.py, gui/variable_builder.py; the user, 2026-11-24): compounds typed by
+Offline tests for Build columns… (variable_builder.py, gui/variable_builder.py): compounds typed by
 the user identified by the app's name rules and a stand-in PubChem, their columns in the app's compound format, a
 value's column by the app's conventions, and the dialog writing all of it into a user's data pack. No network.
 

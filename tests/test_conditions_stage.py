@@ -1,6 +1,6 @@
 """
 Offline tests for the prebiotic pack's configurable experimental-conditions stage
-(was the built-in methodology step, 2026-10-22), water types, results-only-from-
+(was the built-in methodology step), water types, results-only-from-
 tables/figures and the "no results" flag. Replays eder1994's recorded responses
 (its methodology answer converted by stages/conditions_migration.py); no API calls.
 
@@ -117,7 +117,7 @@ def test_no_results_flag_and_figure_rows_without_sets():
         assert len(flags) == 1 and "tables" in flags[0].message and "digitize" in flags[0].message
         view = pipeline._paper_wide_methodology(ex)                   # what a digitized figure would get
         assert view.experiment_type.value == "Batch" and view.experiment_type.status == "found"
-    # by default (2026-11-17) such a paper still gets ONE 'Paper summary' row of what it states for all experiments
+    # by default such a paper still gets ONE 'Paper summary' row of what it states for all experiments
     with tempfile.TemporaryDirectory() as tmp:
         _ex, result = _run(tmp, empty)
         assert len(result.rows) == 1 and result.rows[0].set_type == "Paper summary"

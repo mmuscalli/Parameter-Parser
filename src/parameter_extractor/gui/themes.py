@@ -1,9 +1,9 @@
 """
-Themes (Settings > Theme, the user 2026-11-12): the window's colours and the highlight colours the app paints itself
+Themes (Settings > Theme): the window's colours and the highlight colours the app paints itself
 (flagged values, corrections, archive rows, boxes on table images, problem levels).
 
 - Every theme draws with Qt's Fusion style, so the controls have one shape, size and spacing whichever theme is on
-  (the user, 2026-12-08: Default used the native macOS style, laid out slightly differently from the others).
+  (Default used the native macOS style, laid out slightly differently from the others).
 - `Default` keeps the platform's own colours (light or dark as macOS is set, following a change) and the highlight
   colours below (MARKS' defaults).
 - Other themes set a full palette (the native macOS style would ignore most palette colours) and their own highlight
@@ -45,7 +45,7 @@ _DEFAULT_MARKS = {
     "warning": (176, 110, 0),
     "note": (110, 110, 110),
     "muted": (128, 128, 128),            # secondary text drawn by the app
-    # the guided tours (gui/tour.py; the user, 2026-12-17: the highlights and the explanation card both took the window's
+    # the guided tours (gui/tour.py; the highlights and the explanation card both took the window's
     # colours, so they were hard to tell apart): the spotlight around what a step is about -- amber, never the
     # window's own highlight colour -- and the card, one look on every theme (it isn't part of the window)
     "tour_spot": (255, 179, 48),         # the ring around a highlighted control (a faint glow outside it)
@@ -66,7 +66,7 @@ class Theme:
     marks: Dict[str, str] = field(default_factory=dict)       # MARKS name -> colour (missing: the default)
 
 
-# Art Deco: from the user's sample palette (charcoal grey 30373E, deep burgundy 7A2038, burnished gold C49B4C, dark teal
+# Art Deco: from a sample palette (charcoal grey 30373E, deep burgundy 7A2038, burnished gold C49B4C, dark teal
 # 0A4F54, antique beige E2D2B4) -- a dark theme. Adjusted for readability: the charcoal darkened for text fields and
 # lifted for buttons; beige as the text colour (11:1 on the fields); gold and teal brightened where they carry text or
 # selection; burgundy (too dark for text on charcoal) only as a fill under light text and, lightened, for errors.
@@ -101,7 +101,7 @@ ART_DECO = Theme(
         "muted": "#A99F8B",
     })
 
-# Orchid: from the user's palette (coolors.co: pale lavender E8D7F1, mauve D3BCCC, orchid A167A5, deep purple 4A306D,
+# Orchid: from a palette (coolors.co: pale lavender E8D7F1, mauve D3BCCC, orchid A167A5, deep purple 4A306D,
 # dark navy 0E273C) -- a light theme. Lavender window, near-white fields, navy text (14:1); mauve buttons; deep purple
 # for selection and links; orchid tints for flags. Flags stay obvious against lavender (a stronger orchid), corrections
 # stay blue, and problem colours are darkened to read on lavender.
@@ -136,7 +136,7 @@ ORCHID = Theme(
         "muted": "#65546E",
     })
 
-# Enchanted Night: from the user's palette (coolors.co: pink lilac FAA6FF, purple 7353BA, deep indigo 2F195F, near
+# Enchanted Night: from a palette (coolors.co: pink lilac FAA6FF, purple 7353BA, deep indigo 2F195F, near
 # black 0F1020, pale pink EFC3F5) -- a dark theme. Near-black fields under an indigo-black window, pale pink text, indigo
 # buttons, purple selection, lilac links and flags.
 ENCHANTED_NIGHT = Theme(
@@ -170,7 +170,7 @@ ENCHANTED_NIGHT = Theme(
         "muted": "#A894C2",
     })
 
-# Forest Whispers: from the user's palette (coolors.co: sage B5CA8D, leaf green 8BB174, grey teal 426B69, navy 222E50,
+# Forest Whispers: from a palette (coolors.co: sage B5CA8D, leaf green 8BB174, grey teal 426B69, navy 222E50,
 # dark teal 2A4849) -- a muted dark theme. Dark teal window, deeper teal fields, pale sage text, grey-teal buttons,
 # navy selection, sage links and flags.
 FOREST_WHISPERS = Theme(
@@ -204,7 +204,7 @@ FOREST_WHISPERS = Theme(
         "muted": "#B4C6AB",
     })
 
-# Vintage: from the user's palette (coolors.co: champagne F1DAC4, lilac grey A69CAC, dusk indigo 474973, navy 161B33,
+# Vintage: from a palette (coolors.co: champagne F1DAC4, lilac grey A69CAC, dusk indigo 474973, navy 161B33,
 # near black 0D0C1D) -- a dark theme. Navy window, near-black fields, champagne text, indigo buttons and selection,
 # lilac-grey secondary text, champagne flags.
 VINTAGE = Theme(
@@ -238,7 +238,7 @@ VINTAGE = Theme(
         "muted": "#A69CAC",
     })
 
-# Woodland Fungi: from the user's palette (coolors.co: rose pink EDAFB8, pale peach F7E1D7, stone DEDBD2, sage B0C4B1,
+# Woodland Fungi: from a palette (coolors.co: rose pink EDAFB8, pale peach F7E1D7, stone DEDBD2, sage B0C4B1,
 # slate 4A5759) -- a light theme. Stone window, near-white peach fields (every other row pale stone: peach read as a
 # flagged row), slate text (darkened for reading), sage
 # buttons, slate selection, rose flags; links a rose darkened to read on stone.
@@ -273,10 +273,10 @@ WOODLAND_FUNGI = Theme(
         "muted": "#56625F",
     })
 
-# Autumn Leaves: from the user's palette (coolors.co: maroon 5E0B15, brick red 90323D, parchment D9CAB3, amber BC8034,
+# Autumn Leaves: from a palette (coolors.co: maroon 5E0B15, brick red 90323D, parchment D9CAB3, amber BC8034,
 # taupe 8C7A6B) -- a dark theme. A dark brown from the taupe for the window and fields (maroon is too red to read on
 # for long), parchment text, buttons and headings a browner maroon (the palette's maroon was too red over a whole
-# window, the user 2026-12-08), brick-red selection, amber links and flags.
+# window), brick-red selection, amber links and flags.
 AUTUMN_LEAVES = Theme(
     "autumn_leaves", "Autumn Leaves",
     "Dark brown, brown maroon, brick red, amber, taupe and parchment -- a dark theme.",

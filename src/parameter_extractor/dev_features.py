@@ -1,5 +1,5 @@
 """
-Developer-only features (the user, 2026-10-29), never in public builds.
+Developer-only features, never in public builds.
 
 `handoff` (handoff.py): the model steps are answered in a Claude Code session instead of through the
 API. Anthropic doesn't allow third-party products to offer claude.ai login or subscription limits

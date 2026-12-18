@@ -31,7 +31,7 @@ has one switch per source above its values (e.g. leave out Fig. 3's readings). U
 
 Suggestions the dataset already holds (`duplicate_of`: the rows' material, new_variables.mark_duplicates; values a
 step already wrote, mark_repeated_values) are listed last, under a header of their own, muted, suggested "Don't add"
-(the user, 2026-12-14: so they don't mix with the viable suggestions at a glance). A line's Column list starts with its
+(so they don't mix with the viable suggestions at a glance). A line's Column list starts with its
 similar existing columns, a separator, then every column; choosing "Existing column" picks the first of them.
 """
 from __future__ import annotations
@@ -222,7 +222,7 @@ class VariableReviewDialog(QDialog):
         buttons = QHBoxLayout()
         self.suggest_btn = QPushButton("Add all as suggested", clicked=self._accept_suggestions)
         self.none_btn = QPushButton("Don't add any", clicked=self._add_none)
-        # tick / untick the Remember column at once (the user, 2026-12-13: testing, every variable added and none
+        # tick / untick the Remember column at once (testing, every variable added and none
         # remembered); the header does the same. The choice is kept for the next paper.
         self.remember_all = QCheckBox("Remember for later papers")
         self.remember_all.setToolTip("Tick or untick Remember for every variable (clicking the Remember heading "
@@ -340,7 +340,7 @@ class VariableReviewDialog(QDialog):
         else:
             category = by_id(self.groups[row].category)
             kind = CATEGORY_TYPE.get(category.value_type if category else "", "any")
-            # the category's type only when every value fits it (the user, 2026-11-30: 'better than ±2 mass units'
+            # the category's type only when every value fits it ('better than ±2 mass units'
             # under a numbers category opened on an error); else as found, so nothing is refused by default
             if kind != "any" and any(stored_value(v, column, kind)[1].startswith("not stored")
                                      for v in self.groups[row].values if v.include):

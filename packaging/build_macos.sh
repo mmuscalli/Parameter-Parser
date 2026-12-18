@@ -13,10 +13,10 @@
 # keychain's "Always Allow" for the stored keys survives rebuilds.
 # Developer build (adds the developer-only handoff mode; never distribute it):
 #   PYTHON=../.venv/bin/python packaging/build_macos.sh --dev   -> dist/RUMMAGED Dev.app
-# Intel build (docs/platform_builds_2026-12.md; 2026-12-17), from an Apple silicon Mac under Rosetta, with the x86_64
+# Intel build, from an Apple silicon Mac under Rosetta, with the x86_64
 # environment ../.venv-x86_64 (python.org's universal2 Python, run as x86_64):
 #   packaging/build_macos.sh --arch x86_64   -> dist/x86_64/RUMMAGED.app, dist/RUMMAGED-<version>-macOS-x86_64.dmg
-# Signing (2026-12-17): with a "Developer ID Application" certificate in the keychain (or SIGN_IDENTITY=<its SHA-1>),
+# Signing: with a "Developer ID Application" certificate in the keychain (or SIGN_IDENTITY=<its SHA-1>),
 # PyInstaller signs every binary and the bundle with it (hardened runtime, timestamp, packaging/entitlements.plist);
 # without one, the local identity from make_signing_identity.sh as before. A release for other people:
 #   packaging/build_macos.sh --notarize [--arch x86_64]
@@ -93,7 +93,7 @@ fi
 VERSION="$("${RUN[@]+"${RUN[@]}"}" "$PY" -c 'import sys; sys.path.insert(0, "src"); import parameter_extractor as p; print(p.__version__)')"
 ARCH="${TARGET:-$(uname -m)}"
 if [[ -n "$TARGET" && "$("${RUN[@]}" "$PY" -c 'import platform; print(platform.machine())')" != "x86_64" ]]; then
-  echo "$PY doesn't run as x86_64 (it needs python.org's universal2 Python; see docs/platform_builds_2026-12.md)." >&2
+  echo "$PY doesn't run as x86_64 (it needs python.org's universal2 Python; see packaging/constraints-x86_64.txt)." >&2
   exit 1
 fi
 
@@ -123,7 +123,7 @@ else
   echo "  Run packaging/make_signing_identity.sh once to keep it."
 fi
 echo "Built: $APP ($(du -sh "$APP" | cut -f1))"
-# the built app's self-check, with a time limit, before anything is packaged or sent to Apple (2026-12-17: a signed
+# the built app's self-check, with a time limit, before anything is packaged or sent to Apple (a signed
 # x86_64 build without its entitlement hung forever in libffi; the self-check is what showed it)
 if ! env -i HOME="$HOME" PARAMETER_EXTRACTOR_NO_KEYCHAIN=1 perl -e 'alarm shift; exec @ARGV' 180 \
     "${RUN[@]+"${RUN[@]}"}" "$APP/Contents/MacOS/$NAME" --self-check > "$WORK/self_check.log" 2>&1; then

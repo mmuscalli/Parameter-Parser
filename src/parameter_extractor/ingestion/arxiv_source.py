@@ -1,6 +1,6 @@
 """
 Papers from arXiv by identifier: an arXiv ID, a DOI or an ADS bibcode -> the arXiv record and its
-full text (evaluated 2026-10-24, see docs/history/2026-10.md "arXiv full text evaluated").
+full text.
 
 - export.arxiv.org/api/query gives METADATA only (title, authors, DOI, journal reference, versions).
 - The full text comes from arxiv.org/html/<id> (LaTeXML rendering of the source; tables as text
@@ -60,7 +60,7 @@ _ARXIV_ID = re.compile(rf"^(?:arxiv:\s*)?(?P<id>{_NEW_ID}|{_OLD_ID})(?P<v>v\d+)?
 _ARXIV_URL = re.compile(rf"arxiv\.org/(?:abs|pdf|html)/(?P<id>{_NEW_ID}|{_OLD_ID})(?P<v>v\d+)?", re.IGNORECASE)
 _DOI = re.compile(r"(?:doi:\s*|https?://(?:dx\.)?doi\.org/)?(?P<doi>10\.\d{4,9}/[^\s\"<>]+)", re.IGNORECASE)
 # the 14th character is a qualifier letter, '.', or a page digit when the page has 5+ digits
-# (2024MNRAS.52710955B, 2024NatSR..1427219L -- The user's 1,389-paper run, 2026-10-25)
+# (2024MNRAS.52710955B, 2024NatSR..1427219L -- seen in a 1,389-paper run)
 _BIBCODE = re.compile(r"^\d{4}[A-Za-z&.]{5}[A-Za-z0-9.]{4}[A-Za-z0-9.][A-Za-z0-9.]{4}[A-Za-z.]$")
 _ARXIV_BIBCODE = re.compile(r"^\d{4}arXiv(\d{4})(\d{4,5})[A-Z.]$")
 # an arXiv stamp or reference printed in a PDF ("arXiv:2308.05343v1 [astro-ph.EP] 10 Aug 2023")
@@ -179,7 +179,7 @@ def _spaced(lock: threading.Lock, last: list, interval: float, req) -> bytes:
     """One request at a time per service, at least `interval` apart. A busy answer (429 / 503) or a
     timeout is retried after the wait the service asks for (Retry-After), else BACKOFF_SEC; a busy
     answer also doubles the service's spacing (up to MAX_INTERVAL_SEC), which eases back by 10% per
-    success -- over 1,400 papers arXiv answered 429 / 503 / timed out on 44 of them (2026-10-25)."""
+    success -- over 1,400 papers arXiv answered 429 / 503 / timed out on 44 of them."""
     import socket
     if not last[1]:
         last[1] = interval
@@ -355,7 +355,7 @@ def by_doi(doi: str, title_search_only: bool = False) -> ArxivRecord:
     return record
 
 
-# journal bibcodes without an ADS token (the user's Exoplanet Archive export, 2026-10-24): a bibcode
+# journal bibcodes without an ADS token (as in an Exoplanet Archive export): a bibcode
 # spells out year, journal, volume and first page; CrossRef, filtered by the journal's ISSN, the year
 # and (if known) the first author, finds the article whose volume and page match -> its DOI.
 JOURNAL_ISSNS = {
@@ -476,7 +476,7 @@ def _listing_doi(bib: "Bibcode", issns: List[str]) -> Optional[str]:
 def doi_from_bibcode(bibcode: str, surname: str = "") -> str:
     """A journal bibcode's DOI via CrossRef (no ADS token): the article with the bibcode's volume and
     first page in that journal and year. Searched by first author when known, else by volume + page;
-    then (older ApJ / AJ) the DOI pattern; then the journal's whole listing for that year (2026-10-25:
+    then (older ApJ / AJ) the DOI pattern; then the journal's whole listing for that year (
     20 of 22 label-less bibcodes missed by the volume + page search alone). PaperSourceError when it
     can't be pinned down."""
     bib = Bibcode.parse(bibcode)
@@ -548,7 +548,7 @@ def resolve(identifier, ads_token: str = "", surname: str = "") -> ArxivRecord:
 
 # many papers at once -----------------------------------------------------------------------------
 # A focused search over ~1,400 papers spent most of its arXiv time on one metadata query per paper
-# (2026-10-25). Lookups are batched -- arXiv answers 20 DOIs or 50 IDs per query -- and kept in a cache
+#. Lookups are batched -- arXiv answers 20 DOIs or 50 IDs per query -- and kept in a cache
 # (with the full texts), so a second search over the same papers downloads nothing.
 DOI_BATCH, ID_BATCH = 20, 50
 CACHE_RECHECK_DAYS = 30           # "not on arXiv" is asked again after this (preprints appear late)
@@ -624,7 +624,7 @@ class LookupCache:
     def save(self) -> None:
         """Written atomically through a temporary file of this process and thread, merged with what is on disk:
         several caches write the same folder at once -- a queue's papers, two queues, the window and the command
-        line (2026-11-21: four exoplanet queues failed papers on 'lookups.json.tmp' -> 'lookups.json', the
+        line (four exoplanet queues failed papers on 'lookups.json.tmp' -> 'lookups.json', the
         temporary file another writer had just renamed). A cache that can't be written never fails a paper."""
         if self.folder and self._dirty:
             with self._lock, _folder_lock(self.folder / "lookups.lock"):

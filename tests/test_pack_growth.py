@@ -1,4 +1,4 @@
-"""Growing a data pack from what a run found, and drafting from many papers (the user, 2026-11-29: drafted packs lose a
+"""Growing a data pack from what a run found, and drafting from many papers (drafted packs lose a
 third of the values by having no column for them). A queue's values without a column, one line per quantity over its
 papers; remembered (a rebuild then writes them) or added to the pack; the design request reading many surveys merged.
 No API calls."""
@@ -105,7 +105,7 @@ def test_remembered_and_added_to_the_pack():
 
 
 def test_a_name_not_ticked_is_not_remembered():
-    """Two quantities proposed for one column (2026-12-01: 'pH drop upon rehydration cycles' -> cycle_number)."""
+    """Two quantities proposed for one column ('pH drop upon rehydration cycles' -> cycle_number)."""
     with tempfile.TemporaryDirectory() as tmp:
         queue = _queue(Path(tmp), "prebiotic_chemistry")
         for name, v in (("Smith2001", _value("parameter", "pH drop upon  cycles", "pH drop upon  cycles",
@@ -150,7 +150,7 @@ def test_drafting_from_many_papers_reads_them_merged():
     assert json.loads(line)["papers"] == 12 and len(json.loads(line)["examples"]) == 3
     assert json.loads(next(l for l in digest.splitlines() if '"vessel_material"' in l))["papers"] == 4
     assert digest.index("reaction_temperature") < digest.index("vessel_material")      # most reported first
-    # the design request: from sample papers exactly as before; from many, every variable kept (2026-11-30)
+    # the design request: from sample papers exactly as before; from many, every variable kept
     from unittest.mock import patch
     from parameter_extractor import api_client
     from parameter_extractor.config.run_config import RunConfig

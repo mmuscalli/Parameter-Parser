@@ -8,7 +8,7 @@ RUMMAGED-<version>-windows-x64-setup.exe when present), and only then published 
 never sees a release without its downloads. Re-running finishes a half-done release.
 
 The GitHub login is git's own (the credential git pushes with, from the macOS keychain); it is never printed or
-written anywhere. gh isn't needed. Publishing is outward-facing: only when the user says so.
+written anywhere. gh isn't needed. Publishing is public: run it only for a release that is ready.
 """
 from __future__ import annotations
 

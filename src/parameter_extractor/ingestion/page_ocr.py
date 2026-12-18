@@ -1,5 +1,5 @@
 """
-Text recognition for scanned pages (the user, 2026-11-14: the pack study's Flores1973, Inoue1993 and Rabinowitz1969 are
+Text recognition for scanned pages (the pack study's Flores1973, Inoue1993 and Rabinowitz1969 are
 scans -- no text layer, so no rows). macOS only, like table_ocr.py: the system's Vision framework, offline and free;
 elsewhere `available()` is False and a scanned paper is refused as before.
 

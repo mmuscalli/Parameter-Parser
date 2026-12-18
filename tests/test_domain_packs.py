@@ -30,14 +30,14 @@ from test_pipeline_offline import PDF, REPLAY_DIR
 
 def test_prebiotic_pack_carries_the_old_defaults():
     pack = packs.activate("prebiotic_chemistry")
-    # PaperDataTemplate's 280 columns, less 65 the user removed and author1..7 -> author_list (2026-10-22)
+    # PaperDataTemplate's 280 columns, less 65 removed and author1..7 -> author_list
     assert len(pack.template_columns) == 208 and len(pack.species_names) == 129
     assert "author_list" in pack.template_columns and "author1" not in pack.template_columns
     assert not {"cycle_number", "cycle_duration_hr", "initial_Na+_aq_mM", "isModeled"} & set(pack.template_columns)
-    # methodology became the configurable experimental_conditions stage (2026-10-22)
+    # methodology became the configurable experimental_conditions stage
     assert not pack.uses("methodology") and pack.uses("results_check")
     mods = pf.module_ids("prebiotic_chemistry")
-    # what the linked modules bring follows the links (2026-11-09), so this holds whichever are linked
+    # what the linked modules bring follows the links, so this holds whichever are linked
     assert pack.uses("peptide_totals") == ("peptides_oligomers" in mods)
     assert pack.uses("chemistry") == pack.uses("water_type") == ("solution_chemistry" in mods)
     if "solution_chemistry" in mods:      # the chemistry prompt comes from the Solution chemistry module
@@ -86,7 +86,7 @@ def test_a_second_pack_runs_end_to_end():
         def send(ctx, *, model, system_prompt, content, response_model, **kw):
             name = response_model.__name__
             text = content if isinstance(content, str) else content[-1]["text"]
-            # the step's instructions may be in the cached system prompt (2026-11-07): both are what the model reads
+            # the step's instructions may be in the cached system prompt: both are what the model reads
             system = system_prompt if isinstance(system_prompt, str) else system_prompt[0]["text"]
             prompts_seen[name] = system + text
             if name == "StructurePlan":

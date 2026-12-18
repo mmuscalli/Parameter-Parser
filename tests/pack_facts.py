@@ -1,5 +1,5 @@
 """
-Facts about a data pack taken from the pack itself (2026-11-09), so tests that check rules about the app's own packs
+Facts about a data pack taken from the pack itself, so tests that check rules about the app's own packs
 (order of steps and categories, which categories the model may choose, how many requests a paper costs) don't break
 when a module is linked or unlinked, a module gains a step or category, or a new module is added. Check the RULE
 (this before that, these present, the shared ones last), and take what the linked modules bring from here.

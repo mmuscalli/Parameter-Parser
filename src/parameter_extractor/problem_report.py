@@ -1,6 +1,5 @@
 """
-A problem report: one .zip a tester sends back (the user, 2026-12-17: "implement the report bundle" for internal
-testing). Help > Report a problem… (gui/report_problem.py) writes it; nothing is sent anywhere.
+A problem report: one .zip a tester sends back. Help > Report a problem… (gui/report_problem.py) writes it; nothing is sent anywhere.
 
 What goes in:
   what_happened.txt   the user's own words

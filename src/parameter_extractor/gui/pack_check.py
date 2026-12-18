@@ -1,4 +1,4 @@
-"""Data Packs > Check a data pack on past runs… (pack_check.py; the user, 2026-12-02): after changing a data pack, its
+"""Data Packs > Check a data pack on past runs… (pack_check.py): after changing a data pack, its
 effect on the user's own runs -- each rebuilt from its saved answers with the pack as it is now (free; nothing is
 written into the runs). Two reports: what changed against each saved dataset (and the user's corrections the app now
 finds, or no longer finds), and planted step mistakes per column -- repaired, flagged or silent.

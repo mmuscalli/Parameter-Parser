@@ -1,5 +1,5 @@
-"""Setting up a local model in a few clicks (Models window, Set up a local model; the user, 2026-12-13: "quick setup of a
-local model based on recommendations for the user's hardware").
+"""Setting up a local model in a few clicks (Models window, Set up a local model), from advice for the computer's
+hardware.
 
 - ADVICE: the models measured with this app (docs/local_model_notes.md), each with the GPU memory it needs, what it
   did on the test paper (eder1994) and the settings that worked best; `recommend(gpu_gb)` orders them for a computer.
@@ -206,7 +206,7 @@ def check_fit(url: str, name: str, contexts=CONTEXTS, on_progress: Callable[[str
     return fit
 
 
-# ---- another computer's graphics memory (the user, 2026-12-13: "Check again" should find it for a newer user) ---------
+# ---- another computer's graphics memory (so "Check again" finds it) ---------
 # Ollama has no hardware report; /api/ps says how much of each loaded model is in GPU memory. A model that doesn't
 # all fit fills the GPU, so what of it is there is about what the GPU can hold for models (the memory the advice's
 # min_gpu_gb counts, already less Ollama's reserve); one that all fits says "at least this much".

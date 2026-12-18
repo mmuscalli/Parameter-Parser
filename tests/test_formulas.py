@@ -1,5 +1,5 @@
 """
-Formulas: calculations a research area declares without code (formulas.py, 2026-11-05) -- the expression language
+Formulas: calculations a research area declares without code (formulas.py) -- the expression language
 (a whitelist, never eval), filling rows (missing inputs, check / keep / replace, order), grouped flags, the pack
 check, the registry, a run through a pack made from the template, and the editor's Formulas tab. No API calls.
 
@@ -21,7 +21,7 @@ from parameter_extractor.formulas import MISSING, FormulaError, apply_formulas, 
 
 
 def test_whole_numbers_and_the_cycle_formula():
-    """whole(x): a count from a ratio, only when it comes out whole (2026-11-29: the wet_dry module's cycle_number from
+    """whole(x): a count from a ratio, only when it comes out whole (the wet_dry module's cycle_number from
     the total time and the cycle length -- Bujdak1996's days of 24 h cycles)."""
     from parameter_extractor.formulas import MISSING, evaluate
     assert evaluate("whole(duration_hr / cycle_duration_hr)", {"duration_hr": 72.0, "cycle_duration_hr": 24.0}) == 3

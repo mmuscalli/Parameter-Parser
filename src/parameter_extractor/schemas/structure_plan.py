@@ -13,9 +13,9 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from pydantic.json_schema import SkipJsonSchema
 
-# "Average" (the user, 2026-10-31): a result averaged over several runs whose individual values the paper doesn't give
+# "Average": a result averaged over several runs whose individual values the paper doesn't give
 SetType = Literal["Independent", "Time Series", "Evaporation Cycle", "Average"]
-# what kind of paper it is (the user, 2026-11-03): anything but 'experimental' with no rows skips the extraction steps
+# what kind of paper it is: anything but 'experimental' with no rows skips the extraction steps
 PaperKind = Literal["experimental", "review", "perspective", "theory", "abstract", "other"]
 
 
@@ -59,7 +59,7 @@ class PlannedSet(BaseModel):
                     "another publication (cited table, redrawn figure, quoted results), the original "
                     "reference as the paper gives it, e.g. 'Rodriguez-Garcia et al. 2015, Nat. Commun. 6:8385 "
                     "(ref. 12)'.")
-    # The user, 2026-11-21: rows that aren't the paper's own experiments say so ('result_type'); paper-wide experiment
+    # Rows that aren't the paper's own experiments say so ('result_type'); paper-wide experiment
     # conditions and the fill-ins don't reach them when the paper also has experiments
     result_kind: Literal["experiment", "field_sample", "model"] = Field(
         default="experiment", alias="rk",

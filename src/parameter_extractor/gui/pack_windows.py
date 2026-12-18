@@ -1,5 +1,5 @@
 """
-The Data Packs menu's windows (the user, 2026-11-05: data packs made and edited inside the app).
+The Data Packs menu's windows (data packs made and edited inside the app).
 
   NewPackDialog   name, id, description, what a set and a row are called, and what to start from: the template
                   (packs/_template: examples to replace) or a copy of an existing data pack -- the way to change
@@ -64,7 +64,7 @@ def _split(text: str):
 
 
 class HelpButton(QToolButton):
-    """A small '?' that shows its explanation on hover and on click (the user, 2026-11-05: the editor's long
+    """A small '?' that shows its explanation on hover and on click (the editor's long
     explanations moved behind these)."""
 
     def __init__(self, text: str, parent=None):
@@ -143,7 +143,7 @@ class _ColumnTree(QTreeWidget):
 
 
 class _PageTabs(QTabWidget):
-    """The data pack editor's pages, chosen from a sidebar grouped by what the user is doing (2026-11-25, the user: eleven
+    """The data pack editor's pages, chosen from a sidebar grouped by what the user is doing (eleven
     tabs in one row had become hard to read). A QTabWidget with its bar hidden, so code and tests keep using tab names
     (tab_index, setTabEnabled, setTabText); the sidebar (`nav`) and the page heading follow every change."""
 
@@ -172,7 +172,7 @@ class _PageTabs(QTabWidget):
         self.about = _hint("")
         self._about: Dict[int, str] = {}
         # the heading row: the page's title and, for a page that wants it, its own controls beside the title
-        # (2026-11-26, the user: the Map's view had too little of the window)
+        # (the Map's view had too little of the window)
         self.header = QWidget()
         hl = QHBoxLayout(self.header)
         hl.setContentsMargins(0, 0, 0, 0)
@@ -201,7 +201,7 @@ class _PageTabs(QTabWidget):
         self.nav.addItem(item)
 
     def add_page(self, widget: QWidget, name: str, about: str) -> int:
-        """A page, scrolling when the window is smaller than it needs (2026-11-26: the tallest page made the window
+        """A page, scrolling when the window is smaller than it needs (the tallest page made the window
         taller than a laptop screen); `page(i)` is the page itself."""
         from PySide6.QtWidgets import QListWidgetItem
         scroll = QScrollArea()
@@ -234,7 +234,7 @@ class _PageTabs(QTabWidget):
         self._follow(self.currentIndex())
 
     def add_help(self, i: int, text: str) -> None:
-        """A '?' beside page i's title holding its longer explanation (2026-11-29, the user: the pages repeated their
+        """A '?' beside page i's title holding its longer explanation (the pages repeated their
         own heading as a section title under the page heading, for the sake of its '?')."""
         button = HelpButton(text)
         self._header_row.insertWidget(1, button)
@@ -359,7 +359,7 @@ class NewPackDialog(QDialog):
         self.papers.setMinimumHeight(170)
         self.papers.message.connect(lambda m: self.error.setText(m))
         dv.addWidget(self.papers)
-        # the papers about to be run (the main window's list): the pack then covers what they report (2026-11-29)
+        # the papers about to be run (the main window's list): the pack then covers what they report
         self._papers_to_run = papers_to_run or (lambda: [])
         row = QHBoxLayout()
         self.run_papers_btn = QPushButton("Add the papers to run", clicked=self._add_papers_to_run)
@@ -578,7 +578,7 @@ class PackEditor(QDialog):
         self._config = config                    # callable -> RunConfig (suggestions from papers use the API)
         self.read_only = self.draft.builtin
         # a pack to open in a new editor once this one has closed (after a helper rewrote the files, or a copy was
-        # made): the opener does it -- a window never runs the next one from inside its own handlers (2026-11-09:
+        # made): the opener does it -- a window never runs the next one from inside its own handlers (
         # nested modal windows left the main window without input)
         self.next_folder: Optional[Path] = None
         self._stage = None                         # the stage file shown in the Stages tab
@@ -594,7 +594,7 @@ class PackEditor(QDialog):
             banner.addWidget(QPushButton("Copy to a new data pack…", clicked=self._copy))
             layout.addLayout(banner)
         self.tabs = _PageTabs()
-        # the pages in groups that follow how a pack is put together (2026-11-25, the user: readability and workflow --
+        # the pages in groups that follow how a pack is put together (readability and workflow --
         # was one row of eleven tabs): see it whole; set it up (name and rows, levels, the modules it links: those
         # decide much of the rest); what's extracted (columns, compounds, steps, rules, formulas); the check
         pages = (
@@ -641,7 +641,7 @@ class PackEditor(QDialog):
                                          if self.tabs.tabText(i) == "Formulas" else None)
         body = QHBoxLayout()
         body.setSpacing(14)
-        # the sidebar: the pages, and under them a walkthrough of the page shown (2026-12-08, the user: one tab at a
+        # the sidebar: the pages, and under them a walkthrough of the page shown (one tab at a
         # time, started from a button in the bottom left; gui/editor_tours.py)
         self.sidebar = QWidget()
         side = QVBoxLayout(self.sidebar)
@@ -662,7 +662,7 @@ class PackEditor(QDialog):
         page.addWidget(self.tabs, 1)
         body.addLayout(page, 1)
         layout.addLayout(body, 1)
-        bottom = QHBoxLayout()            # the page actions are on their pages (2026-11-26, the user: a crowded row)
+        bottom = QHBoxLayout()            # the page actions are on their pages (a crowded row)
         bottom.addStretch(1)
         bottom.addWidget(QPushButton("Close", clicked=self.reject))
         self.save_btn = QPushButton("Save", clicked=self.save, default=True)
@@ -750,14 +750,14 @@ class PackEditor(QDialog):
         ov.addWidget(self.compact_box)
         v.addWidget(self.optimization_btn)
         v.addWidget(self.optimization_box)
-        v.addSpacing(14)                               # room before the steps (the user: the area felt crowded)
+        v.addSpacing(14)                               # room before the steps (the area felt crowded)
 
         steps = QGroupBox("Built-in extraction steps (written in code; most new data packs use none)")
         sv = QVBoxLayout(steps)
         self.builtin_boxes = {}
         self._own_steps = set(m.get("builtin_stages", []))
         for name, about in BUILTIN_STAGES.items():
-            # the step's name on the box, what it does wrapped under it (2026-11-26: a checkbox's text can't wrap, and
+            # the step's name on the box, what it does wrapped under it (a checkbox's text can't wrap, and
             # these descriptions made the window wider than a laptop screen)
             box = QCheckBox(name, checked=name in self._own_steps)
             box.setProperty("about", about)
@@ -805,7 +805,7 @@ class PackEditor(QDialog):
 
         return w
 
-    # the calculations tables (spaced rows like the categories window, 2026-11-06) -------------------------------
+    # the calculations tables (spaced rows like the categories window) -------------------------------
 
     CALC_HEADERS = ("Calculator", "Description", "Requirements", "Written for")
 
@@ -922,7 +922,7 @@ class PackEditor(QDialog):
     }
 
     def _action(self, kind: str) -> Optional[QPushButton]:
-        """A button for one of the pack-wide actions, placed on the pages it belongs to (2026-11-26, the user: they were
+        """A button for one of the pack-wide actions, placed on the pages it belongs to (they were
         all in the bottom row): suggestions and what you taught the app on General and Overview, finding compounds on
         Columns and Compounds. None where it doesn't apply (no registry: nothing remembered)."""
         if kind == "remembered" and not self.registry_path:
@@ -1001,7 +1001,7 @@ class PackEditor(QDialog):
         self.column_compounds_btn = self._action("compounds")
         side.addWidget(self.column_compounds_btn)
         side.addSpacing(16)
-        # 'Must answer' (2026-11-25, the user): runs with this pack answer for these columns, found or not
+        # 'Must answer' : runs with this pack answer for these columns, found or not
         self.require_btn = QPushButton("Must answer", clicked=lambda: self._set_required(True))
         self.require_btn.setToolTip("Mark the selected columns: every run with this data pack has to say whether the "
                                     "paper reports them (reported / not reported / unclear) -- parameter_checks.csv. "
@@ -1015,7 +1015,7 @@ class PackEditor(QDialog):
         side.addWidget(self.add_kind_btn)
         side.addStretch(1)
         row.addLayout(side)
-        # the selected kind of value's settings (2026-11-19: the categories in the Data packs window)
+        # the selected kind of value's settings (the categories in the Data packs window)
         from parameter_extractor.gui.category_panel import CategoryPanel
         self.category_panel = CategoryPanel(self.draft.manifest, self.structure_page, self._saved_categories,
                                             self.read_only, open_all=self._open_categories)
@@ -1132,7 +1132,7 @@ class PackEditor(QDialog):
             self.column_tree.takeTopLevelItem(self.column_tree.indexOfTopLevelItem(header))
         self.category_panel.show_category(None)
 
-    # the Columns tab: one header per variable category, its columns below (2026-11-08)
+    # the Columns tab: one header per variable category, its columns below
     def _fill_column_tree(self, columns: List[str]) -> None:
         from parameter_extractor.column_order import ColumnOrder, IDENTIFIERS_LABEL, PROVENANCE_LABEL
         from parameter_extractor.ingestion.observations import unit_for_column
@@ -1177,7 +1177,7 @@ class PackEditor(QDialog):
             if key not in groups:
                 groups[key] = header(key, label, not key.startswith("__"))
             members.setdefault(key, []).append(c)
-        # the linked modules' columns too, in their kinds of value, read-only (2026-11-19: the Map counted them and
+        # the linked modules' columns too, in their kinds of value, read-only (the Map counted them and
         # the tab didn't show them -- Mineral surfaces '6 columns', none here)
         module_of = self._module_columns()
         step_of = {c: f"this data pack's step '{names[0]}'" for c, names in self.draft.stage_columns().items()
@@ -1194,7 +1194,7 @@ class PackEditor(QDialog):
                 into.setdefault(key, []).append(c)
         module_of = {**module_of, **step_of}
         # in each kind of value the columns something fills, the modules' columns, then the ones nothing fills
-        # automatically (kept for the dataset's layout), set apart and greyed (the user, 2026-11-19)
+        # automatically (kept for the dataset's layout), set apart and greyed
         for key in list(dict.fromkeys(list(members) + list(from_modules) + list(from_steps))):
             cols = members.get(key, [])
             filled = [c for c in cols if fills.get(c)]
@@ -1401,7 +1401,7 @@ class PackEditor(QDialog):
         return next(i for i in range(self.tabs.count())
                     if self.tabs.tabText(i) == name or self.tabs.tabText(i).startswith(name + " ("))
 
-    # ---- the pages' walkthroughs (2026-12-08, the user: optional, one page at a time; gui/editor_tours.py) ----------
+    # ---- the pages' walkthroughs (optional, one page at a time; gui/editor_tours.py) ----------
 
     def page_name(self, i: Optional[int] = None) -> str:
         """The page's name without a count ('Check (1/2)' -> 'Check')."""
@@ -1453,14 +1453,14 @@ class PackEditor(QDialog):
         self.structure_page = StructurePage(self.draft.manifest, pack, self.set_edit, self.sample_edit)
         return self.structure_page
 
-    # ---- Overview (what happens to each paper) and module settings (2026-11-09) ------------------------------------
+    # ---- Overview (what happens to each paper) and module settings ------------------------------------
 
     def _map_tab(self) -> QWidget:
         """The pack's structure as a picture (structure_canvas.py), as saved -- Save updates it."""
         from parameter_extractor.gui.structure_canvas import StructureCanvas
         w = QWidget()
         v = QVBoxLayout(w)
-        v.setContentsMargins(0, 0, 0, 0)                 # the view gets all of the page (2026-11-26, the user)
+        v.setContentsMargins(0, 0, 0, 0)                 # the view gets all of the page 
         # its controls beside the page's title (_PageTabs.set_compact, after the pages are added)
         self.map_bar = QWidget()
         bar = QHBoxLayout(self.map_bar)
@@ -1616,7 +1616,7 @@ class PackEditor(QDialog):
 
     def _modules_tab(self) -> QWidget:
         """Every module: tick to link; the selected one's description, what it brings, this pack's settings for it
-        (module_settings_tab.ModuleSettingsEditor) and -- Analysis methods -- its vocabulary (2026-11-09: one tab)."""
+        (module_settings_tab.ModuleSettingsEditor) and -- Analysis methods -- its vocabulary (one tab)."""
         from PySide6.QtWidgets import QScrollArea, QSplitter
         from parameter_extractor import modules as module_store
         from parameter_extractor.gui.module_settings_tab import ModuleSettingsEditor
@@ -1726,7 +1726,7 @@ class PackEditor(QDialog):
         return None if item is None or item.data(self.MODULE_HEADING) else item.data(Qt.ItemDataRole.UserRole)
 
     def _regroup_modules(self) -> None:
-        """The module list in two groups (2026-11-25, the user): the modules in this data pack -- core, linked, brought
+        """The module list in two groups : the modules in this data pack -- core, linked, brought
         along by another -- then the ones not linked, each group under its heading with space above the second; a
         module moves between them when ticked or unticked."""
         t = self.module_table
@@ -2407,7 +2407,7 @@ class PackEditor(QDialog):
         left.addWidget(self.stage_list, 1)
         self.module_stages_note = _hint("")          # stages the linked modules bring (shown, not edited here)
         left.addWidget(self.module_stages_note)
-        # built-in steps (code: chemistry, analysis, fitting models), view only (the user, 2026-11-11: what the chemistry
+        # built-in steps (code: chemistry, analysis, fitting models), view only (what the chemistry
         # step contains wasn't shown anywhere): step_info.py
         self.builtin_title = _titled("Built-in steps (view only)", "Steps that are part of the app: this data pack or "
                                      "its modules switch them on and add rules to them, but their answer format and "
@@ -2458,7 +2458,7 @@ class PackEditor(QDialog):
         self.s_rules = QPlainTextEdit()
         self.s_rules.setPlaceholderText("Extra instructions, one per line.")
         self.s_rules.setFixedHeight(60)
-        # Basics: what the stage is and when it runs; Advanced (collapsed): how it asks (the user, 2026-11-05)
+        # Basics: what the stage is and when it runs; Advanced (collapsed): how it asks
         fv.addWidget(QLabel("<b>Basics</b>"))
         form.addRow("Name:", self.s_name)
         form.addRow("Label:", self.s_label)
@@ -2828,7 +2828,7 @@ class PackEditor(QDialog):
         assert set(self._if_present) == set(IF_PRESENT)
         for raw in self.draft.manifest.get("formulas", []):
             self._add_formula(raw)
-        # an empty table says what goes in it (2026-11-29)
+        # an empty table says what goes in it
         self._no_formulas = QLabel("No formulas yet. Add formula, then write it with the columns listed below "
                                    "(e.g. temperature_K = initial_temperature_C + 273.15).", self.f_table.viewport())
         self._no_formulas.setStyleSheet(f"color: {themes.MARKS['muted'].name()}; padding: 14px;")
@@ -3235,7 +3235,7 @@ DELETE_WORD = "DELETE"
 
 
 class DeleteConfirmDialog(QDialog):
-    """The second confirmation of removing a data pack: type DELETE, then Remove (the user, 2026-11-05)."""
+    """The second confirmation of removing a data pack: type DELETE, then Remove."""
 
     def __init__(self, pack: packs.Pack, parent=None):
         super().__init__(parent)

@@ -1,5 +1,5 @@
 """File > Review a run's unread figures… and the link at the end of a queue that read its figures automatically
-(the user, 2026-11-29): the figures a finished run or queue didn't digitize (unread_figures.py), paper by paper in the
+: the figures a finished run or queue didn't digitize (unread_figures.py), paper by paper in the
 usual figure review -- each with why automatic reading left it out and its saved suggestions in the editor. The
 figures digitized there are saved outside the earlier folders and the run (or queue) is rebuilt with them: its
 answers reused, nothing asked of the model, a new folder.

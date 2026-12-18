@@ -1,5 +1,5 @@
 """
-Reading a table again when it was read incompletely (the user, 2026-11-17: Huber1998's Table 1 -- a pH per run, the page
+Reading a table again when it was read incompletely (Huber1998's Table 1 -- a pH per run, the page
 image legible -- came back without pH in 2 of 3 runs; "a fallback to detect if a table likely parsed incorrectly",
 then re-read it automatically).
 

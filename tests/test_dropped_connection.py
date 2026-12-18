@@ -1,5 +1,5 @@
 """
-A streamed answer cut off by the server or the network (2026-11-06, the user's Riggi2023 run: httpx
+A streamed answer cut off by the server or the network (e.g. httpx
 RemoteProtocolError "peer closed connection without sending complete message body" in the structure step,
 shown as "a bug in the app"). Now the request is asked again (twice, after a short wait), then a NetworkError
 naming the step. No API calls.

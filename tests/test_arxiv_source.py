@@ -163,7 +163,7 @@ def test_a_paper_given_by_arxiv_id_runs_end_to_end():
 
 
 def test_exoplanet_archive_reference_links():
-    """The user's list (2026-10-24): the Exoplanet Archive's pl_refname cells -- HTML links to ADS
+    """The Exoplanet Archive's pl_refname cells -- HTML links to ADS
     abstracts (one with the '&' URL-encoded as %26, labels with &amp;) -- are read as bibcodes with
     their labels; journal bibcodes resolve without an ADS token: volume + page -> CrossRef -> DOI."""
     from parameter_extractor.focused_search import read_paper_list

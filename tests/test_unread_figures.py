@@ -1,4 +1,4 @@
-"""The figures a finished run didn't digitize, offered afterwards (2026-11-29, the user: an unattended queue's figures
+"""The figures a finished run didn't digitize, offered afterwards (an unattended queue's figures
 automatic reading couldn't parse were lost; show them for review like a normal run does). Listing them from a run
 folder, rendering their images again, the review in the window, and the rebuild adding the figures read by hand
 (RunConfig.added_figures). No API calls."""

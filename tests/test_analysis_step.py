@@ -1,5 +1,5 @@
 """
-The analysis step (the user, 2026-11-07): analytical techniques and their instrument settings ->
+The analysis step: analytical techniques and their instrument settings ->
 analysis_<technique>_<setting>[_<unit>] columns, from the prebiotic pack's vocabulary (analysis_vocab.json).
 Uses Riggi2023's Table 2 (MALDI-TOF MS settings) and kim2017's HPLC as answers; no API calls.
 

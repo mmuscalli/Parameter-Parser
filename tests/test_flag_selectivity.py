@@ -1,5 +1,5 @@
 """
-The Flagged values window shows what needs a look (the user, 2026-11-12: whole-paper values like solution_type were
+The Flagged values window shows what needs a look (whole-paper values like solution_type were
 flagged on every row, and notes outnumbered doubts). Nothing is dropped -- Things to check lists every flag:
 - Flag.minor, set where a flag is made: a step's 'medium' confidence; passes that disagreed where a majority agreed.
   The window shows minor notes only with "Show minor notes"; "Mark all flags checked" includes them.

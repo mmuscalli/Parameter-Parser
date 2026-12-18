@@ -1,4 +1,4 @@
-"""A run's progress display (the user, 2026-12-13: a step of minutes on a local model should show it's still moving):
+"""A run's progress display (a step of minutes on a local model should show it's still moving):
 the requests' activity events (throttled; a job's listener by its cancel event), the step strip in the data pack Map's
 colours, the line under it, the app's progress bar, and a drafting window's live line. No API calls."""
 import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
@@ -108,7 +108,7 @@ def test_the_step_strip_follows_a_run():
     assert view.strip.height() >= view.strip.CHIP_H and view.strip._placed      # laid out and drawn
     view.strip.grab()
     # hovering: every chip says what it did, also after Qt has asked the height at a narrower trial width (the
-    # chips after a wrap at that width showed nothing, 2026-12-13)
+    # chips after a wrap at that width showed nothing)
     from parameter_extractor.gui import run_progress
     from PySide6.QtCore import QEvent, QPointF
     from PySide6.QtGui import QMouseEvent
@@ -140,7 +140,7 @@ def test_the_step_strip_follows_a_run():
 
 
 def test_the_strip_flows_one_way():
-    """The user, 2026-12-14: while a run is under way the chips flow right to left -- done (folded into one chip),
+    """While a run is under way the chips flow right to left -- done (folded into one chip),
     under way, waiting at the server (in the order it answers), not started -- so a chip only ever moves left, and
     everything under way sits together on the lit panel."""
     from parameter_extractor.gui.run_progress import ProgressBar, RunProgress
@@ -182,7 +182,7 @@ def test_the_strip_flows_one_way():
 
 
 def test_the_figure_review_shows_the_steps_and_when_suggestions_come():
-    """The user, 2026-12-13: the digitizer covers the main window -- the figure review shows the same steps, smaller,
+    """The digitizer covers the main window -- the figure review shows the same steps, smaller,
     and where the figure suggestions are expected: a model server answers the steps under way first, then the
     suggestions before every step still waiting (local_models.URGENT_STAGES)."""
     from parameter_extractor.gui.run_progress import DONE, ProgressBar, RunProgress

@@ -24,10 +24,10 @@ from parameter_extractor.gui.widgets import clear_cell_widgets, in_cell as _in_c
 RESERVED = {"figure", "assumed"}
 class LevelsPicture(QWidget):
     """The levels drawn as nested rounded boxes on a framed background, each with its title and the kinds of value
-    recorded for it (2026-12-08, the user: the picture needed a shape framing it; it was a list of text). `text()` gives
+    recorded for it (the picture needed a shape framing it; it was a list of text). `text()` gives
     it in words.
 
-    A data pack with several kinds of row (row_types.py; 2026-12-14) draws them side by side inside the paper, one
+    A data pack with several kinds of row (row_types.py) draws them side by side inside the paper, one
     column each (a group of that kind holding its rows), the selected kind in full colour and the others faded; with
     one kind the picture is the nested boxes it always was."""
     from PySide6.QtCore import Signal
@@ -251,7 +251,7 @@ class StructurePage(QWidget):
         self._syncing = False
         v = QVBoxLayout(self)
         v.setSpacing(6)
-        # laid out in three sections (2026-11-26, the user: a block of text and two tables whose 'If only some rows
+        # laid out in three sections (a block of text and two tables whose 'If only some rows
         # give it' columns didn't line up): the levels, beside their picture; each kind of value; single values. The
         # fill column is the last one of both tables, the same width, so the two line up.
         v.addWidget(_section(
@@ -261,8 +261,7 @@ class StructurePage(QWidget):
             "General tab."))
         levels = QHBoxLayout()
         levels.setSpacing(24)
-        # kinds of row (row_types.py; 2026-12-14, the user: "allow for multiple types of 'rows' and corresponding
-        # 'sets of rows' to be defined for a pack"): a list; the selected kind's words and definition under it; the
+        # kinds of row (row_types.py): a list; the selected kind's words and definition under it; the
         # first kind's words are the pack's own (the General tab's)
         from parameter_extractor import row_types
         self._types = [t.to_dict() | {"set_word": t.set_word, "row_word": t.row_word}
@@ -366,7 +365,7 @@ class StructurePage(QWidget):
         mute(self.fill_note)
         v.addWidget(self.fill_note)
         v.addSpacing(6)
-        # advanced: how many levels a paper's record may have (the user, 2026-11-18: four by default, an override)
+        # advanced: how many levels a paper's record may have (four by default, an override)
         from parameter_extractor import record_tree
         self.advanced_btn = QToolButton(text="Advanced", checkable=True)
         self.advanced_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)

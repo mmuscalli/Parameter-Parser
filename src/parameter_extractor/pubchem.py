@@ -48,7 +48,7 @@ class Compound:
 
 
 # PubChem's name search mishandles Greek letters: 'α-aminobutyric acid' -> GABA (gamma!), 'β-alanine' / 'α-ketoglutarate'
-# -> nothing; spelled out, all are found (organics test set, 2026-11-09)
+# -> nothing; spelled out, all are found (organics test set)
 GREEK = {"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ω": "omega", "κ": "kappa",
          "λ": "lambda", "μ": "mu", "σ": "sigma", "Α": "alpha", "Β": "beta", "Γ": "gamma", "Δ": "delta", "Ω": "omega"}
 
@@ -82,7 +82,7 @@ def template_species_cids() -> Dict[int, str]:
     return out
 
 
-# synonyms worth offering as a column name: not registry numbers or database codes (the user, 2026-11-03)
+# synonyms worth offering as a column name: not registry numbers or database codes
 _CODE = re.compile(r"^\d+-\d+-\d$|^(UNII|EINECS|CHEBI|CHEMBL|DTXSID|DTXCID|NSC|SCHEMBL|MFCD|AKOS|ZINC|HSDB|BRN|"
                    r"AI3|EC|CAS|InChI|SMR|MLS|HMS|BDBM|NCGC|CCRIS|FEMA|RTECS|KS|AC|AS|BP|CS|SY|DB|HY|Q|D)"
                    r"[-: ]?\w*\d", re.IGNORECASE)

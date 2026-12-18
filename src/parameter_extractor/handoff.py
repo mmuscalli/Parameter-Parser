@@ -1,6 +1,6 @@
 """
 Developer-only: answer the model steps yourself in a Claude Code session instead of through the API
-(the user, 2026-10-29). NOT part of public builds -- see dev_features.py: Anthropic doesn't allow third-
+. NOT part of public builds -- see dev_features.py: Anthropic doesn't allow third-
 party products to offer claude.ai login or subscription limits, so the shipped app uses API keys only.
 
 How it works ("handoff"): with RunConfig.handoff_dir set, every model request is written to a folder

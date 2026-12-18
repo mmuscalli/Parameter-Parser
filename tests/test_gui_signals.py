@@ -1,5 +1,5 @@
 """
-Buttons and menu items pass Qt's `checked` flag to the method they are connected to (2026-11-12: File > Open a results
+Buttons and menu items pass Qt's `checked` flag to the method they are connected to (File > Open a results
 folder… crashed -- the flag, False, arrived as the folder). A method connected directly whose first parameter is
 optional would take the flag for that parameter; such methods are connected through a lambda instead. This test finds
 any that aren't, in the window code. (A first parameter named `_checked` / `checked` is there to receive the flag.)

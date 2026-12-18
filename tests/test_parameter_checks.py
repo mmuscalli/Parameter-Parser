@@ -1,5 +1,5 @@
 """
-Offline tests for answering for every parameter in a full run (parameter_checks.py; the user, 2026-11-24): off, the
+Offline tests for answering for every parameter in a full run (parameter_checks.py): off, the
 steps' requests are as before; on, every configurable step's answer has a required `checked` entry per parameter and
 its prompt says so, the chemistry step one per compound listed; after the run, what the model said is compared with
 the values it gave (parameter_checks.csv, a flag per step with problems). No API calls.
@@ -60,7 +60,7 @@ def test_off_the_step_is_as_before_on_it_answers_for_every_parameter():
         keys[c]: {"s": "reported" if i == 0 else "not reported", "n": "Methods"} for i, c in enumerate(spec.columns)}})
     got = pc.answers(answer, spec.columns)
     assert got[spec.columns[0]]["status"] == "reported" and got[spec.columns[1]]["status"] == "not reported"
-    # several passes (Economy x3): the voted answer keeps the first pass's answers (2026-11-25: it lost them, and
+    # several passes (Economy x3): the voted answer keeps the first pass's answers (it lost them, and
     # every paper of a 3-pass run with 'Must answer' columns failed)
     from parameter_extractor.voting import vote_stage
     voted, data, _ = vote_stage(checking, [answer, answer, answer])
@@ -131,7 +131,7 @@ def test_answers_compared_with_the_values_given():
 
 
 def test_the_row_plan_and_paper_details_can_be_answered_for():
-    """Columns the app's own steps fill (2026-11-25): the row plan's time and set type, the paper details -- marked
+    """Columns the app's own steps fill: the row plan's time and set type, the paper details -- marked
     'Must answer' (or with check_every_parameter), their steps answer for them; nothing marked: as before."""
     from parameter_extractor.config.run_config import RunConfig
     from parameter_extractor.stages import metadata_extractor as me, structure_planner as sp
@@ -175,7 +175,7 @@ def test_run_config_and_cli():
 
 
 def test_must_answer_columns_in_the_columns_tab():
-    """The Columns tab (2026-11-25, the user): select columns, 'Must answer' marks them all (highlighted, saved at once in
+    """The Columns tab : select columns, 'Must answer' marks them all (highlighted, saved at once in
     the user's app data, by pack); a column no step or compound fills isn't marked; a run with the pack answers for
     them; the app's own (read-only) packs can be marked too."""
     from unittest.mock import patch

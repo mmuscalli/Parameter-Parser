@@ -1,4 +1,4 @@
-"""Data Packs > Grow a data pack from a run…, and the link after a queue (pack_growth.py; the user, 2026-11-29): the
+"""Data Packs > Grow a data pack from a run…, and the link after a queue (pack_growth.py): the
 quantities a run or queue found without a column, one line each -- how many papers and rows, examples, the column --
 with two ticks: write it into this dataset (remembered; the rebuild writes the values, free) and add it to the data
 pack (later runs ask for it; the user's own packs only).

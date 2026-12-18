@@ -1,6 +1,6 @@
 """
-The pack editor's Rules tab (the user, 2026-11-19: "more information about the row planning rules, and make seeing /
-editing rules from different shared prompts more intuitive"; in the style of the Steps and Columns tabs).
+The pack editor's Rules tab: the rules a data pack adds to each shared prompt, shown and edited in place (in the style
+of the Steps and Columns tabs).
 
 Left: the shared prompts a data pack can add rules to (pack_editing.RULE_PROMPTS), each with what it's for and how
 many rules it has, then the pack's own whole prompts (view only). Right: the chosen prompt as the model gets it, top
@@ -15,6 +15,7 @@ import html
 import re
 from typing import Callable, List, Optional, Tuple
 
+from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
@@ -25,7 +26,7 @@ from parameter_extractor.gui import themes
 from parameter_extractor.gui.widgets import RowSeparatorDelegate, style_rows, fit_to_screen
 from parameter_extractor.pack_editing import RULE_PROMPTS, items_to_rules, rules_to_items
 
-RULES_ROW_GAP = 13      # rules are long texts: more room between them and the lines (the user, 2026-11-06)
+RULES_ROW_GAP = 13      # rules are long texts: more room between them and the lines
 SLOT = "{{PACK_RULES}}"
 # each shared prompt: its name in the list, and when it's sent
 PROMPTS = {
@@ -71,7 +72,7 @@ class _Part(QFrame):
         self.full = QLabel(html.escape(text.strip()).replace("\n", "<br>"), wordWrap=True,
                            textFormat=Qt.TextFormat.RichText)
         self.full.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.full.setStyleSheet("font-family: Menlo, monospace; font-size: 11px;")
+        self.full.setStyleSheet(f"font-family: {widgets.mono_family()}, monospace; font-size: 11px;")
         self.full.setVisible(False)
         v.addWidget(self.full)
         self.toggle.toggled.connect(self._open)
@@ -425,7 +426,7 @@ class RulesPage(QWidget):
                           else "<span style='color:gray'>(no rules: nothing goes here)</span>")
         out = re.sub(r"\{\{(\w+)\}\}", lambda m: f"<span style='color:gray'>[{m.group(1).lower().replace('_', ' ')}"
                                                f"]</span>", out)
-        return f"<pre style='white-space: pre-wrap; font-family: Menlo, monospace; font-size: 11px'>{out}</pre>"
+        return f"<pre style='white-space: pre-wrap; font-family: {widgets.mono_family()}, monospace; font-size: 11px'>{out}</pre>"
 
     def show_prompt(self) -> None:
         if not self.shown:

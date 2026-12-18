@@ -1,5 +1,5 @@
 """
-Editing data packs (packs) and checking them (the user, 2026-11-05: pack creation inside the app, menu Data Packs).
+Editing data packs (packs) and checking them (pack creation inside the app, menu Data Packs).
 
 `PackDraft` holds one pack's files as plain data -- the manifest, the column list, the extra columns, every stage
 spec, the rules files -- so a window can change them freely and write them all at once with `save()`. Keys the
@@ -57,14 +57,14 @@ CALCULATIONS = {
                        "the NASA Exoplanet Archive (exoplanets).", ""),
 }
 # the built-in step each calculation was written alongside: the editor lists those of the area's steps first and
-# the rest under "Other calculations" (2026-11-05)
+# the rest under "Other calculations"
 CALCULATION_STEP = {**{n: "chemistry" for n in ("normalize_species", "mixing", "molar_ratios", "amounts",
                                                 "peptide_totals", "oligomer_totals", "water_type", "result_basis", "ambient_conditions",
                                                 "atmospheric_start", "results_check", "label_compounds",
                                                 "repeated_results", "table_compounds")},
                     **{n: "fit_models" for n in ("row_labels", "exoplanet_masses", "reference_names",
                                                  "archive_validation", "archive_values")}}
-# what each calculation needs to do anything: shown in the editor's Requirements column (2026-11-06)
+# what each calculation needs to do anything: shown in the editor's Requirements column
 CALCULATION_NEEDS = {
     "normalize_species": "The chemistry step's compounds; online lookups on for PubChem.",
     "mixing": "Stock concentrations and the volumes of the solutions combined (chemistry step).",
@@ -103,7 +103,7 @@ BAD_COLUMN_CHARS = re.compile(r'[,"\n\t]')
 
 
 def rules_to_items(text: str) -> List[str]:
-    """A rules file as the editor's rows (2026-11-05): each '- ' line starts a rule, the indented lines after it
+    """A rules file as the editor's rows: each '- ' line starts a rule, the indented lines after it
     continue it (joined with spaces); text before the first '- ' is a rule of its own per paragraph."""
     items: List[str] = []
     current: Optional[str] = None
@@ -281,7 +281,7 @@ class PackDraft:
             names = ms.renames(m, settings)
             out += [e["column"] for e in m.manifest.standard_columns]
             out += [p["column"] for p in (ms.pack_parameter(e, settings, names) for e in m.manifest.pack_parameters) if p]
-            compounds = m.folder / "compounds.json"          # its compounds' columns (2026-11-22)
+            compounds = m.folder / "compounds.json"          # its compounds' columns
             if compounds.is_file():
                 try:
                     out += list(json.loads(compounds.read_text()).get("all_columns", []))

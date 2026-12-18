@@ -1,5 +1,5 @@
 """
-Building a data pack's columns in the app's own formats (the user, 2026-11-24: the user builds variables from the
+Building a data pack's columns in the app's own formats (the user builds variables from the
 categories, compounds and units the app already has, instead of typing column names).
 
 - Compounds: names or formulas as the user types them ('glycine', 'NaCl', 'mgcl2', 'Gly-Gly') are identified --

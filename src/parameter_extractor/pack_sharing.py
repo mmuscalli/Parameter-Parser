@@ -1,4 +1,4 @@
-"""Sharing data packs between people (the user, 2026-11-29: export and import as simply as we can make it).
+"""Sharing data packs between people (export and import as simply as we can make it).
 
 A data pack travels as ONE file, `<name>.rummagedpack` (a zip archive):
 

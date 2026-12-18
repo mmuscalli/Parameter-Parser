@@ -1,10 +1,10 @@
 """
-Figure review, in two passes (the user, 2026-10-15):
+Figure review, in two passes:
 
   1. choose: each figure the PDF contains is shown in turn -- Skip or Digitize;
   2. digitize: an overview of the chosen figures (cards: waiting for suggestions, ready, done), from which
      each opens in the digitizer; ◀ / ▶ move between them, saving goes on to the next one ready, and Finish
-     digitizing ends the review (the user, 2026-12-14: a dashboard, not a waiting room that sends you on).
+     digitizing ends the review (a dashboard, not a waiting room that sends you on).
 
 Digitized figures come back as DigitizedFigure objects for pipeline.finish();
 skipped ones never reach the dataset.
@@ -220,7 +220,7 @@ class FigureReviewDialog(QDialog):
         """`notes`: figure id -> why automatic reading left it out (a finished run's figures offered again,
         gui/unread_review.py), shown with the figure and in its editor."""
         super().__init__(parent)
-        # "Digitize easy figures automatically" (the user, 2026-11-03): a chosen figure whose suggestions parse
+        # "Digitize easy figures automatically": a chosen figure whose suggestions parse
         # cleanly (digitizing/auto_figure.py) is saved without opening the editor; the others open as usual
         self.auto_digitize = auto_digitize
         self.auto_done: List[str] = []
@@ -301,7 +301,7 @@ class FigureReviewDialog(QDialog):
         self.digitize_layout.addLayout(brow)
         self.stack.addWidget(self.digitize_page)
 
-        # page 2: the overview (the user, 2026-12-14: a dashboard of the chosen figures -- which have suggestions,
+        # page 2: the overview (a dashboard of the chosen figures -- which have suggestions,
         # which are done -- that nothing leaves by itself unless asked to)
         self.overview_page = QWidget()
         ov = QVBoxLayout(self.overview_page)

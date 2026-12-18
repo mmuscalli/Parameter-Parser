@@ -1,5 +1,5 @@
 """
-The 2026-12 default modules (the user, 2026-12-14: modules drafted from a textbook / review / glossary and 3-4 papers per
+The 2026-12 default modules (modules drafted from a textbook / review / glossary and 3-4 papers per
 topic in 'Paper Files/Documents for Module Creation'): photochemistry, radiation chemistry, discharges and gas mixtures,
 extraterrestrial samples, stable isotopes, thermodynamics, computational chemistry, compartments and spectral
 assignments -- 21 narrow modules. Each loads and links into a pack without problems, its columns own their names (no

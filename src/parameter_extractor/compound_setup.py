@@ -1,5 +1,5 @@
 """
-Compounds for a data pack that was drafted without the chemistry step (the user, 2026-11-08): a drafted pack has
+Compounds for a data pack that was drafted without the chemistry step: a drafted pack has
 columns like 'mgcl2_concentration_mM' or pairs like 'reactant_species' (text) + 'reactant_concentration_mM' --
 substances the chemistry step would handle properly (one column per compound in the '<role>_<name>_<phase>_<measure>'
 format, names matched to PubChem identities, mixing / ratio calculations). `find_compounds(draft)` works this out
@@ -170,7 +170,7 @@ _COMPOUND_NUMBER = re.compile(r"\s+\(?\d{1,3}[a-z]?\)?$")
 
 def _without_compound_number(c: dict) -> Optional[dict]:
     """A survey compound without the paper's compound number ('nicotinamide 6' -> 'nicotinamide'); a bare number ('4')
-    takes its spelled-out name, else it's left out (kim2017's numbered compounds, 2026-11-09)."""
+    takes its spelled-out name, else it's left out (kim2017's numbered compounds)."""
     name, full = (c.get("name") or "").strip(), _COMPOUND_NUMBER.sub("", (c.get("full_name") or "").strip())
     if re.fullmatch(r"\(?\d{1,3}[a-z]?\)?", name):
         return dict(c, name=full, full_name="") if full else None
@@ -178,7 +178,7 @@ def _without_compound_number(c: dict) -> Optional[dict]:
 
 
 def _fill_series(found: dict, add, plan) -> None:
-    """Every length between the shortest and the longest of a series of one repeated unit (the user, 2026-11-09: a
+    """Every length between the shortest and the longest of a series of one repeated unit (a
     survey that saw Gly2, Gly3 and Gly13 should expect Gly4 ... Gly12 -- the surveys vary between runs). The lengths
     filled in get the roles and measures the series has; values only reach a dataset where a paper reports them."""
     from parameter_extractor.names import MAX_SERIES_LENGTH, homopolymer, homopolymer_name
@@ -342,7 +342,7 @@ class _Resolver:
             # a word from a column name goes to PubChem only as a formula ('primer' found a drug there); a code only
             # when PubChem lists it as one of the compound's names
             # ...but not a code whose full name the paper gave and PubChem didn't find: 'HKG' (hydroxyketoglutarate) is
-            # also listed as a name of an unrelated drug (organics test set, 2026-11-09)
+            # also listed as a name of an unrelated drug (organics test set)
             if hit is None and (not from_column or name == formula) and not (full_name and is_abbreviation(name)):
                 hit = self._pubchem(name, code=is_abbreviation(name))
             if hit is not None:
@@ -482,7 +482,7 @@ def find_compounds(draft, pubchem=None, tidy: bool = True) -> CompoundPlan:
             if any(f"examples of '{p['column']}'" == s for s in fc.sources):
                 fc.measures |= {m for m in measures if m}
         what = "product" if role == "sampled" else "starting substance"
-        if dependents:      # kept: those values still need to say which substance they are (organics, 2026-11-09)
+        if dependents:      # kept: those values still need to say which substance they are (organics)
             plan.note = (plan.note + " " if plan.note else "") + (
                 f"'{p['column']}' kept: {', '.join(dependents)} still need it to say which {what} they are about.")
         else:

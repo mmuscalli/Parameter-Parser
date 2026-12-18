@@ -1,5 +1,5 @@
 """
-Modules: parts of a data pack kept in ONE place and linked into every pack that uses them (the user, 2026-11-09: a
+Modules: parts of a data pack kept in ONE place and linked into every pack that uses them (a
 reference-based design, so an improvement to a module reaches every pack, and no pack carries its own slightly
 different copy).
 
@@ -70,23 +70,23 @@ class ModuleManifest(BaseModel):
     # how drafting recognises papers that need the module: {"words": [...]} found in a paper's survey (modules drafted
     # from papers: module_drafting.py; the app's own modules have their evidence in pack_modules.EVIDENCE)
     evidence: Dict[str, List[str]] = Field(default_factory=dict)
-    # row settings a pack gets from the module unless it sets its own (2026-11-21: the lab-experiment module's
+    # row settings a pack gets from the module unless it sets its own (the lab-experiment module's
     # sampled / initial pairs and paper-wide fills, which drafted packs never got): as in pack.json
     column_pairs: List[List[str]] = Field(default_factory=list)
     label_columns: Dict[str, str] = Field(default_factory=dict)
     category_fill: Dict[str, str] = Field(default_factory=dict)
     fill_columns: Dict[str, str] = Field(default_factory=dict)
     # its steps join the pack's first always-running step (parameters and rules) instead of being requests of their own;
-    # a step of their own only when the pack has no such step (2026-11-22: lab_experiment's conditions as a separate
+    # a step of their own only when the pack has no such step (lab_experiment's conditions as a separate
     # request cost a request a paper and split the solid material from a drafted 'catalyst')
     joins_first_step: bool = False
-    # values the row plan records for every row, as columns a pack linking the module gets (2026-11-25, the user: the
+    # values the row plan records for every row, as columns a pack linking the module gets (the
     # app's own columns in the module format -- sample_time's duration_hr): [{column, plan_field, plan_key, unit,
     # description}]; a pack's module settings can describe one its own way (a row-planning rule) or switch it off
     row_values: List[dict] = Field(default_factory=list)
     # calculations written as formulas (formulas.py), as in pack.json; the pack's own formula for a column wins
     formulas: List[dict] = Field(default_factory=list)
-    # a CORE module (2026-11-25, the user: no app-only parts -- every step and column has a module home): part of every
+    # a CORE module (no app-only parts -- every step and column has a module home): part of every
     # data pack, always, and locked -- not linked in pack.json, not unlinked, no settings. Only the app's own (rows,
     # paper_details); they hold the app's built-in requests (builtin_stages: the row plan, the paper's details),
     # the columns every pack gets (standard_columns, in `order`) and the columns the app itself writes for every

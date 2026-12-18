@@ -41,5 +41,5 @@ for paper, rep in BASE.items():
     shutil.copy(HERE / "papers" / f"{paper}.pdf", OUT / "papers" / f"{paper}.pdf")
 shutil.copy(HERE / "papers" / "truth.json", OUT / "papers" / "truth.json")
 text = "\n".join(p.read_text() for p in OUT.rglob("*.json"))
-assert "/Users/" not in text, "a personal path is left in the fixtures"
+assert "/Users/" not in text and str(Path.home()) not in text, "a personal path is left in the fixtures"
 print("fixtures in", OUT, sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file()) // 1024, "KB")
