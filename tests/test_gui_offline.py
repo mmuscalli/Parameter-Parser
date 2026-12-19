@@ -333,8 +333,9 @@ def test_variable_review_window():
         assert dlg.paper_line.isHidden()                                      # one paper: not named
         named = VariableReviewDialog(groups, [], VariableRegistry(Path(tmp) / "r2.json"),
                                      paper="Paper 2 of 39 · eder1994 · <Peptide formation>")
-        assert named.paper_line.text() == "Paper 2 of 39 · eder1994 · <Peptide formation>"   # plain text
-        assert not named.paper_line.isHidden()
+        assert named.paper_line.text() == "<Peptide formation>"                # the title, plain text
+        assert named.paper_where.text() == "PAPER 2 OF 39 · EDER1994"          # where it is, above it
+        assert not named.paper_line.isHidden() and not named.paper_where.isHidden()
         named.deleteLater()
         names = [dlg.table.item(dlg._table_row[i], 0).text() for i in range(len(groups))]
         assert names == ["RbCl", "Foo", "stirring rate"], names
@@ -1200,7 +1201,8 @@ def test_review_finds_the_same_quantity_in_another_unit():
         dlg.show(); _pump()
         row = {g.alias_name: r for r, g in enumerate(dlg.groups)}
         k, m = row["temperature in kelvin"], row["initial X mg"]
-        hint = lambda r: dlg.table.item(dlg._table_row[r], 4).text()       # noqa: E731
+        from parameter_extractor.gui.variable_review import SIMILAR_COL
+        hint = lambda r: dlg.table.item(dlg._table_row[r], SIMILAR_COL).text()       # noqa: E731
         assert hint(k).startswith(f"{celsius} (in °C)"), hint(k)
         assert hint(m).startswith(f"{molar} (in mM; doesn't convert: mass vs concentration)"), hint(m)
         assert dlg.similar_columns[k][0] == celsius and dlg.single_similar(k) == celsius
@@ -1231,7 +1233,8 @@ def test_one_review_window_for_every_paper():
         dlg.show(); _pump()
         assert dlg.list.count() == 3 and dlg.current() == 0 and not dlg.prev_btn.isEnabled()
         first = dlg.page(0)
-        assert first.paper_line.text() == "Paper 1 of 3 · p1 · A title" and first.build_btn.isHidden()
+        assert first.paper_line.text() == "A title" and first.build_btn.isHidden()
+        assert [dlg.state(i) for i in range(3)] == [queue_review.OPEN, queue_review.NEW, queue_review.NEW]
         stir = next(r for r, g in enumerate(first.groups) if g.name == "stirring rate")
         first.set_action(stir, "new_column")
         first.remember_boxes[stir].setChecked(True)
@@ -1241,10 +1244,16 @@ def test_one_review_window_for_every_paper():
         s2 = next(r for r, g in enumerate(second.groups) if g.name == "stirring rate")
         assert second.decisions()[s2].action == "new_column"
         assert second.decisions()[s2].column == "stirring_rate_rpm"
-        assert second.table.item(second._table_row[s2], 4).text().startswith("as chosen for paper 1 (p1)")
+        from parameter_extractor.gui.variable_review import SIMILAR_COL
+        assert second.table.item(second._table_row[s2], SIMILAR_COL).text().startswith("as chosen for paper 1 (p1)")
         assert sum(d.action != "ignore" for d in second.decisions()) == 1    # only what was remembered
-        with patch.object(queue_review.QMessageBox, "question",
-                          lambda *a, **k: queue_review.QMessageBox.StandardButton.Yes):
+        assert [dlg.state(i) for i in range(3)] == [queue_review.REVIEWED, queue_review.OPEN, queue_review.NEW]
+        assert dlg.tally.text() == "1 of 3 reviewed · 1 not opened yet"
+        asked = []
+        with patch.object(dlg, "_ask", lambda text: asked.append(text) or False):
+            dlg.build_btn.click(); _pump()                                   # asked first: kept reviewing
+        assert dlg.isVisible() and "You have opened 2 of them. The 1 not opened" in asked[0]
+        with patch.object(dlg, "_ask", lambda text: True):
             dlg.build_btn.click(); _pump()
         assert dlg.result() == dlg.DialogCode.Accepted
         assert len(papers[0].decisions) == 2                                 # opened: every line decided

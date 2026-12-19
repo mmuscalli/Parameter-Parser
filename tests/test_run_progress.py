@@ -278,6 +278,47 @@ def test_a_drafting_window_shows_its_requests():
     assert not job.isVisible() and not job.bar._animating()
 
 
+def test_a_long_queue_is_condensed():
+    """More than ALL_SHOWN papers: never more chips than the condensed set, however long the queue -- the finished
+    folded (also after the end), at most NOW_SHOWN under way, the next few -- and the strip keeps one height, so a
+    long queue doesn't grow the window paper by paper. The folded chips list their papers."""
+    from types import SimpleNamespace as NS
+    from parameter_extractor.gui import run_progress as rp
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    for n in (8, 60, 150):
+        papers = [NS(prefix=f"p{i}", label=f"Paper{i:03d}", status="waiting", error="", step="") for i in range(n)]
+        qp = rp.QueueProgress(rp.ProgressBar())
+        qp.resize(1300, 300)
+        qp.show()
+        qp.start(NS(papers=papers))
+        heights = set()
+        for i, p in enumerate(papers):
+            p.status = "extracting"
+            qp.paper_changed(p)
+            if i >= 7:
+                papers[i - 7].status = "finished"
+                qp.paper_changed(papers[i - 7])
+            shown = [x for _z, nodes in qp.papers.zones() for x in nodes]
+            if n > rp.ALL_SHOWN:
+                assert len(shown) <= 1 + rp.NOW_SHOWN + 1 + rp.NEXT_SHOWN + 1, len(shown)
+                heights.add(qp.papers.height())
+        if n > rp.ALL_SHOWN:
+            assert len(heights) == 1, heights                            # one height through the run
+            busy = next(x for _z, nodes in qp.papers.zones() for x in nodes if x is qp._busy)
+            assert busy.label == "+3 more under way" and len(qp.folded(busy)) == 3
+        for p in papers:
+            p.status = "finished"
+            qp.paper_changed(p)
+        qp.finish()
+        zones = qp.papers.zones()
+        if n > rp.ALL_SHOWN:                                             # ended: still folded
+            assert [z for z, _nodes in zones] == ["done"] and zones[0][1][0].label == f"{n} done"
+            assert len(qp.folded(zones[0][1][0])) == n
+        else:                                                            # a short queue: every paper as it ended
+            assert sum(len(nodes) for _z, nodes in zones) == n
+        qp.deleteLater()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

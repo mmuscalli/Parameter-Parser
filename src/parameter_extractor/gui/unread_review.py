@@ -1,8 +1,10 @@
 """File > Review a run's unread figures… and the link at the end of a queue that read its figures automatically
-: the figures a finished run or queue didn't digitize (unread_figures.py), paper by paper in the
-usual figure review -- each with why automatic reading left it out and its saved suggestions in the editor. The
-figures digitized there are saved outside the earlier folders and the run (or queue) is rebuilt with them: its
-answers reused, nothing asked of the model, a new folder.
+: the figures a finished run or queue didn't digitize (unread_figures.py), every paper's in ONE figure review --
+choose or skip them paper after paper (pausable: Back to the overview / Choose the rest), then digitize the chosen
+ones from the overview, grouped by paper -- each with why automatic reading left it out and its saved suggestions in
+the editor. Figures of different papers share ids ('Fig. 1'), so the review tells them apart by paper folder and id
+(`key_of`). The figures digitized there are saved outside the earlier folders, each as it is saved, and the run (or
+queue) is rebuilt with them: its answers reused, nothing asked of the model, a new folder.
 
 `review(main, folder)` returns the folder of figures read by hand (RunConfig.added_figures) when any were, else None;
 the main window starts the rebuild.
@@ -29,12 +31,18 @@ def _columns(run_dir: Path, registry_path) -> list:
     return list(dict.fromkeys(pack.vocab["all_columns"] + VariableRegistry(registry_path).known_columns()))
 
 
-def _plans(unread) -> "callable":
-    plans = {u.figure.figure_id: u.plan for u in unread}
+def key_of(u) -> str:
+    """What tells a figure apart among several papers' (their ids repeat): its run folder and its id."""
+    return f"{u.run_dir}/{u.figure.figure_id}"
+
+
+def _plans(unread, key=None) -> "callable":
+    """The saved suggestions of each figure (`key`: figure -> its key, default its id)."""
+    plans = {key_of(u): u.plan for u in unread} if key else {u.figure.figure_id: u.plan for u in unread}
 
     def plan_for(fig):
         from parameter_extractor.errors import PipelineError
-        plan = plans.get(fig.figure_id)
+        plan = plans.get(key(fig) if key else fig.figure_id)
         if plan is None:
             raise PipelineError(NO_SUGGESTIONS)
         return plan
@@ -61,10 +69,10 @@ def review(main, folder: Path) -> Optional[Path]:
                       f"{plots} figure(s) of {len(papers)} paper(s) weren't digitized"
                       + (f", and {pictures} more were taken for pictures (schemes, spectra, apparatus...)"
                          if pictures else "") + ".", parent=main)
-    box.setInformativeText("They're shown paper by paper, plots first, with why each wasn't read automatically. "
-                           "Choose the ones to digitize; they open in the digitizer with the run's suggestions. "
+    box.setInformativeText("Choose the ones to digitize or skip, paper after paper, plots first, with why each "
+                           "wasn't read automatically; 'Back to the overview' digitizes the ones chosen so far. "
                            "Then the dataset is rebuilt with them in a new folder -- the run's answers reused, "
-                           "nothing sent, no cost. Closing a paper's window moves on to the next paper.")
+                           "nothing sent, no cost.")
     with_pictures = QCheckBox(f"Include the {pictures} figure(s) taken for pictures")
     if pictures:
         box.setCheckBox(with_pictures)
@@ -76,32 +84,52 @@ def review(main, folder: Path) -> Optional[Path]:
     if not with_pictures.isChecked():
         unread = [u for u in unread if not u.picture]
         papers = list(dict.fromkeys(u.run_dir for u in unread))
-    added, n_added, problems = unread_figures.new_folder(), 0, []
-    for i, run_dir in enumerate(papers):
-        mine = [u for u in unread if u.run_dir == run_dir]
+    added, problems = unread_figures.new_folder(), []
+    figures, owner, keyed = [], {}, []        # owner: id(figure shown) -> its UnreadFigure
+    for run_dir in papers:
+        for u in (u for u in unread if u.run_dir == run_dir):
+            try:
+                fig = unread_figures.with_images(u, added / run_dir.name / "images")
+            except PipelineError as e:
+                problems.append(str(e))
+                break                             # its PDF is gone: the paper's other figures too
+            figures.append(fig)
+            owner[id(fig)] = u
+            keyed.append(u)
+    if not figures:
+        QMessageBox.warning(main, title, "The figures couldn't be shown:\n\n" + "\n".join(problems))
+        return None
+
+    def key(fig) -> str:
+        return key_of(owner[id(fig)])
+    shown = list(dict.fromkeys(u.run_dir for u in keyed))
+    names = {key_of(u): (f"Paper {shown.index(u.run_dir) + 1} of {len(shown)} · {u.paper}" if len(shown) > 1
+                         else u.paper) for u in keyed}
+    columns = list(dict.fromkeys(c for run_dir in shown for c in _columns(run_dir, main.registry_path)))
+    bridge = figure_dialog.PlanBridge(_plans(keyed, key), parent=main)
+    dialog = figure_dialog.FigureReviewDialog(figures, columns, plan_bridge=bridge, parent=main,
+                                              notes={key_of(u): u.reason for u in keyed}, key=key, papers=names)
+    dialog.setWindowTitle("Unread figures -- " + (keyed[0].paper if len(shown) == 1 else f"{len(shown)} papers"))
+    dialog.set_background_status(f"{len(figures)} figure(s) not digitized in {len(shown)} paper(s)")
+
+    def write(k: str, fig) -> None:               # each figure as it is saved, where unread_figures.save puts it
         try:
-            figures = [unread_figures.with_images(u, added / run_dir.name / "images") for u in mine]
-        except PipelineError as e:
-            problems.append(str(e))
-            continue
-        bridge = figure_dialog.PlanBridge(_plans(mine), parent=main)
-        dialog = figure_dialog.FigureReviewDialog(figures, _columns(run_dir, main.registry_path), plan_bridge=bridge,
-                                                  parent=main, notes={u.figure.figure_id: u.reason for u in mine})
-        dialog.setWindowTitle(f"Unread figures -- {mine[0].paper} (paper {i + 1} of {len(papers)})")
-        dialog.set_background_status(f"{len(mine)} figure(s) not digitized in this paper")
-        figure_dialog.save_as_you_go(dialog, added / run_dir.name)       # where unread_figures.save puts them
-        closed = dialog.exec() != dialog.DialogCode.Accepted
-        if dialog.digitized:
-            unread_figures.save(dialog.digitized, run_dir, added)
-            n_added += len(dialog.digitized)
-        if closed and i + 1 < len(papers):
-            more = QMessageBox.question(main, title, f"Go on to the next paper ({len(papers) - i - 1} left)?"
-                                        + (f" The {n_added} figure(s) digitized so far are kept." if n_added else ""))
-            if more != QMessageBox.StandardButton.Yes:
-                break
+            unread_figures.save([fig], owner_dir(k), added)
+        except Exception as e:                    # never in the way of the review; saved again at the end
+            from parameter_extractor.gui.error_log import record
+            record(f"Couldn't save {getattr(fig, 'figure_id', 'a figure')} as it was digitized: {e}")
+    by_key = {key_of(u): u.run_dir for u in keyed}
+
+    def owner_dir(k: str) -> Path:
+        return by_key[k]
+    dialog.figure_saved_as.connect(write)
+    dialog.exec()
+    saved = dialog.saved_items()
+    for k, fig in saved:
+        unread_figures.save([fig], owner_dir(k), added)
     if problems:
         QMessageBox.warning(main, title, "Some papers' figures couldn't be shown:\n\n" + "\n".join(problems))
-    if not n_added:
+    if not saved:
         main.status.setText("No figures digitized: nothing to rebuild.")
         return None
     return added

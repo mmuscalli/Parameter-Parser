@@ -291,6 +291,7 @@ class StepStrip(_Animated):
         self._arrows: List[QPointF] = []
         self._panels: List[QRectF] = []
         self.describer = describe           # a chip's tool tip
+        self.height_zones = None            # set: () -> zones, the most the strip shows (its height, kept steady)
         if compact:                         # another window's copy: smaller chips, the same colours
             self.CHIP_H, self.GAP, self.ARROW_W, self.MAX_LABEL, self.NOW_PAD = 20, 4, 18, 120, 6
         self.setMouseTracking(True)
@@ -369,13 +370,13 @@ class StepStrip(_Animated):
             return fm.horizontalAdvance(f"{n} {self.DONE_WORDS[0]}, {n} {self.DONE_WORDS[1]}") + self.CHIP_H + 10
         return min(fm.horizontalAdvance(node.label), self.MAX_LABEL) + self.CHIP_H + 10
 
-    def _layout(self, width: float) -> tuple:
+    def _layout(self, width: float, zones=None) -> tuple:
         """(placed chips, arrows, panels, height) at `width` -- pure: Qt asks heightForWidth at trial widths, and
         the chips' places for drawing and hovering must stay those at the strip's own width (hovering
         the steps after a wrap at a trial width showed nothing)."""
         placed, arrows, panels = [], [], []
         x, y, row_h = 0.0, 4.0, self.CHIP_H
-        zones = self.zones()
+        zones = self.zones() if zones is None else zones
         for gi, (zone, group) in enumerate(zones):
             if gi:
                 if x + self.ARROW_W + self._chip_width(group[0]) > width and x > 0:
@@ -412,6 +413,8 @@ class StepStrip(_Animated):
     def heightForWidth(self, width: int) -> int:
         """The taller of the planned and the flowing layout: the strip keeps one height through a run."""
         flowing = int(self._layout(max(width, 100))[3])
+        if self.height_zones is not None:
+            return max(flowing, int(self._layout(max(width, 100), self.height_zones())[3]))
         finished, self.finished = self.finished, True
         try:
             planned = int(self._layout(max(width, 100))[3])
@@ -1022,6 +1025,8 @@ PAPER_WORDS = {"waiting": "waiting", "reading": "being read", "extracting": "bei
                "extracted": "extracted, waiting to be assembled", "finished": "done", "failed": "failed",
                "cancelled": "cancelled"}
 NEXT_SHOWN = 4           # waiting papers shown as chips; the rest fold into one '+N more' chip
+ALL_SHOWN = 10           # a queue of more papers is condensed: never more chips than below, however long it is
+NOW_SHOWN = 4            # condensed: papers under way shown as chips; the rest fold into '+N more under way'
 
 
 class QueueProgress(QWidget):
@@ -1029,7 +1034,11 @@ class QueueProgress(QWidget):
     a paper's steps -- the finished ones folded into one chip at the left ('12 done, 1 failed'), the papers being read
     or extracted on the lit panel, then the next few in line and '+N more' -- and under them the step strip of ONE
     paper (RunProgress): the first paper in the list still being worked on, or the one whose chip was clicked. Fed
-    with the queue's paper changes (`paper_changed`) and each paper's ProgressEvents (`event_in`)."""
+    with the queue's paper changes (`paper_changed`) and each paper's ProgressEvents (`event_in`).
+
+    A queue of more than ALL_SHOWN papers is condensed: at most NOW_SHOWN papers under way as chips ('+N more under
+    way' for the rest), the finished ones stay folded after the queue ends, and the strip keeps one height (the most it
+    can show), so a long queue never grows the window paper by paper. The folded chips open a list of their papers."""
 
     def __init__(self, bar: ProgressBar, parent=None):
         super().__init__(parent)
@@ -1066,10 +1075,13 @@ class QueueProgress(QWidget):
         self.pinned = None                # chosen by clicking its chip (else the focus follows the queue)
         self.started = 0.0
         self._more = Node("__more__", "", QColor(themes.MARKS["muted"]))
+        self._busy = Node("__busy__", "", QColor(_accent(self)), state=RUNNING)
+        self.condensed = False
         self.setVisible(False)
 
     # ---- a queue ----
-    def start(self, queue, pack=None) -> None:
+    def start(self, queue, pack=None, note: str = "") -> None:
+        """`note`: what kind of run it is, when not a new one ('rebuilt from the saved answers: ...')."""
         self.queue, self.pack = queue, pack
         for rp in self.steps.values():
             rp.deleteLater()
@@ -1079,8 +1091,10 @@ class QueueProgress(QWidget):
         self.nodes = {id(p): Node(p.prefix, f"{i}. {p.label}", QColor(accent))
                       for i, p in enumerate(queue.papers, start=1)}
         self.papers.set_finished(False)
+        self.condensed = n > ALL_SHOWN
+        self.papers.height_zones = self._most_shown if self.condensed else None
         self.started = time.monotonic()
-        self.heading.setText(f"{n} paper(s): each is read, then its steps run, a few papers at a time.")
+        self.heading.setText(note or f"{n} paper(s): each is read, then its steps run, a few papers at a time.")
         self._regroup()
         self.setVisible(True)
         self._tick.start()
@@ -1093,7 +1107,7 @@ class QueueProgress(QWidget):
     def finish(self) -> None:
         """The queue has ended: every paper as it ended, its last paper's steps still shown."""
         self._tick.stop()
-        self.papers.set_finished(True)
+        self.papers.set_finished(not self.condensed)    # condensed: the finished papers stay folded
         self._regroup()
         self._refresh()
 
@@ -1122,12 +1136,20 @@ class QueueProgress(QWidget):
         self._refresh()
 
     def _regroup(self) -> None:
-        """The chips: every paper but the waiting ones after the first NEXT_SHOWN, which fold into '+N more'."""
+        """The chips: every paper but the waiting ones after the first NEXT_SHOWN, which fold into '+N more' (and,
+        condensed, the papers under way after the first NOW_SHOWN, into '+N more under way')."""
         if self.queue is None:
             return
         ordered = [self.nodes[id(p)] for p in self.queue.papers]
         waiting = [n for n in ordered if n.state == PENDING]
-        shown = [n for n in ordered if n.state != PENDING or n in waiting[:NEXT_SHOWN]]
+        working = [n for n in ordered if n.state in WORKING]
+        hidden = set(map(id, working[NOW_SHOWN:])) if self.condensed and len(working) > NOW_SHOWN + 1 else set()
+        shown = [n for n in ordered if (n.state != PENDING or n in waiting[:NEXT_SHOWN]) and id(n) not in hidden]
+        if hidden:
+            self._busy.label = f"+{len(hidden)} more under way"
+            self._busy.since = float("inf")          # after the papers under way
+            self._busy.color = QColor(_accent(self))
+            shown.append(self._busy)
         rest = len(waiting) - NEXT_SHOWN
         if rest > 0:
             self._more.label = f"+{rest} more"
@@ -1135,7 +1157,30 @@ class QueueProgress(QWidget):
         self.papers.set_groups([shown])
         self.papers.changed()
 
+    def _most_shown(self) -> list:
+        """The most a condensed strip can show (its height): the finished chip, NOW_SHOWN papers under way and the
+        fold, the next NEXT_SHOWN and '+N more', each as wide as a chip gets."""
+        wide = "W" * 40
+        stack = self.papers._stack
+        return [("done", [stack]), ("now", [Node(f"__n{i}", wide, QColor()) for i in range(NOW_SHOWN + 1)]),
+                ("later", [Node(f"__l{i}", wide, QColor()) for i in range(NEXT_SHOWN + 1)])]
+
+    def folded(self, node: Node) -> list:
+        """The papers a folded chip stands for, in queue order."""
+        if self.queue is None:
+            return []
+        if node.marker == "stack":
+            return [p for p in self.queue.papers if self.nodes[id(p)].state in (DONE, LEFT_OUT)]
+        if node is self._busy:
+            shown = {id(n) for n in self.papers.nodes()}
+            return [p for p in self.queue.papers if self.nodes[id(p)].state in WORKING
+                    and id(self.nodes[id(p)]) not in shown]
+        return []
+
     def _describe(self, node: Node) -> str:
+        if node is self._busy:
+            return "Also under way:\n" + "\n".join(self.nodes[id(p)].label for p in self.folded(node)) + \
+                "\nClick to choose one and show its steps."
         if node is self._more:
             later = [self.nodes[id(p)].label for p in self.queue.papers if self.nodes[id(p)].state == PENDING]
             return "Waiting:\n" + "\n".join(later[NEXT_SHOWN:])
@@ -1194,10 +1239,28 @@ class QueueProgress(QWidget):
         self._refresh()
 
     def _clicked(self, node: Node) -> None:
+        if node.marker == "stack" or node is self._busy:
+            self._choose(self.folded(node))
+            return
         paper = self._paper(node)
         if paper is not None and id(paper) in self.steps:
             self.pinned = paper if self._working(paper) else None
             self.show_paper(paper)
+
+    def _choose(self, papers: list) -> None:
+        """A list of the folded papers under the pointer; the one chosen shows its steps."""
+        from PySide6.QtGui import QCursor
+        from PySide6.QtWidgets import QMenu
+        menu = QMenu(self)
+        for paper in papers:
+            node = self.nodes[id(paper)]
+            words = PAPER_WORDS.get(paper.status, paper.status)
+            act = menu.addAction(f"{node.label}  ·  {words}")
+            act.setEnabled(id(paper) in self.steps)
+            act.triggered.connect(lambda _c=False, p=paper: self._clicked(self.nodes[id(p)]))
+        if papers:
+            menu.popup(QCursor.pos())
+        self._menu = menu                            # tests read it
 
     # ---- the line ----
     def _refresh(self) -> None:

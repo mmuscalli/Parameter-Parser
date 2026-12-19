@@ -165,6 +165,23 @@ def test_review_preview_shows_stored_value():
     assert dlg.problems() == []
 
 
+def test_an_amount_stays_out_of_a_column_name():
+    """A name that carries its amount ('amino acid mixture (10 mM each)') gives a column without it; a number that
+    isn't an amount with a known unit stays ('(2S)', '(12-mer)', 'poly(A)')."""
+    from parameter_extractor.units import without_amount
+    from parameter_extractor.ingestion.flatten_to_template import species_column
+    from parameter_extractor.registry import concise_column_name
+    cases = {"amino acid mixture (10 mM each)": "amino acid mixture", "NaCl 0.5 M": "NaCl", "Gly (10mM)": "Gly",
+             "CaCl2 (5–10 mM)": "CaCl2", "heating at 300 C": "heating", "Mg2+ 10 mM total": "Mg2+",
+             "(2S)-alanine": "(2S)-alanine", "poly(A) (12-mer)": "poly(A) (12-mer)", "Fe(III)": "Fe(III)",
+             "sample 2": "sample 2", "temperature (in K)": "temperature (in K)", "5 M": "5 M"}
+    for name, expected in cases.items():
+        assert without_amount(name) == expected, (name, without_amount(name))
+    assert species_column("initial", "amino acid mixture (10 mM each)") == "initial_amino_acid_mixture_aq_mM"
+    assert species_column("sampled", "Gly-Gly") == "sampled_Gly-Gly_aq_mM"
+    assert concise_column_name("heating at 300 C") == "heating"
+
+
 def test_what_a_value_was_measured_in_is_not_part_of_its_unit():
     """'µmol mL-1/sample' is µmol/mL (= mM) per sample: the unit converts; the words alone, or other units, don't."""
     from parameter_extractor.units import canonical_unit, to_column_unit

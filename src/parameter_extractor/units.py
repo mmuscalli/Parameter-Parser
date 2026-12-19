@@ -572,3 +572,24 @@ def convert_printed(value: float, printed: str, target: str, is_error: bool = Fa
         if out is not None:
             return float(f"{out:.10g}"), f"converted from {value:g} {p}"
     return None, f"'{p}' can't be converted to {t}"
+
+
+_AMOUNT_IN_BRACKETS = re.compile(r"\s*[(\[]\s*(?:~|≈|ca\.?\s*)?(\d[\d.,]*(?:\s*[-–]\s*\d[\d.,]*)?)(\s*)([^\s)\]]+)"
+                                 r"(?:\s+(?:each|total|final|in\s+total|of\s+each))?\s*[)\]](?=\s|$)")
+_AMOUNT_AT_END = re.compile(r"(?:\s+(?:at|of|in|to|with))?\s+(?:~|≈)?(\d[\d.,]*)(\s*)([^\s\d][^\s]*)"
+                            r"(?:\s+(?:each|total|final))?\s*$")
+
+
+def without_amount(name: str) -> str:
+    """A name without the amount the paper gave with it ('amino acid mixture (10 mM each)' -> 'amino acid mixture',
+    'NaCl 0.5 M' -> 'NaCl', 'heating at 300 C' -> 'heating'): only a number with a unit this table knows is taken
+    out -- a unit written onto its number needs two letters or more -- so '(2S)-alanine', '(12-mer)' or 'poly(A)'
+    stay. The value itself is recorded with the variable; a column name doesn't repeat it."""
+    def known(m) -> bool:
+        unit = m.group(3)
+        return canonical_unit(unit) is not None and (bool(m.group(2)) or len(unit) >= 2)
+    out = _AMOUNT_IN_BRACKETS.sub(lambda m: "" if known(m) else m.group(0), name or "")
+    m = _AMOUNT_AT_END.search(out)
+    if m and known(m) and out[:m.start()].strip():
+        out = out[:m.start()]
+    return out.strip() or (name or "")

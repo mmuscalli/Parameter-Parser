@@ -148,7 +148,10 @@ CONCISE_WORDS = 5
 def concise_column_name(name: str, max_words: int = CONCISE_WORDS) -> str:
     """A short column name for a suggested parameter ('mass difference of modified nucleotide X
     (found)' made a 46-character column): its words in order, without filler words, single letters or symbols
-    ('m/Δm') and repeats, at most `max_words`. Falls back to the full name's slug."""
+    ('m/Δm') and repeats, at most `max_words`; an amount the name carries ('heating at 300 C') left out. Falls back
+    to the full name's slug."""
+    from parameter_extractor.units import without_amount
+    name = without_amount(name or "")
     words, seen = [], set()
     for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9+\-']*", name or ""):
         lw = w.lower()

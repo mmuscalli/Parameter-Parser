@@ -166,7 +166,7 @@ class _Box:
     @classmethod
     def warning(cls, parent, title, text): cls.said.append(text)
     @classmethod
-    def question(cls, *args): raise AssertionError("one paper: never asked to go on")
+    def question(cls, *args): raise AssertionError("one window for every paper: never asked to go on")
 
 
 def test_the_review_in_the_window():
@@ -180,7 +180,9 @@ def test_the_review_in_the_window():
                      caption=(dialog.caption.text()), title=dialog.windowTitle())
         plan = dialog.bridge._plan_fn(dialog.figures[0])                   # the saved suggestions, no request
         assert plan.figure_id == "Fig. 1"
-        dialog.digitized.append(_digitized(dialog.figures[0].page_image, 3))
+        f = dialog.figures[0]
+        dialog.chosen.append(f)
+        dialog._saved[dialog.key(f)] = _digitized(f.page_image, 3)
         return dialog.DialogCode.Accepted
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -204,9 +206,70 @@ def test_the_review_in_the_window():
         assert "no cost" in _Box.said[0]
 
 
+def test_several_papers_in_one_review():
+    """A queue's unread figures: every paper's in ONE review -- figures of different papers share ids, choosing can
+    be paused and taken up again, the overview groups the chosen ones by paper, and each paper's figures are saved
+    for its own folder."""
+    from PySide6.QtWidgets import QApplication, QLabel, QWidget
+    from parameter_extractor.gui import figure_dialog, unread_review
+    app = QApplication.instance() or QApplication([])
+    seen = {}
+
+    def exec_(dialog):
+        dialog.show()
+        ids = [f.figure_id for f in dialog.figures]
+        assert ids == ["Fig. 1", "Fig. 4", "Fig. 1", "Fig. 4"], ids               # two papers, the same ids
+        assert len({dialog.key(f) for f in dialog.figures}) == 4
+        assert dialog.paper_line.text().startswith("Paper 1 of 2 · Smith2001")
+        assert dialog.pause_btn.isVisible() and dialog.skip_paper_btn.isVisible()
+        dialog._choose()                                                      # paper 1's Fig. 1
+        dialog._pause_choosing()                                              # to the overview
+        app.processEvents()
+        assert dialog.stack.currentWidget() is dialog.overview_page
+        assert len(dialog.undecided()) == 3 and dialog.undecided_bar.isVisible()
+        assert "3 figure(s)" in dialog.undecided_label.text()
+        dialog._resume_choosing()                                             # back at paper 1's Fig. 4
+        assert dialog.figure.figure_id == "Fig. 4" and dialog.paper_line.text().startswith("Paper 1 of 2")
+        dialog._skip_paper()                                                  # the rest of paper 1
+        assert dialog.paper_line.text().startswith("Paper 2 of 2 · Jones2002")
+        dialog._choose()                                                      # paper 2's Fig. 1
+        dialog._skip()                                                        # paper 2's Fig. 4: the end
+        app.processEvents()
+        assert dialog.stack.currentWidget() is dialog.overview_page and not dialog.undecided()
+        assert [h.text() for h in dialog._paper_heads] == ["Paper 1 of 2 · Smith2001", "Paper 2 of 2 · Jones2002"]
+        first, second = dialog.chosen
+        dialog.open_figure(dialog.key(second))                               # the right paper's figure opens
+        assert dialog.current is second and dialog.paper_line.text().startswith("Paper 2 of 2")
+        for f, n in ((first, 3), (second, 5)):
+            dialog._saved[dialog.key(f)] = _digitized(f.page_image, n)
+            dialog.figure_saved_as.emit(dialog.key(f), dialog._saved[dialog.key(f)])
+        seen["saved"] = [k for k, _f in dialog.saved_items()]
+        dialog.finish()
+        return dialog.DialogCode.Accepted
+
+    with tempfile.TemporaryDirectory() as tmp:
+        a = _run_folder(Path(tmp) / "a")
+        b = _run_folder(Path(tmp) / "b")
+        b = b.rename(b.with_name("Jones2002_20261129-130000"))
+        main = QWidget()
+        main.registry_path, main.status = Path(tmp) / "registry.json", QLabel()
+        both = unread_figures.in_run(a) + unread_figures.in_run(b)
+        with patch.object(unread_review, "QMessageBox", _Box), \
+                patch.object(unread_figures, "in_folder", lambda _f: both), \
+                patch.object(figure_dialog.FigureReviewDialog, "exec", exec_):
+            added = unread_review.review(main, Path(tmp))
+        assert len(seen["saved"]) == 2 and seen["saved"][0] != seen["saved"][1]
+        for run, n in ((a, 3), (b, 5)):                                       # each paper's in its own folder
+            saved = json.loads((added / run.name / "fig-1.digitized.json").read_text())
+            assert sum(len(s["points"]) for s in saved["series"]) == n, (run.name, saved)
+
+
 def test_the_menu_entry_and_the_queue_link():
     src = (Path(__file__).resolve().parents[1] / "src/parameter_extractor/gui/main_window.py").read_text()
     assert "Review a run's unread figures…" in src and "href='unread'" in src
+    from parameter_extractor.gui.multi_runs import again_words         # the rebuild after it says it costs nothing
+    assert "nothing is sent to the model and it costs nothing" in again_words(3, True)
+    assert "only the steps that didn't finish are asked (and billed)" in again_words(3, False)
 
 
 if __name__ == "__main__":

@@ -182,6 +182,15 @@ class _Relay(QObject):
     event = Signal(object, object)       # (paper, its ProgressEvent)
 
 
+def again_words(n: int, rebuild: bool) -> str:
+    """What a rebuilt or resumed run is doing, in words (it looks like a new run otherwise)."""
+    if rebuild:
+        return (f"Rebuilding {n} paper(s) from their saved answers: nothing is sent to the model and it costs "
+                f"nothing; the datasets are written to a new folder.")
+    return (f"Resuming {n} paper(s): their saved answers are reused; only the steps that didn't finish are asked "
+            f"(and billed).")
+
+
 class QueueRun(QObject):
     finished = Signal()
 
@@ -224,13 +233,25 @@ class QueueRun(QObject):
         m.progress.setActive(True)
         m.run_view.stop()
         from parameter_extractor import packs
-        m.queue_view.start(self.queue, packs.current())
-        m.status.setText(f"Reading {len(self.queue.papers)} paper(s)…")
+        n = len(self.queue.papers)
+        words = again_words(n, rebuild) if resume_from else ""
+        m.queue_view.start(self.queue, packs.current(), note=words)
+        if resume_from:
+            m.mode_label.setText(("Rebuilding" if rebuild else "Resuming") + f" {n} paper(s) -- "
+                                 + ("nothing sent, no cost" if rebuild else "saved answers reused"))
+        m.status.setText(words or f"Reading {n} paper(s)…")
         self.queue.start()
         self._timer.start()
 
+    def show_saved(self, saved) -> None:
+        """An earlier queue read back from its folder (paper_queue.saved_queue): shown as a queue that has just
+        ended -- each paper's status in the Papers list, its results when selected."""
+        self.queue, self.summary, self._finishing = saved, {"opened": str(saved.out_dir)}, False
+        for paper in saved.papers:
+            self._paper_changed(paper)
+
     def cancel(self) -> None:
-        if self.queue is not None:
+        if self.queue is not None and not self.summary:
             self.queue.cancel()
             self.main.status.setText("Cancelling -- steps already running finish first…")
 

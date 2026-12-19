@@ -201,7 +201,7 @@ def test_review_window_never_auto_includes_assumed_values():
     dlg._accept_suggestions()
     assert dlg.decisions()[0].action == "ignore"
     assert not dlg.remember_boxes[0].isChecked()
-    assert dlg.table.item(dlg._table_row[0], 1).text().startswith("ASSUMED")
+    assert "(ASSUMED: not in the paper)" in dlg.table.item(dlg._table_row[0], 0).text()
     assert dlg.category_headers()[0].startswith("Assumed values")
 
 

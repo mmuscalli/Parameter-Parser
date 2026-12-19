@@ -184,8 +184,10 @@ class _FigureCard(QFrame):
             self._wide = wide
             while self.grid.count():
                 self.grid.takeAt(0)
-            old = self.holder.layout()
-            if old is not None:                        # its widgets move to the new holder
+            for w in (self.title, self.chip, self.detail, self.caption, self.button):
+                w.setParent(self)              # out of the old holder first: the old layout and holder go, and they
+            old = self.holder.layout()         # would take them along (a card changes shape when more figures are
+            if old is not None:                # chosen later)
                 QWidget().setLayout(old)
             self.holder.deleteLater()
             self.holder = QWidget()
@@ -291,13 +293,20 @@ class FigureReviewDialog(QDialog):
     # a figure saved (by hand or read automatically), as soon as it is: the opener can write it to disk at once, so
     # a long review lost to a crash keeps what was saved
     figure_saved = Signal(object)
+    figure_saved_as = Signal(str, object)     # the same, with the figure's key (figures of several papers)
 
     def __init__(self, figures: List[FigureCandidate], template_columns: List[str],
                  plan_bridge: Optional[PlanBridge] = None, parent=None, auto_digitize: bool = False,
-                 notes: Optional[Dict[str, str]] = None):
-        """`notes`: figure id -> why automatic reading left it out (a finished run's figures offered again,
-        gui/unread_review.py), shown with the figure and in its editor."""
+                 notes: Optional[Dict[str, str]] = None, key: Optional[Callable[[FigureCandidate], str]] = None,
+                 papers: Optional[Dict[str, str]] = None):
+        """`notes`: figure key -> why automatic reading left it out (a finished run's figures offered again,
+        gui/unread_review.py), shown with the figure and in its editor. `key`: what tells figures apart (default
+        their figure id; figures of several papers repeat ids). `papers`: figure key -> its paper's name, for
+        figures of several papers in one review: the overview groups them by paper and choosing can be paused
+        (Back to the overview; the overview's Choose the rest goes on)."""
         super().__init__(parent)
+        self.key = key or (lambda f: f.figure_id)
+        self.papers = papers or {}
         # "Digitize easy figures automatically": a chosen figure whose suggestions parse
         # cleanly (digitizing/auto_figure.py) is saved without opening the editor; the others open as usual
         self.auto_digitize = auto_digitize
@@ -317,9 +326,9 @@ class FigureReviewDialog(QDialog):
         self.current: Optional[FigureCandidate] = None   # pass 2: the figure in the editor (None: the overview)
         self.editor: Optional[DigitizerWidget] = None    # its editor
         self.editors: Dict[str, DigitizerWidget] = {}    # every figure opened, kept until the review ends
-        self._saved: Dict[str, DigitizedFigure] = {}     # figure_id -> saved (by hand or automatically)
+        self._saved: Dict[str, DigitizedFigure] = {}     # figure key -> saved (by hand or automatically)
         self._set_aside: set = set()                     # skipped in pass 2 (can be opened again)
-        self._plans: Dict[str, tuple] = {}           # figure_id -> ("plan", plan) / ("error", message)
+        self._plans: Dict[str, tuple] = {}           # figure key -> ("plan", plan) / ("error", message)
         self._plan_requests: Dict[str, int] = {}
         self.clock = FigureClock(self)
 
@@ -350,9 +359,18 @@ class FigureReviewDialog(QDialog):
         # a supplement can hold dozens of figures (pulletikurti2022_SI: 90, mostly NMR spectra)
         self.skip_si_btn = QPushButton("Skip the supplement's figures", clicked=self._skip_supplement)
         self.skip_si_btn.setVisible(any(f.supplement for f in figures))
+        # figures of several papers: choosing can be paused, the overview's 'Choose the rest' goes on
+        self.pause_btn = QPushButton("Back to the overview", clicked=self._pause_choosing)
+        self.pause_btn.setToolTip("Digitize the figures chosen so far; the rest stay to be chosen (the overview's "
+                                  "'Choose the rest' comes back here).")
+        self.pause_btn.setVisible(bool(self.papers))
+        self.skip_paper_btn = QPushButton("Skip the rest of this paper's figures", clicked=self._skip_paper)
+        self.skip_paper_btn.setVisible(bool(self.papers))
         drow.addWidget(self.digitize_btn)
         drow.addWidget(self.skip_btn)
         drow.addStretch(1)
+        drow.addWidget(self.pause_btn)
+        drow.addWidget(self.skip_paper_btn)
         drow.addWidget(self.skip_si_btn)
         drow.addWidget(self.skip_rest_btn)
         dv.addLayout(drow)
@@ -400,6 +418,19 @@ class FigureReviewDialog(QDialog):
         orow.addWidget(self.overview_summary, 1)
         orow.addWidget(self.open_when_ready)
         ov.addLayout(orow)
+        # figures not chosen or skipped yet (choosing paused): how many, and back to choosing
+        self.undecided_bar = QFrame()
+        self.undecided_bar.setObjectName("undecidedBar")
+        style_own(self.undecided_bar, "QFrame#undecidedBar { border: 1px solid palette(highlight); "
+                                      "border-radius: 6px; }")
+        ub = QHBoxLayout(self.undecided_bar)
+        ub.setContentsMargins(10, 6, 10, 6)
+        self.undecided_label = QLabel()
+        self.choose_rest_btn = QPushButton("Choose the rest", clicked=self._resume_choosing)
+        ub.addWidget(self.undecided_label, 1)
+        ub.addWidget(self.choose_rest_btn)
+        self.undecided_bar.hide()
+        ov.addWidget(self.undecided_bar)
         self.overview_text = QLabel(wordWrap=True)
         mute(self.overview_text)
         ov.addWidget(self.overview_text)
@@ -421,6 +452,7 @@ class FigureReviewDialog(QDialog):
         ov.addLayout(frow)
         self.stack.addWidget(self.overview_page)
         self.cards: Dict[str, "_FigureCard"] = {}
+        self._paper_heads: List[QLabel] = []          # the overview's paper names (figures of several papers)
         self._card_layout = (0, False)
 
         layout = QVBoxLayout(self)
@@ -471,16 +503,21 @@ class FigureReviewDialog(QDialog):
             self._next()
             return
         self.skip_si_btn.setVisible(any(g.supplement for g in self.figures[self.index:]))
+        if self.papers:
+            self.set_paper(self.papers.get(self.key(f), ""))
         self.header.setText(f"{f.figure_id} ({_where(f)}) -- figure {self.index + 1} of {len(self.figures)}: "
                             f"digitize or skip?")
         pix = QPixmap(f.crop_image)
         if pix.width() > 1100:
             pix = pix.scaledToWidth(1100, Qt.TransformationMode.SmoothTransformation)
         self.preview.setPixmap(pix)
-        note = self.notes.get(f.figure_id)
+        note = self.notes.get(self.key(f))
         self.caption.setText((f"Not read automatically: {note}\n\n" if note else "")
                              + "Caption (as read from the PDF): " + re.sub(r" ?[(]cid:[0-9]+[)]", "", f.caption))
         chosen = ", ".join(c.figure_id for c in self.chosen)
+        if self.papers:                    # several papers: a count, not the names
+            chosen = f"{len(self.chosen)} chosen" if self.chosen else ""
+            self.pause_btn.setText("Back to the overview" + (f" ({len(self.chosen)} chosen)" if self.chosen else ""))
         self.choose_hint.setText(
             "Choose for every figure first; the ones you pick to digitize then open one after another"
             + (f" (so far: {chosen})." if chosen else ".")
@@ -505,6 +542,16 @@ class FigureReviewDialog(QDialog):
         self.index -= 1
         self._next()
 
+    def _skip_paper(self) -> None:
+        """Skip the figures still to be decided of the paper on screen (figures of several papers)."""
+        paper = self.papers.get(self.key(self.figure))
+        i = self.index
+        while i < len(self.figures) and self.papers.get(self.key(self.figures[i])) == paper:
+            self.skipped.append(self.figures[i].figure_id)
+            i += 1
+        self.index = i - 1
+        self._next()
+
     def _skip_rest(self) -> None:
         self.skipped += [f.figure_id for f in self.figures[self.index:]]
         self.index = len(self.figures) - 1
@@ -525,8 +572,35 @@ class FigureReviewDialog(QDialog):
                 self._maybe_auto(f)
         self.show_overview()
 
+    def undecided(self) -> List[FigureCandidate]:
+        """Figures not chosen or skipped yet (choosing paused with 'Back to the overview')."""
+        if not self._pass2 or self.index >= len(self.figures):
+            return []
+        taken = {self.key(c) for c in self.chosen}
+        return [f for f in self.figures[max(self.index, 0):] if self.key(f) not in taken
+                and not (f.supplement and f.figure_id in self.skipped)]     # 'Skip the supplement's figures'
+
+    def _pause_choosing(self) -> None:
+        """To the overview with the figures chosen so far; the current one and those after it wait."""
+        self._pass2 = True
+        if self.auto_digitize:
+            for f in self.chosen:
+                self._maybe_auto(f)
+        self.show_overview()
+
+    def _resume_choosing(self) -> None:
+        """Back to choosing, from the first figure not decided yet."""
+        self.clock.stop()
+        self._pass2, self.current, self.editor = False, None, None
+        self.index -= 1
+        self._next()
+
+    def saved_items(self) -> list:
+        """[(key, figure)] of the figures saved, in the order chosen."""
+        return [(self.key(f), self._saved[self.key(f)]) for f in self.chosen if self.key(f) in self._saved]
+
     def state(self, f: FigureCandidate) -> str:
-        fid = f.figure_id
+        fid = self.key(f)
         if fid in self._saved:
             return "auto" if fid in self.auto_done else "done"
         if fid in self._set_aside:
@@ -544,6 +618,8 @@ class FigureReviewDialog(QDialog):
 
     def show_overview(self) -> None:
         self.clock.stop()
+        if self.papers:
+            self.set_paper("")
         self.current = None
         self.editor = None
         n_done = sum(self.state(f) in ("done", "auto") for f in self.chosen)
@@ -559,23 +635,33 @@ class FigureReviewDialog(QDialog):
             "the step it is answering (the steps above show when). You can start on any figure without them: "
             "suggestions that arrive later are offered with 'Apply suggestions', keeping your calibration and points.")
         left = [f for f in self.chosen if not self._done(f)]
+        undecided = self.undecided()
+        self.undecided_bar.setVisible(bool(undecided))
+        if undecided:
+            papers = len({self.papers.get(self.key(f), "") for f in undecided})
+            self.undecided_label.setText(f"<b>{len(undecided)} figure(s)</b> of {papers} paper(s) not chosen or "
+                                         f"skipped yet.")
+        names = [f"{f.figure_id} ({self.papers[self.key(f)]})" if self.papers.get(self.key(f)) else f.figure_id
+                 for f in left]
         self.finish_note.setText(
-            "All chosen figures are done." if not left else
-            f"{', '.join(f.figure_id for f in left)} not digitized yet: left out of the dataset if you finish now.")
+            ("All chosen figures are done." if not left else
+             f"{', '.join(names[:6])}{f' and {len(names) - 6} more' if len(names) > 6 else ''} not digitized yet: "
+             f"left out of the dataset if you finish now.")
+            + (f" The {len(undecided)} not chosen yet are left out too." if undecided else ""))
         self.finish_btn.setDefault(True)
         self._fill_cards()
         self.stack.setCurrentWidget(self.overview_page)
 
     def _fill_cards(self) -> None:
         for f in self.chosen:
-            card = self.cards.get(f.figure_id)
+            card = self.cards.get(self.key(f))
             if card is None:
-                card = self.cards[f.figure_id] = _FigureCard(f, lambda fid=f.figure_id: self.open_figure(fid))
+                card = self.cards[self.key(f)] = _FigureCard(f, lambda fid=self.key(f): self.open_figure(fid))
             card.set_state(self.state(f), self._card_detail(f))
         self._lay_out_cards(force=True)
 
     def _card_detail(self, f: FigureCandidate) -> str:
-        fid = f.figure_id
+        fid = self.key(f)
         if fid in self._saved:
             fig = self._saved[fid]
             n = sum(len(s.points) for s in fig.series)
@@ -608,17 +694,37 @@ class FigureReviewDialog(QDialog):
         while self.cards_grid.count():
             self.cards_grid.takeAt(0)
         card_w = width if n == 1 else (width - 16 * (cols - 1)) // cols
-        for i, f in enumerate(self.chosen):
-            card = self.cards[f.figure_id]
+        for head in self._paper_heads:
+            head.hide()                    # at once: deleteLater waits for the event loop
+            head.deleteLater()
+        self._paper_heads = []
+        row = col = 0
+        paper = None
+        for f in self.chosen:
+            card = self.cards[self.key(f)]
             card.fit(card_w, wide=n == 1, max_image_h=min(height - 40, 560) if n == 1 else 240)
-            self.cards_grid.addWidget(card, i // cols, i % cols, Qt.AlignmentFlag.AlignTop)
+            if self.papers and self.papers.get(self.key(f), "") != paper:      # a paper's figures under its name
+                paper = self.papers.get(self.key(f), "")
+                if col:
+                    row, col = row + 1, 0
+                head = QLabel(paper, textFormat=Qt.TextFormat.PlainText)
+                style_own(head, "font-weight: 600; font-size: 14px; padding-top: 6px;")
+                self._paper_heads.append(head)
+                self.cards_grid.addWidget(head, row, 0, 1, cols)
+                row += 1
+            self.cards_grid.addWidget(card, row, col, Qt.AlignmentFlag.AlignTop)
+            col += 1
+            if col == cols:
+                row, col = row + 1, 0
         for c in range(cols):
             self.cards_grid.setColumnStretch(c, 1)
-        self.cards_grid.setRowStretch((n - 1) // cols + 1, 1)
+        for r in range(self.cards_grid.rowCount()):
+            self.cards_grid.setRowStretch(r, 0)
+        self.cards_grid.setRowStretch(row + (1 if col else 0), 1)
 
     def open_figure(self, figure_id: str) -> None:
-        """The figure's editor (made the first time; suggestions applied when in)."""
-        f = next(c for c in self.chosen if c.figure_id == figure_id)
+        """The figure's editor (made the first time; suggestions applied when in). `figure_id`: its key."""
+        f = next(c for c in self.chosen if self.key(c) == figure_id)
         self._set_aside.discard(figure_id)
         self.current = f
         ed = self.editors.get(figure_id)
@@ -642,6 +748,8 @@ class FigureReviewDialog(QDialog):
                     "they're expected.)")
         self.editor = ed
         self.editor_stack.setCurrentWidget(ed)
+        if self.papers:
+            self.set_paper(self.papers.get(figure_id, ""))
         self.clock.start(figure_id)
         i = self.chosen.index(f)
         self.header.setText(f"Digitizing {f.figure_id} ({_where(f)}) -- {i + 1} of {len(self.chosen)} chosen")
@@ -656,7 +764,7 @@ class FigureReviewDialog(QDialog):
     def _step(self, by: int) -> None:
         i = self.chosen.index(self.current) + by
         if 0 <= i < len(self.chosen):
-            self.open_figure(self.chosen[i].figure_id)
+            self.open_figure(self.key(self.chosen[i]))
 
     def _after(self) -> None:
         """After saving or skipping a figure: the next one not done whose suggestions are in (after this one, then
@@ -665,12 +773,12 @@ class FigureReviewDialog(QDialog):
         order = self.chosen[i + 1:] + self.chosen[:i]
         nxt = next((f for f in order if not self._done(f) and self.state(f) in ("ready", "error", "working")), None)
         if nxt is not None:
-            self.open_figure(nxt.figure_id)
+            self.open_figure(self.key(nxt))
         else:
             self.show_overview()
 
     def _skip_digitizing(self) -> None:
-        self._set_aside.add(self.current.figure_id)
+        self._set_aside.add(self.key(self.current))
         self._after()
 
     def finish(self) -> None:
@@ -686,8 +794,8 @@ class FigureReviewDialog(QDialog):
 
     def _close_pass2(self) -> None:
         self.clock.stop()
-        self.digitized = [self._saved[f.figure_id] for f in self.chosen if f.figure_id in self._saved]
-        self.skipped += [f.figure_id for f in self.chosen if f.figure_id not in self._saved]
+        self.digitized = [self._saved[self.key(f)] for f in self.chosen if self.key(f) in self._saved]
+        self.skipped += [f.figure_id for f in self.chosen if self.key(f) not in self._saved]
         for ed in self.editors.values():
             ed.deleteLater()
         self.editors.clear()
@@ -696,27 +804,26 @@ class FigureReviewDialog(QDialog):
     def reject(self) -> None:
         """Closing the window = skip whatever hasn't been decided or digitized yet
         (figures already saved are kept)."""
-        if not self._pass2:
-            self.skipped += [f.figure_id for f in self.figures[max(self.index, 0):]]
-            self.skipped += [c.figure_id for c in self.chosen]
-        else:
-            self._close_pass2()
+        taken = {self.key(c) for c in self.chosen}
+        if not self._pass2:                  # what was still to be chosen (a figure saved before is kept)
+            self.skipped += [f.figure_id for f in self.figures[max(self.index, 0):] if self.key(f) not in taken]
+        self._close_pass2()
         for rid in self._plan_requests.values():
             if self.bridge is not None:
                 self.bridge.cancel(rid)
         super().reject()
 
     def _request_plan(self, f: FigureCandidate) -> None:
-        if self.bridge is None or f.figure_id in self._plan_requests:
+        if self.bridge is None or self.key(f) in self._plan_requests:
             return
 
-        def done(kind, value, fid=f.figure_id):
+        def done(kind, value, fid=self.key(f)):
             self._plans[fid] = (kind, value)
             self._plan_requests.pop(fid, None)
             self._suggestions_changed()
             if not self._pass2:
                 return
-            fig = next((c for c in self.chosen if c.figure_id == fid), None)
+            fig = next((c for c in self.chosen if self.key(c) == fid), None)
             if fig is None:
                 return
             if fid in self.editors:
@@ -728,7 +835,7 @@ class FigureReviewDialog(QDialog):
                     self.open_figure(fid)
                 else:
                     self.show_overview()          # its card: 'Suggestions ready'
-        self._plan_requests[f.figure_id] = self.bridge.request(
+        self._plan_requests[self.key(f)] = self.bridge.request(
             f, lambda plan: done("plan", plan), lambda msg: done("error", msg))
         self._suggestions_changed()
 
@@ -743,9 +850,10 @@ class FigureReviewDialog(QDialog):
 
     def _maybe_auto(self, f: FigureCandidate) -> None:
         """'Digitize easy figures automatically': a figure not opened yet whose suggestions read cleanly is saved."""
-        plan = self._plans.get(f.figure_id)
-        if plan and plan[0] == "plan" and f.figure_id not in self.editors and f.figure_id not in self._saved \
-                and f.figure_id not in self._auto_reasons:
+        fid = self.key(f)
+        plan = self._plans.get(fid)
+        if plan and plan[0] == "plan" and fid not in self.editors and fid not in self._saved \
+                and fid not in self._auto_reasons:
             self._try_auto(f, plan[1])
 
     def _try_auto(self, f: FigureCandidate, plan) -> bool:
@@ -754,14 +862,15 @@ class FigureReviewDialog(QDialog):
         try:
             result = auto_digitize(figure_for(f), plan)
         except Exception as e:                    # never in the way of digitizing by hand
-            self._auto_reasons[f.figure_id] = [f"automatic parsing failed ({e})"]
+            self._auto_reasons[self.key(f)] = [f"automatic parsing failed ({e})"]
             return False
         if not result.easy:
-            self._auto_reasons[f.figure_id] = result.reasons
+            self._auto_reasons[self.key(f)] = result.reasons
             return False
-        self._saved[f.figure_id] = result.figure
-        self.auto_done.append(f.figure_id)
+        self._saved[self.key(f)] = result.figure
+        self.auto_done.append(self.key(f))
         self.figure_saved.emit(result.figure)
+        self.figure_saved_as.emit(self.key(f), result.figure)
         return True
 
     def problems(self) -> List[str]:
@@ -795,10 +904,11 @@ class FigureReviewDialog(QDialog):
                 + "\n\nThose series will be left out of the dataset. Save anyway?")
             if answer != QMessageBox.StandardButton.Yes:
                 return
-        fid = self.current.figure_id
+        fid = self.key(self.current)
         fig = self._saved[fid] = self.editor.fig
         fig.time_open_s, fig.time_active_s = self.clock.times(fid)
         if fid in self.auto_done:                # checked and saved by hand: the user's now
             self.auto_done.remove(fid)
         self.figure_saved.emit(fig)
+        self.figure_saved_as.emit(fid, fig)
         self._after()

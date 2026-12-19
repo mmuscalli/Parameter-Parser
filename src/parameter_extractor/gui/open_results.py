@@ -41,8 +41,8 @@ class OpenResultsDialog(QDialog):
         v.setContentsMargins(16, 14, 16, 12)
         v.setSpacing(8)
         v.addWidget(QLabel("<span style='font-size: 15pt'><b>Open a results folder</b></span>"))
-        where = QLabel(f"Runs and queues in {self.results} -- grouped by data pack, newest first. A queue's papers are "
-                       f"under it.", wordWrap=True)
+        where = QLabel(f"Runs and queues in {self.results} -- grouped by data pack, newest first. A queue opens "
+                       f"whole (its Whole run tab, every paper's results); its papers are under it.", wordWrap=True)
         mute(where)
         v.addWidget(where)
         self.filter = QLineEdit(placeholderText="Filter by paper, folder name or data pack")

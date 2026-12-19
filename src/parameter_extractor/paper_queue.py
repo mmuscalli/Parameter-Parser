@@ -443,3 +443,55 @@ def overview(papers: Sequence[QueuedPaper]) -> dict:
               "added": sorted({c for x in lines for c in x["added"]})}
     flag_kinds = sorted(((profile.label(k), n) for k, n in kinds.items()), key=lambda x: (-x[1], x[0]))
     return {"totals": totals, "papers": lines, "flag_kinds": flag_kinds}
+
+
+@dataclass
+class SavedQueue:
+    """An earlier queue read back from its folder (`saved_queue`): its papers as the window shows a queue that has
+    just ended -- the Papers list, each paper's results, the Whole run tab."""
+    papers: List[QueuedPaper]
+    out_dir: Path
+    notes: List[str] = field(default_factory=list)      # papers that couldn't be read back, and why
+
+
+@dataclass
+class _SavedExtraction:
+    """What `overview` and the Papers list read of a paper's extraction, from its run folder."""
+    figures: list
+    metadata: object = None
+
+
+def saved_queue(folder: Path) -> SavedQueue:
+    """A queue's folder read back (resume.queue_papers, run_folder.load_result): each paper finished with its result,
+    or failed with why it couldn't be read; its figures (run_summary.json) and the ones digitized (with their times).
+    Reads only; raises PipelineError for a folder that isn't a queue's."""
+    import json as _json
+    from parameter_extractor import resume, run_folder
+    from parameter_extractor.errors import PipelineError
+    folder = Path(folder)
+    papers, notes = [], []
+    for entry in resume.queue_papers(folder):
+        paper = QueuedPaper(item=entry["item"], prefix=entry["prefix"], label=entry.get("label") or "",
+                            figures_reviewed=True)
+        run_dir = entry.get("run_dir")
+        if run_dir is None or not run_folder.is_run_folder(Path(run_dir)):
+            paper.status, paper.error = "failed", "it didn't finish in this queue (no results saved)"
+        else:
+            run_dir = Path(run_dir)
+            paper.label = paper.label or run_dir.name.rsplit("_", 1)[0]
+            try:
+                paper.result = run_folder.load_result(run_dir)
+                paper.status = "finished"
+            except PipelineError as e:
+                paper.status, paper.error = "failed", str(e)
+            try:
+                summary = _json.loads((run_dir / "run_summary.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                summary = {}
+            ids = [f.get("figure_id", "") for f in summary.get("figures", [])]
+            paper.extraction = _SavedExtraction(figures=ids)
+            paper.digitized = resume.saved_figures(run_dir, run_dir, ids)[0]
+        if paper.error:
+            notes.append(f"{paper.label or paper.prefix}: {paper.error}")
+        papers.append(paper)
+    return SavedQueue(papers=papers, out_dir=folder, notes=notes)

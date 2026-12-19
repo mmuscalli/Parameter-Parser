@@ -65,6 +65,13 @@ RUN=()                    # how Python is started: as itself, or as x86_64 under
 DIST="dist"
 WORK="build"
 if [[ -n "$TARGET" ]]; then
+  # on an Apple silicon Mac the Intel build runs under Rosetta; a macOS without it (macOS 28 drops it for apps)
+  # can't build or check one -- an Intel Mac, or a runner of one, has to
+  if [[ "$(uname -m)" == "arm64" ]] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+    echo "The Intel build needs Rosetta on this Mac, and it isn't available (softwareupdate --install-rosetta;" >&2
+    echo "macOS 28 and later don't run Intel apps). Build it on an Intel Mac instead." >&2
+    exit 1
+  fi
   RUN=(arch -x86_64)
   DIST="dist/x86_64"      # beside the Apple silicon app, never in its place
   WORK="build/x86_64"

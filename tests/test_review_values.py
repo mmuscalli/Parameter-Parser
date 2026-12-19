@@ -153,11 +153,12 @@ def test_repeats_listed_last_and_similar_columns_first():
     assert "stirring_agitation" in registry.known_columns()                 # the general lab column
     dlg = VariableReviewDialog([repeat, fresh], [], registry)
     assert dlg.groups == [fresh, repeat]                                   # the repeat last
+    from parameter_extractor.gui.variable_review import SIMILAR_COL
     header = dlg.category_headers()[-1]
     assert header.startswith("Already in the dataset  (1)") and "Don't add" in header
     item = dlg.table.item(dlg._table_row[1], 0)
     assert item.font().italic() and f"already in {held} (the same values" in dlg.table.item(
-        dlg._table_row[1], 4).text()
+        dlg._table_row[1], SIMILAR_COL).text()
     dlg._accept_suggestions()
     assert [d.action for d in dlg.decisions()] == ["new_column", "ignore"]
     box = dlg.column_boxes[0]

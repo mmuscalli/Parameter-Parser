@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
 
 from parameter_extractor.gui import themes
 
-from parameter_extractor.gui.widgets import fit_to_screen, style_own  # noqa: E402
+from parameter_extractor.gui.widgets import fit_to_screen, mute, style_own  # noqa: E402
 
 from parameter_extractor.ingestion.new_variables import VariableDecision, VariableGroup, stored_value
 from parameter_extractor.names import closest_names, vocabulary
@@ -57,10 +57,17 @@ from parameter_extractor.variable_categories import by_id
 ACTIONS = [("ignore", "Don't add"), ("new_column", "New column"), ("existing_column", "Existing column")]
 KIND_LABELS = {"species": "Species", "parameter": "Experimental parameter", "figure_axis": "Figure axis",
                "assumed_value": "ASSUMED value (not stated in the paper)"}
-COLS = ["Variable", "Type", "Values", "Example", "Similar existing", "Add as", "Column", "Data type", "Remember"]
-ACTION_COL, COLUMN_COL, DTYPE_COL, REMEMBER_COL = 5, 6, 7, 8
+COLS = ["Variable", "Values", "Example", "Similar existing", "Add as", "Column", "Data type", "Remember"]
+NAME_COL, COUNT_COL, EXAMPLE_COL, SIMILAR_COL, ACTION_COL, COLUMN_COL, DTYPE_COL, REMEMBER_COL = range(8)
+# each column's share of the table's width, and its least width: fitted again when the window is resized, so the
+# table fits a laptop screen without scrolling sideways (a column can still be dragged wider)
+SHARES = {NAME_COL: (0.17, 110), COUNT_COL: (0.05, 52), EXAMPLE_COL: (0.13, 90), SIMILAR_COL: (0.17, 100),
+          ACTION_COL: (0.115, 110), COLUMN_COL: (0.185, 160), DTYPE_COL: (0.12, 128), REMEMBER_COL: (0.06, 80)}
+FLEXIBLE = (NAME_COL, EXAMPLE_COL, SIMILAR_COL, COLUMN_COL)      # give up width when the least widths overflow
+HEADER_ROLE = Qt.ItemDataRole.UserRole + 2        # a category header line's whole text (category_headers)
 REMEMBER_KEY = "variable_review/remember"     # QSettings: the last "Remember for later papers" choice
 VALUE_COL, UNIT_COL, STORED_COL, QUOTE_COL, INCLUDE_COL = 1, 2, 3, 4, 6     # in the values table
+VALUE_WIDTHS = {VALUE_COL: 100, UNIT_COL: 160, STORED_COL: 220, 5: 110, INCLUDE_COL: 64}
 REPEATS = "__repeats__"           # the header of the lines the dataset already holds
 # a new column's suggested data type, from its category's format (variable_categories.py)
 CATEGORY_TYPE = {"number": "number", "text": "text"}
@@ -180,21 +187,34 @@ class VariableReviewDialog(QDialog):
         from parameter_extractor.ingestion.new_variables import stem_index
         self._stems = stem_index(self._columns)              # columns by their name without the unit
 
+        n = len(groups)
         self.intro = intro = QLabel(
-            f"This paper reports <b>{len(groups)}</b> variable(s) with no column in the dataset yet. "
-            "Choose what to add &mdash; <b>nothing here goes into the CSV unless you add it</b>. "
-            "With <i>Remember</i> ticked, your choice is reused automatically for later papers. "
-            "Select a variable to see and edit its values.", wordWrap=True)
+            f"<b>{n}</b> new variable{'s' if n != 1 else ''} &nbsp;·&nbsp; nothing is added unless you choose a "
+            f"column for it &nbsp;·&nbsp; <i>Remember</i> reuses a choice on later papers", wordWrap=True)
+        intro.setToolTip("These variables have no column in the dataset yet. 'Add as' decides where each goes: "
+                         "Don't add (kept in new_variables.json only), a New column, or an Existing column. With "
+                         "Remember ticked, the choice is reused automatically for later papers. Select a variable "
+                         "to see its values below; a value or its unit can be edited there.")
+        mute(intro)
         layout = QVBoxLayout(self)
-        self.paper_line = QLabel(paper, textFormat=Qt.TextFormat.PlainText, wordWrap=True)
-        style_own(self.paper_line, "font-size: 15px; font-weight: 600;")
+        layout.setSpacing(6)
+        from parameter_extractor.gui.queue_review import split_heading
+        where, title = split_heading(paper) if paper else ("", "")
+        self.paper_where = QLabel(where.upper(), textFormat=Qt.TextFormat.PlainText)
+        style_own(self.paper_where, "font-size: 11px; font-weight: 600; letter-spacing: 1px;")
+        mute(self.paper_where)
+        self.paper_where.setVisible(bool(where and title))
+        self.paper_line = QLabel(title or where, textFormat=Qt.TextFormat.PlainText, wordWrap=True)
+        style_own(self.paper_line, "font-size: 16px; font-weight: 600;")
         self.paper_line.setVisible(bool(paper))
+        layout.addWidget(self.paper_where)
         layout.addWidget(self.paper_line)
         layout.addWidget(intro)
         if unfound_terms:
             nf = QLabel("Searched for, but <b>not stated in the paper</b>: " + "; ".join(unfound_terms),
                         wordWrap=True)
-            nf.setStyleSheet("background: palette(alternate-base); padding: 6px;")
+            nf.setObjectName("notFound")
+            style_own(nf, "QLabel#notFound { border: 1px solid palette(mid); border-radius: 6px; padding: 6px; }")
             layout.addWidget(nf)
 
         headers = []                       # (table row, category id) of each category's header line
@@ -210,7 +230,12 @@ class VariableReviewDialog(QDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        hh = self.table.horizontalHeader()
+        hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        hh.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        hh.setStretchLastSection(False)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.action_boxes, self.column_boxes, self.remember_boxes, self.type_boxes = [], [], [], []
         self.similar_columns = []          # per line: the columns at the top of its Column list
         self.new_names = [g.proposed_column for g in groups]   # per line: its new column's name (switching back restores it)
@@ -224,17 +249,23 @@ class VariableReviewDialog(QDialog):
             identity = next((v for v in g.values if v.pubchem_cid), None)
             sources = g.sources
             name = g.name + (f"   (in {' and '.join(sources)})" if g.merged else "")
-            for c, text in enumerate([name, KIND_LABELS[g.kind], str(len(g.values)),
-                                      ("⚠ " if notes else "") + example, similar]):
+            if g.kind == "assumed_value":                    # a guess: said in its name, in red (below)
+                name += "   (ASSUMED: not in the paper)"
+            for c, text in enumerate([name, str(len(g.values)), ("⚠ " if notes else "") + example, similar]):
                 item = QTableWidgetItem(text)
-                item.setToolTip(text + ("\n\nFormat: " + "; ".join(notes) if c == 3 and notes else ""))
-                if c == 2 and len(sources) > 1:
+                item.setToolTip(text + ("\n\nFormat: " + "; ".join(notes) if c == EXAMPLE_COL and notes else ""))
+                if c == NAME_COL:
+                    item.setToolTip(f"{text}\n{KIND_LABELS[g.kind]}")
+                if c == COUNT_COL:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if c == COUNT_COL and len(sources) > 1:
                     item.setToolTip("\n".join(f"{label}: {n} value(s)" for label, n in sources.items()))
-                if c == 0 and g.merged:
+                if c == NAME_COL and g.merged:
                     item.setToolTip(f"{g.name} appears in {' and '.join(sources)}: one decision adds all of its "
                                     "values. To keep only some, untick them (or a whole source) in the list below.")
-                if c == 0 and identity:
-                    item.setToolTip(f"{text}\nPubChem: {identity.pubchem_title} (CID {identity.pubchem_cid})")
+                if c == NAME_COL and identity:
+                    item.setToolTip(f"{text}\n{KIND_LABELS[g.kind]}\nPubChem: {identity.pubchem_title} "
+                                    f"(CID {identity.pubchem_cid})")
                 if g.duplicate_of:                       # already in the dataset: secondary
                     item.setForeground(muted)
                     font = item.font()
@@ -269,7 +300,7 @@ class VariableReviewDialog(QDialog):
             remember.setEnabled(False)
             if g.kind == "assumed_value":     # a guess is decided per paper: never remembered
                 remember.setToolTip("Assumed values are never remembered for later papers.")
-                for c in range(4):
+                for c in range(SIMILAR_COL + 1):
                     self.table.item(t, c).setForeground(Qt.GlobalColor.darkRed)
             action.currentIndexChanged.connect(lambda i, row=r: self._on_action(row, i))
             column.currentTextChanged.connect(lambda _t, row=r: self._on_column(row))
@@ -284,24 +315,33 @@ class VariableReviewDialog(QDialog):
             self.type_boxes.append(dtype)
         for r in range(len(groups)):
             self._on_column(r)                              # each data type box shows its column's type
-        self.table.resizeColumnsToContents()
-        self.table.setColumnWidth(0, min(self.table.columnWidth(0), 320))
-        self.table.setColumnWidth(COLUMN_COL, 260)
+        self._fit_columns()
+        self.table.viewport().installEventFilter(self)
+        self.table.horizontalHeaderItem(COUNT_COL).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.table.horizontalHeaderItem(REMEMBER_COL).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.verticalHeader().setVisible(False)       # numbers would count the header lines
-        for row, category_id in headers:                    # after sizing: spanned text doesn't widen column 0
+        for row, category_id in headers:
             self._add_header(row, category_id, sum(1 for g in groups if (REPEATS if g.duplicate_of else g.category)
                                                    == category_id))
 
         self.values_table = QTableWidget(0, 7)
-        self.values_table.setHorizontalHeaderLabels(["Applies to", "Value (editable)", "Unit (editable)", "Stored as",
-                                                     "Quote", "From", "Include"])
+        self.values_table.setHorizontalHeaderLabels(["Applies to", "Value", "Unit", "Stored as", "Quote", "From",
+                                                     "Include"])
+        self.values_table.horizontalHeaderItem(VALUE_COL).setToolTip(
+            "The value as the paper gives it: double-click to edit (a number keeps the unit beside it; 'number unit' "
+            "sets both; anything else is kept as text).")
         self.values_table.horizontalHeaderItem(UNIT_COL).setToolTip(
             "The value's unit, as the paper gives it. A unit the app doesn't know is shown in red: its values can't "
             "be converted to the column's unit -- correct it (the list offers the units of the column's kind). "
             "Empty: the value is in the column's own unit.")
-        self.values_table.horizontalHeader().setSectionResizeMode(QUOTE_COL, QHeaderView.ResizeMode.Stretch)
-        for col, width in ((UNIT_COL, 170), (STORED_COL, 230)):   # a unit and its conversion read whole
+        vh = self.values_table.horizontalHeader()
+        vh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        vh.setSectionResizeMode(QUOTE_COL, QHeaderView.ResizeMode.Stretch)
+        for col, width in VALUE_WIDTHS.items():          # a unit and its conversion read whole
             self.values_table.setColumnWidth(col, width)
+        self.values_table.horizontalHeaderItem(INCLUDE_COL).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.values_table.verticalHeader().setVisible(False)
+        self.values_table.setWordWrap(False)
         self.values_table.setItemDelegateForColumn(UNIT_COL, _UnitDelegate(self))
         self.values_table.itemChanged.connect(self._on_value_edited)
         self.table.currentCellChanged.connect(self._on_current_cell)
@@ -314,7 +354,12 @@ class VariableReviewDialog(QDialog):
         self.source_checks = {}
         self.values_panel = values_panel = QWidget()
         vp = QVBoxLayout(values_panel)
-        vp.setContentsMargins(0, 0, 0, 0)
+        vp.setContentsMargins(0, 6, 0, 0)
+        vp.setSpacing(4)
+        # the selected variable: its name, its category (what belongs there, in what format) and how to edit
+        self.values_head = QLabel(wordWrap=True)
+        self.values_head.setTextFormat(Qt.TextFormat.RichText)
+        vp.addWidget(self.values_head)
         vp.addWidget(self.source_box)
         vp.addWidget(self.values_table, 1)
         split = QSplitter(Qt.Orientation.Vertical)
@@ -370,19 +415,61 @@ class VariableReviewDialog(QDialog):
             text += f"   ·   format: {category.format_rule()}"
         if category and category.description:
             text += f"   ·   {category.description}"
-        item = QTableWidgetItem(text)
-        item.setFlags(Qt.ItemFlag.ItemIsEnabled)            # not selectable
-        font = item.font()
-        font.setBold(True)
-        item.setFont(font)
-        item.setBackground(self.palette().alternateBase())
-        item.setToolTip(text)
-        self.table.setItem(row, 0, item)
-        self.table.setSpan(row, 0, 1, len(COLS))
+        # on the grid (no span): the name and count in the first column, the line tinted across; what belongs
+        # there and its format in the tooltip and above the values of a variable selected under it
+        for c in range(len(COLS)):
+            item = QTableWidgetItem(f"{label}  ({count})" if c == NAME_COL else "")
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled)        # not selectable
+            if c == NAME_COL:
+                font = item.font()
+                font.setBold(True)
+                item.setFont(font)
+                item.setData(HEADER_ROLE, text)
+            tint = QColor(self.palette().color(QPalette.ColorRole.Highlight))
+            tint.setAlphaF(0.14)                            # a faint wash of the accent, in every theme
+            item.setBackground(tint)
+            item.setToolTip(text)
+            self.table.setItem(row, c, item)
+
+    def _fit_columns(self) -> None:
+        """Each column its share of the table's width (at least its least width)."""
+        width = max(self.table.viewport().width(), 860)
+        widths = {col: max(least, int(width * share)) for col, (share, least) in SHARES.items()}
+        over = sum(widths.values()) - width
+        if over > 0:                         # taken from the flexible columns, in proportion, down to their least
+            room = {c: widths[c] - SHARES[c][1] for c in FLEXIBLE}
+            total = sum(room.values()) or 1
+            for c in FLEXIBLE:
+                widths[c] -= min(room[c], int(over * room[c] / total) + 1)
+        widths[SIMILAR_COL] += max(0, width - sum(widths.values()) - 2)     # what is left over
+        for col, w in widths.items():
+            self.table.setColumnWidth(col, w)
+
+    def eventFilter(self, obj, event) -> bool:
+        from PySide6.QtCore import QEvent
+        if obj is self.table.viewport() and event.type() == QEvent.Type.Resize:
+            self._fit_columns()
+        return super().eventFilter(obj, event)
 
     def category_headers(self) -> List[str]:
-        """The header lines' texts, in order (tests)."""
-        return [self.table.item(r, 0).text() for r in range(self.table.rowCount()) if r not in self._group_at]
+        """The header lines' whole texts (name, count, format, what belongs there), in order."""
+        return [self.table.item(r, 0).data(HEADER_ROLE) for r in range(self.table.rowCount())
+                if r not in self._group_at]
+
+    def category_text(self, row: int) -> str:
+        """What the line's category holds and in what format, for the line above its values."""
+        g = self.groups[row]
+        if g.duplicate_of:
+            return "already in the dataset: a step already wrote these values, or the rows name them"
+        category = by_id(g.category)
+        if category is None:
+            return ""
+        parts = [category.label]
+        if category.description:
+            parts.append(category.description)
+        if category.id not in ("figure", "assumed"):
+            parts.append(f"format: {category.format_rule()}")
+        return " · ".join(parts)
 
     def _on_current_cell(self, table_row: int, *_):
         if table_row in self._group_at:
@@ -590,7 +677,7 @@ class VariableReviewDialog(QDialog):
             if d.value_type and self.type_boxes[r].isEnabled():
                 self.set_value_type(r, d.value_type)
             self.remember_boxes[r].setChecked(d.remember)
-            item = self.table.item(self._table_row[r], 4)
+            item = self.table.item(self._table_row[r], SIMILAR_COL)
             item.setText(f"as chosen for {where}" + (f"  ·  {item.text()}" if item.text() else ""))
             item.setToolTip(f"Remembered when you reviewed {where}: {d.column}. Change it here if this paper's "
                             f"{g.name} is a different quantity.")
@@ -606,6 +693,14 @@ class VariableReviewDialog(QDialog):
         action = ACTIONS[self.action_boxes[row].currentIndex()][0] if values else "ignore"
         column = self.column_boxes[row].currentText().strip() if values else ""
         self._fill_source_checks(values)
+        if 0 <= row < len(self.groups):
+            from html import escape
+            what = self.category_text(row)
+            grey = self.palette().color(QPalette.ColorRole.PlaceholderText).name()
+            self.values_head.setText(f"<b>{escape(self.groups[row].name)}</b>"
+                                     + (f" &nbsp;<span style='color: {grey}'>{escape(what)}</span>" if what else "")
+                                     + f"<br><span style='color: {grey}'>Its values: double-click a value or a unit "
+                                       f"to edit it; untick Include to leave one out.</span>")
         for i, v in enumerate(values):
             refused = False
             if not v.include:
@@ -638,6 +733,7 @@ class VariableReviewDialog(QDialog):
             box.setToolTip("Unticked: this value stays out of the CSV (kept as left out)")
             t.setItem(i, INCLUDE_COL, box)
         t.resizeColumnToContents(0)
+        t.setColumnWidth(0, min(max(t.columnWidth(0), 90), 200))
         t.blockSignals(False)
 
     def _fill_source_checks(self, values) -> None:
@@ -688,7 +784,7 @@ class VariableReviewDialog(QDialog):
             QMessageBox.information(self, "No number", "This value is text, so it has no unit to change: edit the "
                                                        "value itself.")
         if item.row() == 0:     # keep the summary line's example in step with the edit
-            self.table.item(self._table_row[self._shown], 3).setText(_value_text(v))
+            self.table.item(self._table_row[self._shown], EXAMPLE_COL).setText(_value_text(v))
         from PySide6.QtCore import QTimer
         shown = self._shown
         QTimer.singleShot(0, lambda: self._shown == shown and self._show_values(shown))   # its Stored as, again

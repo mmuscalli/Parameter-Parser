@@ -129,10 +129,19 @@ def test_the_window_shows_an_opened_run():
     from parameter_extractor.gui import main_window
     with tempfile.TemporaryDirectory() as tmp:
         result = _fresh_run(Path(tmp) / "runs")
-        queue = Path(tmp) / "queue"
+        queue = Path(tmp) / "queue_20261120-080000"                 # as the app names a queue's folder
         queue.mkdir()
         shutil.copytree(result.run_dir, queue / "001_eder1994_a")
         shutil.copytree(result.run_dir, queue / "002_eder1994_b")
+        import json
+        for name, prefix in (("001_eder1994_a", "A"), ("002_eder1994_b", "B")):    # each paper its own prefix
+            for file in ("run_config.json", "run_summary.json"):
+                path = queue / name / file
+                if path.is_file():
+                    data = json.loads(path.read_text())
+                    if isinstance(data.get("config"), dict):
+                        data["config"]["paper_prefix"] = prefix
+                        path.write_text(json.dumps(data))
         QSettings().clear()
         w = main_window.MainWindow()
         w.registry_path = Path(tmp) / "registry.json"
@@ -162,6 +171,12 @@ def test_the_window_shows_an_opened_run():
         w._open_results_folder(queue, pick="002_eder1994_b")          # a queue folder: the chosen paper
         app.processEvents()
         assert w._last_run_dir == queue / "002_eder1994_b"
+        w._open_results_folder(queue)                                # opened whole: the Whole run tab first
+        app.processEvents()
+        assert w.tabs.isTabVisible(w.queue_index) and w.tabs.currentIndex() == w.queue_index
+        assert w.queue_summary.table.rowCount() == 2 and "Showing an earlier queue" in w.status.text(), (w.queue_summary.table.rowCount(), w.status.text())
+        assert w._last_run_dir == queue / "001_eder1994_a"           # the first paper's results behind it
+        assert not w.queue_run.running and w.papers.table.item(0, 1).text().startswith("Done")
         w._set_inputs_enabled(False)                                 # locked while something runs
         assert not w.open_results_action.isEnabled()
         w.close()

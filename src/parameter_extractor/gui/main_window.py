@@ -1590,6 +1590,7 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(False)
         self.progress.setActive(False)
         self.skip_figures_btn.setHidden(True)
+        self._update_mode()                               # a rebuild's words gone
         failed = self.focused_run.failed_items() if self.focused_run.result is not None else []
         self.retry_btn.setText(f"Retry failed papers ({len(failed)})")
         self.retry_btn.setHidden(not failed)
@@ -1837,8 +1838,11 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, what, str(e))
             return
         self._start_single(Path(item) if str(item).lower().endswith(".pdf") else item, config, resume_from=folder)
-        self.status.setText(f"{'Rebuilding' if rebuild else 'Resuming'} {folder.name}"
-                            + (" with the figures just digitized" if added_figures else "") + "…")
+        from parameter_extractor.gui.multi_runs import again_words
+        self.mode_label.setText(f"{'Rebuilding' if rebuild else 'Resuming'} {folder.name} -- "
+                                + ("nothing sent, no cost" if rebuild else "saved answers reused"))
+        self.status.setText(again_words(1, rebuild).replace("1 paper(s)", folder.name)
+                            + (" With the figures just digitized." if added_figures else ""))
 
     def _on_done(self) -> None:
         self._thread.quit()
@@ -1890,6 +1894,7 @@ class MainWindow(QMainWindow):
         self._extraction, self._extraction_ok = None, False
         self._resume_old = self._resumed_figures = None
         self._set_inputs_enabled(True)
+        self._update_mode()                               # a rebuild's words gone
         if self._close_when_done:
             self.close()
         elif self._pending_resume is not None:            # Resume chosen in the failure message
@@ -2153,6 +2158,10 @@ class MainWindow(QMainWindow):
             if dialog.exec() != QDialog.DialogCode.Accepted or dialog.chosen is None:
                 return
             folder, pick = dialog.chosen, dialog.pick or pick
+        from parameter_extractor import resume
+        if resume.is_queue_folder(Path(folder)) and not (Path(folder) / resume.CONFIG_FILE).is_file():
+            self._open_queue(Path(folder), pick)          # a queue: all of it, as when it ended
+            return
         found = run_folder.runs_in(Path(folder))
         if not found:
             QMessageBox.information(self, "Open a results folder",
@@ -2176,6 +2185,38 @@ class MainWindow(QMainWindow):
         self.show_result(result)
         note = f" ({len(result.opened_notes)} part(s) missing: see Summary)" if result.opened_notes else ""
         self.status.setText(f"Showing an earlier run, {chosen.name}: {len(result.rows)} rows{note}.")
+
+    def _open_queue(self, folder: Path, pick: Optional[str] = None) -> None:
+        """An earlier queue opened whole: its papers in the Papers list with how each ended, the Whole run tab, and
+        a paper's results when it is selected (`pick`: that paper's folder name, else the first that finished)."""
+        from parameter_extractor.errors import PipelineError
+        from parameter_extractor.paper_queue import saved_queue
+        self.status.setText(f"Reading {folder.name}…")
+        QApplication.processEvents()
+        try:
+            saved = saved_queue(folder)
+        except PipelineError as e:
+            QMessageBox.warning(self, "Open a results folder", str(e))
+            return
+        self.papers.clear()
+        self.papers.add_items([p.item for p in saved.papers])
+        self.papers.clear_statuses()
+        self.queue_view.stop()
+        self.run_view.stop()
+        self.queue_run.show_saved(saved)
+        self.show_queue_summary(saved)
+        finished = [p for p in saved.papers if p.result is not None]
+        chosen = next((p for p in finished if pick and Path(p.result.run_dir).name == pick),
+                      finished[0] if finished else None)
+        if chosen is not None:
+            self.papers.table.selectRow(self.queue_run._row_of(chosen))
+            self.show_result(chosen.result)
+        if pick is None:
+            self.tabs.setCurrentIndex(self.queue_index)    # the whole run first
+        self.status.setText(f"Showing an earlier queue, {folder.name}: {len(finished)} of {len(saved.papers)} "
+                            f"paper(s) with results" + (f" ({len(saved.notes)} couldn't be read: see the Papers list)"
+                                                         if saved.notes else "")
+                            + ". Select a paper to see its results.")
 
     def show_result(self, result) -> None:
         self._last_run_dir, self._last_csv = result.run_dir, result.csv_path
