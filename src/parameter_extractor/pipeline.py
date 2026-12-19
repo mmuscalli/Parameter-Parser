@@ -1248,8 +1248,11 @@ def _write_record(ctx, ex: "Extraction", observations, order, renames: dict) -> 
 def plan_figure(extraction: Extraction, figure: FigureCandidate) -> FigurePlan:
     """Suggestions for digitizing one figure (axis columns, series, conditions).
     One API call; safe to run on a background thread. If the experiment
-    structure (step 2) isn't ready yet, waits for it."""
-    extraction.structure_ready.wait()
+    structure (step 2) isn't ready yet, waits for it (until the run is cancelled)."""
+    cancel = getattr(extraction.ctx, "cancel_event", None)
+    while not extraction.structure_ready.wait(0.5):
+        if cancel is not None and cancel.is_set():
+            raise RunCancelledError()
     if extraction.structure is None:
         raise PipelineError("The paper's text extraction stopped before the experiment structure "
                             f"was ready ({extraction.failure or 'unknown reason'}), so no suggestions.")

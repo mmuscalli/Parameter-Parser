@@ -249,6 +249,10 @@ class PaperQueue:
         finally:
             if first:
                 self._warmed.set()          # failed or done: never keep the others waiting
+            ex = paper.extraction
+            if ex is not None and not ex.structure_ready.is_set():   # ended before its row plan (cancelled)
+                ex.failure = ex.failure or paper.error or "cancelled before the row plan"
+                ex.structure_ready.set()    # the figures waiting for it (plan_figure) stop instead of waiting on
             paper.extracted.set()
 
     def wait(self, timeout: Optional[float] = None) -> bool:

@@ -355,6 +355,78 @@ def test_a_queue_keeps_one_height_on_a_narrow_window():
     qp.deleteLater()
 
 
+def test_a_queue_shows_no_paper_steps_but_the_followed_ones_and_its_labels_never_widen_mid_run():
+    """A paper's step strip is never shown for an instant when it starts (that moved everything under it), the
+    strips are stacked (one height whichever paper is followed), and the chips' labels only get shorter during a run
+    (chips widening again slid them over each other)."""
+    from types import SimpleNamespace as NS
+    from PySide6.QtCore import QEvent, QObject
+    from parameter_extractor.gui import run_progress as rp
+    from parameter_extractor.run_context import ProgressEvent
+    app = QApplication.instance() or QApplication([])
+    papers = [NS(prefix=f"p{i}", label=f"Paper{i:02d}Author19{i:02d}", status="waiting", error="", step="")
+              for i in range(39)]
+    qp = rp.QueueProgress(rp.ProgressBar())
+    qp.resize(1100, 300)
+    qp.show()
+    qp.start(NS(papers=papers))
+    shown_other = []
+
+    class Watch(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() == QEvent.Type.Show and isinstance(obj, rp.RunProgress) and qp.focus is not None \
+                    and obj is not qp.steps.get(id(qp.focus)):
+                shown_other.append(obj)
+            return False
+    watch = Watch()
+    app.installEventFilter(watch)
+    caps, heights = [], set()
+    try:
+        for p in papers:
+            p.status = "reading"
+            qp.paper_changed(p)
+            qp.event_in(p, ProgressEvent(1, 9, "parse", "Reading"))
+            _pump(0.01)
+            qp.papers._place()
+            caps.append(qp.papers._cap)
+            heights.add(qp.steps_host.height())
+        assert not shown_other
+        assert caps == sorted(caps, reverse=True), caps
+        assert sum(r.isVisible() for r in qp.steps.values()) == 1
+        qp._clicked(qp.nodes[id(papers[2])])
+        _pump(0.05)
+        heights.add(qp.steps_host.height())
+        assert qp.steps[id(papers[2])].isVisible() and sum(r.isVisible() for r in qp.steps.values()) == 1
+        assert len(heights) == 1, heights
+    finally:
+        app.removeEventFilter(watch)
+        qp.deleteLater()
+
+
+def test_figure_suggestions_stop_waiting_for_a_row_plan_when_the_run_is_cancelled():
+    """A paper cancelled before its steps began never gets a row plan: the figures waiting for one stop (an app
+    quitting after a cancelled queue waited on them for ever)."""
+    import threading
+    from types import SimpleNamespace as NS
+    from parameter_extractor import pipeline
+    from parameter_extractor.errors import RunCancelledError
+    cancel = threading.Event()
+    ex = NS(structure_ready=threading.Event(), structure=None, failure="", ctx=NS(cancel_event=cancel))
+    done = []
+
+    def ask():
+        try:
+            pipeline.plan_figure(ex, None)
+        except RunCancelledError:
+            done.append("cancelled")
+    t = threading.Thread(target=ask, daemon=True)
+    t.start()
+    time.sleep(0.2)
+    cancel.set()
+    t.join(3)
+    assert done == ["cancelled"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -26,7 +26,7 @@ from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPalette, QPen
-from PySide6.QtWidgets import QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QSizePolicy, QStackedLayout, QToolTip, QVBoxLayout, QWidget
 
 from parameter_extractor.gui import themes
 
@@ -299,6 +299,9 @@ class StepStrip(_Animated):
         self.overflow = Node("__overflow__", "", QColor(themes.MARKS["muted"]))
         self.overflowed: List[Node] = []    # the chips folded into it (its tool tip; a click offers them)
         self._cap = 0.0                     # a shorter label width while fitting one row
+        # (width, cap) while the run is under way: labels only get shorter, never longer again -- chips widening
+        # and narrowing as papers start and end slid every chip over its neighbours
+        self._steady: Optional[Tuple[float, float]] = None
         if compact:                         # another window's copy: smaller chips, the same colours
             self.CHIP_H, self.GAP, self.ARROW_W, self.MAX_LABEL, self.NOW_PAD = 20, 4, 18, 120, 6
         self.setMouseTracking(True)
@@ -323,6 +326,7 @@ class StepStrip(_Animated):
     def set_finished(self, finished: bool) -> None:
         if finished != self.finished:
             self.finished = finished
+            self._steady = None
             self._fit()
             self._kick()
 
@@ -393,11 +397,19 @@ class StepStrip(_Animated):
         """`zones` fitted to one row at `width`: labels shortened (self._cap), then the last chips folded into the
         '+N' chip (self.overflowed)."""
         caps = [c for c in (self.MAX_LABEL, 120, 96, 80, self.SHORTEST) if c <= self.MAX_LABEL]
+        steady = self.flowing()
+        if steady and self._steady is not None and abs(self._steady[0] - width) < 0.5:
+            caps = [c for c in caps if c <= self._steady[1]] or [self.SHORTEST]
         for cap in caps:
             self._cap = cap
             if self._row_width(zones) <= width:
                 self.overflowed = []
+                if steady:
+                    self._steady = (width, cap)
                 return zones
+        self._cap = caps[-1]
+        if steady:
+            self._steady = (width, self._cap)
         zones = [(z, list(g)) for z, g in zones]
         folded: List[Node] = []
         while zones:
@@ -731,7 +743,9 @@ class RunProgress(QWidget):
         old.deleteLater()
 
     # ---- a run ----
-    def start(self, pack=None) -> None:
+    def start(self, pack=None, show: bool = True) -> None:
+        """`show`: False keeps it as shown or hidden (a queue's papers: only the followed paper's is shown; showing one
+        for an instant moved everything under it)."""
         from parameter_extractor.gui.structure_canvas import step_nodes
         try:
             mapped = step_nodes(pack, self.palette()) if pack is not None else []
@@ -756,7 +770,8 @@ class RunProgress(QWidget):
         self.started = self.last_event = time.monotonic()
         self.step_text = "Starting…"
         self.bar.setActive(True)
-        self.setVisible(True)
+        if show:
+            self.setVisible(True)
         self._tick.start()
         self._refresh()
 
@@ -1125,7 +1140,9 @@ class QueueProgress(QWidget):
         f.setBold(True)
         self.heading.setFont(f)
         self.steps_host = QWidget(self)
-        self._steps_layout = QVBoxLayout(self.steps_host)
+        # one paper's steps at a time, stacked: every paper's strip has the same place and the host one height, so
+        # following another paper (or one starting) moves nothing
+        self._steps_layout = QStackedLayout(self.steps_host)
         self._steps_layout.setContentsMargins(0, 0, 0, 0)
         self.line = _OneLine()
         lay = QVBoxLayout(self)
@@ -1164,6 +1181,7 @@ class QueueProgress(QWidget):
         self.nodes = {id(p): Node(p.prefix, f"{i}. {p.label}", QColor(accent))
                       for i, p in enumerate(queue.papers, start=1)}
         self.papers.set_finished(False)
+        self.papers._steady = None                  # a new queue: its labels as long as they fit again
         self.condensed = n > ALL_SHOWN
         self.papers.height_zones = self._most_shown if self.condensed else None
         self.started = time.monotonic()
@@ -1281,10 +1299,10 @@ class QueueProgress(QWidget):
             rp.bar.hide()
             rp.strip.one_row = True                 # every paper's steps the same height: switching moves nothing
             rp.one_line()
-            self._steps_layout.addWidget(rp)
+            rp.setVisible(False)
+            self._steps_layout.addWidget(rp)        # the stack shows only its current one
             self.steps[id(paper)] = rp
-            rp.start(self.pack)
-            rp.setVisible(paper is self.focus)
+            rp.start(self.pack, show=False)
             self._follow()
         return rp
 
@@ -1309,8 +1327,7 @@ class QueueProgress(QWidget):
         if id(paper) not in self.steps:
             return
         self.focus = paper
-        for key, rp in self.steps.items():
-            rp.setVisible(key == id(paper))
+        self._steps_layout.setCurrentWidget(self.steps[id(paper)])
         self._refresh()
 
     def _clicked(self, node: Node) -> None:
