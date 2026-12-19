@@ -29,6 +29,7 @@ Paper selection is the user's job -- triage is NOT run here. See
 run_triage_only() below for optional screening.
 """
 from __future__ import annotations
+import dataclasses
 import json
 import re
 import threading
@@ -204,6 +205,12 @@ def _start(pdf_path, config: RunConfig, total_steps: int,
     # a PDF's stem; a paper named by identifier keeps its dots ('arXiv_2308.05343')
     run_dir = _new_run_dir(Path(config.output_dir),
                            pdf_path.stem if pdf_path.suffix.lower() == ".pdf" else pdf_path.name)
+    return pdf_path, _context(pdf_path, config, run_dir, total_steps, on_progress, cancel_event)
+
+
+def _context(pdf_path: Path, config: RunConfig, run_dir: Path, total_steps: int,
+             on_progress: Optional[ProgressCallback], cancel_event: Optional[threading.Event]) -> RunContext:
+    """A paper's RunContext, with its data pack and category edits activated in this process."""
     ctx = RunContext(config=config, run_dir=run_dir, total_steps=total_steps,
                      on_progress=on_progress, cancel_event=cancel_event)
     if config.handoff_dir:                # one folder per paper, the same on every re-run
@@ -214,7 +221,7 @@ def _start(pdf_path, config: RunConfig, total_steps: int,
     from parameter_extractor import variable_categories   # the user's category edits (none without a registry)
     variable_categories.use_local(VariableRegistry(config.registry_path).local_categories
                                   if config.registry_path else {})
-    return pdf_path, ctx
+    return ctx
 
 
 def _write_summary(ctx: RunContext, pdf_path: Path, started: datetime, **extra) -> None:
@@ -334,6 +341,27 @@ def read_paper(
     shares one open document, closed at the end (shared_layouts)."""
     with shared_layouts():
         return _read_paper(pdf_path, config, on_progress, cancel_event)
+
+
+# what a paper's reading produced, without what belongs to the process it ran in (reading_workers.py)
+_PROCESS_BOUND = ("ctx", "structure_ready")
+
+
+def reading_parts(ex: Extraction) -> dict:
+    """A read paper (read_paper's Extraction, no step run yet) as plain parts another process can receive: every
+    field but its RunContext and event, and the context's run folder and step count."""
+    parts = {f.name: getattr(ex, f.name) for f in dataclasses.fields(ex) if f.name not in _PROCESS_BOUND}
+    return {"fields": parts, "run_dir": ex.ctx.run_dir, "total_steps": ex.ctx.total_steps, "step": ex.ctx._step}
+
+
+def from_reading_parts(parts: dict, config: RunConfig, on_progress: Optional[ProgressCallback] = None,
+                       cancel_event: Optional[threading.Event] = None) -> Extraction:
+    """The Extraction read_paper would have returned in this process, from reading_parts made in another."""
+    fields = parts["fields"]
+    ctx = _context(Path(fields["pdf_path"]), config, Path(parts["run_dir"]), parts["total_steps"],
+                   on_progress, cancel_event)
+    ctx._step = parts["step"]
+    return Extraction(ctx=ctx, **fields)
 
 
 def _read_paper(pdf_path, config: RunConfig, on_progress, cancel_event) -> Extraction:

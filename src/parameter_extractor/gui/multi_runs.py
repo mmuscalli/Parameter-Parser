@@ -226,13 +226,15 @@ class QueueRun(QObject):
               rebuild: bool = False) -> None:
         """`resume_from`: an earlier queue's folder (resume / rebuild, resume.py): its papers, reusing their answers."""
         from parameter_extractor.paper_queue import PaperQueue
+        from parameter_extractor.reading_workers import DEFAULT_WORKERS
         m = self.main
         self.summary, self._finishing = None, False
         self.skip_remaining_figures = not review_figures
         self._review_variables_at_end = review_variables
         self.queue = PaperQueue(items, config, on_change=self._relay.changed.emit, on_event=self._relay.event.emit,
-                                resume_from=resume_from,
-                                rebuild=rebuild)
+                                resume_from=resume_from, rebuild=rebuild,
+                                # papers read in worker processes: the window's frames stay on time meanwhile
+                                reading_workers=DEFAULT_WORKERS)
         for paper in self.queue.papers:
             self._paper_changed(paper)
         m.progress.setRange(0, len(self.queue.papers))

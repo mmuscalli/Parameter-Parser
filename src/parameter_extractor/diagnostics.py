@@ -85,6 +85,17 @@ def run_checks(pdf: Optional[Path] = None, api_key: Optional[str] = None) -> Lis
         return f"pdfplumber {pdfplumber.__version__}, pypdfium2 {pypdfium2.version.PYPDFIUM_INFO}"
     checks.append(_run("PDF libraries", pdf_libs))
 
+    def reading_workers() -> str:
+        """A queue reads its papers in worker processes (reading_workers.py): one started and asked what it loads."""
+        import os
+        from parameter_extractor import __version__
+        from parameter_extractor.reading_workers import ping_worker
+        info = ping_worker()
+        if info["pid"] == os.getpid() or info["version"] != __version__:
+            raise RuntimeError(f"the worker isn't a separate copy of this version: {info}")
+        return f"a worker started in {info['seconds']} s and loaded pdfplumber {info['pdfplumber']}"
+    checks.append(_run("Paper reading workers", reading_workers))
+
     def automation() -> str:
         import numpy as np
         from parameter_extractor.digitizing.auto_points import match_scores

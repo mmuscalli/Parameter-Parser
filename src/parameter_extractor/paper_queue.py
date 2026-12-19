@@ -91,8 +91,11 @@ class PaperQueue:
                  on_change: Optional[Callable[[QueuedPaper], None]] = None,
                  on_event: Optional[Callable[[QueuedPaper, object], None]] = None,
                  cancel_event: Optional[threading.Event] = None, parallel: int = 0, digitize_by_hand: bool = True,
-                 resume_from: Optional[Path] = None, rebuild: bool = False, turn_on: Sequence[str] = ()):
-        """`resume_from`: an earlier queue's folder (resume / rebuild, W1): the papers are its papers (`items` is
+                 resume_from: Optional[Path] = None, rebuild: bool = False, turn_on: Sequence[str] = (),
+                 reading_workers: int = 0):
+        """`reading_workers`: papers read in that many worker processes (reading_workers.py), several at once and off
+        this process's interpreter lock; 0 reads them one by one on a thread of this process.
+        `resume_from`: an earlier queue's folder (resume / rebuild, W1): the papers are its papers (`items` is
         ignored), each reusing the answers saved in its old run folder; this queue still gets a new folder.
         `turn_on`: settings a resume turns on for every paper (resume.CAN_TURN_ON)."""
         old_papers = []
@@ -133,6 +136,9 @@ class PaperQueue:
         self._pool: Optional[ThreadPoolExecutor] = None
         self._reader: Optional[threading.Thread] = None
         self.reading_done = threading.Event()
+        self.reading_workers = reading_workers
+        self._readers = None                      # reading_workers.Readers while they read
+        self._status_lock = threading.RLock()     # a worker's late progress vs the paper moving on
         # the shared, cached prefix (tool list + every step's instructions, api_client.PaperContext) is written by
         # the first request that sends it; papers started together would each write it (measured 2026-11-07: 3 of
         # 5 did). So the first paper's extraction goes alone until its structure plan is back, then the rest
@@ -174,29 +180,28 @@ class PaperQueue:
         self._set(paper, step=_step_text(event))
 
     def _read_all(self) -> None:
-        from parameter_extractor.pipeline import read_paper
+        readers = None
         try:
-            for paper in self.papers:
+            if self.reading_workers:
+                readers = self._start_readers()
+            for i, paper in enumerate(self.papers):
                 if self.cancel_event.is_set():
                     self._set(paper, "cancelled")
                     paper.extracted.set()
                     continue
-                self._set(paper, "reading", "Reading the paper")
-                try:
-                    paper.extraction = read_paper(paper.item, self._config_for(paper), cancel_event=self.cancel_event,
-                                                  on_progress=lambda e, p=paper: self._progress(p, e))
-                except RunCancelledError:
-                    self._set(paper, "cancelled")
+                outcome, value = ("unavailable", "") if readers is None else self._read_there(
+                    paper, readers.outcome(i, self.cancel_event))
+                if outcome == "unavailable":         # no workers (or none that run here): read on this thread
+                    if readers is not None:
+                        readers.close(stop=True)
+                        readers = self._readers = None
+                    self._set(paper, "reading", "Reading the paper")
+                    outcome, value = self._read_here(paper)
+                if outcome != "read":
+                    self._set(paper, outcome, error=value)
                     paper.extracted.set()
                     continue
-                except PipelineError as e:
-                    self._set(paper, "failed", error=str(e))
-                    paper.extracted.set()
-                    continue
-                except Exception as e:                   # one bad paper doesn't stop the others
-                    self._set(paper, "failed", error=f"{type(e).__name__}: {e}")
-                    paper.extracted.set()
-                    continue
+                paper.extraction = value
                 if paper.resume_from is not None:     # figures digitized in the earlier run: not offered again
                     from parameter_extractor.resume import saved_figures
                     paper.digitized, paper.skipped = saved_figures(
@@ -211,11 +216,73 @@ class PaperQueue:
                 # no figure will become rows: a paper with no rows from tables or text skips its extraction steps
                 paper.extraction.no_figure_rows = not paper.digitized and (not paper.figures or (
                     not self.digitize_by_hand and not paper.extraction.ctx.config.auto_digitize_figures))
-                self._set(paper, "extracting", "Waiting for its turn")
+                with self._status_lock:
+                    self._set(paper, "extracting", "Waiting for its turn")
                 self._pool.submit(self._extract, paper)
         finally:
+            if readers is not None:
+                readers.close(stop=self.cancel_event.is_set())
             self.reading_done.set()
             self._pool.shutdown(wait=False)
+
+    def _start_readers(self):
+        """The reading workers, every paper given to them in order (their outcomes are taken in the same order); None
+        if they can't be started -- the papers are then read on this thread, as without workers."""
+        from parameter_extractor.reading_workers import Readers
+        readers = None
+        try:
+            readers = self._readers = Readers(self.reading_workers, on_event=self._worker_event)
+            if self.cancel_event.is_set():       # cancelled while the workers started
+                readers.close(stop=True)
+            for i, paper in enumerate(self.papers):
+                readers.submit(i, paper.item, self._config_for(paper))
+            return readers
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning("reading workers couldn't be started (%s: %s); papers read here",
+                                                type(e).__name__, e)
+            if readers is not None:
+                readers.close(stop=True)
+            self._readers = None
+            return None
+
+    def _read_here(self, paper: QueuedPaper) -> tuple:
+        """The paper read on this thread: ("read", Extraction) | ("cancelled", "") | ("failed", why)."""
+        from parameter_extractor.pipeline import read_paper
+        try:
+            return "read", read_paper(paper.item, self._config_for(paper), cancel_event=self.cancel_event,
+                                      on_progress=lambda e, p=paper: self._progress(p, e))
+        except RunCancelledError:
+            return "cancelled", ""
+        except PipelineError as e:
+            return "failed", str(e)
+        except Exception as e:                   # one bad paper doesn't stop the others
+            return "failed", f"{type(e).__name__}: {e}"
+
+    def _read_there(self, paper: QueuedPaper, outcome: tuple) -> tuple:
+        """A worker's outcome (reading_workers.Readers.outcome), the read paper made into this process's Extraction."""
+        kind, value = outcome
+        if kind != "read":
+            return kind, value
+        from parameter_extractor.pipeline import from_reading_parts
+        try:
+            return "read", from_reading_parts(value, self._config_for(paper), cancel_event=self.cancel_event,
+                                              on_progress=lambda e, p=paper: self._progress(p, e))
+        except PipelineError as e:
+            return "failed", str(e)
+        except Exception as e:
+            return "failed", f"{type(e).__name__}: {e}"
+
+    def _worker_event(self, index: int, event) -> None:
+        """A paper's progress from its worker (on the events' own thread). Events arriving after the paper's reading
+        was taken in are dropped: its step line already says what comes next."""
+        paper = self.papers[index]
+        with self._status_lock:
+            if paper.status not in ("waiting", "reading") or self.cancel_event.is_set():
+                return
+            if paper.status == "waiting":
+                self._set(paper, "reading", "Reading the paper")
+            self._progress(paper, event)
 
     def _extract(self, paper: QueuedPaper) -> None:
         from parameter_extractor.pipeline import extract_steps
@@ -267,6 +334,8 @@ class PaperQueue:
 
     def cancel(self) -> None:
         self.cancel_event.set()
+        if self._readers is not None:          # papers being read in workers: stopped now, not after the paper
+            self._readers.close(stop=True)
 
     # ---- finishing ------------------------------------------------------------------------------
     def to_review(self, paper: QueuedPaper):
