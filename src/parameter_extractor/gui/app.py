@@ -12,6 +12,8 @@ from parameter_extractor import __version__
 
 from parameter_extractor import APP_TITLE  # noqa: E402
 
+GUI_SWITCH_INTERVAL = 0.001      # seconds a Python thread runs before another may take over (sys.setswitchinterval)
+
 
 def main() -> int:
     if "--self-check" in sys.argv:   # diagnostics, no window (see diagnostics.py)
@@ -25,6 +27,10 @@ def main() -> int:
     if single_instance.hand_over([a for a in sys.argv[1:] if a.lower().endswith(SHARED)], tag):
         return 0
 
+    # The window's thread shares Python with the threads that read papers (pure-Python PDF parsing). At the default
+    # 5 ms switch interval it waits up to 5 ms for every turn, and an animation frame needs many turns: frames came
+    # hundreds of ms late while a queue's papers were read. At 1 ms they're rarely late, and reading is no slower.
+    sys.setswitchinterval(GUI_SWITCH_INTERVAL)
     app = QApplication(sys.argv)
     # the stored names stay (where QSettings keeps your preferences); the name shown is RUMMAGED
     app.setApplicationName("Parameter Extractor")

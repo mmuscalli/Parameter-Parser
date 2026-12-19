@@ -13,6 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from parameter_extractor import packs  # noqa: E402
@@ -425,6 +426,28 @@ def test_figure_suggestions_stop_waiting_for_a_row_plan_when_the_run_is_cancelle
     cancel.set()
     t.join(3)
     assert done == ["cancelled"]
+
+
+def test_a_papers_step_labels_widen_again_as_its_steps_fold():
+    """Only a queue's paper chips keep their labels from widening mid-run; a paper's own steps get their full
+    labels back once the finished ones fold into the 'done' chip."""
+    from parameter_extractor.gui import run_progress as rp
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    strip = rp.StepStrip()
+    strip.one_row = True
+    strip.resize(560, 40)
+    strip.show()
+    steps = [rp.Node(f"s{i}", f"A rather long step name {i}", QColor("teal")) for i in range(8)]
+    steps[0].state = rp.RUNNING
+    strip.set_groups([steps])
+    strip._place()
+    crowded = strip._cap
+    for n in steps[:6]:
+        n.state = rp.DONE
+    steps[6].state = rp.RUNNING
+    strip.changed()
+    strip._place()
+    assert crowded < strip._cap, (crowded, strip._cap)
 
 
 if __name__ == "__main__":

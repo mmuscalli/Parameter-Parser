@@ -302,6 +302,7 @@ class StepStrip(_Animated):
         # (width, cap) while the run is under way: labels only get shorter, never longer again -- chips widening
         # and narrowing as papers start and end slid every chip over its neighbours
         self._steady: Optional[Tuple[float, float]] = None
+        self.steady_labels = False          # set for a queue's paper chips (a paper's steps widen again as they fold)
         if compact:                         # another window's copy: smaller chips, the same colours
             self.CHIP_H, self.GAP, self.ARROW_W, self.MAX_LABEL, self.NOW_PAD = 20, 4, 18, 120, 6
         self.setMouseTracking(True)
@@ -397,7 +398,7 @@ class StepStrip(_Animated):
         """`zones` fitted to one row at `width`: labels shortened (self._cap), then the last chips folded into the
         '+N' chip (self.overflowed)."""
         caps = [c for c in (self.MAX_LABEL, 120, 96, 80, self.SHORTEST) if c <= self.MAX_LABEL]
-        steady = self.flowing()
+        steady = self.steady_labels and self.flowing()
         if steady and self._steady is not None and abs(self._steady[0] - width) < 0.5:
             caps = [c for c in caps if c <= self._steady[1]] or [self.SHORTEST]
         for cap in caps:
@@ -1134,6 +1135,7 @@ class QueueProgress(QWidget):
         self.papers.describer = self._describe
         self.papers.node_clicked.connect(self._clicked)
         self.papers.one_row = True               # one row each, so nothing under them moves as papers start
+        self.papers.steady_labels = True
         self.heading = _OneLine()
         self.heading.setTextFormat(Qt.TextFormat.PlainText)
         f = self.heading.font()
