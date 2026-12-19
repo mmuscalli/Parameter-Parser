@@ -706,6 +706,30 @@ class _OneLine(QLabel):
         super().setText(text)
         self.setToolTip(text if len(re.sub(r"<[^>]+>", "", text)) > 60 else "")
 
+    # the height of a line with bold text in it, empty or not: on some platforms a bold run makes the line a pixel
+    # taller, which moved everything under it when the first text came
+    _PROBE = "<b>Ág</b> Ág · 0:00"
+
+    def _line_height(self) -> int:
+        key = self.font().key()
+        if getattr(self, "_probed", (None, 0))[0] != key:
+            probe = QLabel()
+            probe.setFont(self.font())
+            probe.setTextFormat(Qt.TextFormat.RichText)
+            probe.setText(self._PROBE)
+            self._probed = (key, probe.sizeHint().height())
+        return self._probed[1]
+
+    def sizeHint(self) -> QSize:
+        size = super().sizeHint()
+        size.setHeight(max(size.height(), self._line_height()))
+        return size
+
+    def minimumSizeHint(self) -> QSize:
+        size = super().minimumSizeHint()
+        size.setHeight(max(size.height(), self._line_height()))
+        return size
+
 
 class RunProgress(QWidget):
     """The main window's run display: the step strip and a live line under it. Fed with run_context.ProgressEvents

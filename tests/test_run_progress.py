@@ -304,7 +304,7 @@ def test_a_long_queue_is_condensed():
                 assert len(shown) <= 1 + rp.NOW_SHOWN + 1 + rp.NEXT_SHOWN + 1, len(shown)
                 heights.add(qp.papers.height())
         if n > rp.ALL_SHOWN:
-            assert len(heights) == 1, heights                            # one height through the run
+            assert len(heights) == 1, (heights, [t for k, t in enumerate(trace) if k == 0 or t[1:] != trace[k-1][1:]], qp.steps_host.height())                            # one height through the run
             busy = next(x for _z, nodes in qp.papers.zones() for x in nodes if x is qp._busy)
             assert busy.label == "+3 more under way" and len(qp.folded(busy)) == 3
         for p in papers:
@@ -383,7 +383,8 @@ def test_a_queue_shows_no_paper_steps_but_the_followed_ones_and_its_labels_never
     app.installEventFilter(watch)
     caps, heights = [], set()
     try:
-        for p in papers:
+        trace = []
+        for i, p in enumerate(papers):
             p.status = "reading"
             qp.paper_changed(p)
             qp.event_in(p, ProgressEvent(1, 9, "parse", "Reading"))
@@ -391,6 +392,7 @@ def test_a_queue_shows_no_paper_steps_but_the_followed_ones_and_its_labels_never
             qp.papers._place()
             caps.append(qp.papers._cap)
             heights.add(qp.steps_host.height())
+            trace.append((i, qp.steps_host.height(), qp.papers.height(), qp.height()))
         assert not shown_other
         assert caps == sorted(caps, reverse=True), caps
         assert sum(r.isVisible() for r in qp.steps.values()) == 1
@@ -398,7 +400,7 @@ def test_a_queue_shows_no_paper_steps_but_the_followed_ones_and_its_labels_never
         _pump(0.05)
         heights.add(qp.steps_host.height())
         assert qp.steps[id(papers[2])].isVisible() and sum(r.isVisible() for r in qp.steps.values()) == 1
-        assert len(heights) == 1, heights
+        assert len(heights) == 1, (heights, [t for k, t in enumerate(trace) if k == 0 or t[1:] != trace[k-1][1:]], qp.steps_host.height())
     finally:
         app.removeEventFilter(watch)
         qp.deleteLater()
