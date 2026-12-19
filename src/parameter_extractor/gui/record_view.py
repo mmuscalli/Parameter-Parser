@@ -377,10 +377,14 @@ class RecordView(QWidget):
 
     def _node_item(self, node, n: int) -> QTreeWidgetItem:
         word = _cap(self._word(node))
-        if node.label and node.label.lower().startswith(word.lower()):
-            text = node.label                         # it names itself ('Run 13'): no 'Run 1: Run 13'
+        label = node.label
+        if not label and node.children:              # not named by the row plan (a figure's rows): described
+            from parameter_extractor import record_tree
+            label = record_tree.describe_set(node, (self._data or {}).get("data_pack", ""))
+        if label and label.lower().startswith(word.lower()):
+            text = label                              # it names itself ('Run 13'): no 'Run 1: Run 13'
         else:
-            text = f"{word} {n}" + (f": {node.label}" if node.label else "")
+            text = f"{word} {n}" + (f": {label}" if label else "")
         if node.children:
             text += f"  ({self._rows_text(node)})"
         flags = self._flags(node)

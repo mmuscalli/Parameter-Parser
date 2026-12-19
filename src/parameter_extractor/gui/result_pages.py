@@ -768,15 +768,19 @@ class QueueSummaryView(_Column):
 
         if data["flag_kinds"]:
             sec = _Section("Things to check, by kind")
-            sec.body.addWidget(_label("How many papers raised each kind of flag (a paper's own list is in its "
-                                      "Things to check).", size=12, muted=True))
-            kinds = _table(["Kind", "Papers"])
-            for label, n in data["flag_kinds"]:
+            sec.body.addWidget(_label("Each kind of flag: the papers that raised it, its things to check (they add "
+                                      "up to the total above) and the rows it marks. A paper's own list is in its "
+                                      "Things to check.", size=12, muted=True))
+            kinds = _table(["Kind", "Papers", "Things to check", "Rows flagged"])
+            for label, papers, things, rows in data["flag_kinds"]:
                 r = kinds.rowCount()
                 kinds.insertRow(r)
-                kinds.setItem(r, 0, QTableWidgetItem(label))
-                kinds.setItem(r, 1, QTableWidgetItem(str(n)))
-                self.texts.append(f"{label}: {n} papers")
+                for c, text in enumerate((label, str(papers), str(things), str(rows) if rows else "")):
+                    item = QTableWidgetItem(text)
+                    if c:
+                        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    kinds.setItem(r, c, item)
+                self.texts.append(f"{label}: {papers} papers, {things} to check" + (f", {rows} rows" if rows else ""))
             kinds.resizeColumnsToContents()
             kinds.horizontalHeader().setStretchLastSection(True)
             _fit_height(kinds, max_rows=12)

@@ -396,6 +396,72 @@ def write(observations: List[Observation], path: Path, order, labels: Optional[D
     return data
 
 
+_FROM = re.compile(r"^\s*((?:SI\s+)?(?:Fig(?:ure)?\.?|Table|Scheme)\s*[A-Z]?\d+[a-z]?)", re.IGNORECASE)
+
+
+def _where_from(node: "Node") -> str:
+    """The figure or table a set's values came from ('Fig. 3', 'Table 2'), or ''."""
+    payloads = list(node.values.values()) + [p for child in node.children for p in child.values.values()]
+    for p in payloads:
+        for text in (p.get("origin", ""), p.get("source", "")):
+            m = _FROM.match(str(text or ""))
+            if m:
+                return " ".join(m.group(1).split())
+    return ""
+
+
+_SERIES = re.compile(r"series '([^']+)'")
+
+
+def _series_of(node: "Node") -> List[str]:
+    """The figure series a set's values were read from, in order, without their marker descriptions
+    ('Gly-Gly (22.2 MPa) [filled circle, solid line]' -> 'Gly-Gly (22.2 MPa)')."""
+    out: List[str] = []
+    for child in [node] + node.children:
+        for p in child.values.values():
+            for m in _SERIES.finditer(str(p.get("source", "") or "")):
+                name = re.sub(r"\s*\[[^\]]*\]\s*$", "", m.group(1)).strip()
+                if name and name not in out:
+                    out.append(name)
+    return out
+
+
+def describe_set(node: "Node", pack_id: str = "") -> str:
+    """A short description for a set the row plan didn't name (rows from a digitized figure, a table read on its
+    own): where its values came from, and what it varies over its rows with their range ('Fig. 3 · Initial
+    temperature 250-400 °C'), else its kind of experiment. '' when nothing is known."""
+    from parameter_extractor import column_labels
+    where = _where_from(node)
+    series = _series_of(node) if where.lower().startswith(("fig", "si fig")) else []
+    if series:                                    # sets from one figure told apart by their series
+        shown = ", ".join(series[:2]) + (f" +{len(series) - 2}" if len(series) > 2 else "")
+        where += f" ({shown})"
+    parts = [where]
+    varied = str(node.values.get("set_independent_variable", {}).get("value", "") or "")
+    if varied:
+        found = []
+        for child in node.children:
+            v = child.values.get("set_independent_value", {}).get("value")
+            try:
+                found.append(float(v))
+            except (TypeError, ValueError):
+                if v not in (None, ""):
+                    found.append(str(v))
+        numbers = sorted(x for x in found if isinstance(x, float))
+        unit = next((child.values[varied].get("unit", "") for child in node.children if varied in child.values), "")
+        words = column_labels.readable(varied, pack_id)
+        if numbers and len(numbers) == len(found):
+            span = f"{numbers[0]:.3g}" if numbers[0] == numbers[-1] else f"{numbers[0]:.3g}–{numbers[-1]:.3g}"
+            parts.append(f"{words} {span}" + (f" {unit}" if unit else ""))
+        else:
+            parts.append(f"varies {words[:1].lower() + words[1:]}")
+    else:
+        kind = node.values.get("experiment_type", {}).get("value")
+        if kind:
+            parts.append(str(kind))
+    return " · ".join(p for p in parts if p)
+
+
 def plan_labels(structure, observations: Iterable[Observation]) -> Dict[str, str]:
     """{set_id: set label, full_id: sample label} from the row plan, for the rows that came from it (a set id's last
     three digits are its place in the plan, a sample id's its place in the set; rows from figures and other sources

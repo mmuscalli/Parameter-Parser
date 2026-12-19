@@ -424,10 +424,15 @@ def overview(papers: Sequence[QueuedPaper]) -> dict:
             shown = flag_settings.visible(r.paper_flags, profile)
             line["to_check"] = len(shown)
             line["rows_marked"] = len(r.row_flags)
-            for kind in {getattr(f, "kind", "") for f in shown} | {getattr(f, "kind", "") for fs in
+            for kind in {getattr(f, "kind", "") or "other" for f in shown} | {getattr(f, "kind", "") for fs in
                                                                     r.row_flags.values() for f in fs}:
                 if kind:
-                    kinds[kind] = kinds.get(kind, 0) + 1
+                    kinds.setdefault(kind, [0, 0, 0])[0] += 1
+            for f in shown:                    # the things to check (the totals' count), by kind
+                kinds.setdefault(getattr(f, "kind", "") or "other", [0, 0, 0])[1] += 1
+            for fs in r.row_flags.values():    # rows flagged, by kind (a row counted once per kind)
+                for kind in {getattr(f, "kind", "") for f in fs if getattr(f, "kind", "")}:
+                    kinds[kind][2] += 1
             try:
                 saved = _json.loads((Path(r.run_dir) / "new_variables.json").read_text(encoding="utf-8"))
                 line["added"] = [a["column"] for a in saved.get("accepted", [])
@@ -443,7 +448,8 @@ def overview(papers: Sequence[QueuedPaper]) -> dict:
               "cost_usd": sum(x["cost_usd"] for x in lines),
               "cost_total_usd": sum(x["cost_total_usd"] for x in lines),
               "added": sorted({c for x in lines for c in x["added"]})}
-    flag_kinds = sorted(((profile.label(k), n) for k, n in kinds.items()), key=lambda x: (-x[1], x[0]))
+    # (kind's words, papers, things to check -- adding up to the totals' to_check, rows flagged), most papers first
+    flag_kinds = sorted(((profile.label(k), *n) for k, n in kinds.items()), key=lambda x: (-x[1], -x[2], x[0]))
     return {"totals": totals, "papers": lines, "flag_kinds": flag_kinds}
 
 

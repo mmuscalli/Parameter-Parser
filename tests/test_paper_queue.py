@@ -198,6 +198,23 @@ def test_one_review_for_every_paper_builds_what_a_review_per_paper_did():
         assert (Path(tmp) / "per_paper" / "r.json").read_text() == (Path(tmp) / "all_at_once" / "r.json").read_text()
 
 
+def test_the_whole_run_counts_things_to_check_by_kind_adding_up_to_the_total():
+    from types import SimpleNamespace as NS
+    from parameter_extractor import paper_queue
+    from parameter_extractor.validation.plausibility_checks import Flag
+    with tempfile.TemporaryDirectory() as tmp:
+        def paper(prefix, flags, row_flags):
+            res = NS(rows=[], paper_flags=flags, row_flags=row_flags, usage=[], run_dir=tmp)
+            return paper_queue.QueuedPaper(item=None, prefix=prefix, status="finished", result=res)
+        a = paper("001", [Flag("unit_unknown", "a"), Flag("unit_unknown", "b"), Flag("value_pointer", "c")],
+                  {"001001001": [Flag("unit_unknown", "a")], "001001002": [Flag("unit_unknown", "b")]})
+        b = paper("002", [Flag("unit_unknown", "d")], {})
+        data = paper_queue.overview([a, b])
+    kinds = {label: (papers, things, rows) for label, papers, things, rows in data["flag_kinds"]}
+    assert sum(t for _p, t, _r in kinds.values()) == data["totals"]["to_check"] == 4
+    assert sorted(kinds.values()) == [(1, 1, 0), (2, 3, 2)]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

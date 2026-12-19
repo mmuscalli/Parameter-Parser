@@ -199,6 +199,21 @@ def test_every_reference_run_is_reproduced_by_its_tree_and_its_json():
             packs.activate("prebiotic_chemistry")
 
 
+def test_a_set_the_row_plan_did_not_name_is_described_by_its_values():
+    N = record_tree.Node
+    src = {"source": "Fig. 3, series 'Gly-Gly (22.2 MPa) [filled circle]'"}
+    rows = [N(2, f"00100{i}", values={"set_independent_value": {"value": v},
+                                       "initial_temperature_C": {"value": v, "unit": "°C", **src}})
+            for i, v in enumerate([250.0, 324.6, 399.175], start=1)]
+    fig = N(1, "001", values={"set_independent_variable": {"value": "initial_temperature_C"}}, children=rows)
+    text = record_tree.describe_set(fig)
+    assert text.startswith("Fig. 3 (Gly-Gly (22.2 MPa)) · "), text
+    assert text.endswith(" 250–399 °C"), text
+    plain = N(1, "002", values={"experiment_type": {"value": "Flowthrough"}}, children=[N(2, "002001")])
+    assert record_tree.describe_set(plain) == "Flowthrough"
+    assert record_tree.describe_set(N(1, "003", children=[N(2, "003001")])) == ""
+
+
 def _leaves(node):
     if not node.get("children"):
         yield node
