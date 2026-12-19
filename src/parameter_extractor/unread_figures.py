@@ -12,6 +12,7 @@ folder) -- a run never writes into another run's folder -- and a rebuild of the 
 The paper's own figures only: a supplement's are left out (they're never read automatically either).
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 
 import json
 import time
@@ -118,6 +119,7 @@ def source_pdf(run_dir: Path) -> Optional[str]:
     return None
 
 
+@pdfium_locked
 def with_images(unread: UnreadFigure, out_dir: Path) -> FigureCandidate:
     """The figure with its page image and figure crop: the run's own when it kept them, else rendered again from
     the PDF into `out_dir` (as figure_finder.find_figures renders them: same scale, so every position the run

@@ -17,6 +17,7 @@ It's an estimate, for reference: the crop is never used to read values (the mode
 rasterized pages, ingestion/pdf_parser.rasterize_table_pages).
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 import re
 import statistics
 from pathlib import Path
@@ -244,6 +245,7 @@ def _find_on_page(page, page_no: int) -> List[dict]:
     return found
 
 
+@pdfium_locked
 def find_tables(pdf_path: str, pages: List[int], out_dir: Path, supplement: bool = False,
                 page_offset: int = 0, rotations: Optional[Dict[int, int]] = None,
                 captions: Optional[Dict[int, List[str]]] = None, scale: float = RENDER_SCALE) -> List[dict]:

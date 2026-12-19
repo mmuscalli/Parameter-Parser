@@ -19,6 +19,7 @@ The range comes from the spread of earlier requests and was checked against the 
 (scripts/check_estimates.py); it is an estimate, and says so.
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 
 import json
 import math
@@ -49,6 +50,7 @@ class PaperInfo:
     figures: Optional[int] = None
 
 
+@pdfium_locked
 def read_paper(item) -> PaperInfo:
     """A local PDF's text and figure count, quickly (pypdfium2's text, captions by their first words); anything
     else counts as a typical paper."""

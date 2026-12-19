@@ -19,6 +19,7 @@ Drawing only: the animation timers run only while a widget is shown and a job is
 from __future__ import annotations
 
 import math
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
@@ -292,6 +293,12 @@ class StepStrip(_Animated):
         self._panels: List[QRectF] = []
         self.describer = describe           # a chip's tool tip
         self.height_zones = None            # set: () -> zones, the most the strip shows (its height, kept steady)
+        # one row, always (a queue's strips): labels shortened to fit, and what still doesn't fit folded into a
+        # '+N' chip at the end -- the strip never changes height, so nothing under it moves while a run is busy
+        self.one_row = False
+        self.overflow = Node("__overflow__", "", QColor(themes.MARKS["muted"]))
+        self.overflowed: List[Node] = []    # the chips folded into it (its tool tip; a click offers them)
+        self._cap = 0.0                     # a shorter label width while fitting one row
         if compact:                         # another window's copy: smaller chips, the same colours
             self.CHIP_H, self.GAP, self.ARROW_W, self.MAX_LABEL, self.NOW_PAD = 20, 4, 18, 120, 6
         self.setMouseTracking(True)
@@ -368,7 +375,41 @@ class StepStrip(_Animated):
         if node.marker == "stack":           # a fixed width: growing as steps finish would push the others right
             n = len(self.nodes())
             return fm.horizontalAdvance(f"{n} {self.DONE_WORDS[0]}, {n} {self.DONE_WORDS[1]}") + self.CHIP_H + 10
-        return min(fm.horizontalAdvance(node.label), self.MAX_LABEL) + self.CHIP_H + 10
+        return min(fm.horizontalAdvance(node.label), self._cap or self.MAX_LABEL) + self.CHIP_H + 10
+
+    def _row_width(self, zones) -> float:
+        """The width of `zones` on one row, unwrapped (as _layout places them)."""
+        x = 0.0
+        for gi, (zone, group) in enumerate(zones):
+            pad = self.NOW_PAD if zone == "now" else 3
+            x += (self.ARROW_W if gi else 0) + pad - 3
+            x += sum(self._chip_width(n) + self.GAP for n in group)
+            x += pad - 3 - self.GAP
+        return x
+
+    SHORTEST = 64                            # the narrowest a label gets before chips are folded
+
+    def _one_row(self, width: float, zones) -> list:
+        """`zones` fitted to one row at `width`: labels shortened (self._cap), then the last chips folded into the
+        '+N' chip (self.overflowed)."""
+        caps = [c for c in (self.MAX_LABEL, 120, 96, 80, self.SHORTEST) if c <= self.MAX_LABEL]
+        for cap in caps:
+            self._cap = cap
+            if self._row_width(zones) <= width:
+                self.overflowed = []
+                return zones
+        zones = [(z, list(g)) for z, g in zones]
+        folded: List[Node] = []
+        while zones:
+            last = zones[-1][1]
+            folded.insert(0, last.pop())
+            if not last:
+                zones.pop()
+            self.overflow.label = f"+{len(folded)}"
+            if self._row_width(zones + [("later", [self.overflow])]) <= width:
+                break
+        self.overflowed = folded
+        return zones + [("later", [self.overflow])]
 
     def _layout(self, width: float, zones=None) -> tuple:
         """(placed chips, arrows, panels, height) at `width` -- pure: Qt asks heightForWidth at trial widths, and
@@ -377,6 +418,9 @@ class StepStrip(_Animated):
         placed, arrows, panels = [], [], []
         x, y, row_h = 0.0, 4.0, self.CHIP_H
         zones = self.zones() if zones is None else zones
+        if self.one_row:
+            zones = self._one_row(width, zones)
+            width = float("inf")                 # nothing wraps
         for gi, (zone, group) in enumerate(zones):
             if gi:
                 if x + self.ARROW_W + self._chip_width(group[0]) > width and x > 0:
@@ -412,6 +456,8 @@ class StepStrip(_Animated):
 
     def heightForWidth(self, width: int) -> int:
         """The taller of the planned and the flowing layout: the strip keeps one height through a run."""
+        if self.one_row:
+            return int(4 + self.CHIP_H + 5)
         flowing = int(self._layout(max(width, 100))[3])
         if self.height_zones is not None:
             return max(flowing, int(self._layout(max(width, 100), self.height_zones())[3]))
@@ -607,7 +653,9 @@ class StepStrip(_Animated):
         self._place()
         for placed in self._placed:
             if placed.rect.contains(pos):
-                tip = self.describe_done() if placed.node.marker == "stack" else self.describer(placed.node)
+                tip = self.describe_done() if placed.node.marker == "stack" else \
+                    "Also:\n" + "\n".join(n.label for n in self.overflowed) if placed.node is self.overflow else \
+                    self.describer(placed.node)
                 QToolTip.showText(event.globalPosition().toPoint(), tip, self)
                 return
         QToolTip.hideText()
@@ -631,6 +679,20 @@ def describe(node: Node) -> str:
 
 
 # ---- the whole display -----------------------------------------------------------------------------------------------
+
+class _OneLine(QLabel):
+    """A label that stays one line high: text too long for its width is cut (the whole text in its tool tip), and
+    it never widens the window."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWordWrap(False)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text if len(re.sub(r"<[^>]+>", "", text)) > 60 else "")
+
 
 class RunProgress(QWidget):
     """The main window's run display: the step strip and a live line under it. Fed with run_context.ProgressEvents
@@ -659,6 +721,14 @@ class RunProgress(QWidget):
         self._asked_at: List[float] = []          # when each figure's suggestions were asked (in turn)
         self._mirrors: List["RunMirror"] = []
         self.setVisible(False)
+
+    def one_line(self) -> None:
+        """Its live line kept to one line (a queue's papers: each the same height)."""
+        old = self.line
+        self.line = _OneLine()
+        self.line.setTextFormat(Qt.TextFormat.RichText)
+        self.layout().replaceWidget(old, self.line)
+        old.deleteLater()
 
     # ---- a run ----
     def start(self, pack=None) -> None:
@@ -1048,7 +1118,8 @@ class QueueProgress(QWidget):
         self.papers.COUNT_APART = True
         self.papers.describer = self._describe
         self.papers.node_clicked.connect(self._clicked)
-        self.heading = QLabel(wordWrap=True)
+        self.papers.one_row = True               # one row each, so nothing under them moves as papers start
+        self.heading = _OneLine()
         self.heading.setTextFormat(Qt.TextFormat.PlainText)
         f = self.heading.font()
         f.setBold(True)
@@ -1056,7 +1127,7 @@ class QueueProgress(QWidget):
         self.steps_host = QWidget(self)
         self._steps_layout = QVBoxLayout(self.steps_host)
         self._steps_layout.setContentsMargins(0, 0, 0, 0)
-        self.line = QLabel(wordWrap=True)
+        self.line = _OneLine()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 2, 0, 0)
         lay.setSpacing(4)
@@ -1064,6 +1135,8 @@ class QueueProgress(QWidget):
         lay.addWidget(self.heading)
         lay.addWidget(self.steps_host)
         lay.addWidget(self.line)
+        lay.addStretch(1)                  # room it is given beyond its own goes below it, never between its lines
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self._tick = QTimer(self)
         self._tick.setInterval(1000)
         self._tick.timeout.connect(self._refresh)
@@ -1206,6 +1279,8 @@ class QueueProgress(QWidget):
         if rp is None:
             rp = RunProgress(ProgressBar(self), self.steps_host)
             rp.bar.hide()
+            rp.strip.one_row = True                 # every paper's steps the same height: switching moves nothing
+            rp.one_line()
             self._steps_layout.addWidget(rp)
             self.steps[id(paper)] = rp
             rp.start(self.pack)
@@ -1241,6 +1316,12 @@ class QueueProgress(QWidget):
     def _clicked(self, node: Node) -> None:
         if node.marker == "stack" or node is self._busy:
             self._choose(self.folded(node))
+            return
+        if node is self.papers.overflow:          # the chips that didn't fit on the row
+            papers = []
+            for n in self.papers.overflowed:
+                papers += self.folded(n) if n is self._busy else [p for p in [self._paper(n)] if p is not None]
+            self._choose(papers)
             return
         paper = self._paper(node)
         if paper is not None and id(paper) in self.steps:

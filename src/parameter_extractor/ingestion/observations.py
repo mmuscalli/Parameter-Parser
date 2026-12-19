@@ -53,6 +53,7 @@ _SUFFIX_UNITS = [
     (r"_per_M_hr$", "M-1h-1"), (r"_per_hr$", "h-1"), (r"_mM_hr$", "mM/h"), (r"_kJ_mol$", "kJ/mol"),   # kinetics
     (r"_mL_min$", "mL/min"), (r"_%yield$", "%"), (r"_%recovered$", "%"), (r"_pct$", "%"), (r"_mM$", "mM"), (r"_C$", "°C"), (r"_hr$", "h"),
     (r"_h$", "h"), (r"_sec$", "s"), (r"_min$", "min"), (r"_bar$", "bar"), (r"_mL$", "mL"),
+    (r"_uM$", "µM"), (r"_nM$", "nM"), (r"_M$", "M"), (r"_L$", "L"),     # a data pack's preferred units
     (r"_uL$", "µL"), (r"_g$", "g"), (r"_nm$", "nm"), (r"_rpm$", "rpm"), (r"_K$", "K"),
     (r"_um$", "µm"), (r"_mm$", "mm"), (r"_cm$", "cm"),        # lengths (chamber thickness, tube diameter)
     (r"_nt$", "nt"),                                          # oligomer lengths in nucleotides
@@ -83,9 +84,23 @@ def _unit_by_slug(column: str) -> str:
     parts = column.split("_")
     for n in (4, 3, 2, 1):                       # the longest unit slug first ('mol_per_m2_per_s' before 's')
         if len(parts) > n and (unit := _SLUG_UNITS.get("_".join(parts[-n:]))):
-            # '..._molecules_per_J' is a rate per joule, not joules: a slug right after 'per' is half of a unit
-            return "" if parts[-n - 1].lower() == "per" else unit
+            # '..._molecules_per_J' is a rate per joule, not joules: a slug right after 'per' is half of a unit;
+            # so is a 'per_...' slug right after a unit ('umol_per_m2': µmol/m², not m⁻²)
+            if parts[-n - 1].lower() == "per" or (parts[-n].lower() == "per" and _is_unit_slug(parts[-n - 1])):
+                return ""
+            return unit
     return ""
+
+
+def _is_unit_slug(word: str) -> bool:
+    from parameter_extractor.units import canonical_unit
+    return word in _SLUG_UNITS or canonical_unit(word) is not None
+
+
+def _denominator_only(column: str, start: int) -> bool:
+    """The ending matched at `start` is only the denominator of a unit the app doesn't know ('ug_per_L', 'mg_per_g'):
+    not the column's unit."""
+    return column[:start].endswith("_per")
 
 
 def unit_slug_suffix(column: str) -> str:
@@ -124,8 +139,9 @@ def unit_for_column(column: str) -> str:
     if _UNITLESS.search(column):
         return "pH"
     for pattern, unit in _SUFFIX_UNITS:
-        if re.search(pattern, column):
-            return unit
+        m = re.search(pattern, column)
+        if m:
+            return "" if "per" not in pattern and _denominator_only(column, m.start()) else unit
     return _unit_by_slug(column)
 
 

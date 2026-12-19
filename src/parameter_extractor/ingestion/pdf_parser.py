@@ -25,6 +25,7 @@ it -- the model is told to trust the image over the extracted text when they
 disagree (see prompts/structure_planner.md, prompts/chemistry.md).
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 import json
 import re
 import threading
@@ -239,6 +240,7 @@ def _rotation(page) -> int:
     return 90 if upward >= len(sideways) / 2 else 270
 
 
+@pdfium_locked
 def _turned_page_text(pdf_path: Path, index: int, angle: int) -> tuple:
     """_page_text of one page after turning it by `angle` (a copy, in memory)."""
     import io
@@ -259,6 +261,7 @@ def _turned_page_text(pdf_path: Path, index: int, angle: int) -> tuple:
         return _page_text(doc.pages[0])
 
 
+@pdfium_locked
 def rasterize_pages(pdf_path: str, page_numbers: List[int], out_dir: Path, dpi: int = 220,
                     rotations: Optional[Dict[int, int]] = None) -> Dict[int, List[Path]]:
     """Renders the given 1-indexed pages to JPEG and returns {page_number:

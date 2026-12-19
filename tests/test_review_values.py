@@ -173,6 +173,102 @@ def test_repeats_listed_last_and_similar_columns_first():
     dlg.reject()
 
 
+def test_a_value_that_only_points_elsewhere():
+    """'see Table 1 Final pH column per entry' isn't a value: never offered for a column (it would have gone into
+    sampled_pH as text), flagged instead -- the values it points to are missing. A value with a number of its own
+    stays."""
+    from parameter_extractor.ingestion.new_variables import drop_pointers, is_pointer
+    for text in ("see Table 1 Final pH column per entry", "listed in Table S2", "See Fig. 3b", "per Table 2",
+                 "see SI Table S4 and Fig. 5"):
+        assert is_pointer(text), text
+    for text in ("see Table 1 (pH 9.6)", "9.6", "given in Table 1; 25 C", "seeded with 2 mg", "separately", ""):
+        assert not is_pointer(text), text
+    pointer, real = _param("final pH", "see Table 1 Final pH column per entry", ""), _param("final pH", "8.7", "")
+    kept, dropped = drop_pointers([pointer, real])
+    assert kept == [real] and dropped == [pointer]
+    from parameter_extractor.flag_settings import CATALOGUE, HOW
+    assert "value_pointer" in CATALOGUE and "value_pointer" in HOW
+
+
+def test_the_words_around_a_quote():
+    """A table row's quote ends on its value ('Na-M 72.7'): the review shows the paper's words around it."""
+    from parameter_extractor.validation.quotes import quote_context
+    pages = ["Intro.", "Table 2. ATP decomposition (%) at 70 C\n Clay  AMP  ADP\n No clay 29.7 21.3\n Na-M 72.7 10.1\n"]
+    before, quote, after, page = quote_context("Na-M 72.7", pages)
+    assert page == 2 and quote == "Na-M 72.7" and before.endswith("No clay 29.7 21.3") and after == "10.1"
+    assert "ATP decomposition" in before
+    assert quote_context("not in the paper at all", pages) == ("", "", "", 0)
+    long_text = ["word " * 200 + "the yield was 45 % after 3 cycles " + "more " * 200]
+    before, _q, after, _p = quote_context("yield was 45 %", long_text, room=40)
+    assert before.startswith("…") and after.endswith("…") and len(before) <= 42 and len(after) <= 42
+
+
+def test_preferred_units_for_suggested_columns():
+    """A data pack's chosen unit per kind of quantity names the columns suggested for new variables (values converted
+    to it); none chosen: the usual ones. Every choice's column ending reads back as that unit."""
+    from types import SimpleNamespace as NS
+    from parameter_extractor.ingestion.observations import unit_for_column
+    from parameter_extractor.units import _UNITS
+    from parameter_extractor.variable_categories import PREFERRED_CHOICES, PREFERRED_SUFFIX, suggested_suffix
+    for dimension, choices in PREFERRED_CHOICES.items():
+        for unit in choices:
+            assert unit_for_column("some_quantity" + PREFERRED_SUFFIX[unit]) == unit, unit
+            assert _UNITS[unit][0] == dimension, unit
+    pack = NS(manifest=NS(preferred_units={"volume": "µL", "pressure": "atm", "time": "min", "mass": "parsec"}))
+    assert [suggested_suffix(u, pack) for u in ("mL", "bar", "h", "µs", "mM", "g")] == \
+        ["_uL", "_atm", "_min", "_us", "_mM", "_g"]                    # µs keeps its own; an unknown choice ignored
+    none = NS(manifest=NS(preferred_units={}))
+    assert [suggested_suffix(u, none) for u in ("mL", "µL", "bar")] == ["_mL", "_uL", "_bar"]
+    v = NewVariable(kind="parameter", name="volume added: buffer", origin="chemistry", value=0.1, unit="mL")
+    assert stored_value(v, "added_buffer_volume_uL")[0] == 100.0
+
+
+def test_a_loading_per_gram_and_units_the_app_doesnt_know():
+    """µmol of glycine per g of clay converts (it was refused: the column's '_g' ending was read as grams); a
+    column named after a unit the app doesn't know has no unit -- its values stay as found, never 'not converted'
+    to the unit's denominator."""
+    from parameter_extractor.ingestion.observations import unit_for_column
+    from parameter_extractor.units import parse_quantity
+    assert parse_quantity("234.7 μmol g-1") == (234.7, "µmol/g")
+    v = NewVariable(kind="species", name="Gly", origin="chemistry", value=234.7, unit="µmol/g")
+    assert stored_value(v, "initial_Gly_aq_umol_per_g") == (234.7, "")
+    assert stored_value(v, "initial_Gly_aq_mmol_per_g")[0] == 0.2347
+    for column in ("x_umol_per_flask", "x_nmol_per_cm2", "x_umol_per_m2", "x_ug_per_L", "x_molecules_per_J"):
+        assert unit_for_column(column) == "", column
+    for column, unit in (("rate_per_hr", "h-1"), ("impact_velocity_km_per_s", "km/s"), ("number_per_m2", "m-2"),
+                         ("heating_rate_K_per_min", "K/min"), ("x_M", "M"), ("x_L", "L")):
+        assert unit_for_column(column) == unit, column
+
+
+def test_the_review_window_spaces_categories_and_shows_context():
+    """A gap above each category's header line; the selected value's quote in the paper's words under the values;
+    a suggested column that exists already named in Similar existing."""
+    import tempfile
+    from parameter_extractor.gui.variable_review import HEADER_GAP, SIMILAR_COL, VariableReviewDialog
+    from parameter_extractor.registry import VariableRegistry
+    with tempfile.TemporaryDirectory() as tmp:
+        registry = VariableRegistry(Path(tmp) / "r.json")
+        known = next(c for c in registry.known_columns() if not c.startswith(("initial_", "sampled_")))
+        a = _param("stirring rate", "300 rpm", "")
+        a.quote, a.context_before, a.context_after, a.context_page = "300 rpm", "stirred at", "for 2 h", 3
+        b = NewVariable(kind="parameter", name="something known", alias_name="something known", proposed_column=known,
+                        value_text="x", origin="methodology", category="metadata")
+        groups = group_new_variables([a, b])
+        dlg = VariableReviewDialog(groups, [], registry)
+        dlg.show(); app.processEvents()
+        headers = [r for r in range(dlg.table.rowCount()) if r not in dlg._group_at]
+        default = dlg.table.verticalHeader().defaultSectionSize()
+        assert len(headers) >= 2 and dlg.table.rowHeight(headers[0]) == default
+        assert all(dlg.table.rowHeight(r) == default + HEADER_GAP for r in headers[1:])
+        known_row = next(r for r, g in enumerate(dlg.groups) if g.name == "something known")
+        assert dlg.table.item(dlg._table_row[known_row], SIMILAR_COL).text() == f"{known} (exists)"
+        stir = next(r for r, g in enumerate(dlg.groups) if g.name == "stirring rate")
+        dlg._show_values(stir)
+        text = dlg.context_line.text()
+        assert "page 3" in text and "stirred at" in text and "<b>300 rpm</b>" in text and "for 2 h" in text
+        dlg.reject()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

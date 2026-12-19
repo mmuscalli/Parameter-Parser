@@ -16,6 +16,7 @@ axis labels and tick values are short). It's an estimate: the digitizer shows
 the whole page zoomed to it, so a wrong guess only costs some panning.
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 import re
 import statistics
 from pathlib import Path
@@ -327,6 +328,7 @@ def recognized_words(img, figure_bbox, render_scale: float) -> list:
     return out
 
 
+@pdfium_locked
 def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCALE, supplement: bool = False,
                  page_offset: int = 0) -> List[FigureCandidate]:
     """Detect figures and render their pages (and a figure+caption crop each)

@@ -16,6 +16,7 @@ Sub- and superscripts (asymmetric uncertainties '1.23^{+0.05}_{-0.04}', footnote
 they belong to, in the LaTeX-like form the arXiv text uses; `cell_value` reads them.
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 import re
 import statistics
 from dataclasses import dataclass, field
@@ -272,6 +273,7 @@ def pdf_grids(pdf_path: str, tables: List[dict], start: int = 1) -> List[Grid]:
     return out
 
 
+@pdfium_locked
 def _scanned(pdf_path: str, index: int) -> bool:
     """A scanned page: its text is OCR drawn invisibly over the page image (text render mode 3), which splits
     numbers ('9 1.4'). No grids -- the model reads the table from the page image, as before. (A full-page image
@@ -287,6 +289,7 @@ def _scanned(pdf_path: str, index: int) -> bool:
     return bool(modes) and sum(1 for m in modes if m == 3) > 0.5 * len(modes)
 
 
+@pdfium_locked
 def _turned_tables(pdf_path: str, index: int, angle: int):
     """[(table_finder entry, words)] for the tables on a landscape page, read from an upright copy of it."""
     import io

@@ -169,7 +169,9 @@ def collect_new_variables(
         name = f"volume added: {sol.solution}"
         found.append(NewVariable(
             kind="parameter", name=name, alias_name=name,
-            proposed_column=f"added_{column_safe_name(sol.solution)}_volume_uL", value_text=sol.volume,
+            proposed_column=f"added_{column_safe_name(sol.solution)}_volume"
+                            + (categories.PREFERRED_SUFFIX[categories.preferred_units().get("volume", "µL")]),
+            value_text=sol.volume,
             set_label=sol.set_label or None, sample_label=getattr(sol, "sample_label", "") or None, quote=sol.quote,
             source=sol.source, confidence="high", origin="chemistry",
             row_ids=rows_for(sol.set_label or None, getattr(sol, "sample_label", "") or None),
@@ -221,6 +223,30 @@ def collect_new_variables(
     return found
 
 
+# a value that only points elsewhere ('see Table 1 Final pH column per entry', 'listed in Table S2'): the step
+# didn't give the values. References themselves (Table 1, Fig. 3b, S2, Eq. 4) carry the only digits.
+_POINTER = re.compile(r"^\W*(?:see|cf\.?|refer(?:red)? to|as (?:given|listed|shown|reported) in|(?:given|listed|"
+                      r"shown|reported|tabulated) in|values? (?:in|from)|per (?:table|figure|fig\.?))\b", re.IGNORECASE)
+_REFERENCE = re.compile(r"\b(?:SI\s+)?(?:tables?|fig(?:ure)?s?\.?|eqs?\.?|equations?|schemes?|sections?|"
+                        r"entr(?:y|ies)|refs?\.?)\s*(?:S|A|ED)?[IVXLC\d]+[a-z]?\b|\bS\d+\b", re.IGNORECASE)
+
+
+def is_pointer(text) -> bool:
+    """A value that names where the values are instead of giving them: it starts as a pointer ('see', 'listed in',
+    'per table') and has no number besides its references."""
+    text = str(text or "").strip()
+    return bool(text) and bool(_POINTER.match(text)) and not re.search(r"\d", _REFERENCE.sub(" ", text))
+
+
+def drop_pointers(new_vars: List[NewVariable]) -> Tuple[List[NewVariable], List[NewVariable]]:
+    """(kept, dropped): values that only point elsewhere aren't values -- never offered for a column; flagged, since
+    the values they point to are missing (value_pointer)."""
+    kept, dropped = [], []
+    for v in new_vars:
+        (dropped if v.value is None and is_pointer(v.value_text) else kept).append(v)
+    return kept, dropped
+
+
 def _printed_range(text, unitless: bool = False):
     """(low, high, canonical unit) for a value printed as a range with a known unit, else None. `unitless`: a range
     with no unit at all ('220-280' for a resolution) too, its unit ''; one with an unknown unit never."""
@@ -246,7 +272,7 @@ def _categorised(v: NewVariable, category: str, keep_column: bool = False) -> Ne
         # a range ('10-200 s'): kept, as 'low:high' in '<name>_range_<unit>'
         from parameter_extractor.ingestion.flatten_to_template import with_range
         v.unit, v.format_note = rng[2], ""
-        suffix = categories.unit_suffix(rng[2])
+        suffix = categories.suggested_suffix(rng[2])
         if v.proposed_column and not keep_column:
             base = v.proposed_column
             if suffix and not base.endswith(suffix):
@@ -255,7 +281,7 @@ def _categorised(v: NewVariable, category: str, keep_column: bool = False) -> Ne
         return v
     if number is not None:
         v.value, v.unit = number, unit
-        suffix = categories.unit_suffix(unit)
+        suffix = categories.suggested_suffix(unit)
         if suffix and not keep_column and v.proposed_column and not v.proposed_column.endswith(suffix):
             v.proposed_column += suffix
     if v.proposed_column and not keep_column and v.kind == "parameter":

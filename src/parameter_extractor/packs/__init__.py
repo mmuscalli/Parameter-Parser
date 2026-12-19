@@ -20,6 +20,7 @@ A pack is a folder with a pack.json manifest:
                     system", "sample": "planet"}, and optionally a row ("row": "object model
                     instance": one planet as one fit models it), used in messages
   compact_text      collapse long runs of layout spaces in the text sent to the model
+  preferred_units   {dimension: unit}: the unit suggested new columns record each kind of quantity in
   unit_system       "lab" (default) or "astronomy": the units the pack's tools name new columns in
                     (conventions.unit_system; set when a pack is drafted)
   formulas          calculations without code: [{column, expression, description, if_present}], run on every
@@ -93,6 +94,9 @@ class PackManifest(BaseModel):
     unit_system: str = "lab"
     # focused search plans each paper's rows like a full extraction by default (focused_search.py)
     focused_row_plan: bool = False
+    # the unit a suggested new column records each kind of quantity in ({dimension: unit}, e.g. {"volume": "µL"};
+    # variable_categories.PREFERRED_CHOICES); none = the app's usual ones (mM, mL, hours, °C, bar, g)
+    preferred_units: Dict[str, str] = Field(default_factory=dict)
     # categories of suggested new variables beyond the shared ones (variable_categories.py)
     variable_categories: List[dict] = Field(default_factory=list)
     # columns (and patterns, table_order) the pack puts in a category -- its own or a shared one -- for the

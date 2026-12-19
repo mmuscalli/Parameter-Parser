@@ -1584,6 +1584,8 @@ class MainWindow(QMainWindow):
 
     def _multi_done(self) -> None:
         """A run of several papers, or a focused search, has ended."""
+        if self._close_when_done:                         # asked to quit while it ran
+            QTimer.singleShot(0, self.close)
         QTimer.singleShot(0, lambda: self.notifier.notify(       # once the status line says how it went
             "Queue finished" if self.queue_run.summary else "Search finished",
             re.sub(r"<[^>]+>", "", self.status.text())[:200]))

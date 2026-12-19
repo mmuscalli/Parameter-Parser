@@ -12,6 +12,7 @@ layer says where every word is, so the words that carry a cell's value can be bo
 Not covered: landscape pages shown whole, pages without a text layer (a scan with no OCR), digitized figures.
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 
 import re
 from dataclasses import dataclass
@@ -157,6 +158,7 @@ class TableWords:
         if found:
             self.words, self.problem, self.how = found, "", "text recognition on the image"
 
+    @pdfium_locked
     def _read(self, pdf: Path, entry: dict) -> None:
         import pdfplumber
         import pypdfium2 as pdfium

@@ -65,6 +65,7 @@ SHARES = {NAME_COL: (0.17, 110), COUNT_COL: (0.05, 52), EXAMPLE_COL: (0.13, 90),
           ACTION_COL: (0.115, 110), COLUMN_COL: (0.185, 160), DTYPE_COL: (0.12, 128), REMEMBER_COL: (0.06, 80)}
 FLEXIBLE = (NAME_COL, EXAMPLE_COL, SIMILAR_COL, COLUMN_COL)      # give up width when the least widths overflow
 HEADER_ROLE = Qt.ItemDataRole.UserRole + 2        # a category header line's whole text (category_headers)
+HEADER_TINT_ROLE = Qt.ItemDataRole.UserRole + 3   # a header line's cell: its tint (drawn below a gap, _HeaderGap)
 REMEMBER_KEY = "variable_review/remember"     # QSettings: the last "Remember for later papers" choice
 VALUE_COL, UNIT_COL, STORED_COL, QUOTE_COL, INCLUDE_COL = 1, 2, 3, 4, 6     # in the values table
 VALUE_WIDTHS = {VALUE_COL: 100, UNIT_COL: 160, STORED_COL: 220, 5: 110, INCLUDE_COL: 64}
@@ -144,6 +145,30 @@ def _where(v) -> str:
     if v.set_label is None:
         return "whole paper"
     return v.set_label + (f" / {v.sample_label}" if v.sample_label else "")
+
+
+HEADER_GAP = 12          # space above a category's header line, so it doesn't touch the last line of the one above
+
+
+class _HeaderGap(QStyledItemDelegate):
+    """Draws a category's header line below a gap (its row is HEADER_GAP taller); other cells as usual."""
+
+    def paint(self, p, option, index) -> None:
+        tint = index.data(HEADER_TINT_ROLE)
+        if tint is None:
+            super().paint(p, option, index)
+            return
+        r = option.rect.adjusted(0, HEADER_GAP if index.row() else 0, 0, 0)
+        p.save()
+        p.fillRect(r, tint)
+        text = index.data() or ""
+        if text:
+            p.setFont(index.data(Qt.ItemDataRole.FontRole) or option.font)
+            p.setPen(option.palette.color(QPalette.ColorRole.Text))
+            room = r.adjusted(6, 0, -4, 0)
+            p.drawText(room, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+                       p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, room.width()))
+        p.restore()
 
 
 class _UnitDelegate(QStyledItemDelegate):
@@ -320,6 +345,7 @@ class VariableReviewDialog(QDialog):
         self.table.horizontalHeaderItem(COUNT_COL).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.horizontalHeaderItem(REMEMBER_COL).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.verticalHeader().setVisible(False)       # numbers would count the header lines
+        self.table.setItemDelegate(_HeaderGap(self.table))
         for row, category_id in headers:
             self._add_header(row, category_id, sum(1 for g in groups if (REPEATS if g.duplicate_of else g.category)
                                                    == category_id))
@@ -362,6 +388,12 @@ class VariableReviewDialog(QDialog):
         vp.addWidget(self.values_head)
         vp.addWidget(self.source_box)
         vp.addWidget(self.values_table, 1)
+        # the selected value's quote in the paper's own words: a table row's quote often ends on the value
+        self.context_line = QLabel(wordWrap=True)
+        self.context_line.setTextFormat(Qt.TextFormat.RichText)
+        self.context_line.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        vp.addWidget(self.context_line)
+        self.values_table.currentCellChanged.connect(lambda r, *_: self._show_context(r))
         split = QSplitter(Qt.Orientation.Vertical)
         split.addWidget(self.table)
         split.addWidget(values_panel)
@@ -427,9 +459,11 @@ class VariableReviewDialog(QDialog):
                 item.setData(HEADER_ROLE, text)
             tint = QColor(self.palette().color(QPalette.ColorRole.Highlight))
             tint.setAlphaF(0.14)                            # a faint wash of the accent, in every theme
-            item.setBackground(tint)
+            item.setData(HEADER_TINT_ROLE, tint)
             item.setToolTip(text)
             self.table.setItem(row, c, item)
+        if row:
+            self.table.setRowHeight(row, self.table.verticalHeader().defaultSectionSize() + HEADER_GAP)
 
     def _fit_columns(self) -> None:
         """Each column its share of the table's width (at least its least width)."""
@@ -509,6 +543,8 @@ class VariableReviewDialog(QDialog):
         """A hint only -- never applied automatically: the same quantity in another unit first (whether its values
         convert), then names close to the line's."""
         from parameter_extractor.ingestion.observations import unit_for_column
+        if self.registry.is_known_column(g.proposed_column):      # the column it would go into exists already
+            return f"{g.proposed_column} (exists)"
         parts = [f"{c} (in {unit_for_column(c)})" if ok else f"{c} (in {unit_for_column(c)}; doesn't convert: {why})"
                  for c, ok, why in self._other_units(g)]
         return ", ".join(parts + [n for n in self._hint_names(g) if n not in {c for c, _o, _w in self._other_units(g)}])
@@ -697,10 +733,16 @@ class VariableReviewDialog(QDialog):
             from html import escape
             what = self.category_text(row)
             grey = self.palette().color(QPalette.ColorRole.PlaceholderText).name()
+            from parameter_extractor.ingestion.observations import unit_for_column
+            stored_in = unit_for_column(column) if column and action != "ignore" else ""
+            where = (f" Stored in {escape(stored_in)}, the unit in the column's name: to store them in another "
+                     f"unit, change the column's ending (Data Packs &gt; Edit &gt; General sets the units suggested)."
+                     if stored_in and stored_in != "pH" else "")
             self.values_head.setText(f"<b>{escape(self.groups[row].name)}</b>"
                                      + (f" &nbsp;<span style='color: {grey}'>{escape(what)}</span>" if what else "")
                                      + f"<br><span style='color: {grey}'>Its values: double-click a value or a unit "
-                                       f"to edit it; untick Include to leave one out.</span>")
+                                       f"to edit it (the Unit is the paper's); untick Include to leave one out."
+                                       f"{where}</span>")
         for i, v in enumerate(values):
             refused = False
             if not v.include:
@@ -735,6 +777,28 @@ class VariableReviewDialog(QDialog):
         t.resizeColumnToContents(0)
         t.setColumnWidth(0, min(max(t.columnWidth(0), 90), 200))
         t.blockSignals(False)
+        self._show_context(max(t.currentRow(), 0))
+
+    def context_text(self, value_row: int) -> str:
+        """The line under the values: the selected value's quote with the paper's words around it (rich text)."""
+        from html import escape
+        values = self.groups[self._shown].values if 0 <= self._shown < len(self.groups) else []
+        if not 0 <= value_row < len(values):
+            return ""
+        v = values[value_row]
+        grey = self.palette().color(QPalette.ColorRole.PlaceholderText).name()
+        if not (v.context_before or v.context_after):
+            return (f"<span style='color: {grey}'>In the paper: {escape(v.quote)} (not found as printed: "
+                    f"no words around it)</span>") if v.quote else ""
+        where = f"page {v.context_page}" if v.context_page else "the paper"
+        return (f"<span style='color: {grey}'>In the paper ({escape(where)}):</span> "
+                f"<span style='color: {grey}'>{escape(v.context_before)}</span> <b>{escape(v.quote or '')}</b> "
+                f"<span style='color: {grey}'>{escape(v.context_after)}</span>")
+
+    def _show_context(self, value_row: int) -> None:
+        text = self.context_text(value_row)
+        self.context_line.setText(text)
+        self.context_line.setVisible(bool(text))
 
     def _fill_source_checks(self, values) -> None:
         """'Include: [x] Table 1 (4)  [x] Fig. 3 (8)' above the values of a line found in several sources."""

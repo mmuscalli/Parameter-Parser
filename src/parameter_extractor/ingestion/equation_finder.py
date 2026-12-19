@@ -20,6 +20,7 @@ Scanned papers depend on their OCR text layer; equations drawn as images
 (reaction schemes) have no text and aren't found -- they're figures.
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 import re
 from pathlib import Path
 from statistics import median
@@ -252,6 +253,7 @@ def _find_on_page(page) -> List[dict]:
     return found
 
 
+@pdfium_locked
 def find_equations(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCALE) -> List[EquationCandidate]:
     """Labelled equations, in page order, each with a cropped image in out_dir."""
     import pypdfium2 as pdfium

@@ -319,6 +319,42 @@ def test_a_long_queue_is_condensed():
         qp.deleteLater()
 
 
+def test_a_queue_keeps_one_height_on_a_narrow_window():
+    """A queue's paper chips and each paper's steps stay on one row at any width -- labels shortened, the chips that
+    still don't fit folded into a '+N' chip that lists (and offers) them -- so nothing under them moves as papers
+    start, and switching to another paper's steps moves nothing either."""
+    from types import SimpleNamespace as NS
+    from parameter_extractor.gui import run_progress as rp
+    from parameter_extractor.run_context import ProgressEvent
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    papers = [NS(prefix=f"p{i}", label=f"AVeryLongPaperLabel{i:03d}", status="waiting", error="", step="")
+              for i in range(39)]
+    qp = rp.QueueProgress(rp.ProgressBar())
+    qp.resize(560, 300)
+    qp.show()
+    qp.start(NS(papers=papers))
+    sizes = set()
+    for i, p in enumerate(papers[:8]):
+        p.status = "extracting"
+        qp.paper_changed(p)
+        qp.event_in(p, ProgressEvent(1, 6, "structure_planner", "Planning the experiment structure and a long message that goes on"))
+        app.processEvents()
+        qp.papers._place()
+        assert all(pl.rect.right() <= qp.papers.width() + 0.5 for pl in qp.papers._placed)   # nothing cut off
+        sizes.add((qp.papers.height(), qp.sizeHint().height()))
+    assert len(sizes) == 1, sizes
+    assert qp.papers.overflowed and qp.papers.overflow.label == f"+{len(qp.papers.overflowed)}"
+    heights = set()
+    for p in papers[:8]:                                   # each paper's steps: the same height
+        qp._clicked(qp.nodes[id(p)])
+        app.processEvents()
+        heights.add((qp.steps[id(p)].sizeHint().height(), qp.sizeHint().height()))
+    assert len(heights) == 1, heights
+    qp._clicked(qp.papers.overflow)
+    assert qp._menu.actions()                              # the folded papers, offered
+    qp.deleteLater()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

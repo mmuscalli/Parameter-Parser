@@ -65,6 +65,24 @@ class _PaperCard(QStyledItemDelegate):
         fm = QFontMetrics(option.font)
         return QSize(200, int(2 * self.PAD + 2 * fm.height() + 3 + self.GAP))
 
+    def mark_rect(self, rect, font) -> QRectF:
+        """Where a card's state mark is drawn (a click there ticks or unticks it)."""
+        r = QRectF(rect).adjusted(3, self.GAP / 2, -3, -self.GAP / 2)
+        fm = QFontMetrics(font)
+        x0, y0 = r.left() + self.PAD, r.top() + self.PAD
+        return QRectF(x0, y0 + (fm.height() - self.MARK) / 2, self.MARK, self.MARK)
+
+    def editorEvent(self, event, model, option, index) -> bool:
+        """A click on the mark: the paper marked reviewed, or not (the paper shown stays the same)."""
+        from PySide6.QtCore import QEvent
+        if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
+                            QEvent.Type.MouseButtonDblClick) \
+                and self.mark_rect(option.rect, option.font).adjusted(-4, -4, 4, 4).contains(event.position()):
+            if event.type() == QEvent.Type.MouseButtonRelease:
+                self.dialog.toggle_reviewed(index.data(CARD_ROLE))
+            return True
+        return super().editorEvent(event, model, option, index)
+
     def paint(self, p: QPainter, option, index) -> None:
         d = self.dialog
         i = index.data(CARD_ROLE)
@@ -92,7 +110,7 @@ class _PaperCard(QStyledItemDelegate):
         fm = QFontMetrics(option.font)
         x0, y0 = r.left() + self.PAD, r.top() + self.PAD
         # the state mark: an empty ring (not opened), a ring with a dot (open now), a tick (reviewed)
-        mark = QRectF(x0, y0 + (fm.height() - self.MARK) / 2, self.MARK, self.MARK)
+        mark = self.mark_rect(option.rect, option.font)
         if state == REVIEWED:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(themes.MARKS["ok"]))
@@ -181,8 +199,14 @@ class QueueReviewDialog(QDialog):
         split.setStretchFactor(1, 1)
         split.setSizes([290, 1140])
 
-        self.prev_btn = QPushButton("◀  Previous paper", clicked=lambda: self.go(self.current() - 1))
-        self.next_btn = QPushButton("Next paper  ▶", clicked=lambda: self.go(self.current() + 1))
+        self.prev_btn = QPushButton("◀  Previous paper", clicked=self.previous)
+        self.next_btn = QPushButton("Next paper  ▶", clicked=self.next)
+        self.prev_btn.setToolTip("Shift+Tab")
+        self.next_btn.setToolTip("Tab: marks this paper reviewed and opens the next")
+        from PySide6.QtGui import QKeySequence, QShortcut
+        for key, go in (("Tab", self.next), ("Shift+Tab", self.previous), ("Backtab", self.previous),
+                        ("Shift+Backtab", self.previous)):        # Shift+Tab arrives as Backtab on some systems
+            QShortcut(QKeySequence(key), self, activated=go, context=Qt.ShortcutContext.WindowShortcut)
         self.where = QLabel()
         mute(self.where)
         self.build_btn = QPushButton("Build the datasets…", clicked=self._finish)
@@ -218,6 +242,28 @@ class QueueReviewDialog(QDialog):
         if 0 <= index < len(self.papers):
             self.list.setCurrentRow(index)
 
+    def next(self) -> None:
+        """This paper marked reviewed, and the next one opened."""
+        i = self.current()
+        if i >= 0:
+            self.reviewed.add(i)
+        if i + 1 < len(self.papers):
+            self.go(i + 1)
+        else:
+            self._update()
+
+    def previous(self) -> None:
+        self.go(self.current() - 1)
+
+    def toggle_reviewed(self, index: int) -> None:
+        """The mark clicked: reviewed, or not any more."""
+        if index in self.reviewed:
+            self.reviewed.discard(index)
+        else:
+            self.reviewed.add(index)
+            self.visited.add(index)          # ticked by hand: it counts as looked at
+        self._update()
+
     def page(self, index: int):
         """The paper's review page, made the first time (taking over the choices remembered on the pages made
         before it, earlier papers first)."""
@@ -239,11 +285,13 @@ class QueueReviewDialog(QDialog):
     def _show(self, index: int) -> None:
         if not 0 <= index < len(self.papers):
             return
-        if self._shown >= 0 and self._shown != index:
-            self.reviewed.add(self._shown)            # moved on from it: gone through
         self._shown = index
         self.stack.setCurrentWidget(self.page(index))
         self.visited.add(index)
+        self._update()
+
+    def _update(self) -> None:
+        index = self._shown
         self.prev_btn.setEnabled(index > 0)
         self.next_btn.setEnabled(index + 1 < len(self.papers))
         self.where.setText(f"Paper {index + 1} of {len(self.papers)}")

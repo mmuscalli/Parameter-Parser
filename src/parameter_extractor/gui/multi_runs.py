@@ -180,6 +180,9 @@ class _Relay(QObject):
     """Queue events come from worker threads; this hands them to the window's thread."""
     changed = Signal(object)
     event = Signal(object, object)       # (paper, its ProgressEvent)
+    note = Signal(str)                   # a status line, from the thread that builds the datasets
+    gathered = Signal(object)            # [(paper, what its review would ask)], for the review window
+    built = Signal(object)               # the queue's combined files (write_combined), or the error that stopped it
 
 
 def again_words(n: int, rebuild: bool) -> str:
@@ -209,6 +212,10 @@ class QueueRun(QObject):
         self._relay = _Relay()
         self._relay.changed.connect(self._paper_changed)
         self._relay.event.connect(lambda paper, e: self.main.queue_view.event_in(paper, e))
+        self._relay.note.connect(lambda text: self.main.status.setText(text))
+        self._relay.gathered.connect(self._review_all)
+        self._relay.built.connect(self._built)
+        self._build_thread = None
         self._timer = QTimer(self, interval=700, timeout=self._tick)
 
     @property
@@ -386,60 +393,107 @@ class QueueRun(QObject):
             paper.figures_reviewed = True
             self._paper_changed(paper)
 
-    def _review_all(self) -> dict:
-        """Every extracted paper's new variables in ONE window (gui/queue_review.py), before any paper is built:
-        {id(paper): (the groups reviewed, the decisions)}. Each paper's finish runs up to its review to see what
-        it would ask (paper_queue.to_review: on copies, nothing written)."""
-        from parameter_extractor.gui.queue_review import PaperReview, QueueReviewDialog
-        m, papers, reviews = self.main, [], []
-        extracted = [p for p in self.queue.papers if p.status == "extracted"]
-        for i, paper in enumerate(extracted, start=1):
-            m.status.setText(f"Gathering the new variables to review: paper {i} of {len(extracted)} ({paper.label})…")
-            QApplication.processEvents()
-            asked = self.queue.to_review(paper)
-            if asked is None:
-                continue
-            groups, unfound, registry = asked
-            n = self.queue.papers.index(paper) + 1
-            papers.append(paper)
-            reviews.append(PaperReview(heading=self.paper_line(paper), short=f"{n}. {paper.label}",
-                                       name=f"paper {n} ({paper.label})", groups=groups, unfound=unfound,
-                                       registry=registry))
-        if not reviews:
-            return {}
-        dialog = QueueReviewDialog(reviews, parent=m)
-        m.status.setText(f"Review the new variables of {len(reviews)} paper(s) to finish the queue…")
-        m.notifier.notify("Waiting for your review", f"Review the new variables of {len(reviews)} paper(s) to finish "
-                                                     f"the queue.", ended=False)
-        dialog.exec()
-        return {id(p): (r.groups, r.decisions) for p, r in zip(papers, reviews)}
-
     def _finish_all(self) -> None:
-        """Every paper extracted and reviewed: assemble them one by one, then the combined files."""
-        from parameter_extractor.digitizing.annotate import save_digitized
-        from parameter_extractor.ingestion.new_variables import carry_decisions
-        m = self.main
+        """Every paper extracted and reviewed: what each paper's new variables would ask gathered, the review window,
+        then the papers assembled one by one and the combined files. The gathering and the building run on a thread
+        of their own, so the window keeps answering through a long queue (lookups such as PubChem can be slow)."""
+        import threading
         self._finishing = True
         self._timer.stop()
         if self._figure_pool is not None:
             self._figure_pool.shutdown(wait=False)
             self._figure_pool = None
-        reviewed = self._review_all() if self._review_variables_at_end else None
-        for paper in self.queue.papers:
-            if paper.status == "extracted":
-                m.status.setText(f"Assembling {paper.label}…")
-                QApplication.processEvents()
-                review = None
-                if reviewed is not None:          # the window's choices for this paper ('Don't add' if not asked)
-                    groups, decisions = reviewed.get(id(paper), ([], []))
-                    review = (lambda now, _unfound, registry, g=groups, d=decisions:
-                              carry_decisions(now, g, d, registry))
-                self.queue.finish_paper(paper, review=review)
-            elif paper.digitized and paper.extraction is not None:      # don't lose the clicking
-                for fig in paper.digitized:
-                    save_digitized(fig, paper.extraction.ctx.run_dir / "figures")
-            self._paper_changed(paper)
-        self.summary = self.queue.write_combined()
+        work = self._gather if self._review_variables_at_end else (lambda: self._build_all(None))
+        self._build_thread = threading.Thread(target=work, daemon=True, name="queue-build")
+        self._build_thread.start()
+
+    def _gather(self) -> None:
+        """(Its own thread.) Each extracted paper's finish run up to its review to see what it would ask
+        (paper_queue.to_review: on copies, nothing written); handed to _review_all."""
+        extracted = [p for p in self.queue.papers if p.status == "extracted"]
+        asked = []
+        try:
+            for i, paper in enumerate(extracted, start=1):
+                if self.queue.cancel_event.is_set():
+                    break
+                self._relay.note.emit(f"Gathering the new variables to review: paper {i} of {len(extracted)} "
+                                      f"({paper.label})…")
+                found = self.queue.to_review(paper)
+                if found is not None:
+                    asked.append((paper, found))
+        except Exception as e:                       # noqa: BLE001 -- shown in the window, never a silent stop
+            self._relay.built.emit(e)
+            return
+        self._relay.gathered.emit(asked)
+
+    def _review_all(self, asked: list) -> None:
+        """Every extracted paper's new variables in ONE window (gui/queue_review.py), before any paper is built;
+        then the build, with {id(paper): (the groups reviewed, the decisions)}."""
+        import threading
+        from parameter_extractor.gui.queue_review import PaperReview, QueueReviewDialog
+        m, papers, reviews = self.main, [], []
+        for paper, (groups, unfound, registry) in asked:
+            n = self.queue.papers.index(paper) + 1
+            papers.append(paper)
+            reviews.append(PaperReview(heading=self.paper_line(paper), short=f"{n}. {paper.label}",
+                                       name=f"paper {n} ({paper.label})", groups=groups, unfound=unfound,
+                                       registry=registry))
+        reviewed = {}
+        if reviews and not self.queue.cancel_event.is_set():
+            dialog = QueueReviewDialog(reviews, parent=m)
+            m.status.setText(f"Review the new variables of {len(reviews)} paper(s) to finish the queue…")
+            m.notifier.notify("Waiting for your review", f"Review the new variables of {len(reviews)} paper(s) to "
+                                                         f"finish the queue.", ended=False)
+            dialog.exec()
+            reviewed = {id(p): (r.groups, r.decisions) for p, r in zip(papers, reviews)}
+        m.status.setText("Building the datasets…")
+        self._build_thread = threading.Thread(target=self._build_all, args=(reviewed,), daemon=True,
+                                              name="queue-build")
+        self._build_thread.start()
+
+    def _build_all(self, reviewed) -> None:
+        """The build itself (its own thread): nothing here touches a widget; progress goes through the relay."""
+        from parameter_extractor.digitizing.annotate import save_digitized
+        from parameter_extractor.ingestion.new_variables import carry_decisions
+        relay = self._relay
+        papers = self.queue.papers
+        todo = [p for p in papers if p.status == "extracted"]
+        try:
+            for paper in papers:
+                if self.queue.cancel_event.is_set():   # Cancel, or quitting: the papers built so far are kept
+                    break
+                if paper.status == "extracted":
+                    relay.note.emit(f"Building the datasets: {paper.label} ({todo.index(paper) + 1} of {len(todo)})…")
+                    review = None
+                    if reviewed is not None:      # the window's choices for this paper ('Don't add' if not asked)
+                        groups, decisions = reviewed.get(id(paper), ([], []))
+                        review = (lambda now, _unfound, registry, g=groups, d=decisions:
+                                  carry_decisions(now, g, d, registry))
+                    self.queue.finish_paper(paper, review=review)
+                elif paper.digitized and paper.extraction is not None:      # don't lose the clicking
+                    for fig in paper.digitized:
+                        save_digitized(fig, paper.extraction.ctx.run_dir / "figures")
+                relay.changed.emit(paper)
+            relay.note.emit("Writing the combined files…")
+            relay.built.emit(self.queue.write_combined())
+        except Exception as e:                       # noqa: BLE001 -- shown in the window, never a silent stop
+            relay.built.emit(e)
+
+    def _built(self, summary) -> None:
+        m = self.main
+        self._build_thread = None
+        if isinstance(summary, Exception):
+            import traceback
+            from parameter_extractor.gui.error_log import record
+            record("".join(traceback.format_exception(summary)))
+            self.summary = {"folder": self.queue.out_dir, "papers": len(self.queue.papers), "finished": 0,
+                            "rows": 0, "cost_usd": 0.0, "error": str(summary)}
+            m.queue_view.finish()
+            m.status.setText(f"The combined files couldn't be written: {summary}. Each paper's own files are in "
+                             f"{self.queue.out_dir}")
+            self.finished.emit()
+            return
+        self.summary = summary
         m.queue_view.finish()
         s = self.summary
         failed = sum(p.status == "failed" for p in self.queue.papers)

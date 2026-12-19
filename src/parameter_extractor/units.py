@@ -66,6 +66,13 @@ _UNITS: Dict[str, Tuple[str, float]] = {
     "mGy": ("absorbed_dose", 1e-3), "krad": ("absorbed_dose", 10.0), "Mrad": ("absorbed_dose", 1e4),
     "Gy/s": ("dose_rate", 1.0), "Gy/min": ("dose_rate", 1 / 60), "Gy/h": ("dose_rate", 1 / 3600),
     "kGy/h": ("dose_rate", 1000 / 3600), "kGy/s": ("dose_rate", 1e3),
+    # an amount on a mass of solid (a loading: µmol of glycine adsorbed per g of clay), in mmol/g
+    "mol/g": ("amount_per_mass", 1000.0), "mmol/g": ("amount_per_mass", 1.0), "µmol/g": ("amount_per_mass", 1e-3),
+    "nmol/g": ("amount_per_mass", 1e-6), "µmol/mg": ("amount_per_mass", 1.0), "nmol/mg": ("amount_per_mass", 1e-3),
+    "mmol/kg": ("amount_per_mass", 1e-3), "µmol/kg": ("amount_per_mass", 1e-6),
+    # a mass on a mass (mg of product per g of mineral), in mg/g
+    "mg/g": ("mass_per_mass", 1.0), "g/kg": ("mass_per_mass", 1.0), "µg/g": ("mass_per_mass", 1e-3),
+    "µg/mg": ("mass_per_mass", 1.0), "mg/kg": ("mass_per_mass", 1e-3), "ng/g": ("mass_per_mass", 1e-6),
     "µmol/J": ("radiation_yield", 1.0), "mol/J": ("radiation_yield", 1e6),
     "molecules/100eV": ("radiation_yield", 0.103642688),     # 1 molecule per 100 eV = 0.1036 µmol/J
     "cm-2": ("per_area", 1.0), "m-2": ("per_area", 1e-4),
@@ -177,6 +184,7 @@ _ALIASES = {
     "mvk-1": "mV/K", "mv/k": "mV/K", "vk-1": "V/K", "v/k": "V/K", "µvk-1": "µV/K", "µv/k": "µV/K", "uv/k": "µV/K",
     "da": "Da", "dalton": "Da", "daltons": "Da", "kda": "kDa", "kilodalton": "kDa", "kilodaltons": "kDa",
     "gmol-1": "g/mol", "g/mol": "g/mol", "kgmol-1": "kg/mol", "kg/mol": "kg/mol",
+    "mol/g": "mol/g", "molg-1": "mol/g", "mmol/g": "mmol/g", "mmolg-1": "mmol/g", "µmol/g": "µmol/g", "umol/g": "µmol/g", "µmolg-1": "µmol/g", "umolg-1": "µmol/g", "nmol/g": "nmol/g", "nmolg-1": "nmol/g", "µmol/mg": "µmol/mg", "umol/mg": "µmol/mg", "µmolmg-1": "µmol/mg", "umolmg-1": "µmol/mg", "nmol/mg": "nmol/mg", "nmolmg-1": "nmol/mg", "mmol/kg": "mmol/kg", "mmolkg-1": "mmol/kg", "µmol/kg": "µmol/kg", "umol/kg": "µmol/kg", "µmolkg-1": "µmol/kg", "umolkg-1": "µmol/kg", "mg/g": "mg/g", "mgg-1": "mg/g", "g/kg": "g/kg", "gkg-1": "g/kg", "µg/g": "µg/g", "ug/g": "µg/g", "µgg-1": "µg/g", "ugg-1": "µg/g", "µg/mg": "µg/mg", "ug/mg": "µg/mg", "µgmg-1": "µg/mg", "ugmg-1": "µg/mg", "mg/kg": "mg/kg", "mgkg-1": "mg/kg", "ng/g": "ng/g", "ngg-1": "ng/g",
     "cms-1": "cm/s", "cm/s": "cm/s", "cm/sec": "cm/s",
     "µm2s-1": "µm2/s", "µm2/s": "µm2/s", "um2/s": "µm2/s", "um2s-1": "µm2/s", "µm^2/s": "µm2/s",
     "cm2s-1": "cm2/s", "cm2/s": "cm2/s", "m2s-1": "m2/s", "m2/s": "m2/s",

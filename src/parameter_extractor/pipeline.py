@@ -1540,6 +1540,11 @@ def finish_steps(
                                               f"the rows). If it does report experiments, run it again."))
     elif pack.uses("results_check") and not _has_results(rows, new_vars):
         paper_flags.append(Flag("no_results", NO_RESULTS_MESSAGE))
+    from parameter_extractor.ingestion.new_variables import drop_pointers
+    new_vars, pointers = drop_pointers(new_vars)          # 'see Table 1': not a value, never offered for a column
+    paper_flags += [Flag("value_pointer", f"'{v.name}': the step gave '{v.value_text}' instead of the values, so "
+                                          f"they are not in the dataset -- read them from there, or run the paper "
+                                          f"again.", quote=v.quote or None, source=v.source or None) for v in pointers]
     known, pending = split_known(new_vars, registry)
     accepted = []
     conversion_problems = []
@@ -1556,6 +1561,13 @@ def finish_steps(
     # suggestions off: only what the user asked about (search terms) and assumed values are reviewed
     unsuggested = [] if config.suggest_new_variables else [g for g in groups if not _always_reviewed(g)]
     shown = [g for g in groups if g not in unsuggested]
+    if asks and shown:                     # the words around each quote, for the review
+        from parameter_extractor.validation.quotes import quote_context
+        pages = ex.parsed.page_texts or [ex.parsed.text]
+        for g in shown:
+            for v in g.values:
+                if v.quote and not (v.context_before or v.context_after):
+                    v.context_before, _q, v.context_after, v.context_page = quote_context(v.quote, pages)
     decisions = (yield shown, unfound, registry) if (asks and (shown or unfound)) else []
     paper_flags[late_at:late_at] = (_table_check_flags(ex, config)
                                     + _identity_flags(ex.chemistry, ex.parsed.pages_for_lookup))

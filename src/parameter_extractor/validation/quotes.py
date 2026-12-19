@@ -108,6 +108,34 @@ class PaperText:
         return None
 
 
+CONTEXT_CHARS = 140          # the paper's text shown on each side of a quote (quote_context)
+
+
+def quote_context(quote: str, page_texts: List[str], room: int = CONTEXT_CHARS) -> Tuple[str, str, str, int]:
+    """(text before, the quote as printed, text after, 1-based page) of a quote in the paper's text -- what the model
+    quoted is often a table row that ends on the value, so the words around it say what the value is. Whitespace
+    collapsed; cut at word boundaries, about `room` characters a side. ('', '', '', 0) when it isn't found as printed
+    (in order, any punctuation or line breaks between its words)."""
+    tokens = re.findall(r"[0-9]+|[A-Za-z]+", (quote or "").replace("…", " "))
+    if len(tokens) < 2:
+        return "", "", "", 0
+    pattern = re.compile(r"(?<![0-9A-Za-z])" + r"(?:[\W_]|\(cid:\d+\))*?".join(map(re.escape, tokens[:40]))
+                         + r"(?![0-9A-Za-z])", re.IGNORECASE)
+    for page, text in enumerate(page_texts or [], start=1):
+        m = pattern.search(text or "")
+        if m is None:
+            continue
+        flat = lambda t: " ".join(t.split())
+        before = flat(text[max(0, m.start() - room - 20):m.start()])
+        after = flat(text[m.end():m.end() + room + 20])
+        if len(before) > room:
+            before = "…" + before[len(before) - room:].split(" ", 1)[-1]
+        if len(after) > room:
+            after = after[:room].rsplit(" ", 1)[0] + "…"
+        return before, flat(m.group(0)), after, page
+    return "", "", "", 0
+
+
 def is_verbatim(quote: str, paper) -> bool:
     paper = paper if isinstance(paper, PaperText) else PaperText(paper)
     return paper.contains(quote)

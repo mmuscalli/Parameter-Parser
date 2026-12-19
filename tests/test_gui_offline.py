@@ -989,9 +989,16 @@ def test_several_papers_from_the_main_page():
         assert w.multi_widget.isVisible() and w.run_btn.text() == "Extract data from 2 papers"
         assert w.mode_label.text().startswith("Full extraction of 2 papers")
         w.review_variables_box.setChecked(False)              # unattended to the end
+        import threading
+        from parameter_extractor.paper_queue import PaperQueue
+        built_on, finish_paper = [], PaperQueue.finish_paper
+        def recorded(self, paper, review=None):                # the datasets are built off the window's thread
+            built_on.append(threading.current_thread() is threading.main_thread())
+            return finish_paper(self, paper, review=review)
         w.run_btn.click()
         assert w.queue_run.running and not w.run_btn.isEnabled() and not w.skip_figures_btn.isHidden()
         qv, seen_steps = w.queue_view, set()
+        w.queue_run.queue.finish_paper = recorded.__get__(w.queue_run.queue)
         assert qv.isVisible() and not w.run_view.isVisible()
         for _ in range(1200):
             if w.queue_run.summary:
@@ -1002,6 +1009,7 @@ def test_several_papers_from_the_main_page():
             _pump()
         s = w.queue_run.summary
         assert s, w.status.text()
+        assert built_on == [False, False], built_on
         # the queue's display: both papers folded into the done chip, each paper's steps followed in turn
         assert seen_steps and set(qv.steps) == {id(p) for p in w.queue_run.queue.papers}
         assert [z for z, _ in qv.papers.zones()] == ["plan"] and all(n.state == "done" for n in qv.papers.nodes())
@@ -1249,6 +1257,28 @@ def test_one_review_window_for_every_paper():
         assert sum(d.action != "ignore" for d in second.decisions()) == 1    # only what was remembered
         assert [dlg.state(i) for i in range(3)] == [queue_review.REVIEWED, queue_review.OPEN, queue_review.NEW]
         assert dlg.tally.text() == "1 of 3 reviewed · 1 not opened yet"
+        # moving by clicking a card marks nothing; Next (and Tab) does; the mark is a toggle of its own
+        dlg.list.setCurrentRow(0); _pump()
+        assert dlg.state(1) == queue_review.OPEN
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        card = dlg.list.itemDelegate()
+        rect = dlg.list.visualItemRect(dlg.list.item(1))
+        mark = card.mark_rect(rect, dlg.list.font()).center().toPoint()
+        QTest.mouseClick(dlg.list.viewport(), Qt.MouseButton.LeftButton, pos=mark); _pump()
+        assert dlg.state(1) == queue_review.REVIEWED and dlg.current() == 0       # ticked; the paper shown stays
+        QTest.mouseClick(dlg.list.viewport(), Qt.MouseButton.LeftButton, pos=mark); _pump()
+        assert dlg.state(1) == queue_review.OPEN                                    # unticked
+        QTest.mouseClick(dlg.list.viewport(), Qt.MouseButton.LeftButton,
+                         pos=QPoint(rect.center().x() + 60, rect.center().y())); _pump()
+        assert dlg.current() == 1, dlg.current()                                    # the card itself: opened
+        dlg.list.setCurrentRow(0); _pump()
+        dlg.activateWindow(); dlg.list.setFocus(); _pump()
+        QTest.keyClick(dlg.list, Qt.Key.Key_Tab); _pump()
+        assert dlg.current() == 1 and dlg.state(0) == queue_review.REVIEWED
+        QTest.keyClick(dlg.focusWidget() or dlg, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier); _pump()
+        assert dlg.current() == 0
+        dlg.next_btn.click(); _pump()
         asked = []
         with patch.object(dlg, "_ask", lambda text: asked.append(text) or False):
             dlg.build_btn.click(); _pump()                                   # asked first: kept reviewing

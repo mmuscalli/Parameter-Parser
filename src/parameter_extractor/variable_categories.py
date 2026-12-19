@@ -20,7 +20,7 @@ the model assumed. The review window shows suggestions grouped by category, in t
 from __future__ import annotations
 import json
 import re
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -217,6 +217,40 @@ def unit_suffix(unit: str) -> str:
     from parameter_extractor.units import unit_slug
     slug = unit_slug(unit) if dimension and dimension != "fraction" else ""
     return f"_{slug}" if len(slug) >= 2 or slug in ("J", "W", "V") else ""
+
+
+# the units a data pack may choose for its suggested new columns, per kind of quantity (pack.json preferred_units;
+# the pack editor's General tab): the first is the app's usual one. Each one's column ending reads back as that unit
+# (observations.unit_for_column).
+PREFERRED_CHOICES = {"concentration": ("mM", "M", "µM", "nM"), "volume": ("mL", "µL", "L"), "time": ("h", "min", "s"),
+                     "temperature": ("°C", "K"), "pressure": ("bar", "atm", "kPa", "MPa", "Pa", "Torr", "psi"),
+                     "mass": ("g", "mg", "µg", "kg"), "amount": ("mmol", "mol", "µmol", "nmol")}
+PREFERRED_SUFFIX = {"mM": "_mM", "M": "_M", "µM": "_uM", "nM": "_nM", "mL": "_mL", "µL": "_uL", "L": "_L",
+                    "h": "_hr", "min": "_min", "s": "_sec", "°C": "_C", "K": "_K", "bar": "_bar", "atm": "_atm",
+                    "kPa": "_kPa", "MPa": "_MPa", "Pa": "_Pa", "Torr": "_Torr", "psi": "_psi", "g": "_g", "mg": "_mg",
+                    "µg": "_ug", "kg": "_kg", "mmol": "_mmol", "mol": "_mol", "µmol": "_umol", "nmol": "_nmol"}
+_OWN_UNIT = {"ms", "µs", "ns"}             # sub-second times keep their own unit whatever the preference
+
+
+def preferred_units(pack=None) -> Dict[str, str]:
+    """The data pack's chosen unit per kind of quantity (only valid choices), {} when it has none."""
+    if pack is None:
+        from parameter_extractor import packs
+        try:
+            pack = packs.current()
+        except Exception:                      # noqa: BLE001 -- no pack loaded: the usual units
+            return {}
+    chosen = getattr(getattr(pack, "manifest", pack), "preferred_units", None) or {}
+    return {d: u for d, u in chosen.items() if u in PREFERRED_CHOICES.get(d, ())}
+
+
+def suggested_suffix(unit: str, pack=None) -> str:
+    """The column ending for a suggested new column whose values are in `unit`: the data pack's preferred unit for
+    that kind of quantity when it chose one, else unit_suffix."""
+    from parameter_extractor.units import _UNITS
+    dimension = _UNITS.get(unit, ("",))[0]
+    choice = preferred_units(pack).get(dimension) if unit not in _OWN_UNIT else None
+    return PREFERRED_SUFFIX[choice] if choice else unit_suffix(unit)
 
 
 # a bare lowercase 'm': units.py reads it as molar (as papers use it for concentrations), but in a

@@ -743,6 +743,29 @@ class PackEditor(QDialog):
         v.addWidget(rows_box)
         self.general_rows = rows_box
 
+        # the unit each kind of quantity gets in the columns suggested for new variables (preferred_units)
+        from parameter_extractor.variable_categories import PREFERRED_CHOICES
+        units_box = QGroupBox("Units for suggested new columns")
+        uf = _form()
+        uf.addRow(_hint("When a paper reports a value this data pack has no column for, the review suggests a new "
+                        "column, named with its unit (e.g. added_buffer_volume_mL). Choose the unit each kind of "
+                        "quantity is recorded in; values are converted to it. Existing columns keep their units."))
+        chosen = m.get("preferred_units", {}) or {}
+        self.unit_boxes = {}
+        for dimension, choices in PREFERRED_CHOICES.items():
+            box = QComboBox()
+            usual = "mL; volumes added to a solution in µL" if dimension == "volume" else choices[0]
+            box.addItem(f"As usual ({usual})", "")
+            for unit in choices:
+                box.addItem(unit, unit)
+            if chosen.get(dimension) in choices:
+                box.setCurrentIndex(1 + choices.index(chosen[dimension]))
+            self.unit_boxes[dimension] = box
+            uf.addRow(f"{dimension.capitalize()}:", box)
+        units_box.setLayout(uf)
+        v.addWidget(units_box)
+        self.general_units = units_box
+
         self.optimization_btn, self.optimization_box = _disclosure("Optimization and Focused Search")
         ov = QVBoxLayout(self.optimization_box)
         ov.setContentsMargins(18, 0, 0, 0)
@@ -3110,6 +3133,11 @@ class PackEditor(QDialog):
         m["units"] = units
         self.structure_page.store(m)
         m["focused_row_plan"] = self.focused_box.isChecked()
+        preferred = {d: b.currentData() for d, b in self.unit_boxes.items() if b.currentData()}
+        if preferred:
+            m["preferred_units"] = preferred
+        else:
+            m.pop("preferred_units", None)
         m.pop("check_columns", None)          # the 'Must answer' columns are kept in the user's app data now
         m["compact_text"] = self.compact_box.isChecked()
         provided = self._module_steps()

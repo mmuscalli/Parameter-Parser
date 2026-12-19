@@ -94,6 +94,8 @@ CATALOGUE: Dict[str, Kind] = {k.id: k for k in [
        "0-100, or a concentration in water above the highest possible (conditions below)."),
     _K("value_not_read", "A value that couldn't be read", PAPER_GROUP,
        "A value the model gave that the app couldn't read as a number in its column's unit."),
+    _K("value_pointer", "A value pointed to, not given", PAPER_GROUP,
+       "A step named where the values are ('see Table 1') instead of giving them: the values are missing."),
     _K("unit_conversion", "Unit or format problem", PAPER_GROUP,
        "A unit the app doesn't know, a lost exponent ('10-4 M'), or a value repaired while converting it."),
     _K("value_range", "A range, not one value", PAPER_GROUP,
@@ -216,8 +218,8 @@ CATALOGUE: Dict[str, Kind] = {k.id: k for k in [
 # every line came twice). A group is where Things to check lists a flag; a section is only the window's order.
 SECTIONS: List[Tuple[str, str, Tuple[str, ...]]] = [
     ("values", "Values and their quotes",
-     ("low_confidence", "out_of_range", "value_not_read", "unit_conversion", "value_range", "conflicting_values",
-      "quote_unrelated", "identity_not_quoted", "ambiguous_paper_wide_species", "ambiguous_name", "not_a_compound",
+     ("low_confidence", "out_of_range", "value_not_read", "value_pointer", "unit_conversion", "value_range",
+      "conflicting_values", "quote_unrelated", "identity_not_quoted", "ambiguous_paper_wide_species", "ambiguous_name", "not_a_compound",
       "concentration_not_stated", "pass_disagreement")),
     ("assumed", "Assumed and calculated values",
      ("assumed_value", "assumed_default", "assumed_shared", "method_differs", "derived_value", "not_calculated",
@@ -257,6 +259,10 @@ HOW: Dict[str, Tuple[str, str, str]] = {
     "value_not_read": (WHEN_STEPS, "each value a step gave, against its column's unit",
                        "The value can't be read as a number in the column's unit (text where a number belongs, "
                        "several numbers in one value)."),
+    "value_pointer": (WHEN_STEPS, "each value offered for a new column (ingestion/new_variables.is_pointer)",
+                      "The value starts as a pointer ('see', 'listed in', 'per table', 'values in') and has no number "
+                      "besides its references (Table 1, Fig. 3b, S2): it isn't offered for a column, and the values "
+                      "it points to are missing."),
     "unit_conversion": (WHEN_STEPS, "each value's printed unit, against the unit table (units.py)",
                         "The unit isn't in the table, an exponent was lost ('10-4 M' printed for 10⁻⁴ M), or the value "
                         "was repaired to convert it. Units are never guessed: the value is left out or kept as printed."),

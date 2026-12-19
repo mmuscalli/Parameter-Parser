@@ -34,6 +34,9 @@ from typing import Dict, List, Optional
 BASE = "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
 MIN_INTERVAL_SEC = 0.25
 TIMEOUT_SEC = 10
+# a slow PubChem (each answer just inside TIMEOUT_SEC) could hold a build for many minutes: past this much time spent
+# waiting on it, one client asks nothing more (its run flags the names it couldn't look up)
+BUDGET_SEC = 45
 
 
 @dataclass(frozen=True)
@@ -112,6 +115,7 @@ class PubChem:
         self.cache_path = Path(cache_path) if cache_path else None
         self._fetch = fetch or self._fetch_online
         self.unavailable_reason: str = ""
+        self.waited_sec = 0.0                     # time spent on network lookups (BUDGET_SEC)
         self._last_call = 0.0
         self._cache: Dict[str, Optional[dict]] = {}
         self._synonyms: Dict[str, List[str]] = {}       # CID -> useful synonyms (also cached on disk)
@@ -133,11 +137,14 @@ class PubChem:
             return Compound(**{k: hit[k] for k in ("cid", "title", "formula")}) if hit else None
         if self.unavailable_reason:
             return None
+        started = time.monotonic()
         try:
             found = self._fetch(query_name(name))
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
             self.unavailable_reason = f"PubChem could not be reached ({getattr(e, 'reason', e)})"
             return None
+        finally:
+            self._waited(started)
         self._cache[key] = dict(asdict(found), checked=date.today().isoformat()) if found else None
         self._dirty = True
         return found
@@ -166,6 +173,7 @@ class PubChem:
             time.sleep(wait)
         self._last_call = time.time()
         req = urllib.request.Request(f"{BASE}/compound/cid/{key}/synonyms/JSON", headers={"User-Agent": "ParameterExtractor"})
+        started = time.monotonic()
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
                 info = json.load(resp)["InformationList"]["Information"][0]
@@ -177,10 +185,18 @@ class PubChem:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError) as e:
             self.unavailable_reason = f"PubChem could not be reached ({getattr(e, 'reason', e)})"
             return []
+        finally:
+            self._waited(started)
         found = useful_synonyms(info.get("Synonym", []))
         self._synonyms[key] = found
         self._dirty = True
         return list(found)
+
+    def _waited(self, started: float) -> None:
+        self.waited_sec += time.monotonic() - started
+        if self.waited_sec > BUDGET_SEC and not self.unavailable_reason:
+            self.unavailable_reason = (f"PubChem answered too slowly ({self.waited_sec:.0f} s of lookups); the "
+                                       f"remaining names were not looked up")
 
     def _fetch_online(self, name: str) -> Optional[Compound]:
         wait = MIN_INTERVAL_SEC - (time.time() - self._last_call)

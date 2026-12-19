@@ -250,6 +250,27 @@ def test_cost_estimates():
     assert format_usd(0.000463) == "<$0.001" and format_usd(0.0) == "$0.000"
 
 
+def test_a_slow_pubchem_stops_being_asked():
+    """PubChem answering slowly (each answer within its timeout) can't hold a build for minutes: past BUDGET_SEC of
+    lookups one client asks nothing more, and says why (the run's lookup_unavailable flag)."""
+    from unittest.mock import patch
+    from parameter_extractor import pubchem as pc
+    clock = [0.0]
+    asked = []
+
+    def slow(name):
+        asked.append(name)
+        clock[0] += 8.0                        # each lookup takes 8 s
+        return Compound(cid=len(asked), title=name)
+    with patch.object(pc.time, "monotonic", lambda: clock[0]):
+        client = PubChem(None, fetch=slow)
+        for i in range(20):
+            client.lookup(f"compound {i}")
+    assert len(asked) == int(pc.BUDGET_SEC // 8) + 1, len(asked)
+    assert "too slowly" in client.unavailable_reason
+    assert client.lookup("compound 0") is not None              # what it found is still known
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

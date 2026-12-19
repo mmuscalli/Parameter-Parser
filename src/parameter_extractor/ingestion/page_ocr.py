@@ -13,6 +13,7 @@ before the right column's. Lookalike characters in numbers are mapped back as fo
 and a raised decimal point ('0•28') becomes '.'.
 """
 from __future__ import annotations
+from parameter_extractor.pdfium_lock import pdfium_locked
 
 import re
 import tempfile
@@ -118,6 +119,7 @@ def reading_order(lines: List[Line]) -> List[str]:
     return out
 
 
+@pdfium_locked
 def page_text(pdf_path: str, page_number: int, rotation: int = 0) -> str:
     """The recognized text of one page (1-indexed), in reading order; '' if nothing was recognized."""
     import pypdfium2 as pdfium

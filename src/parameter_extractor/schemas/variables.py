@@ -42,6 +42,10 @@ class NewVariable(BaseModel):
     err_plus: float = 0.0                       # uncertainty in the value's unit (written as <column>_err_plus /
     err_minus: float = 0.0                      # _err_minus when the variable is accepted); 0 = none
     limit: int = 0                              # 1 an upper limit ('<'), -1 a lower one: <column>_lim (2026-11-21)
+    # the paper's words around the quote (validation/quotes.quote_context), shown in the review: '' = not found
+    context_before: str = ""
+    context_after: str = ""
+    context_page: int = 0
 
 
 # ---- targeted search for the user's "parameters to look for" ---------------
