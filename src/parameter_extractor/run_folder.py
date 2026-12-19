@@ -153,6 +153,11 @@ def load_result(run_dir: Path):
 
     known = {f.name for f in fields(StageUsage)}
     usage = [StageUsage(**{k: v for k, v in u.items() if k in known}) for u in summary.get("usage", [])]
+    old = summary.get("resumed_from")
+    if old and Path(old).is_dir():       # a rebuild made before it carried the earlier figure suggestions' cost
+        from types import SimpleNamespace
+        from parameter_extractor.resume import carry_earlier_usage
+        carry_earlier_usage(SimpleNamespace(usage=usage, record_usage=usage.append), Path(old))
 
     figures = []
     for fig in summary.get("figures", []):

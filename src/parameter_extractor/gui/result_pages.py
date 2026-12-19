@@ -413,6 +413,14 @@ class _Section(QFrame):
         self.body.addWidget(_label(title, size=14, weight=600))
 
 
+def cost_tile(spent: float, total: float, format_usd, what: str = "run") -> tuple:
+    """(number, label, mark) of a cost tile: what the results' answers cost -- with what a resumed / rebuilt run
+    reused from the earlier one -- and, when that differs, what this run itself spent (a rebuild: nothing)."""
+    if total - spent > 0.0005:
+        return format_usd(total), f"estimated cost of the answers (this {what} spent {format_usd(spent)})", ""
+    return format_usd(spent), "estimated cost", ""
+
+
 class SummaryView(_Column):
     """The run at a glance. `show_result(result, ...)`; the Open buttons are the main window's (placed in Files)."""
 
@@ -497,8 +505,13 @@ class SummaryView(_Column):
         if figs:
             items.append((f"{done} of {len(figs)}", "figures digitized", "", None, ""))
         free = saved.get("provider") == "local" or free_run(r) if r.cost_usd == 0 else False
-        items.append(("Free", "a local model: no charge", "ok", None, "") if free else
-                     (format_usd(r.cost_usd), "estimated cost", "", None, ""))
+        if free:
+            items.append(("Free", "a local model: no charge", "ok", None, ""))
+        else:
+            from parameter_extractor.run_context import total_cost
+            number, label, _mark = cost_tile(r.cost_usd or 0.0, total_cost(r.usage, including_reused=True) or 0.0,
+                                             format_usd, "run")
+            items.append((number, label, "", None, ""))
         for number, label, mark, click, tip in items:
             tile = _Tile(number, label, mark, click, tip)
             tiles.addWidget(tile, 1)
@@ -710,7 +723,7 @@ class QueueSummaryView(_Column):
             items.append((f"{t['digitized']} of {t['figures']}", "figures digitized", ""))
         if t["digitizing_active_min"]:
             items.append((f"{t['digitizing_active_min']:g} min", "digitizing by hand (active)", ""))
-        items.append((format_usd(t["cost_usd"]), "estimated cost", ""))
+        items.append(cost_tile(t["cost_usd"], t.get("cost_total_usd", t["cost_usd"]), format_usd, "run"))
         for number, label, mark in items:
             tile = _Tile(number, label, mark)
             tiles.addWidget(tile, 1)
@@ -735,10 +748,13 @@ class QueueSummaryView(_Column):
             cells = [str(x["n"]), x["label"], status, str(x["rows"]), str(x["to_check"]),
                      f"{x['digitized']} of {x['figures']}" if x["figures"] else "",
                      f"{x['digitizing_active_min']:g} min" if x["digitizing_active_min"] else "",
-                     format_usd(x["cost_usd"]), ", ".join(x["added"]), x["title"]]
+                     format_usd(x.get("cost_total_usd", x["cost_usd"])), ", ".join(x["added"]), x["title"]]
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setToolTip(x["error"] if c == 2 and x["error"] else text)
+                if c == 7 and x.get("cost_total_usd", 0) - x["cost_usd"] > 0.0005:
+                    item.setToolTip(f"{text}: what its answers cost when they were asked; this run spent "
+                                    f"{format_usd(x['cost_usd'])} (answers reused)")
                 if c == 2:
                     item.setForeground(QColor(themes.css(mark)))
                 table.setItem(n, c, item)

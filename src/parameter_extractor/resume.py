@@ -121,6 +121,27 @@ def saved_answer(ctx, stage: str, name: str, model: str, fingerprint: str, syste
     return parsed
 
 
+CARRIED_STAGES = ("figure_planner",)     # requests a rebuild never repeats: their results come along another way
+
+
+def carry_earlier_usage(ctx, old: Path) -> int:
+    """What the earlier run's figure suggestions cost, carried into a resumed / rebuilt run as reused requests (cost
+    0, `earlier_cost_usd` theirs): the figures digitized with them come along (saved_figures), so the results' cost
+    includes them. Skipped when this run asked for suggestions itself. Returns how many were carried."""
+    from parameter_extractor.run_context import StageUsage
+    if any(u.stage in CARRIED_STAGES for u in ctx.usage):
+        return 0
+    n = 0
+    for u in _read(Path(old) / "run_summary.json").get("usage", []):
+        if u.get("stage") not in CARRIED_STAGES:
+            continue
+        earlier = (u.get("cost_usd") or 0.0) + (u.get("earlier_cost_usd") or 0.0)   # a rebuild of a rebuild
+        ctx.record_usage(StageUsage(stage=u["stage"], model=u.get("model", ""), input_tokens=0, output_tokens=0,
+                                    elapsed_sec=0.0, cost_usd=0.0, reused=True, earlier_cost_usd=float(earlier)))
+        n += 1
+    return n
+
+
 def _note(ctx, stage: str, message: str) -> None:
     if hasattr(ctx, "note"):
         ctx.note(stage, message)

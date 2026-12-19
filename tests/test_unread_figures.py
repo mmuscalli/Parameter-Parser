@@ -264,6 +264,33 @@ def test_several_papers_in_one_review():
             assert sum(len(s["points"]) for s in saved["series"]) == n, (run.name, saved)
 
 
+def test_a_rebuild_counts_what_its_answers_cost():
+    """A rebuild spends nothing, but its results cost what the earlier run paid for them -- the figure suggestions too,
+    which a rebuild never asks again (their figures come along): carried as reused, shown as the answers' cost with
+    what this run spent beside it."""
+    from types import SimpleNamespace
+    from parameter_extractor.resume import carry_earlier_usage
+    from parameter_extractor.run_context import StageUsage, total_cost
+    from parameter_extractor.gui.result_pages import cost_tile
+    from parameter_extractor.pricing import format_usd
+    with tempfile.TemporaryDirectory() as tmp:
+        old = Path(tmp) / "old"
+        old.mkdir()
+        (old / "run_summary.json").write_text(json.dumps({"usage": [
+            {"stage": "chemistry", "model": "m", "cost_usd": 0.05},
+            {"stage": "figure_planner", "model": "m", "cost_usd": 0.03},
+            {"stage": "figure_planner", "model": "m", "cost_usd": 0.0, "reused": True, "earlier_cost_usd": 0.02}]}))
+        usage = [StageUsage(stage="chemistry", model="m", input_tokens=0, output_tokens=0, elapsed_sec=0.0,
+                            cost_usd=0.0, reused=True, earlier_cost_usd=0.05)]
+        ctx = SimpleNamespace(usage=usage, record_usage=usage.append)
+        assert carry_earlier_usage(ctx, old) == 2
+        assert total_cost(usage) == 0.0 and abs(total_cost(usage, including_reused=True) - 0.10) < 1e-9
+        assert carry_earlier_usage(ctx, old) == 0                       # once: suggestions now in this run's usage
+    number, label, _ = cost_tile(0.0, 0.10, format_usd, "rebuild")
+    assert number == format_usd(0.10) and f"this rebuild spent {format_usd(0.0)}" in label
+    assert cost_tile(0.2, 0.2, format_usd)[1] == "estimated cost"          # a new run: just its cost
+
+
 def test_the_menu_entry_and_the_queue_link():
     src = (Path(__file__).resolve().parents[1] / "src/parameter_extractor/gui/main_window.py").read_text()
     assert "Review a run's unread figures…" in src and "href='unread'" in src

@@ -418,7 +418,8 @@ def overview(papers: Sequence[QueuedPaper]) -> dict:
                 "rows": len(r.rows) if r else 0, "to_check": 0, "rows_marked": 0,
                 "figures": len(p.figures), "digitized": len(p.digitized),
                 "digitizing_active_min": digitizing_minutes(p.digitized)[1] or 0.0,
-                "cost_usd": (total_cost(r.usage) or 0.0) if r else 0.0, "added": []}
+                "cost_usd": (total_cost(r.usage) or 0.0) if r else 0.0,
+                "cost_total_usd": (total_cost(r.usage, including_reused=True) or 0.0) if r else 0.0, "added": []}
         if r is not None:
             shown = flag_settings.visible(r.paper_flags, profile)
             line["to_check"] = len(shown)
@@ -440,6 +441,7 @@ def overview(papers: Sequence[QueuedPaper]) -> dict:
               "figures": sum(x["figures"] for x in lines), "digitized": sum(x["digitized"] for x in lines),
               "digitizing_active_min": round(sum(x["digitizing_active_min"] for x in lines), 1),
               "cost_usd": sum(x["cost_usd"] for x in lines),
+              "cost_total_usd": sum(x["cost_total_usd"] for x in lines),
               "added": sorted({c for x in lines for c in x["added"]})}
     flag_kinds = sorted(((profile.label(k), n) for k, n in kinds.items()), key=lambda x: (-x[1], x[0]))
     return {"totals": totals, "papers": lines, "flag_kinds": flag_kinds}

@@ -1775,6 +1775,10 @@ def finish_steps(
         from parameter_extractor.validation.gold_standard_eval import load_gold_standard, score_paper
         gold_score = score_paper([r.model_dump() for r in rows], load_gold_standard())
 
+    if getattr(config, "resume_from", None):        # the earlier figure suggestions' cost, with their figures
+        from parameter_extractor.resume import carry_earlier_usage
+        carry_earlier_usage(ctx, Path(config.resume_from))
+
     _write_summary(ctx, ex.pdf_path, ex.started, rows=len(rows),
                    read_from=ex.source.label if ex.source else str(ex.pdf_path),
                    paper_flags=len(paper_flags), rows_flagged=len(row_flags),
