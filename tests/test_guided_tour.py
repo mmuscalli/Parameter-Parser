@@ -77,8 +77,11 @@ def test_input_only_in_the_highlighted_controls():
     w.pdf_edit.setFocus()
     _pump(0.1)
     assert t.eventFilter(w.pdf_edit, key)                                  # keys outside it are dropped
-    holes = t.overlay.holes                                                # combo + New… touch: one highlight
-    assert len(holes) == 2, holes
+    holes = t.overlay.holes                         # the data pack row (list, New…, Edit…, All data packs…): touching
+    from parameter_extractor.gui.tour import shown_rect
+    for b in (w.pack_combo, w.new_pack_btn, w.edit_pack_btn, w.packs_btn):
+        assert any(h.contains(shown_rect(b, w)) for h in holes), (b, holes)
+    assert not t.eventFilter(w.edit_pack_btn, press) and not t.eventFilter(w.packs_btn, press)
     w.tour.close()
     w.close()
 

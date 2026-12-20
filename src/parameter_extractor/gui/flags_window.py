@@ -1261,9 +1261,10 @@ def tour_steps(w: "FlagsWindow") -> list:
                  ("New / Duplicate", "Make a profile to change; Duplicate starts from the one selected."),
                  ("Import… / Export…", "A profile as one file to send or receive; a data pack's export can "
                                        "include one too."),
-                 ("Use for runs", f"The profile new runs use, and that {THINGS} follows.")]),
+                 ("Use for runs", f"The profile new runs use, and that {THINGS} follows."),
+                 ("Name", "The selected profile's name, above the list of flags (yours can be renamed).")]),
              targets=lambda: [w.profile_list, w.new_btn, w.duplicate_btn, w.delete_btn, w.import_btn, w.export_btn,
-                              w.use_btn]),
+                              w.use_btn, w.name_edit]),
         Step("The flags, by what they're about",
              rich("Every kind of flag the app raises, in sections. Click a section to open or close it.", [
                  ("Listed under", f"The heading {THINGS} lists the flag under."),
@@ -1293,8 +1294,9 @@ def tour_steps(w: "FlagsWindow") -> list:
              rich("Some flags have conditions: a limit, a tolerance, a smallest set size. They apply to new runs and "
                   "to rebuilds of earlier ones.", [
                      ("Make a rule like this", "Where a test is fixed, start a rule of your own that flags the same "
-                                               "kind of thing, with every setting yours to change.")]),
-             targets=lambda: [w.settings_heading, *w._condition_widgets.values(), w.like_btn],
+                                               "kind of thing, with every setting yours to change."),
+                     ("Reset this flag", "Its name, heading, how it's shown and its conditions back to the app's.")]),
+             targets=lambda: [w.settings_heading, *w._condition_widgets.values(), w.like_btn, w.reset_kind_btn],
              show=show_flag("set_gap")),
         Step("Rules of your own",
              rich("New rule makes a flag of your own from the checks the app already has:", [
@@ -1305,6 +1307,10 @@ def tour_steps(w: "FlagsWindow") -> list:
                                    "it. Free; nothing is written.")],
                  "Rules are listed last, under Your own rules; their flags are listed under the row they're about."),
              targets=lambda: [w.new_rule_btn]),
+        Step("Reset every flag",
+             rich("Puts every flag and condition of this profile back to the app's settings.", [],
+                  "Your rules are kept."),
+             targets=lambda: [w.reset_profile_btn]),
         Step("Find and save",
              rich("Find a flag by any word of its name, what raises it or how it's checked.", [
                  ("Save", "Keeps your profiles and the one in use. Cancel leaves everything as it was.")]),

@@ -632,8 +632,12 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                       ("A built-in pack", "Pick one for your field from the list; hover over one for its "
                                           "description."),
                       ("New…", "Make your own: a guided window drafts one from a few of your papers (a few cents of "
-                               "requests). The tour goes with you.")]),
-             targets=lambda: [w.pack_combo, w.new_pack_btn, w.pack_description]),
+                               "requests). The tour goes with you."),
+                      ("Edit…", "Opens the chosen data pack in the editor: its columns, steps, rules and formulas, "
+                                "each page with a walkthrough of its own."),
+                      ("All data packs…", "Every data pack, yours and the app's, and the shared modules: copy, check, "
+                                          "export or import one as a file, remove yours.")]),
+             targets=lambda: [w.pack_combo, w.new_pack_btn, w.edit_pack_btn, w.packs_btn, w.pack_description]),
         Step("2 · Add papers",
              rich("The papers to read. Several run one after another.", [
                       ("PDFs", "<b>Add PDFs…</b>, or drop them on the window."),
@@ -664,18 +668,27 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         Step("The run",
              rich("Each paper is read step by step: a plan of its rows first, then the values, then the app's own "
                   "checks.", [
+                      ("The steps", "One node each, in the data pack Map's colours: done, under way, still to come; "
+                                    "the line under them says what the step under way is doing."),
+                      ("Several papers", "Each paper is a chip above its steps; many fold into <i>+ n more</i>. Click "
+                                         "a paper to follow its steps."),
                       ("Figures", "If a window asks about them, follow it: plots can be digitized into rows."),
-                      ("New variables", "If the paper reports values your data pack has no column for, a window "
+                      ("New variables", "If the papers report values your data pack has no column for, a window "
                                         "asks which to add; the tour explains it."),
                       ("Cancel", "At any time; you can resume later from the saved answers.")]),
-             targets=lambda: [w.run_btn, w.cancel_btn, w.progress, w.status],
+             targets=lambda: [w.run_btn, w.cancel_btn, w.skip_figures_btn, w.progress, w.run_view, w.queue_view,
+                              w.status],
              advance=finished, hide_next=True, note=lambda: "Waiting for the run to finish…"),
         Step("Your results",
              rich("", [
                       ("Extracted data", "The dataset. Hover over a value for where in the paper it came from; "
                                          "double-click to correct it."),
                       ("Things to check", "What deserves a second look. <i>Review flagged values…</i> there shows "
-                                          "each flagged value beside its table or figure.")],
+                                          "each flagged value beside its table or figure."),
+                      ("Experiment sets", "The same values arranged by group of rows, with each group's conditions."),
+                      ("Figures, Tables, Equations", "What the app found in the paper, and what became rows."),
+                      ("Summary", "What the run did and cost, and where its files were saved."),
+                      ("Whole run", "After several papers: every paper's outcome, rows, cost and things to check.")],
                   "Every run is saved in the results folder; <i>File › Open a results folder…</i> brings one back."),
              targets=lambda: [w.tabs], next_label="Finish"),
     ]
@@ -731,9 +744,12 @@ def assistant_steps(a) -> List[Step]:
         Step("Sample papers",
              rich("Each paper is surveyed for what it reports; the cost is shown.", [
                       ("Which papers", "5-10 typical papers that differ from each other, or the ones you'll run."),
-                      ("Add the papers to run", "Takes the main window's papers.")],
+                      ("Add the papers to run", "Takes the main window's papers."),
+                      ("Advanced", "The data pack's ID, how many times each paper is surveyed (more passes find "
+                                   "more), or <i>Start without papers…</i>: a copy of a data pack, or the empty "
+                                   "template.")],
                   "Then press <b>Next</b> at the bottom of the window."),
-             targets=lambda: [a.papers, a.run_papers_btn, a.cost_label] + nav,
+             targets=lambda: [a.papers, a.run_papers_btn, a.cost_label, a.advanced] + nav,
              advance=past(pa.PAPERS), hide_next=True, drops=True,
              note=lambda: "Surveying the papers…" if not a.next_btn.isEnabled() and a.papers.items() else ""),
         Step("Where to start",
@@ -748,9 +764,11 @@ def assistant_steps(a) -> List[Step]:
         Step("The columns",
              rich("The dataset your pack will make: one line a column, with examples from your papers.", [
                       ("Untick or rename", "A column you don't want, or want called something else."),
-                      ("Set and row", "What they're called, below the list.")],
+                      ("Set and row", "What they're called, below the list."),
+                      ("How a paper becomes rows", "The rules drafted from your papers for what one row is; edit "
+                                                   "them later on the editor's Rules page.")],
                   "Then press <b>Next</b>."),
-             targets=lambda: [a.table, a.set_edit, a.sample_edit] + nav,
+             targets=lambda: [a.table, a.set_edit, a.sample_edit, a.rules_btn] + nav,
              advance=past(pa.COLUMNS), hide_next=True),
         Step("Ready",
              rich("", [
@@ -761,18 +779,20 @@ def assistant_steps(a) -> List[Step]:
     ]
 
 
-def review_steps(d) -> List[Step]:
-    """Review new variables (gui/variable_review.py), when it opens during the main tour's run."""
-    first = lambda: (d.action_boxes[:1] + d.column_boxes[:1] + d.type_boxes[:1]
-                     + [b.parentWidget() for b in d.remember_boxes[:1]])
-    return [
+def review_steps(d, queue=None) -> List[Step]:
+    """Review new variables (gui/variable_review.py), when it opens during the main tour's run. `queue`: the queue's
+    window (gui/queue_review.py), one such page per paper -- `d` is then a callable giving the page shown."""
+    page = d if callable(d) else (lambda: d)
+    first = lambda: (page().action_boxes[:1] + page().column_boxes[:1] + page().type_boxes[:1]
+                     + [b.parentWidget() for b in page().remember_boxes[:1]])
+    steps = [
         Step("New variables",
              rich("The paper reports values your data pack has no column for. They are listed here, grouped by "
                   "kind of value.", [
                       ("Nothing is added unless you add it", "Values you don't add stay out of the dataset."),
                       ("Similar existing", "A column you may already have for it.")],
                   "Assumed values (in red) are the model's guesses, not stated in the paper."),
-             targets=lambda: [d.intro, d.table]),
+             targets=lambda: [page().intro, page().table]),
         Step("Your choice for each",
              rich("Each variable's line ends with what to do with it:", [
                       ("Add as", "<i>Don't add</i>, a <i>New column</i>, or an <i>Existing column</i> it belongs "
@@ -782,15 +802,43 @@ def review_steps(d) -> List[Step]:
              targets=first),
         Step("Its values",
              rich("The selected variable's values, each with the quote it came from.", [
-                      ("Value", "Edit one the model read wrongly."),
+                      ("Value and Unit", "Edit one the model read wrongly; a unit the app doesn't know is red, and "
+                                         "the units of the column's kind are offered."),
+                      ("Stored as", "The value as the column will hold it, converted to the column's unit."),
                       ("Include", "Untick a value to leave it out.")]),
-             targets=lambda: [d.values_panel]),
-        Step("Build the dataset",
+             targets=lambda: [page().values_panel]),
+        Step("Choices for every line at once" if queue is not None else "Build the dataset",
              rich("", [
                       ("Add all as suggested", "Fills in the suggested column for each (assumed values excepted); "
                                                "check them, then build."),
-                      ("Don't add any", "Builds the dataset without them."),
-                      ("Build dataset", "Builds it with your choices.")],
+                      ("Merge each with its similar column", "Every line with one similar existing column goes "
+                                                             "into it, its values converted to that column's unit."),
+                      ("Don't add any", "Leaves them all out."),
+                      ("Remember for later papers", "Ticks or unticks Remember on every line.")]
+                  + ([] if queue is not None else [("Build dataset", "Builds it with your choices.")]),
                   "<i>Data Packs › Grow a data pack from a run…</i> can add left-out values to your pack later."),
-             targets=lambda: [d.suggest_btn, d.none_btn, d.build_btn], next_label="Done"),
+             targets=lambda: [page().suggest_btn, page().merge_btn, page().none_btn, page().remember_all,
+                              page().build_btn],
+             next_label="Next" if queue is not None else "Done"),
     ]
+    if queue is None:
+        return steps
+    q = queue
+    return [
+        Step("Every paper's new variables",
+             rich("Several papers were read: their new variables are reviewed here, in one window.", [
+                      ("The papers", "On the left, each with how far its review is. Click one to open it."),
+                      ("Previous / Next paper", "Or Tab and Shift+Tab. A choice you remember on one paper is "
+                                                "taken over by the papers you open after it.")]),
+             targets=lambda: [q.list, q.prev_btn, q.next_btn]),
+        *steps,
+        Step("Build the datasets",
+             rich("When you've looked at the papers, <b>Build the datasets…</b> says what it will do and asks "
+                  "before it builds.", [], "A paper you didn't open is built with what it took over."),
+             targets=lambda: [q.build_btn], next_label="Done"),
+    ]
+
+
+def queue_review_steps(q) -> List[Step]:
+    """The queue's Review new variables window (gui/queue_review.py), when it opens during the main tour's run."""
+    return review_steps(lambda: q.page(q.current()), queue=q)

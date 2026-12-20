@@ -62,13 +62,22 @@ def _general(e) -> List[Step]:
         Step("Name and description", rich("", [
             ("Name", "How the data pack is listed in the app."),
             ("ID", "Fixed: it names the data pack's folder."),
-            ("Description", "The research area it's for.")]), lambda: [e.label_edit, e.id_label, e.desc_edit]),
+            ("Description", "The research area it's for."),
+            ("Open folder", "Shows the data pack's files.")]),
+             lambda: [e.label_edit, e.id_label, e.desc_edit, e.open_folder_btn]),
         Step("Improve this data pack", rich("The same two tools as on the Overview page.", [SUGGEST, REMEMBERED]),
              lambda: [e.general_improve]),
         Step("Row options", rich("What a group of rows and one row are called in this research area. For example:", [
             ("Prebiotic chemistry", "An experiment set, and a sample (one time point)."),
             ("Exoplanets", "A host star, and a planet.")],
             "The same words are on the Structure page: changing one changes the other."), lambda: [e.general_rows]),
+        Step("Units for suggested new columns", rich("When a paper reports a value this data pack has no column for, "
+                                                     "the review suggests a new column named with its unit (e.g. "
+                                                     "added_buffer_volume_mL).", [
+            ("One unit per kind of quantity", "Concentration, volume, time, temperature, ...: the unit its suggested "
+                                              "columns get. Values are converted to it."),
+            ("As usual", "The app's own choice, shown in brackets.")],
+            "Columns that already exist keep their units."), lambda: [e.general_units]),
         Step("Optimization and Focused Search", rich("Two settings that trade cost against accuracy. Click to show "
                                                      "them.", [
             ("Focused searches plan rows first", "More accurate rows, a little more cost."),
@@ -92,6 +101,16 @@ def _structure(e) -> List[Step]:
                           "page)."),
             ("The picture", "The levels in your words, each with the kinds of value recorded for it.")]),
              lambda: [s.group_word, s.row_word, s.picture]),
+        Step("Kinds of row", rich("Most research areas have one kind of row. Add another when papers report two kinds "
+                                  "of thing as rows, e.g. experiments' samples and materials characterised without "
+                                  "results; each kind gets groups of its own.", [
+            ("Add a kind of row / Remove", "Above the list; select a kind to edit it."),
+            ("Its name", "Written in every row's <i>row_type</i> column."),
+            ("Its words and what one row is", "What its groups and rows are called, and a definition the row plan "
+                                              "is given when there is more than one kind.")],
+            "The first kind's words are the data pack's own (the General page's)."),
+             lambda: [s.types_list, s.add_type_btn, s.remove_type_btn, s.type_name, s.group_word, s.row_word,
+                      s.type_description]),
         Step("What each kind of value is recorded for", rich("One line per kind of value.", [
             ("Recorded for", "The paper, each group or each row. This arranges results by group and in the nested "
                              "record (JSON); the dataset table holds the same values either way."),
@@ -164,12 +183,16 @@ def _compounds(e) -> List[Step]:
             ("Filter", "Type to find one.")],
             "Compounds you accept while reviewing runs are remembered for you, not added here."),
              lambda: [e.compound_filter, e.compound_table]),
-        Step("Adding compounds", rich("", [
+        Step("Adding and tidying compounds", rich("", [
             ("Add compound…", "One by hand."),
             ("Add compounds from PubChem…", "Type names or formulas: they're identified and get their columns."),
+            ("Remove", "Removes the selected compounds."),
+            ("Find compounds / tidy names…", "Identifies the compounds named in the data pack's columns and "
+                                             "examples on PubChem (free); you review everything before it's changed."),
             ("Look up missing CIDs on PubChem", "Fills in the ones without a CID.")],
             "Check the titles PubChem finds: a first hit can be the wrong compound."),
-             lambda: [e.compound_add_btn, e.build_compounds_btn, e.lookup_btn]),
+             lambda: [e.compound_add_btn, e.build_compounds_btn, e.compound_remove_btn, e.compound_find_btn,
+                      e.lookup_btn]),
     ]
 
 
@@ -199,8 +222,9 @@ def _steps(e) -> List[Step]:
             ("Column and unit", "The unit is the end of the column's name."),
             ("Kind and description", "The type of value, and the description the model reads."),
             ("Allowed words, Whole no., ±", "The only words allowed for a text value, whole numbers, and ± "
-                                            "uncertainty columns.")]),
-             lambda: [e.p_table], show=lambda: _pick_stage(e)),
+                                            "uncertainty columns."),
+            ("Add parameter, Remove, Up / Down", "Under the list: the order is the order the model is asked in.")]),
+             lambda: [e.p_table] + e.param_buttons, show=lambda: _pick_stage(e)),
     ]
 
 
@@ -210,14 +234,21 @@ def _rules(e) -> List[Step]:
         Step("The prompts", rich("The app's shared prompts this data pack can add rules to: planning a paper's rows, "
                                  "its details, ...", [
             ("Click one", "To see it, with what it's for and how many rules it has.")]), lambda: [r.prompt_list]),
-        Step("Its rules", rich("The chosen prompt, laid out in its parts. This data pack's rules are in the outlined "
-                               "box, where they're added.", [
+        Step("Its parts", rich("The chosen prompt, laid out in its parts, as the model reads them.", [
+            ("A part's title", "Click it to open or close the part; it says how many lines the part has.")]),
+             lambda: [p.toggle for p in r.findChildren(_part_class()) if p.isVisible()][:4]),
+        Step("Its rules", rich("This data pack's rules are in the outlined box, at their place in the prompt.", [
             ("A rule", "One short instruction."),
             ("Add rule, double-click, Up / Down", "Add, edit and order them."),
             ("From linked modules", "Their rules are listed under yours.")]), lambda: [r.rules_box]),
         Step("The whole prompt", rich("<b>Show the whole prompt…</b> shows it put together as it's sent, with your "
                                       "rules (also ones not saved yet)."), lambda: [r.show_btn]),
     ]
+
+
+def _part_class():
+    from parameter_extractor.gui.rules_page import _Part
+    return _Part
 
 
 def _formulas(e) -> List[Step]:

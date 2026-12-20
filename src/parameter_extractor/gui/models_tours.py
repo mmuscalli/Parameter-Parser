@@ -17,6 +17,14 @@ from PySide6.QtWidgets import QDialogButtonBox
 from parameter_extractor.gui.tour import Step, rich
 
 
+def _sidebar(m) -> Step:
+    return Step("The sidebar", rich("Everything this window sets up, one page each:", [
+        ("Set up a local model", "Finds a model that runs well on your computer and sets it up."),
+        ("Profiles", "How papers are read: which model answers each step."),
+        ("Servers", "Where the models run: the Anthropic API and your own servers.")],
+        "The button under the list walks through the page shown."), lambda: [m.nav])
+
+
 def _setup(m) -> List[Step]:
     return [
         Step("Where the model runs", rich("A local model runs on a computer of yours instead of Anthropic's.", [
@@ -51,17 +59,22 @@ def _profile(m) -> List[Step]:
     conn = m.store.connection(p.connection) if p is not None else None
     server = conn is not None and not conn.is_anthropic
     steps = [
+        _sidebar(m),
         Step("A profile", rich("A profile is everything about how a paper is read: where the requests go and which "
                                "model answers each.", [
             ("Runs on", "The Anthropic API (Claude) or one of your servers."),
-            ("The tested defaults", "Standard, Balanced and Economy are measured as they ship: changing one asks "
-                                    "first, and Reset to default brings it back.")]),
-            lambda: [m.about_box, m.note_label]),
+            ("The tested defaults", "Standard, Balanced and Economy are measured as they ship: <b>Change these "
+                                    "settings…</b> asks first, and <b>Reset to default</b> brings them back."),
+            ("Duplicate", "A copy of your own to change freely; your own profiles can also be removed.")]),
+            lambda: [m.about_box, m.note_label] + [b for b in (m.unlock_btn, m.reset_btn, m.duplicate_btn,
+                                                               m.remove_btn) if b.isVisible()]),
         Step("Models by step", rich("Each request a paper makes, and the model that answers it.", [
             ("Plans the rows", "Reads the whole paper first: the step the others depend on."),
             ("Extraction steps", "The data pack's steps. The rows under it follow it (<i>Same</i>) unless you give "
-                                 "one a model or settings of its own.")]),
-            lambda: [m.steps_table]),
+                                 "one a model or settings of its own."),
+            ("Add a step by name…", "A step the list doesn't show (another data pack's), with settings of its "
+                                    "own.")]),
+            lambda: [m.steps_table, m.add_step_btn]),
     ]
     if server:
         steps.append(Step("Per-step settings", rich("On a model server, each step can be tuned:", [
@@ -104,8 +117,9 @@ def _server(m) -> List[Step]:
             ("Context", "How much the model holds at once. Enter what fits in graphics memory, not the model's "
                         "maximum."),
             ("Images", "Whether it's sent the table and figure images."),
-            ("Thinking", "The model's reasoning, unless a profile sets it per step.")]),
-            lambda: [m.models_table]),
+            ("Thinking", "The model's reasoning, unless a profile sets it per step."),
+            ("Add by name… / Remove model", "A model the server didn't list, or one you no longer use.")]),
+            lambda: [m.models_table, m.add_model_btn, m.remove_model_btn]),
     ]
     if conn.kind == "ollama":
         steps.append(Step("Download and check the fit", rich("", [

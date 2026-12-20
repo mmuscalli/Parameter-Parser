@@ -715,8 +715,9 @@ class PackEditor(QDialog):
         where = _hint(str(self.draft.folder))
         where.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         folder.addWidget(where, 1)
-        folder.addWidget(QPushButton("Open folder", clicked=lambda: QDesktopServices.openUrl(
-            QUrl.fromLocalFile(str(self.draft.folder)))))
+        self.open_folder_btn = QPushButton("Open folder", clicked=lambda: QDesktopServices.openUrl(
+            QUrl.fromLocalFile(str(self.draft.folder))))
+        folder.addWidget(self.open_folder_btn)
         form.addRow("Folder:", folder)
         v.addLayout(form)
 
@@ -2022,9 +2023,12 @@ class PackEditor(QDialog):
                                             "PubChem) and get their columns. Saves your edits first.")
         self.build_compounds_btn.setEnabled(not self.read_only)
         row.addWidget(self.build_compounds_btn)
-        row.addWidget(QPushButton("Remove", clicked=lambda: [self.compound_table.removeRow(r) for r in sorted(
-            {i.row() for i in self.compound_table.selectedIndexes()}, reverse=True)]))
-        row.addWidget(self._action("compounds"))
+        self.compound_remove_btn = QPushButton("Remove", clicked=lambda: [self.compound_table.removeRow(r) for r in
+                                                                           sorted({i.row() for i in self.compound_table
+                                                                                   .selectedIndexes()}, reverse=True)])
+        row.addWidget(self.compound_remove_btn)
+        self.compound_find_btn = self._action("compounds")
+        row.addWidget(self.compound_find_btn)
         self.lookup_btn = QPushButton("Look up missing CIDs on PubChem", clicked=self._lookup_cids)
         self.lookup_btn.setToolTip("Asks PubChem for each compound without a CID (needs the internet). Check the "
                                    "titles it finds: a first hit can be the wrong compound.")
@@ -2532,9 +2536,11 @@ class PackEditor(QDialog):
 
         fv.addWidget(self.p_table, 1)
         pb = QHBoxLayout()
+        self.param_buttons = []
         for text, slot in (("Add parameter", self._add_parameter), ("Remove", self._remove_parameter),
                            ("Up", lambda: self._move_parameter(-1)), ("Down", lambda: self._move_parameter(1))):
-            pb.addWidget(QPushButton(text, clicked=slot))
+            self.param_buttons.append(QPushButton(text, clicked=slot))
+            pb.addWidget(self.param_buttons[-1])
         pb.addStretch(1)
         fv.addLayout(pb)
         vsplit = QSplitter(Qt.Orientation.Vertical)

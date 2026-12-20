@@ -443,6 +443,12 @@ class QueueRun(QObject):
         reviewed = {}
         if reviews and not self.queue.cancel_event.is_set():
             dialog = QueueReviewDialog(reviews, parent=m)
+            tour = getattr(m, "tour", None)
+            if tour is not None and tour.active:   # the guided tour explains the window, once it is on screen
+                from PySide6.QtCore import QTimer
+                from parameter_extractor.gui.tour import queue_review_steps
+                QTimer.singleShot(150, lambda: dialog.isVisible() and tour.active
+                                  and tour.start_branch(dialog, queue_review_steps(dialog)))
             m.status.setText(f"Review the new variables of {len(reviews)} paper(s) to finish the queue…")
             m.notifier.notify("Waiting for your review", f"Review the new variables of {len(reviews)} paper(s) to "
                                                          f"finish the queue.", ended=False)
