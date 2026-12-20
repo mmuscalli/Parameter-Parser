@@ -392,6 +392,13 @@ class MainWindow(QMainWindow):
         self.key_edit, self.show_key_box, self.remember_key_box = d.key_edit, d.show_key_box, d.remember_key_box
         self.ads_edit, self.remember_ads_box = d.ads_edit, d.remember_ads_box
         self.zotero_key_edit, self.remember_zotero_box = d.zotero_key_edit, d.remember_zotero_box
+        # papers added from Zotero (as listed -> (library, item key)), tagged there when their run ends
+        from parameter_extractor.gui.zotero_tagging import ZoteroTagging
+        self.zotero_origins: dict = {}
+        self.zotero_tagging = ZoteroTagging(self)
+        self.zotero_tagging.finished.connect(lambda line: self.status.setText(f"{self.status.text()} {line}"))
+        self.zotero_tagging.key_kept.connect(lambda key: key_store.save_key(key, key_store.ZOTERO_LOCAL_ACCOUNT))
+        self._single_item = None
         self.out_edit, self.pubchem_box = d.out_edit, d.pubchem_box
         for edit in (self.key_edit, self.out_edit):
             edit.textChanged.connect(self._update_run_enabled)
@@ -981,6 +988,7 @@ class MainWindow(QMainWindow):
         from parameter_extractor.gui.zotero_dialog import ZoteroDialog
         dialog = ZoteroDialog(conn, self)
         if dialog.exec() and dialog.chosen:
+            self.zotero_origins.update(dialog.origins)
             added = self.papers.add_items(dialog.chosen)
             text = f"Added {added} paper(s) from Zotero."
             if added < len(dialog.chosen):
@@ -992,6 +1000,18 @@ class MainWindow(QMainWindow):
         elif dialog.problems:
             self.status_message("Nothing added from Zotero: " + "; ".join(dialog.problems[:3]))
         return dialog
+
+    def tag_in_zotero(self, outcomes) -> bool:
+        """[(paper as listed, read?)]: the papers that came from Zotero tagged there (Settings > Zotero), on a
+        thread; the outcome is added to the status line. False when nothing is tagged."""
+        d = self.settings_dialog
+        if not d.zotero_tag_box.isChecked() or not self.zotero_origins:
+            return False
+        from parameter_extractor import packs
+        conn = d.zotero_connection()
+        local_key = key_store.load_key(key_store.ZOTERO_LOCAL_ACCOUNT) if conn.mode == "local" else ""
+        label = packs.current().manifest.label if d.zotero_pack_tag_box.isChecked() else ""
+        return self.zotero_tagging.tag_run(conn, outcomes, self.zotero_origins, label, local_key)
 
     def _build_run_controls(self) -> QVBoxLayout:
         self.run_btn = QPushButton("Extract data", clicked=self._start_run, default=True)
@@ -1216,6 +1236,8 @@ class MainWindow(QMainWindow):
         if self._settings.value("zotero/mode", "local") == "web":
             self.settings_dialog.zotero_web_radio.setChecked(True)
         self.settings_dialog.zotero_user_edit.setText(self._settings.value("zotero/user_id", ""))
+        self.settings_dialog.zotero_tag_box.setChecked(self._settings.value("zotero/tag", False, type=bool))
+        self.settings_dialog.zotero_pack_tag_box.setChecked(self._settings.value("zotero/pack_tag", False, type=bool))
         stored_zotero = key_store.load_key(key_store.ZOTERO_ACCOUNT)
         self._zotero_was_stored = bool(stored_zotero)
         if stored_zotero:
@@ -1302,6 +1324,8 @@ class MainWindow(QMainWindow):
             self._ads_was_stored = False
         self._settings.setValue("zotero/mode", "web" if self.settings_dialog.zotero_web_radio.isChecked() else "local")
         self._settings.setValue("zotero/user_id", self.settings_dialog.zotero_user_edit.text().strip())
+        self._settings.setValue("zotero/tag", self.settings_dialog.zotero_tag_box.isChecked())
+        self._settings.setValue("zotero/pack_tag", self.settings_dialog.zotero_pack_tag_box.isChecked())
         zkey = self.zotero_key_edit.text().strip()
         if self.remember_zotero_box.isChecked() and zkey:
             if not key_store.save_key(zkey, key_store.ZOTERO_ACCOUNT):
@@ -1609,6 +1633,7 @@ class MainWindow(QMainWindow):
 
     def _start_single(self, pdf, config, resume_from=None) -> None:
         """One paper on the background worker (a new run, or a resumed / rebuilt one)."""
+        self._single_item = pdf
         self._extraction, self._extraction_ok, self._review = None, False, None
         self._resume_old, self._resumed_figures, self._stopped_dir = resume_from, None, None
         self.notifier.start()
@@ -1661,6 +1686,9 @@ class MainWindow(QMainWindow):
                     self._unread_folder = queue.out_dir
                     self.status.setText(self.status.text() + f" <a href='unread'>Review the {n} figure(s) "
                                                              f"automatic reading couldn't read</a>")
+            if not queue.rebuild:
+                self.tag_in_zotero([(p.item, p.status == "finished") for p in queue.papers
+                                    if p.status in ("finished", "failed")])
             if not queue.rebuild:                         # values without a column, in 2+ papers (pack_growth.py)
                 from parameter_extractor import pack_growth
                 common = [q for q in pack_growth.found_without_column(queue.out_dir, self.registry_path)
@@ -1785,6 +1813,8 @@ class MainWindow(QMainWindow):
     def _on_failed(self, message: str) -> None:
         self.run_view.finish(False)
         self.status.setText("The run stopped with an error.")
+        if self._single_item is not None:
+            self.tag_in_zotero([(self._single_item, False)])
         self.notifier.notify("The run stopped with an error", message[:200])
         self._stopped_dir = self._resumable()
         if self._stopped_dir is None:
@@ -2023,6 +2053,8 @@ class MainWindow(QMainWindow):
                             + (f" ({n_fig_rows} digitized from figures)" if n_fig_rows else "")
                             + f", {n_flags} item(s) flagged for review. Saved to {result.run_dir}")
         self.show_result(result)
+        if self._single_item is not None:
+            self.tag_in_zotero([(self._single_item, True)])
         self.notifier.notify(f"{result.run_dir.name.rsplit('_', 1)[0]}: run finished",
                              f"{len(result.rows)} rows, {n_flags} item(s) to check.")
 

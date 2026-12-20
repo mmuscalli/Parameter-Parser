@@ -29,7 +29,7 @@ PAGE_ROLE = Qt.ItemDataRole.UserRole + 1
 PAGES: Dict[str, Tuple[str, str, str]] = {
     "anthropic": ("Anthropic", "Anthropic", "The API key Claude's requests are sent with."),
     "ads": ("NASA ADS", "NASA ADS", "Looks papers up by their ADS bibcode. Optional."),
-    "zotero": ("Zotero", "Zotero", "Adds papers from your Zotero library (the papers step's From Zotero…). Optional."),
+    "zotero": ("Zotero", "Zotero", "Papers from your Zotero library, and tags there after a run. Optional."),
     "results": ("Results", "Results", "Where runs are saved."),
     "lookups": ("Online lookups", "Online lookups", "Checks that ask a public database."),
     "app": ("Notifications and updates", "Notifications and updates", "What the app tells you, and when."),
@@ -273,6 +273,7 @@ class SettingsDialog(QDialog):
         return page
 
     def _zotero_page(self) -> QWidget:
+        from parameter_extractor import zotero
         page, v = _page()
         self.zotero_local_radio = QRadioButton("Zotero on this computer")
         self.zotero_web_radio = QRadioButton("My library on zotero.org")
@@ -280,10 +281,9 @@ class SettingsDialog(QDialog):
         group = QButtonGroup(page)
         for b in (self.zotero_local_radio, self.zotero_web_radio):
             group.addButton(b)
-        self.zotero_local_note = _hint("Zotero 7 or later, open while you choose papers. Once, in Zotero: "
-                                       "Settings › Advanced › tick <b>Allow other applications on this computer "
-                                       "to communicate with Zotero</b>. No key needed; the PDFs are read from "
-                                       "Zotero's own folder.")
+        self.zotero_local_note = _hint("Zotero 7 or later, open. Once, in Zotero: Settings › Advanced › tick "
+                                       "<b>Allow other applications on this computer to communicate with "
+                                       "Zotero</b>. No key; PDFs read from Zotero's folder.")
         self.zotero_mode_box = QWidget()
         mv = QVBoxLayout(self.zotero_mode_box)
         mv.setContentsMargins(0, 0, 0, 0)
@@ -302,21 +302,34 @@ class SettingsDialog(QDialog):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
         wv.addLayout(form)
-        self.zotero_key_edit, self.show_zotero_box = _secret("a read-only key is enough")
+        self.zotero_key_edit, self.show_zotero_box = _secret("from zotero.org › Settings › Security")
         form.addRow("API key", _row(self.zotero_key_edit, self.show_zotero_box))
         self.remember_zotero_box = QCheckBox("Remember on this computer (system keychain)")
         form.addRow("", self.remember_zotero_box)
         self.zotero_user_edit = QLineEdit(placeholderText="filled in by Test the connection")
         form.addRow("User ID", self.zotero_user_edit)
-        wv.addWidget(_hint("Make a key at <a href='https://www.zotero.org/settings/keys/new'>zotero.org › Settings "
-                           "› Security</a>: <i>Allow library access</i>, and <i>Read only</i> for any groups to "
-                           "read. Each PDF is downloaded once and kept on this computer."))
+        wv.addWidget(_hint("<a href='https://www.zotero.org/settings/keys/new'>Make a key</a> with <i>Allow library "
+                           "access</i> (and write access, to tag papers), the same for groups. PDFs are downloaded "
+                           "once and kept."))
         v.addWidget(self.zotero_web_box)
         self.zotero_test_btn = QPushButton("Test the connection", clicked=self.test_zotero)
         self.zotero_test_btn.setAutoDefault(False)
         self.zotero_status = _hint()
         v.addWidget(_row(self.zotero_status, self.zotero_test_btn))
-        v.addWidget(_hint("RUMMAGED only reads from Zotero: nothing in your library is changed."))
+        self.zotero_tags_box = QWidget()
+        tv = QVBoxLayout(self.zotero_tags_box)
+        tv.setContentsMargins(0, 0, 0, 0)
+        tv.setSpacing(8)
+        self.zotero_tag_box = QCheckBox("After a run, tag its papers in Zotero")
+        self.zotero_tag_box.setToolTip("Only papers added with From Zotero…. Their other tags are kept.")
+        _option(tv, self.zotero_tag_box, f"<i>{zotero.TAG_DONE}</i> or <i>{zotero.TAG_FAILED}</i>; other tags "
+                                         f"kept. Zotero 10 on this computer asks first (<b>Always Allow</b>: not "
+                                         f"again; undone in its Settings › Advanced).")
+        self.zotero_pack_tag_box = QCheckBox("Also tag them with the data pack's name")
+        _option(tv, self.zotero_pack_tag_box, "e.g. <i>" + zotero.PACK_TAG.format("Prebiotic chemistry") + "</i>")
+        self.zotero_tag_box.toggled.connect(self.zotero_pack_tag_box.setEnabled)
+        self.zotero_pack_tag_box.setEnabled(False)
+        v.addWidget(self.zotero_tags_box)
         v.addStretch(1)
         self._zotero_test = 0
         self._zotero_checked.connect(self._on_zotero_checked)
@@ -454,7 +467,7 @@ class SettingsDialog(QDialog):
     def lock(self, locked: bool) -> None:
         """Read-only while a run uses these settings."""
         for w in (self.key_edit, self.remember_key_box, self.ads_edit, self.remember_ads_box, self.out_edit,
-                  self.zotero_mode_box, self.zotero_web_box,
+                  self.zotero_mode_box, self.zotero_web_box, self.zotero_tags_box,
                   self.out_btn, self.pubchem_box, self.handoff_box, self.handoff_edit, self.handoff_btn):
             if w is None:
                 continue

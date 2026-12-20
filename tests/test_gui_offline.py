@@ -91,7 +91,7 @@ QCoreApplication.setApplicationName("ParameterExtractorTests")
 class FakeKeyStore:
     """The API key (default account) plus other secrets by account (the ADS token)."""
     ACCOUNT, ADS_ACCOUNT, LOCAL_ACCOUNT = "anthropic-api-key", "ads-api-token", "local-model-server"
-    ZOTERO_ACCOUNT = "zotero-api-key"
+    ZOTERO_ACCOUNT, ZOTERO_LOCAL_ACCOUNT = "zotero-api-key", "zotero-local-write"
     def __init__(self, stored="", ads=""):
         self.stored, self.saved, self.deleted = stored, [], 0
         self.other = {self.ADS_ACCOUNT: ads} if ads else {}

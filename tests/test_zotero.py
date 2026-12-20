@@ -2,7 +2,9 @@
 Papers from Zotero (zotero.py, gui/zotero_dialog.py), against a small Zotero server played in this process: the
 local API (no key; switched off until allowed in Zotero), the Web API (a key; its user ID from /keys/current;
 PDFs downloaded once), paging, waiting when asked to, the libraries, collections nested, papers with a PDF, an arXiv
-ID or a DOI, and the window that adds them to the paper list. Nothing reaches a real Zotero.
+ID or a DOI, and the window that adds them to the paper list; tags written after a run (a write key asked of the local Zotero:
+allowed once / always / denied; the web key; other tags kept; an item changed meanwhile). Nothing reaches a real
+Zotero.
 
 Run with: python tests/test_zotero.py
 """
@@ -64,6 +66,22 @@ class Zotero:
     local_enabled = True
     busy_once = False
     asked = []
+    answer = "always"            # the user's choice in Zotero's dialog: once / always / deny
+    keys = {}                    # local write keys given -> still valid
+    prompts = 0
+    writes = []                  # (path, objects)
+    bump_once = ""               # an item changed in Zotero just before the next write (412 for it)
+
+
+def _by_key():
+    return {o["key"]: o for o in LIBRARY + GROUP}
+
+
+for _o in LIBRARY + GROUP:
+    _o["version"] = 5
+    _o["data"]["version"] = 5
+    _o["data"].setdefault("tags", [])
+EDER["data"]["tags"] = [{"tag": "peptides", "type": 1}, {"tag": "RUMMAGED: failed"}]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -113,6 +131,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._page([{"id": 77, "data": {"id": 77, "name": "Lab group"}}], q)
         if path == f"{user}/collections":
             return self._page(COLLECTIONS, q)
+        if path in (f"{user}/items", "/groups/77/items") and q.get("itemKey"):
+            wanted = q["itemKey"][0].split(",")
+            return self._page([o for o in LIBRARY + GROUP if o["key"] in wanted], q)
         if path in (f"{user}/items/top", f"{user}/items"):
             return self._page(LIBRARY, q)
         if path == f"{user}/collections/COLTOP01/items/top":
@@ -126,6 +147,55 @@ class Handler(BaseHTTPRequestHandler):
         if web and path == f"{user}/items/PDF11111/file":
             return self._send(200, PDF_BYTES, ctype="application/pdf")
         return self._send(404, b"Not found", ctype="text/plain")
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
+        if path == "/local/api/local/authorize":
+            if self.headers.get("Zotero-Server-ID") != "SERVER1":
+                return self._send(428, b"Zotero-Server-ID not provided", ctype="text/plain")
+            assert body == {"appName": "RUMMAGED"}, body
+            Zotero.prompts += 1
+            if Zotero.answer == "deny":
+                return self._send(403, {"denied": True})
+            key = f"localkey{Zotero.prompts}"
+            Zotero.keys[key] = True
+            return self._send(200, {"key": key, "remember": Zotero.answer == "always"})
+        if path.startswith("/local/api/"):
+            if self.headers.get("Zotero-Server-ID") != "SERVER1":
+                return self._send(428, b"Zotero-Server-ID not provided", ctype="text/plain")
+            key = self.headers.get("Zotero-API-Key", "")
+            if not Zotero.keys.get(key):
+                return self._send(401, b"Unauthorized", {"WWW-Authenticate": 'Zotero-API-Key realm="Zotero Local API"'},
+                                  ctype="text/plain")
+            if Zotero.answer == "once":
+                Zotero.keys[key] = False             # used up
+            path = path[len("/local/api"):]
+        else:
+            if self.headers.get("Zotero-API-Key") != KEY:
+                return self._send(403, b"Write access denied", ctype="text/plain")
+            path = path[len("/web"):]
+        assert path.endswith("/items") and isinstance(body, list) and len(body) <= 50
+        Zotero.writes.append((path, body))
+        if Zotero.bump_once:                         # changed in Zotero meanwhile
+            _by_key()[Zotero.bump_once]["version"] += 1
+            Zotero.bump_once = ""
+        items, out = _by_key(), {"successful": {}, "unchanged": {}, "failed": {}}
+        for i, obj in enumerate(body):
+            item = items[obj["key"]]
+            if obj["version"] != item["version"]:
+                out["failed"][str(i)] = {"key": obj["key"], "code": 412, "message": "Item has been modified"}
+                continue
+            item["data"]["tags"] = obj["tags"]
+            item["version"] += 1
+            item["data"]["version"] = item["version"]
+            out["successful"][str(i)] = item
+        return self._send(200, out)
+
+    def end_headers(self):
+        if self.path.startswith("/local/"):
+            self.send_header("Zotero-Server-ID", "SERVER1")
+        super().end_headers()
 
 
 SERVER = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -205,6 +275,135 @@ def test_the_web_api():
     assert not list(cache.glob("*.part"))
 
 
+def test_tags_after_a_run():
+    from parameter_extractor.gui.zotero_tagging import changes_for
+    lib, group = zt.libraries(LOCAL)
+    origins = {"a.pdf": (lib, "AAAA1111"), "2308.05343": (lib, "BBBB2222"), "g.pdf": (group, "G0000001")}
+    changes = changes_for([("a.pdf", True), ("2308.05343", False), ("g.pdf", True), ("other.pdf", True)],
+                          origins, "Prebiotic chemistry")
+    assert set(changes) == {("user", "0"), ("group", "77")}, "papers not from Zotero are left out"
+    assert changes[("user", "0")][1] == {
+        "AAAA1111": ([zt.TAG_DONE, "RUMMAGED: Prebiotic chemistry"], [zt.TAG_FAILED]),
+        "BBBB2222": ([zt.TAG_FAILED], [])}
+    # Zotero on this computer, allowed always: one dialog, the key kept, other tags kept, the failed tag removed
+    Zotero.answer, Zotero.prompts, Zotero.writes[:] = "always", 0, []
+    kept = []
+    tagger = zt.Tagger(LOCAL, on_key=kept.append)
+    result = tagger.tag(lib, changes[("user", "0")][1])
+    assert result == {"AAAA1111": "changed", "BBBB2222": "changed"}, result
+    assert Zotero.prompts == 1 and kept == ["localkey1"] and len(Zotero.writes) == 1, "one write for the library"
+    assert [t["tag"] for t in EDER["data"]["tags"]] == ["peptides", zt.TAG_DONE, "RUMMAGED: Prebiotic chemistry"]
+    assert EDER["data"]["tags"][0] == {"tag": "peptides", "type": 1}
+    assert [t["tag"] for t in PREPRINT["data"]["tags"]] == [zt.TAG_FAILED]
+    # the same again: nothing to change, nothing written
+    assert set(zt.Tagger(LOCAL, local_key="localkey1").tag(lib, changes[("user", "0")][1]).values()) == {"unchanged"}
+    assert len(Zotero.writes) == 1
+    # the kept key, the group; and an item changed in Zotero meanwhile: read again and written
+    Zotero.bump_once = "G0000001"
+    tagger = zt.Tagger(LOCAL, local_key="localkey1")
+    assert tagger.tag(group, changes[("group", "77")][1]) == {"G0000001": "changed"}
+    assert Zotero.prompts == 1 and len(Zotero.writes) == 3 and Zotero.writes[-1][0] == "/groups/77/items"
+    # allowed once: the key is used up by its write; the next write asks again
+    Zotero.answer, Zotero.keys = "once", {}
+    tagger = zt.Tagger(LOCAL)
+    tagger.tag(lib, {"CCCC3333": (["x"], [])})
+    tagger.tag(lib, {"CCCC3333": (["y"], [])})
+    assert Zotero.prompts == 3 and [t["tag"] for t in DOI_ONLY["data"]["tags"]] == ["x", "y"]
+    # a kept key cleared in Zotero (401): asked again once
+    Zotero.answer = "always"
+    tagger = zt.Tagger(LOCAL, local_key="revoked")
+    assert tagger.tag(lib, {"CCCC3333": (["z"], [])}) == {"CCCC3333": "changed"} and Zotero.prompts == 4
+    # denied: nothing changed, said so
+    Zotero.answer = "deny"
+    try:
+        zt.Tagger(LOCAL).tag(lib, {"CCCC3333": (["no"], [])})
+        raise AssertionError("denied")
+    except zt.ZoteroError as e:
+        assert "wasn't allowed" in str(e), e
+    assert "no" not in [t["tag"] for t in DOI_ONLY["data"]["tags"]]
+    # zotero.org: the API key writes; a key without write access is said so
+    Zotero.answer = "always"
+    _, conn = zt.check(WEB)
+    web_lib = zt.libraries(conn)[0]
+    assert zt.Tagger(conn).tag(web_lib, {"BBBB2222": ([zt.TAG_DONE], [zt.TAG_FAILED])}) == {"BBBB2222": "changed"}
+    assert [t["tag"] for t in PREPRINT["data"]["tags"]] == [zt.TAG_DONE]
+    assert Zotero.writes[-1][0] == "/users/123/items"
+    bad = zt.Connection("web", api_key="wrong", user_id="123", base=BASE + "/web")
+    try:
+        zt.Tagger(bad).tag(web_lib, {"BBBB2222": (["q"], [])})
+        raise AssertionError("a key without write access")
+    except zt.ZoteroError:
+        pass
+    assert zt.merged_tags([{"tag": "a"}], [], ["b"]) is None
+
+
+def test_tagging_from_the_window():
+    from PySide6.QtWidgets import QApplication
+    from parameter_extractor.gui.zotero_tagging import ZoteroTagging
+    app = QApplication.instance() or QApplication([])
+    lib = zt.libraries(LOCAL)[0]
+    Zotero.answer = "always"
+    tagging, lines, kept = ZoteroTagging(), [], []
+    tagging.finished.connect(lines.append)
+    tagging.key_kept.connect(kept.append)
+    assert not tagging.tag_run(LOCAL, [("x.pdf", True)], {}), "nothing from Zotero: nothing to do"
+    assert tagging.tag_run(LOCAL, [("d.pdf", True)], {"d.pdf": (lib, "DDDD4444")})
+    end = time.time() + 10
+    while not lines and time.time() < end:
+        app.processEvents()
+        time.sleep(0.02)
+    assert lines == ["Zotero: 1 paper(s) tagged."], lines
+    assert kept and not tagging.busy
+    Zotero.answer = "deny"
+    lines.clear()
+    tagging.tag_run(LOCAL, [("d.pdf", False)], {"d.pdf": (lib, "DDDD4444")})
+    end = time.time() + 10
+    while not lines and time.time() < end:
+        app.processEvents()
+        time.sleep(0.02)
+    assert "not tagged" in lines[0] and "wasn't allowed" in lines[0], lines
+    Zotero.answer = "always"
+
+
+def test_the_main_windows_hook():
+    """MainWindow.tag_in_zotero: off unless ticked in Settings; the pack's name only when chosen; a kept local key
+    from the keychain."""
+    import types
+    from PySide6.QtWidgets import QApplication
+    from parameter_extractor import packs
+    from parameter_extractor.gui import main_window
+    from parameter_extractor.gui.settings_dialog import SettingsDialog
+    from parameter_extractor.gui.zotero_tagging import ZoteroTagging
+    app = QApplication.instance() or QApplication([])
+    lib = zt.libraries(LOCAL)[0]
+    d = SettingsDialog()
+    d.zotero_connection = lambda: LOCAL
+    w = types.SimpleNamespace(settings_dialog=d, zotero_origins={"e.pdf": (lib, "AAAA1111")},
+                              zotero_tagging=ZoteroTagging())
+    lines = []
+    w.zotero_tagging.finished.connect(lines.append)
+    hook = main_window.MainWindow.tag_in_zotero
+    assert not hook(w, [("e.pdf", True)]), "off until ticked"
+    d.zotero_tag_box.setChecked(True)
+    d.zotero_pack_tag_box.setChecked(True)
+    Zotero.answer, Zotero.keys = "always", {"stored": True}
+    stored = types.SimpleNamespace(ZOTERO_LOCAL_ACCOUNT="zotero-local-write",
+                                   load_key=lambda account: "stored" if account == "zotero-local-write" else "")
+    real, main_window.key_store = main_window.key_store, stored
+    prompts = Zotero.prompts
+    try:
+        assert hook(w, [("e.pdf", True)])
+        end = time.time() + 10
+        while not lines and time.time() < end:
+            app.processEvents()
+            time.sleep(0.02)
+    finally:
+        main_window.key_store = real
+    assert lines and "tagged" in lines[0], lines
+    assert Zotero.prompts == prompts, "the kept key was used: Zotero didn't ask"
+    assert zt.PACK_TAG.format(packs.current().manifest.label) in [t["tag"] for t in EDER["data"]["tags"]]
+
+
 def test_the_window():
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
@@ -243,6 +442,15 @@ def test_the_window():
     assert [str(r) for r in refs] == ["2308.05343", "10.1007/s11084-007-9067-4"], refs
     assert refs[0].label == "Lopez et al. 2023"
     assert len(d.problems) == 1 and "Nothing to read it by" in d.problems[0]
+    assert d.origins[str(LOCAL_PDF)][1] == "AAAA1111" and d.origins["2308.05343"][1] == "BBBB2222"
+    again = ZoteroDialog(LOCAL)
+    again.wait()
+    read = {again.table.item(r, 0).text(): again.table.item(r, 4).text() for r in range(again.table.rowCount())}
+    assert read["Influence of alkali cations"] == "Extracted", read
+    again.hide_read_box.setChecked(True)
+    found = again.found
+    assert again.table.rowCount() == len(found) - sum(zt.TAG_DONE in i.tags for i in found) < len(found)
+    again.reject()
     panel = PaperListPanel()
     asked = []
     panel.zotero_requested.connect(lambda: asked.append(1))

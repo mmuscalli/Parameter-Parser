@@ -8,7 +8,11 @@ PDF. Two ways in, chosen in Settings > Zotero:
 - "web": the zotero.org Web API v3 with an API key (zotero.org/settings/keys); its user ID comes with the key. Group
   libraries too. A PDF stored in Zotero's storage is downloaded once into the app's data folder (`cache_dir`).
 
-Nothing is written to the library. Keys are passed in (`Connection.api_key`); they never go into files or logs.
+Reading changes nothing. Writing is only `Tagger` (tags added to / removed from papers after a run, the user's
+choice in Settings): through the web key (it needs write access), or locally with a key Zotero 10+ gives after the
+user allows it in a Zotero dialog (`POST /local/authorize`; "Allow" = one write, "Always Allow" = kept). The tags
+are merged with the item's own (re-read just before, its version checked), many papers in one request. Keys are
+passed in; they never go into files or logs.
 """
 from __future__ import annotations
 
@@ -36,6 +40,17 @@ PDF_TYPES = ("application/pdf",)
 
 class ZoteroError(PipelineError):
     pass
+
+
+class ZoteroAuthError(ZoteroError):
+    """401: no write key, or one Zotero no longer accepts (used, or cleared in Zotero's settings)."""
+
+
+TAG_DONE = "RUMMAGED: extracted"
+TAG_FAILED = "RUMMAGED: failed"
+PACK_TAG = "RUMMAGED: {}"          # with the data pack's name, when chosen
+APP_NAME = "RUMMAGED"
+AUTHORIZE_TIMEOUT = 300            # the user answers Zotero's dialog
 
 
 @dataclass
@@ -82,6 +97,7 @@ class Item:
     journal: str = ""
     url: str = ""
     pdf_key: str = ""              # its PDF attachment ('' none)
+    tags: List[str] = field(default_factory=list)
 
     @property
     def authors(self) -> str:
@@ -98,15 +114,23 @@ class Item:
 
 # ---- requests ------------------------------------------------------------------------------------------------------
 
-def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bool = False, tries: int = 4):
-    """(body, headers): JSON (or bytes when `raw`). Waits as the Web API asks (Backoff / Retry-After)."""
+def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bool = False, tries: int = 4,
+             method: str = "GET", body=None, headers: Optional[dict] = None, timeout: float = TIMEOUT):
+    """(body, headers): JSON (or bytes when `raw`). Waits as the Web API asks (Backoff / Retry-After). `body`: sent
+    as JSON (writes)."""
     url = conn.url + path + ("?" + urllib.parse.urlencode(params) if params else "")
-    headers = {"Zotero-API-Version": "3", "User-Agent": "RUMMAGED (Zotero reader)"}
+    sent = {"Zotero-API-Version": "3", "User-Agent": "RUMMAGED (Zotero reader)"}
     if conn.mode == "web" and conn.api_key:
-        headers["Zotero-API-Key"] = conn.api_key
+        sent["Zotero-API-Key"] = conn.api_key
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        sent["Content-Type"] = "application/json"
+    sent.update(headers or {})
     for attempt in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=TIMEOUT) as r:
+            request = urllib.request.Request(url, data=data, headers=sent, method=method)
+            with urllib.request.urlopen(request, timeout=timeout) as r:
                 body, got = r.read(), dict(r.headers)
             backoff = got.get("Backoff")
             if backoff and backoff.isdigit():
@@ -116,6 +140,8 @@ def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bo
             return (json.loads(body) if body.strip() else None), got
         except urllib.error.HTTPError as e:
             text = e.read().decode("utf-8", "replace")[:300]
+            if e.code == 401:
+                raise ZoteroAuthError(text or "401") from None
             if e.code in (429, 503) and attempt + 1 < tries:
                 wait = e.headers.get("Retry-After", "")
                 time.sleep(min(int(wait), 20) if wait.isdigit() else 2 ** attempt)
@@ -131,6 +157,8 @@ def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bo
 def _explain(conn: Connection, code: int, text: str) -> str:
     if conn.mode == "local" and code == 403 and "not enabled" in text.lower():
         return ENABLE_HELP
+    if conn.mode == "local" and code == 403 and "denied" in text.lower():
+        return "Writing to Zotero wasn't allowed (Deny in Zotero's dialog): nothing was changed."
     if conn.mode == "web" and code == 403:
         return "zotero.org refused the API key, or it has no access to this library (zotero.org/settings/keys)."
     if code == 404:
@@ -228,6 +256,7 @@ def _item(obj: dict) -> Item:
                 item_type=d.get("itemType", ""), creators=[c for c in creators if c], year=year.group(1) if year else "",
                 doi=doi, arxiv=arxiv.group(1) if arxiv else "", url=d.get("url", "") or "",
                 journal=d.get("publicationTitle", "") or d.get("proceedingsTitle", "") or "")
+    item.tags = [t.get("tag", "") for t in d.get("tags", []) if t.get("tag")]
     best = obj.get("links", {}).get("attachment") or {}
     if best.get("attachmentType") in PDF_TYPES:
         item.pdf_key = best.get("href", "").rstrip("/").rsplit("/", 1)[-1]
@@ -301,3 +330,114 @@ def tree(cols: List[Collection]) -> Dict[str, List[Collection]]:
     for c in cols:
         out.setdefault(c.parent if c.parent in keys else "", []).append(c)
     return out
+
+
+# ---- writing tags ----------------------------------------------------------------------------------------------------
+
+def _header(headers: dict, name: str) -> str:
+    return next((v for k, v in headers.items() if k.lower() == name.lower()), "")
+
+
+def merged_tags(tags: List[dict], add: List[str], remove: List[str]) -> Optional[List[dict]]:
+    """The item's tags with `add` added and `remove` taken away (its other tags as they are, with their type);
+    None when nothing would change."""
+    out = [t for t in tags if t.get("tag") not in remove]
+    have = {t.get("tag") for t in out}
+    out += [{"tag": t} for t in add if t not in have]
+    return None if out == tags else out
+
+
+class Tagger:
+    """Tags written to papers. Local: a write key asked of Zotero (its dialog; `on_key` gets a key the user allowed
+    always, to keep). Web: the connection's API key. `tag` changes many papers of one library in few requests."""
+
+    def __init__(self, conn: Connection, local_key: str = "", on_key: Optional[Callable[[str], None]] = None,
+                 app_name: str = APP_NAME):
+        self.conn, self.local_key, self.on_key, self.app_name = conn, local_key, on_key, app_name
+        self._server_id = ""
+        self._kept = bool(local_key)           # the key is one Zotero keeps ("Always Allow")
+
+    def _server(self) -> str:
+        if not self._server_id:
+            _, headers = _request(self.conn, "/users/0/items", {"limit": 1})
+            self._server_id = _header(headers, "Zotero-Server-ID")
+        return self._server_id
+
+    def authorize(self) -> str:
+        """Asks Zotero for a write key: Zotero shows its dialog (Allow / Always Allow / Deny) and answers when the
+        user has chosen."""
+        answer, _ = _request(self.conn, "/local/authorize", method="POST", body={"appName": self.app_name},
+                             headers={"Zotero-Server-ID": self._server()}, timeout=AUTHORIZE_TIMEOUT, tries=2)
+        key = (answer or {}).get("key", "")
+        if not key:
+            raise ZoteroError("Zotero didn't give a write key: nothing was changed.")
+        self.local_key, self._kept = key, bool(answer.get("remember"))
+        if self._kept and self.on_key:
+            self.on_key(key)
+        return key
+
+    def _write_headers(self) -> dict:
+        if self.conn.mode == "web":
+            return {}
+        if not self.local_key:
+            self.authorize()
+        return {"Zotero-Server-ID": self._server(), "Zotero-API-Key": self.local_key}
+
+    def _post(self, prefix: str, objs: List[dict]) -> dict:
+        for attempt in range(2):
+            try:
+                answer, _ = _request(self.conn, f"{prefix}/items", method="POST", body=objs,
+                                     headers=self._write_headers(), tries=2)
+                if not self._kept:
+                    self.local_key = ""         # a one-time key is used up by its first write
+                return answer or {}
+            except ZoteroAuthError:
+                if self.conn.mode == "web":
+                    raise ZoteroError("zotero.org refused to write: give the API key write access "
+                                      "(zotero.org/settings/keys).") from None
+                self.local_key, self._kept = "", False
+                if attempt:
+                    raise ZoteroError("Zotero didn't accept the write key twice: nothing was changed.") from None
+        return {}
+
+    def tag(self, lib: Library, changes: Dict[str, Tuple[List[str], List[str]]]) -> Dict[str, str]:
+        """{item key: (tags to add, tags to remove)} -> {item key: 'changed' | 'unchanged' | why it failed}."""
+        prefix, out = lib.prefix(self.conn), {}
+        todo = dict(changes)
+        for _round in range(3):                  # the item changed between reading and writing: read again
+            if not todo:
+                break
+            retry = {}
+            keys = list(todo)
+            for start in range(0, len(keys), 50):    # 50 objects per write
+                chunk = keys[start:start + 50]
+                current = _all(self.conn, f"{prefix}/items", {"itemKey": ",".join(chunk), "include": "data"})
+                found = {o.get("key"): o for o in current}
+                objs = []
+                for key in chunk:
+                    obj = found.get(key)
+                    if obj is None:
+                        out[key] = "not found in Zotero"
+                        continue
+                    add, remove = todo[key]
+                    tags = merged_tags(obj.get("data", {}).get("tags", []), add, remove)
+                    if tags is None:
+                        out[key] = "unchanged"
+                        continue
+                    objs.append({"key": key, "version": obj.get("version", obj.get("data", {}).get("version", 0)),
+                                 "tags": tags})
+                if not objs:
+                    continue
+                answer = self._post(prefix, objs)
+                for i, obj in enumerate(objs):
+                    failed = (answer.get("failed") or {}).get(str(i))
+                    if failed is None:
+                        out[obj["key"]] = "changed"
+                    elif failed.get("code") == 412:
+                        retry[obj["key"]] = todo[obj["key"]]
+                    else:
+                        out[obj["key"]] = failed.get("message") or f"Zotero answered {failed.get('code')}"
+            todo = retry
+        for key in todo:
+            out[key] = "changed in Zotero while it was being tagged: try again"
+        return out

@@ -2,8 +2,9 @@
 The papers step's From Zotero…: papers chosen from the user's Zotero library (zotero.py; set up in Settings > Zotero).
 A library, its collections as a tree, the papers of the one chosen (or a search) with a tick each; Add brings their
 PDFs into the paper list -- Zotero's own files on this computer, or downloaded from zotero.org once -- and a paper
-without a PDF by its arXiv ID or DOI when it has one. Read only: nothing is changed in the library. Requests run on
-a background thread; the window stays usable.
+without a PDF by its arXiv ID or DOI when it has one. This window changes nothing in the library. Requests run on
+a background thread; the window stays usable. Papers a run has tagged in Zotero (gui/zotero_tagging.py) show it
+in the Read column.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
@@ -37,8 +38,10 @@ class ZoteroDialog(QDialog):
         self.conn = conn
         self.libraries: List[zt.Library] = []
         self.shown: List[zt.Item] = []
+        self.found: List[zt.Item] = []     # the collection's papers (shown: those not hidden)
         self.chosen: list = []             # what Add returns: PDF paths and PaperRefs
         self.problems: List[str] = []      # papers that couldn't be added, and why
+        self.origins: dict = {}            # each added paper (as listed) -> (its library, its item key)
         self._ticked: Dict[str, zt.Item] = {}     # item key -> item, kept across collections and searches
         self._request = 0
         self._pending = 0                  # requests not answered yet
@@ -71,14 +74,14 @@ class ZoteroDialog(QDialog):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Paper", "Authors", "Year", "PDF"])
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["Paper", "Authors", "Year", "PDF", "Read"])
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for c in (1, 2, 3):
+        for c in (1, 2, 3, 4):
             h.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         style_rows(self.table)
         self.table.itemChanged.connect(self._on_tick)
@@ -86,9 +89,13 @@ class ZoteroDialog(QDialog):
         row = QHBoxLayout()
         self.tick_pdfs_btn = QPushButton("Tick those with a PDF", clicked=self.tick_with_pdf)
         self.untick_btn = QPushButton("Untick all", clicked=self.untick_all)
+        self.hide_read_box = QCheckBox("Hide papers already extracted")
+        self.hide_read_box.setToolTip(f"Papers tagged '{zt.TAG_DONE}' in Zotero: an earlier run read them.")
+        self.hide_read_box.toggled.connect(lambda _on: self._got_items(self.found))
         row.addWidget(self.tick_pdfs_btn)
         row.addWidget(self.untick_btn)
         row.addStretch(1)
+        row.addWidget(self.hide_read_box)
         rv.addLayout(row)
         split.addWidget(right)
         split.setStretchFactor(0, 1)
@@ -203,6 +210,11 @@ class ZoteroDialog(QDialog):
         self._run("items", lambda: zt.items(self.conn, lib, col, query, progress), "Reading the papers…")
 
     def _got_items(self, found: List[zt.Item]) -> None:
+        self.found = found
+        hidden = 0
+        if self.hide_read_box.isChecked():
+            kept = [i for i in found if zt.TAG_DONE not in i.tags]
+            hidden, found = len(found) - len(kept), kept
         self.shown = found
         t = self.table
         t.blockSignals(True)
@@ -215,7 +227,12 @@ class ZoteroDialog(QDialog):
             title.setToolTip("\n".join(x for x in (it.title, it.journal, it.doi and f"DOI {it.doi}",
                                                    it.arxiv and f"arXiv {it.arxiv}") if x))
             pdf = "PDF" if it.pdf_key else (f"arXiv {it.arxiv}" if it.arxiv else "DOI" if it.doi else "—")
-            cells = [title, QTableWidgetItem(it.authors), QTableWidgetItem(it.year), QTableWidgetItem(pdf)]
+            read = "Extracted" if zt.TAG_DONE in it.tags else "Failed" if zt.TAG_FAILED in it.tags else ""
+            cells = [title, QTableWidgetItem(it.authors), QTableWidgetItem(it.year), QTableWidgetItem(pdf),
+                     QTableWidgetItem(read)]
+            others = [t for t in it.tags if t.startswith("RUMMAGED: ") and t not in (zt.TAG_DONE, zt.TAG_FAILED)]
+            if read:
+                cells[4].setToolTip(f"Tagged in Zotero by an earlier run: {', '.join([read.lower()] + others)}.")
             if not it.pdf_key:
                 cells[3].setToolTip("No PDF in Zotero: added by its identifier (read from arXiv), when it has one."
                                     if it.identifier else "No PDF and no arXiv ID or DOI: it can't be added.")
@@ -223,8 +240,9 @@ class ZoteroDialog(QDialog):
                 t.setItem(r, c, cell)
         t.blockSignals(False)
         with_pdf = sum(bool(i.pdf_key) for i in found)
-        self.status.setText(f"{_papers(len(found))}, {with_pdf} with a PDF." if found else
-                            "No papers here." if not self.search.text().strip() else "No papers match the search.")
+        self.status.setText((f"{_papers(len(found))}, {with_pdf} with a PDF." if found else
+                             "No papers here." if not self.search.text().strip() else "No papers match the search.")
+                            + (f" {_papers(hidden)} already extracted hidden." if hidden else ""))
         self._update_add()
 
     # ---- choosing ------------------------------------------------------------------------------------------------------
@@ -273,13 +291,14 @@ class ZoteroDialog(QDialog):
 
         def fetch():
             from parameter_extractor.ingestion.arxiv_source import PaperRef
-            out, problems = [], []
+            out, problems, origins = [], [], {}
             for k, it in enumerate(chosen, start=1):
                 self._progress.emit(n, f"Getting the PDFs… {k} of {len(chosen)}")
                 label = " ".join(x for x in (it.authors, it.year) if x)
                 if it.pdf_key:
                     try:
                         out.append(zt.pdf(self.conn, lib, it, zt.cache_dir()))
+                        origins[str(out[-1])] = (lib, it.key)
                         continue
                     except zt.ZoteroError as e:
                         if not it.identifier:
@@ -287,13 +306,14 @@ class ZoteroDialog(QDialog):
                             continue
                 if it.identifier:
                     out.append(PaperRef(it.identifier, label))
+                    origins[str(out[-1])] = (lib, it.key)
                 else:
                     problems.append(f"'{it.title[:60]}': no PDF in Zotero, and no arXiv ID or DOI to read it by.")
-            return out, problems
+            return out, problems, origins
         self._run("pdfs", fetch, "Getting the PDFs…")
 
     def _got_pdfs(self, result) -> None:
-        self.chosen, self.problems = result
+        self.chosen, self.problems, self.origins = result
         self.accept()
 
     def done(self, r: int) -> None:

@@ -55,8 +55,14 @@ def _zotero(d) -> List[Step]:
             ("User ID", "Your library's number: Test the connection fills it in.")]),
             lambda: [d.zotero_web_box]),
         Step("Test the connection", rich("Asks Zotero for one paper and says what it found, or what to change.",
-                                         [], "Nothing in your library is changed: the app only reads it."),
+                                         [], "Testing changes nothing in your library."),
              lambda: [d.zotero_test_btn, d.zotero_status]),
+        Step("Tags after a run", rich("Marks in Zotero which papers a run has read:", [
+            ("Tag its papers", "<i>RUMMAGED: extracted</i> or <i>RUMMAGED: failed</i>, on papers added with From "
+                               "Zotero…; their other tags are kept."),
+            ("The data pack's name", "One more tag, to find the papers read with a data pack."),
+            ("Allowing it", "On this computer Zotero asks first, in its own window: Always Allow keeps it.")]),
+            lambda: [d.zotero_tag_box, d.zotero_pack_tag_box]),
     ]
 
 
