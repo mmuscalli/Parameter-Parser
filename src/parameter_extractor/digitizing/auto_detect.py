@@ -585,7 +585,8 @@ SYMBOLS = {"○": "open circle", "●": "filled circle", "□": "open square", "
 def describe(text: str) -> dict:
     """What a marker description says: {'filled': bool, 'shape': name, 'color': rgb} -- only what it says
     ('open diamond', 'filled red triangles', '▽')."""
-    for sym, words in SYMBOLS.items():
+    from parameter_extractor.digitizing.caption_legend import SYMBOLS as MORE
+    for sym, words in {**MORE, **SYMBOLS}.items():
         text = text.replace(sym, f" {words} ")
     low = text.lower()
     known = set(SHAPE_WORDS) | set(COLOURS) | {"cross", "plus", "star", "asterisk", "line", "open", "filled"}

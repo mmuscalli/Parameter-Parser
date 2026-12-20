@@ -252,6 +252,19 @@ def test_the_new_figure_kinds_in_the_window():
         w._on_canvas_click(*_px(7.5, _chromatogram_y(7.5) - 20), Qt.MouseButton.LeftButton)   # off the line
         assert not w.series.points
         w._on_canvas_click(*_px(5.0, _chromatogram_y(5.0)), Qt.MouseButton.LeftButton)
+        # shown first, changed live by the settings' sliders, kept with Add
+        assert not w.series.points and w.preview["kind"] == "peaks" and len(w.preview["found"]) == 3
+        assert w.preview_bar.isVisible() and "3 peak(s)" in w.preview_label.text()
+        w.peak_share.setValue(60.0)
+        for _ in range(30):
+            _pump(app, 0.02)
+            if len(w.preview["found"]) < 3:
+                break
+        assert 0 < len(w.preview["found"]) < 3, len(w.preview["found"])
+        w.peak_share.setValue(5.0)
+        _pump(app, 0.4)
+        assert len(w.preview["found"]) == 3
+        assert w.accept_preview() == 3 and w.preview is None and not w.preview_bar.isVisible()
         xs = [read_values(w.panel, p.px, p.py)[0] for p in w.series.points]
         assert len(xs) == 3 and all(abs(a - b[0]) < 0.08 for a, b in zip(xs, GAUSSIANS)), xs
         assert w.points_table.horizontalHeaderItem(2).text() == "area (%)"
@@ -272,12 +285,16 @@ def test_the_new_figure_kinds_in_the_window():
         w._refresh_calibration()
         w.set_mode("legend")
         w._on_canvas_click(*_ppx(140, 584), Qt.MouseButton.LeftButton)          # on the word 'Glycine'
-        assert w.series.label == "Glycine" and len(w.series.points) == 3, (w.series.label, len(w.series.points))
+        assert w.series.label == "Glycine" and len(w.preview["found"]) == 3, (w.series.label, w.preview)
+        w.accept_preview()
+        assert len(w.series.points) == 3
         got = sorted((round(read_values(w.panel, p.px, p.py)[0], 3), round(read_values(w.panel, p.px, p.py)[1], 3))
                      for p in w.series.points)
         assert got == sorted(GLY), got
         w._on_canvas_click(*_ppx(120, 570), Qt.MouseButton.LeftButton)          # on the square symbol
-        assert w.series.label == "Alanine" and len(w.series.points) == 3
+        assert w.series.label == "Alanine" and len(w.preview["found"]) == 3
+        w.canvas.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier))
+        assert w.preview is None and len(w.series.points) == 3
 
         # number keys pick a series; arrow keys move the current point
         w.canvas.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_1, Qt.KeyboardModifier.NoModifier))
@@ -319,6 +336,18 @@ def test_the_new_figure_kinds_in_the_window():
         assert inset.x.column == "duration_hr" and inset.x_cal.p1 is None and w.canvas.mode == "x"
         assert w.mode_buttons["peaks"].isVisible() and w.mode_buttons["legend"].isVisible()
         w.close()
+
+
+def test_a_legend_in_a_caption_read_from_its_text():
+    """Figures found before captions' characters were kept: the legend from the caption's text -- symbols and words."""
+    from parameter_extractor.digitizing.caption_legend import from_text, shared_symbols
+    got = from_text("Fig. 1 Yields of glycine (filled circles) and alanine (open squares) vs time. Red triangles: DKP; "
+                    "● = Gly2, ○ = Gly3.")
+    assert set(got) == {("filled circle", "Gly2"), ("open circle", "Gly3"), ("red triangles", "DKP"),
+                        ("filled circles", "glycine"), ("open squares", "alanine")}, got
+    assert from_text("Fig. 2 Yields at 200 °C (no legend here).") == []
+    entries = [(None, "filled triangle", "gly3"), (None, "filled square", "gly4"), (None, "filled triangle", "gly5")]
+    assert shared_symbols(entries) == {0: ["gly5"], 2: ["gly3"]}
 
 
 def test_settings_from_another_figure_and_the_resolution_note():

@@ -240,8 +240,24 @@ def _find_on_page(page, page_no: int, caption_re=CAPTION_RE) -> List[dict]:
         fx0, ftop, fx1, fbottom = cap["figure_bbox"]
         cap["words"] = [w for w in words if len(w["text"]) >= 2 and w["x0"] >= fx0 - 30 and w["x1"] <= fx1 + 30
                         and w["top"] >= ftop - 5 and w["bottom"] <= fbottom + 5]
+        cap["legend"] = _caption_legend(page, cap["caption_bbox"])
         results.append(cap)
     return results
+
+
+def _caption_legend(page, box) -> list:
+    """A legend written in the caption ('♦=glycine; ○=DKP'), from its characters (digitizing/caption_legend.py); the
+    box grown a little, as raised symbols reach above the caption's first line."""
+    from parameter_extractor.digitizing.caption_legend import SYMBOLS, from_chars
+    x0, top, x1, bottom = box
+    try:
+        chars = [c for c in page.chars if x0 - 2 <= c["x0"] and c["x1"] <= x1 + 2 and top - 6 <= c["top"]
+                 and c["bottom"] <= bottom + 6]
+    except Exception:          # a damaged page's characters: no legend from them
+        return []
+    if not any(c["text"] in SYMBOLS for c in chars):
+        return []
+    return from_chars(chars)
 
 
 _NUMBER = re.compile(r"[-−–]?\d+(?:[.,]\d+)?")
@@ -387,6 +403,8 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
                                                                                   w["bottom"]], offset))
                           for w in c.get("words", [])]
             words = [(*box, w.get("text", "")) for box, w in zip(text_boxes, c.get("words", []))]
+            legend = [(*(round(v * render_scale, 1) for v in to_render_box(list(e[:4]), offset)), e[4], e[5])
+                      for e in c.get("legend", [])]
             if len(ticks) < MIN_TICKS:              # an image figure: its numbers by text recognition
                 read_ticks, read_boxes = recognized_ticks(img, figure_bbox, render_scale)
                 if len(read_ticks) > len(ticks):
@@ -396,7 +414,7 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
                 figure_id=f"Fig. {s}{number}", number=number, page=page_no + page_offset, caption=c["caption"],
                 supplement=supplement, page_label=f"S{page_no}" if supplement else "", prefix=s,
                 figure_bbox=figure_bbox, caption_bbox=caption_bbox,
-                tick_numbers=ticks, text_boxes=text_boxes, words=words, vector_file=vector_file,
+                tick_numbers=ticks, text_boxes=text_boxes, words=words, legend=legend, vector_file=vector_file,
                 page_image=str(out_dir / f"page-{sp}{page_no}.png"), crop_image=str(crop_path),
                 render_scale=render_scale))
     finally:

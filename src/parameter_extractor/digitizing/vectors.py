@@ -363,10 +363,11 @@ def _stroke_groups(shapes: Sequence[Shape]) -> List[Shape]:
     return out
 
 
-def markers(shapes: Sequence[Shape], box: Optional[Box] = None) -> list:
+def markers(shapes: Sequence[Shape], box: Optional[Box] = None, rgb: Optional[np.ndarray] = None) -> list:
     """Markers (auto_detect.Found, kind 'marker') whose centres are in `box` (None: anywhere): small closed shapes
     and small crosses, pluses and stars of straight strokes. Exact centres; colour, filled or open and shape from the
-    path."""
+    path -- and with the page image (`rgb`), a marker the drawing says is filled but whose centre is light is open (a
+    ring saved as an outer and an inner disc, over a white one)."""
     from parameter_extractor.digitizing.auto_detect import Found
     found = []
     for s in list(shapes) + _stroke_groups(shapes):
@@ -397,15 +398,29 @@ def markers(shapes: Sequence[Shape], box: Optional[Box] = None) -> list:
             if kind and not _light(s.stroke):
                 found.append(Found(x=cx, y=cy, kind="marker", color=tuple(float(c) for c in s.stroke), filled=0.3,
                                    fill_ratio=0.0, size=size, box=(x0, y0, x1, y1), shape=kind))
-    return _merge_same(found)
+    found = _merge_same(found)
+    if rgb is not None:
+        for f in found:
+            if f.filled > 0.85 and f.size >= 5 and _light_centre(rgb, f.x, f.y):
+                f.filled = 0.45
+    return found
+
+
+def _light_centre(rgb: np.ndarray, x: float, y: float) -> bool:
+    """The page image's 3 x 3 pixels at (x, y) are light (their median)."""
+    h, w = rgb.shape[:2]
+    xi, yi = int(round(x)), int(round(y))
+    if not (1 <= xi < w - 1 and 1 <= yi < h - 1):
+        return False
+    return float(np.median(rgb[yi - 1:yi + 2, xi - 1:xi + 2, :3].astype(float).mean(axis=2))) > 200
 
 
 def similar_markers(shapes: Sequence[Shape], x: float, y: float, box: Optional[Box] = None,
-                    reach: float = 8.0) -> Optional[list]:
+                    reach: float = 8.0, rgb: Optional[np.ndarray] = None) -> Optional[list]:
     """The markers that look exactly like the one at (x, y): same shape, filled or open, colour and size. None when
     no marker is there."""
     from parameter_extractor.digitizing.auto_detect import _colour_distance, shape_of
-    every = markers(shapes)
+    every = markers(shapes, rgb=rgb)
     here = [f for f in every if _inside(x, y, f.box, reach)]
     if not here:
         return None
@@ -553,7 +568,8 @@ def box_at(shapes: Sequence[Shape], x: float, y: float, reach: float) -> Optiona
     return None
 
 
-def detect(shapes: Sequence[Shape], box: Box, kind: str = "auto", sideways: bool = False) -> Tuple[list, str]:
+def detect(shapes: Sequence[Shape], box: Box, kind: str = "auto", sideways: bool = False,
+           rgb: Optional[np.ndarray] = None) -> Tuple[list, str]:
     """As auto_detect.detect_points, from the shapes: (found, kind used); nothing found -> ([], kind). Box plots'
     boxes are found before markers ('boxes')."""
     if kind in ("auto", "bars"):
@@ -567,7 +583,7 @@ def detect(shapes: Sequence[Shape], box: Box, kind: str = "auto", sideways: bool
     found = boxes(shapes, box)
     if found:
         return found, "boxes"
-    return markers(shapes, box), "markers"
+    return markers(shapes, box, rgb), "markers"
 
 
 # ---- error bars ---------------------------------------------------------------------------------------------------

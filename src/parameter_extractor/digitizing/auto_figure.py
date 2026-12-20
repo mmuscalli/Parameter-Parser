@@ -242,8 +242,10 @@ def calibrate_panel(fig: DigitizedFigure, image: FigureImage, panel_idx: int,
         notes.append(str(e))
     else:
         sides = (("x", x_side, panel.x), ("y", x_side if panel.horizontal_bars else y_side, panel.y))
+        bar_plot = fig.plan is not None and fig.plan.plot_kind == "bar"
         for axis, side, var in sides:
-            if axis == "x" and (var.categorical or panel.horizontal_bars or not var.column and not var.tick_labels):
+            unnamed = not var.column and not var.tick_labels
+            if axis == "x" and (var.categorical or panel.horizontal_bars or unnamed and bar_plot):
                 notes.append("X: categories (bars), no calibration needed")
                 ok["x"] = True
                 continue
@@ -251,7 +253,11 @@ def calibrate_panel(fig: DigitizedFigure, image: FigureImage, panel_idx: int,
                 (ax, ay, av), (bx, by, bv), is_log = calibrate_axis(
                     image.gray, frame, side, list(var.tick_labels), fig.tick_numbers)
             except AutoAxisError as e:
-                notes.append(f"{axis.upper()}: {e}")
+                if axis == "x" and unnamed:      # no numbered ticks and no column: categories
+                    notes.append("X: no numbered ticks -- taken as categories (bars)")
+                    ok["x"] = True
+                else:
+                    notes.append(f"{axis.upper()}: {e}")
                 continue
             if image.vectors:
                 (ax, ay), (bx, by) = (_on_drawn_ticks(image.vectors, frame, side, px, py)
@@ -427,7 +433,7 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
         drawn = False
         if image.vectors:                         # a vector plot: its markers and bars exactly, from the drawing
             from parameter_extractor.digitizing import vectors
-            found, used = vectors.detect(image.vectors, box, kind, sideways)
+            found, used = vectors.detect(image.vectors, box, kind, sideways, rgb=image.rgb)
             drawn = bool(found)
         if not drawn and sideways:
             from parameter_extractor.digitizing.auto_detect import find_bars_sideways
@@ -521,6 +527,7 @@ def figure_for(candidate) -> DigitizedFigure:
     return DigitizedFigure(figure_id=f.figure_id, number=f.number, page=f.page, caption=f.caption,
                            render_scale=f.render_scale, page_image=f.page_image, figure_bbox=f.figure_bbox,
                            tick_numbers=list(f.tick_numbers), text_boxes=list(f.text_boxes), words=list(f.words),
+                           legend=list(f.legend),
                            supplement=f.supplement, page_label=f.page_label, prefix=f.prefix,
                            vector_file=f.vector_file)
 
@@ -627,3 +634,48 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
     if not reasons:
         fig.auto_digitized, fig.auto_summary = True, "\n".join(notes)
     return AutoResult(fig, not reasons, reasons, "\n".join(notes))
+
+
+def legend_markers(fig: DigitizedFigure, image: FigureImage, descriptions: Sequence[str],
+                   existing: Sequence[Tuple[float, float]] = ()) -> Tuple[Dict[int, List[Tuple[float, float]]], List[str]]:
+    """The plot's markers sorted to the entries of a legend by their descriptions ('filled diamond', from the caption
+    or the legend): {entry index: [(x, y)]} and notes. A kind of marker goes to the one entry it fits best; one two
+    entries describe alike (a caption giving two series the same symbol) goes to neither. Markers already placed
+    (`existing`) and a legend's own symbols drawn in the plot are left out."""
+    from parameter_extractor.digitizing.auto_axes import find_boxes_inside
+    from parameter_extractor.digitizing.auto_detect import _fits, describe, detect_points, group_by_appearance
+    descs = [describe(d) for d in descriptions]
+    found: list = []
+    if image.vectors:
+        from parameter_extractor.digitizing import vectors
+        x0, y0, x1, y1 = image.region()
+        found = vectors.markers(image.vectors, (x0, y0, x1, y1), image.rgb)
+    if not found:
+        x0, y0, x1, y1 = image.region()
+        frames = [f for f in image.frames if x0 <= f.left and f.right <= x1 and y0 <= f.top and f.bottom <= y1] \
+            or list(image.frames)
+        for f in frames:
+            got, _ = detect_points(image.rgb, (f.left, f.top, f.right, f.bottom), "markers",
+                                   exclude=find_boxes_inside(image.gray, f) + list(fig.text_boxes),
+                                   tick_numbers=fig.tick_numbers)
+            found += [g for g in got if not any(abs(g.x - h.x) < 2 and abs(g.y - h.y) < 2 for h in found)]
+    found, _symbols = _without_legend_symbols(found, fig.text_boxes)
+    found = [f for f in found if not any((f.x - ex) ** 2 + (f.y - ey) ** 2 < max(f.size / 2, 2.0) ** 2
+                                         for ex, ey in existing)]
+    out: Dict[int, List[Tuple[float, float]]] = {}
+    notes: List[str] = []
+    unmatched = 0
+    for g in group_by_appearance(found):
+        fits = sorted((c, i) for i, d in enumerate(descs) if d.get("shape") for c in [_fits(d, g)] if c is not None)
+        if not fits:
+            unmatched += len(g)
+            continue
+        alike = [i for c, i in fits if abs(c - fits[0][0]) < 1e-6 and descs[i] == descs[fits[0][1]]]
+        if len(alike) > 1:
+            notes.append(f"{len(g)} {descriptions[fits[0][1]]} marker(s) fit {len(alike)} entries alike -- "
+                         f"not added; use 'Like an example' for each")
+            continue
+        out.setdefault(fits[0][1], []).extend((f.x, f.y) for f in sorted(g, key=lambda f: (f.x, f.y)))
+    if unmatched:
+        notes.append(f"{unmatched} marker(s) fit no entry")
+    return out, notes

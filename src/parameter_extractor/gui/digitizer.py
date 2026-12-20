@@ -50,17 +50,17 @@ about rows or files.
 """
 from __future__ import annotations
 import re
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from parameter_extractor.gui.widgets import mute  # noqa: E402
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSettings, Qt, Signal
+from parameter_extractor.gui.widgets import mute, style_own  # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import (QBrush, QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPen,
                            QPixmap, QShortcut)
 from PySide6.QtWidgets import (
     QSpinBox, QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFormLayout, QGraphicsEllipseItem,
     QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem, QGraphicsScene, QGraphicsSimpleTextItem,
     QGraphicsView, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
-    QDoubleSpinBox, QGridLayout, QSizePolicy, QListWidgetItem, QMenu, QPushButton, QScrollArea, QSplitter, QStyledItemDelegate,
+    QDoubleSpinBox, QFrame, QSlider, QGridLayout, QSizePolicy, QListWidgetItem, QMenu, QPushButton, QScrollArea, QSplitter, QStyledItemDelegate,
     QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -89,20 +89,23 @@ MODES = [("pan", "Pan", "Drag to move; scroll or pinch to zoom.", "Drag to move 
          ("points", "Add points", "Click each point of the selected series. Drag to adjust; right-click removes.",
           "Click each data point of the selected series. Drag to adjust; right-click to remove; Shift+click adds a "
           "point on top of an existing one; Ctrl+Z undoes."),
-         ("curve", "Curve", "Click a line: points along it go to the selected series (Points tab: where).",
+         ("curve", "Curve", "Click a line: points along it are shown, to add to the selected series (Find tab: where).",
           "Click a line or curve of the plot: points along it are added to the selected series -- evenly spaced, at "
-          "x values you type, at another series' x values, or at every vertex the line is drawn with (Points tab, "
+          "x values you type, at another series' x values, or at every vertex the line is drawn with (Find tab, "
           "'Points along a curve'). A line the PDF draws is read from its drawing exactly; in a picture it is "
-          "followed by its colour. Ctrl+Z removes them all."),
-         ("peaks", "Peaks", "Click a spectrum's or chromatogram's trace: its peaks go to the selected series.",
+          "followed by its colour. They are shown first: Add (Enter) keeps them, Discard (Esc) drops them."),
+         ("peaks", "Peaks", "Click a spectrum's or chromatogram's trace: its peaks are shown, to add to the selected "
+          "series.",
           "Spectra, chromatograms, mass spectra: click the trace (a noisy line or a stick spectrum) and its peaks are "
           "added to the selected series -- each peak's position and height, and its area. The trace is read by its "
-          "colour inside the plot's frame; how small a peak may be is set on the Points tab ('Peaks'). Ctrl+Z "
-          "removes them all."),
-         ("legend", "Legend", "Click a legend entry: a series named from it, with the markers drawn like its symbol.",
-          "Click an entry of the plot's legend (its symbol or its text): a new series is named from the legend's "
-          "text, and the markers drawn like its symbol are added to it (as 'Like an example'). A line without "
-          "markers: the series is named, then use the Curve or Peaks tool on the line."),
+          "colour inside the plot's frame. They are shown first: the Find tab's Prominence, Apart and At most sliders "
+          "change them as they move; Add (Enter) keeps them, Discard (Esc) drops them."),
+         ("legend", "Legend", "Click a legend entry (in the plot or the caption): a series named from it, and the "
+          "markers drawn like its symbol shown.",
+          "Click an entry of the plot's legend (its symbol or its text), or of a legend written in the caption "
+          "('♦ = glycine'): a new series is named from it, and the markers drawn like its symbol are shown, to add "
+          "(Enter). A line without markers: the series is named, then use the Curve or Peaks tool on the line. The "
+          "caption's whole legend can be added at once from the Find tab."),
          ("delete", "Delete", "Click a point of the selected series (or a check mark) to remove it.",
           "Click a point of the selected series to remove it, or an axis check's mark."),
          ("errors", "Error bars", "Click the ends of a point's error bars (above / below, or left / right).",
@@ -114,6 +117,9 @@ MODES = [("pan", "Pan", "Drag to move; scroll or pinch to zoom.", "Drag to move 
           "a picture, click the whisker top, the box top, the median, the box bottom and the whisker bottom (in any "
           "order). The median is the point's value; the quartiles and whisker ends are written beside it "
           "(..._q3, _q1, _whisker_high, _whisker_low). Right-click removes a point's box; Ctrl+Z undoes.")]
+# the tool bar's groups (title, tools)
+TOOL_GROUPS = [("Move", ["pan"]), ("Calibrate", ["x", "y"]), ("Place", ["points", "delete", "errors", "box"]),
+               ("Find", ["curve", "peaks", "legend"])]
 NONE_COLUMN = "(none -- not stored)"
 # what an axis's plotted values are (label, log base, k of k / value)
 TRANSFORMS = [("as plotted", "", 0.0), ("log10 of the value", "log10", 0.0), ("ln of the value", "ln", 0.0),
@@ -383,9 +389,15 @@ class PlotCanvas(QGraphicsView):
     # arrow keys move the current point by a pixel (Shift: five); `nudge(dx, dy)` says whether it did
     ARROWS = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1)}
     nudge = None
+    on_enter = None                            # Enter / Esc: a preview kept / dropped (say whether one was shown)
+    on_escape = None
 
     def keyPressEvent(self, event) -> None:
         key = event.key()
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.on_enter is not None and self.on_enter():
+            return
+        if key == Qt.Key.Key_Escape and self.on_escape is not None and self.on_escape():
+            return
         if Qt.Key.Key_1 <= key <= Qt.Key.Key_9 and not event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
             self.number_key.emit(key - Qt.Key.Key_0)
             return
@@ -497,6 +509,7 @@ class DigitizerWidget(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
+        self._left_layout = lv
         lv.addWidget(self.canvas, 1)
         lv.addWidget(self.hover_label)
 
@@ -510,12 +523,13 @@ class DigitizerWidget(QWidget):
                                           visible=False)
         rv.addWidget(self.suggestion_label)
         rv.addWidget(self.apply_plan_btn)
-        rv.addWidget(self._build_modes())
+        toolbar = self._build_modes()
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         self.tabs.addTab(self._build_axes_box(), "Axes")
         self.tabs.addTab(self._build_series_box(), "Series")
         self.tabs.addTab(self._build_points_box(), "Points")
+        self.tabs.addTab(self._build_find_box(), "Find")
         figure_page = self._build_figure_box()
         if plain:                         # its settings are the dataset's; kept (their switches are read), not shown
             figure_page.setParent(self)
@@ -526,16 +540,19 @@ class DigitizerWidget(QWidget):
         scroll = QScrollArea(widgetResizable=True)
         scroll.setWidget(right)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # the tools fit the width
-        scroll.setMinimumWidth(460)
+        scroll.setMinimumWidth(420)
 
         split = self.split = QSplitter()
         split.addWidget(left)
         split.addWidget(scroll)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
-        layout = QHBoxLayout(self)
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(split)
+        layout.setSpacing(4)
+        layout.addWidget(toolbar)
+        layout.addWidget(split, 1)
+        self._build_preview_bar()
 
         QShortcut(QKeySequence.StandardKey.Undo, self, activated=self.undo)
         self.magnifier_box.setChecked(QSettings().value("digitizer/magnifier", False, type=bool))
@@ -562,36 +579,50 @@ class DigitizerWidget(QWidget):
     # figure-wide settings and the automatic helpers' switches together on a Figure tab.)
 
     def _build_modes(self) -> QWidget:
-        """The tools, in one row, with a one-line hint for the current one (the full text in its tooltip)."""
+        """The tools, in one bar across the window's top, in groups (moving about, calibrating, placing by hand,
+        finding), with the magnifier and undo at its end and a one-line hint for the current tool under it (the full
+        text in each tool's tooltip)."""
         box = QWidget()
         v = QVBoxLayout(box)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(3)
-        row = QGridLayout()
+        v.setContentsMargins(8, 6, 8, 0)
+        v.setSpacing(2)
+        row = QHBoxLayout()
         row.setSpacing(3)
         self.mode_group = QButtonGroup(self)
         self.mode_buttons = {}
-        per_row = (len(MODES) + 1) // 2
-        for i, (key, label, short, hint) in enumerate(MODES):
-            b = QToolButton(text=label, checkable=True)
-            b.setToolTip(hint)
-            b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            b.clicked.connect(lambda _=False, k=key: self.set_mode(k))
-            self.mode_group.addButton(b)
-            self.mode_buttons[key] = b
-            row.addWidget(b, i // per_row, i % per_row)
-        v.addLayout(row)
-        hint_row = QHBoxLayout()
-        self.mode_hint = _muted("")
-        self.mode_hint.setWordWrap(True)
-        hint_row.addWidget(self.mode_hint, 1)
+        labels = {k: (label, hint) for k, label, _short, hint in MODES}
+        for gi, (title, keys) in enumerate(TOOL_GROUPS):
+            if gi:
+                row.addSpacing(6)
+                sep = QFrame()
+                sep.setFrameShape(QFrame.Shape.VLine)
+                sep.setFrameShadow(QFrame.Shadow.Sunken)
+                row.addWidget(sep)
+                row.addSpacing(6)
+            row.addWidget(_muted(title))
+            for key in keys:
+                label, hint = labels[key]
+                b = QToolButton(text=label, checkable=True)
+                b.setToolTip(hint)
+                b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+                b.clicked.connect(lambda _=False, k=key: self.set_mode(k))
+                self.mode_group.addButton(b)
+                self.mode_buttons[key] = b
+                row.addWidget(b)
+        row.addStretch(1)
         self.magnifier_box = QCheckBox("Magnifier")
         self.magnifier_box.setToolTip("While placing markers or points, show the figure around the cursor "
                                       "enlarged beside it.")
         self.magnifier_box.toggled.connect(self._on_magnifier)
-        hint_row.addWidget(self.magnifier_box, 0, Qt.AlignmentFlag.AlignTop)
-        v.addLayout(hint_row)
-        v.addSpacing(4)
+        row.addWidget(self.magnifier_box)
+        undo = QToolButton(text="Undo")
+        undo.setToolTip("Undo the last change (Ctrl+Z / Cmd+Z).")
+        undo.clicked.connect(self.undo)
+        row.addWidget(undo)
+        v.addLayout(row)
+        self.mode_hint = _muted("")
+        self.mode_hint.setWordWrap(True)
+        v.addWidget(self.mode_hint)
         return box
 
     def _build_axes_box(self) -> QWidget:
@@ -654,28 +685,11 @@ class DigitizerWidget(QWidget):
         krow.addWidget(self.settings_from_btn)
         v.addLayout(krow)
 
-        arow = QHBoxLayout()
-        arow.addWidget(_muted("Auto-calibrate:"))
-        self.auto_axes_btn = QPushButton("This one", clicked=self.auto_calibrate)
-        self.auto_axes_btn.setToolTip("Current coordinate system: finds the plot's frame and its tick numbers and "
-                                      "places X1/X2 and Y1/Y2 on the outermost numbered ticks. Zoom to the panel "
-                                      "first if the figure has several. Check the markers afterwards.")
-        self.auto_axes_all_btn = QPushButton("All", clicked=lambda: self.auto_calibrate_all())
-        self.auto_axes_all_btn.setToolTip("Every coordinate system that has no markers yet (clear the markers first "
-                                          "to redo one).")
-        self.clear_axes_btn = QPushButton("Clear markers", clicked=self.clear_axis_markers)
-        self.clear_axes_btn.setToolTip("Removes X1/X2 and Y1/Y2 and their values in every coordinate system "
-                                       "(Ctrl+Z puts them back). Columns, log scales and points are kept.")
-        for b in (self.auto_axes_btn, self.auto_axes_all_btn, self.clear_axes_btn):
-            arow.addWidget(b)
-        arow.addStretch(1)
-        v.addLayout(arow)
         self.auto_status = _NoteLabel()
         mute(self.auto_status)
         v.addWidget(self.auto_status)
         self.tick_status = _NoteLabel()               # the checks of the calibration, where they are seen
         v.addWidget(self.tick_status)
-        self.auto_row = [arow.itemAt(i).widget() for i in range(arow.count()) if arow.itemAt(i).widget()]
 
         self.cal_edits, self.var_widgets, self.var_hints, self.log_value_boxes = {}, {}, {}, {}
         self.axis_boxes, self._axis_rows, self.corner_edits = {}, {}, {}
@@ -1005,115 +1019,241 @@ class DigitizerWidget(QWidget):
         return page
 
     def _build_points_box(self) -> QWidget:
-        """Points tab: the selected series' points, and the automatic ways of finding them."""
+        """Points tab: the selected series' points (the ways of finding them automatically are on the Find tab)."""
         page = QWidget()
         v = QVBoxLayout(page)
         v.setSpacing(6)
         srow = QHBoxLayout()
         srow.addWidget(QLabel("Series:"))
         self.points_series_combo = QComboBox()
-        self.points_series_combo.setToolTip("The series new points go to (Tab / Shift+Tab on the figure).")
+        self.points_series_combo.setToolTip("The series new points go to (Tab / Shift+Tab or 1-9 on the figure).")
         self.points_series_combo.currentIndexChanged.connect(
             lambda i: self.series_list.setCurrentRow(i) if not self._updating and i >= 0 else None)
         srow.addWidget(self.points_series_combo, 1)
         v.addLayout(srow)
+        v.addWidget(_section("Points", "The selected series' points, as read off the axes (before the multiplier "
+                                       "and rounding to columns)."))
+        self.points_table = QTableWidget(0, 2)
+        self.points_table.setHorizontalHeaderLabels(["x", "y"])
+        self.points_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.points_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.points_table.verticalHeader().setVisible(False)
+        self.points_table.setMinimumHeight(160)
+        self.points_table.setToolTip("Pick a point here (or click it on the figure) to move it with the arrow keys "
+                                     "(Shift: 5 pixels).")
+        self.points_table.currentCellChanged.connect(
+            lambda row, _c, _r, _c2: setattr(self, "current_point", (self.series_idx, row)) if row >= 0 else None)
+        v.addWidget(self.points_table, 1)
+        return page
 
-        # optional automation: bar tops / marker centres found in the plot, sorted into the series
-        v.addWidget(_section("Find points automatically",
-                             "Finds the tops of bars, or the centres of filled and open markers (circles, squares, "
-                             "triangles, diamonds), in the plot and adds them to the series that have no points yet "
-                             "-- by bar order, or by matching each kind of marker to the series' marker description "
-                             "('open circles'). In a figure the PDF draws as vector graphics they are read exactly "
-                             "from its drawing, crosses and pluses too; in a picture, markers drawn as lines (+, x) "
-                             "and markers on lines as thick as themselves are missed. Check every point; Ctrl+Z "
-                             "removes them all. Error bars too, if that's on in the Figure tab."))
+    def _slider(self, spin, log: bool = False) -> QSlider:
+        """A slider beside a spin box, moving with it: dragging it changes the value (and a preview's result) as it
+        goes. `log`: spaced by ratio (a share from 0.1 % to 90 %)."""
+        lo, hi = spin.minimum(), spin.maximum()
+        steps = 1000
+        if log:
+            import math
+            to_pos = lambda v: int(round(steps * math.log(v / lo) / math.log(hi / lo)))
+            to_val = lambda p: lo * (hi / lo) ** (p / steps)
+        else:
+            to_pos = lambda v: int(round(steps * (v - lo) / (hi - lo)))
+            to_val = lambda p: lo + (hi - lo) * p / steps
+        sl = QSlider(Qt.Orientation.Horizontal)
+        sl.setRange(0, steps)
+        sl.setValue(to_pos(spin.value()))
+        sl.setToolTip(spin.toolTip())
+
+        def from_slider(p):
+            val = to_val(p)
+            if isinstance(spin, QSpinBox):
+                val = int(round(val))
+            if abs(to_pos(spin.value()) - p) > 0:
+                spin.setValue(val)
+
+        def from_spin(val):
+            sl.blockSignals(True)
+            sl.setValue(to_pos(val))
+            sl.blockSignals(False)
+        sl.valueChanged.connect(from_slider)
+        spin.valueChanged.connect(from_spin)
+        return sl
+
+    def _setting_row(self, grid: QGridLayout, label: str, spin, log: bool = False) -> None:
+        r = grid.rowCount()
+        grid.addWidget(_muted(label), r, 0)
+        grid.addWidget(self._slider(spin, log), r, 1)
+        grid.addWidget(spin, r, 2)
+
+    def _build_find_box(self) -> QWidget:
+        """Find tab: every automatic way of reading the figure, each with its settings. Peaks, lines, markers like an
+        example and legend entries are shown on the figure first (dashed rings): their sliders change the result as
+        they move, and Add keeps it (Enter), Discard drops it (Esc)."""
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setSpacing(6)
+        settings = QSettings()
+
+        # the axes
+        v.addWidget(_section("Axes", "Finds the plot's frame and its tick numbers and places X1/X2 and Y1/Y2 on the "
+                                     "outermost numbered ticks. Zoom to the panel first if the figure has several. "
+                                     "Check the markers afterwards (Axes tab)."))
+        arow = QHBoxLayout()
+        self.auto_axes_btn = QPushButton("Calibrate this one", clicked=self.auto_calibrate)
+        self.auto_axes_btn.setToolTip("The current coordinate system's axis markers, on its outermost numbered "
+                                      "ticks.")
+        self.auto_axes_all_btn = QPushButton("All", clicked=lambda: self.auto_calibrate_all())
+        self.auto_axes_all_btn.setToolTip("Every coordinate system that has no markers yet (clear the markers first "
+                                          "to redo one).")
+        self.clear_axes_btn = QPushButton("Clear markers", clicked=self.clear_axis_markers)
+        self.clear_axes_btn.setToolTip("Removes X1/X2 and Y1/Y2 and their values in every coordinate system "
+                                       "(Ctrl+Z puts them back). Columns, log scales and points are kept.")
+        for b in (self.auto_axes_btn, self.auto_axes_all_btn, self.clear_axes_btn):
+            arow.addWidget(b)
+        arow.addStretch(1)
+        v.addLayout(arow)
+        self.auto_row = [self.auto_axes_btn, self.auto_axes_all_btn, self.clear_axes_btn]
+        self.find_axes_status = _NoteLabel()
+        mute(self.find_axes_status)
+        v.addWidget(self.find_axes_status)
+
+        # markers: every kind, or like an example
+        v.addWidget(_section("Markers and bars",
+                             "Every kind: the tops of bars, or the centres of filled and open markers (circles, "
+                             "squares, triangles, diamonds), added to the series that have no points yet -- by bar "
+                             "order, or by matching each kind of marker to the series' names ('open circles'). Like "
+                             "an example: click one marker; the markers that look the same are shown, to add to the "
+                             "selected series. In a figure the PDF draws as vector graphics markers are read exactly "
+                             "from its drawing, crosses and pluses too."))
         prow = QHBoxLayout()
-        self.auto_points_btn = QPushButton("This coordinate system", clicked=lambda: self.auto_find_points())
+        self.auto_points_btn = QPushButton("Every kind, here", clicked=lambda: self.auto_find_points())
         self.auto_points_btn.setToolTip("Bar tops / marker centres in the current coordinate system's plot (every "
-                                        "panel drawn in the same frame, e.g. a second y axis, too).")
-        self.auto_points_all_btn = QPushButton("All", clicked=lambda: self.auto_find_points(
+                                        "panel drawn in the same frame, e.g. a second y axis, too). Ctrl+Z removes "
+                                        "them all.")
+        self.auto_points_all_btn = QPushButton("In every coordinate system", clicked=lambda: self.auto_find_points(
             list(range(len(self.fig.panels))), use_view=False))
         self.auto_points_all_btn.setToolTip("The same in every coordinate system.")
-        prow.addWidget(self.auto_points_btn)
-        prow.addWidget(self.auto_points_all_btn)
+        self.find_points_btn = QPushButton("Like an example…", clicked=self._start_find_points)
+        self.find_points_btn.setToolTip("Then click one marker of the selected series: the markers that look the "
+                                        "same are shown; Add keeps them.")
+        for b in (self.auto_points_btn, self.auto_points_all_btn, self.find_points_btn):
+            prow.addWidget(b)
         prow.addStretch(1)
         v.addLayout(prow)
-
-        # optional automation: find the other markers that look like one example
-        frow = QHBoxLayout()
-        self.find_points_btn = QPushButton("Like an example…", clicked=self._start_find_points)
-        self.find_points_btn.setToolTip("Then click one marker of this series: markers that look the same are "
-                                        "added to it (one undo step). Check them; right-click removes one.")
+        grid = QGridLayout()
+        grid.setColumnStretch(1, 1)
         self.similarity_spin = QDoubleSpinBox(minimum=0.4, maximum=0.99, singleStep=0.05, decimals=2)
-        self.similarity_spin.setValue(QSettings().value("digitizer/similarity", 0.75, type=float))
-        self.similarity_spin.setToolTip("How closely a marker must match the example (1 = identical). Lower it "
-                                        "to catch markers partly covered by lines or other markers; raise it if "
-                                        "other series' markers are picked up.")
-        self.similarity_spin.valueChanged.connect(lambda val: QSettings().setValue("digitizer/similarity", val))
-        frow.addWidget(self.find_points_btn)
-        frow.addWidget(_muted("similarity"))
-        frow.addWidget(self.similarity_spin)
-        frow.addStretch(1)
-        v.addLayout(frow)
+        self.similarity_spin.setValue(settings.value("digitizer/similarity", 0.75, type=float))
+        self.similarity_spin.setToolTip("How closely a marker must match the example (1 = identical) in a picture. "
+                                        "Lower it to catch markers partly covered by lines or other markers; raise "
+                                        "it if other series' markers are picked up. (Drawn figures: exact.)")
+        self.similarity_spin.valueChanged.connect(lambda val: self._setting_changed("similarity", val, "like"))
+        self._setting_row(grid, "Similarity", self.similarity_spin)
+        v.addLayout(grid)
 
-        # the Curve tool: where its points go along the clicked line
-        v.addWidget(_section("Points along a curve",
-                             "With the Curve tool, click a line of the plot: points along it are added to the selected "
-                             "series. A line the PDF draws as vector graphics is read exactly from its drawing; in a "
-                             "picture it is followed by its colour (dashes and markers on it are crossed)."))
+        # legends: in the plot, or written in the caption
+        v.addWidget(_section("Legend",
+                             "Click a legend entry with the Legend tool: a series named from it, and the markers "
+                             "drawn like its symbol shown to add. A legend written in the caption ('♦ = glycine; "
+                             "○ = DKP') is listed below: tick the entries and add them as series, each with the "
+                             "markers its symbol describes."))
+        lrow = QHBoxLayout()
+        self.legend_btn = QPushButton("Click a legend entry", clicked=lambda: self.set_mode("legend"))
+        lrow.addWidget(self.legend_btn)
+        lrow.addStretch(1)
+        v.addLayout(lrow)
+        self.caption_list = QListWidget()
+        self.caption_list.setMaximumHeight(150)
+        self.caption_list.setToolTip("The caption's legend: each entry's symbol and name, and how many of the plot's "
+                                     "markers fit its symbol. Ticked entries are shown on the figure.")
+        self.caption_list.itemChanged.connect(lambda _i: self._caption_changed())
+        v.addWidget(self.caption_list)
         crow = QHBoxLayout()
+        self.caption_show_btn = QPushButton("Show their markers", clicked=self.preview_caption)
+        self.caption_show_btn.setToolTip("Shows the markers that fit each ticked entry's symbol on the figure.")
+        self.caption_add_btn = QPushButton("Add as series", clicked=self.add_caption_series)
+        self.caption_add_btn.setToolTip("A series for each ticked entry, named from the caption, with the markers "
+                                        "that fit its symbol (one undo step).")
+        crow.addWidget(self.caption_show_btn)
+        crow.addWidget(self.caption_add_btn)
+        crow.addStretch(1)
+        v.addLayout(crow)
+        self.caption_status = _NoteLabel()
+        mute(self.caption_status)
+        v.addWidget(self.caption_status)
+
+        # lines
+        v.addWidget(_section("Points along a curve",
+                             "With the Curve tool, click a line of the plot: points along it are shown, to add to "
+                             "the selected series. A line the PDF draws as vector graphics is read exactly from its "
+                             "drawing; in a picture it is followed by its colour (dashes and markers on it are "
+                             "crossed)."))
+        krow = QHBoxLayout()
+        self.curve_btn = QPushButton("Click a line", clicked=lambda: self.set_mode("curve"))
+        krow.addWidget(self.curve_btn)
         self.curve_how = QComboBox()
         for label, key in CURVE_CHOICES:
             self.curve_how.addItem(label, key)
-        saved = QSettings().value("digitizer/curve_how", "even", type=str)
+        saved = settings.value("digitizer/curve_how", "even", type=str)
         self.curve_how.setCurrentIndex(max(self.curve_how.findData(saved), 0))
         self.curve_how.setToolTip("Evenly spaced: a number of points over the line's length in x. At these x values: "
                                   "the values you type (in the x axis' units). At another series' x values: the x of "
                                   "each of its points (a model curve read where the data were measured). At every "
                                   "vertex: the points the line is drawn through (a line plotted point to point).")
+        krow.addWidget(self.curve_how, 1)
+        v.addLayout(krow)
         self.curve_count = QSpinBox(minimum=2, maximum=500)
-        self.curve_count.setValue(QSettings().value("digitizer/curve_count", 20, type=int))
+        self.curve_count.setValue(settings.value("digitizer/curve_count", 20, type=int))
         self.curve_count.setToolTip("How many points, evenly spaced over the line's extent in x.")
+        self.curve_count.valueChanged.connect(lambda n: self._setting_changed("curve_count", n, "curve"))
+        self.curve_count_row = QWidget()
+        cgrid = QGridLayout(self.curve_count_row)
+        cgrid.setContentsMargins(0, 0, 0, 0)
+        cgrid.setColumnStretch(1, 1)
+        self._setting_row(cgrid, "Points", self.curve_count, log=True)
+        v.addWidget(self.curve_count_row)
         self.curve_values = QLineEdit()
         self.curve_values.setPlaceholderText("x values, e.g. 0, 5, 10, 24")
         self.curve_values.setToolTip("The x values to read the line at, in the x axis' units, separated by commas or "
                                      "spaces (the x axis must be calibrated).")
+        self.curve_values.editingFinished.connect(lambda: self._setting_changed("", None, "curve"))
         self.curve_series = QComboBox()
         self.curve_series.setToolTip("The series whose points' x values the line is read at.")
+        self.curve_series.currentIndexChanged.connect(lambda _i: self._setting_changed("", None, "curve"))
         self.curve_how.currentIndexChanged.connect(self._on_curve_how)
-        self.curve_count.valueChanged.connect(lambda n: QSettings().setValue("digitizer/curve_count", n))
-        crow.addWidget(self.curve_how)
-        crow.addWidget(self.curve_count)
-        crow.addWidget(self.curve_values, 1)
-        crow.addWidget(self.curve_series, 1)
-        v.addLayout(crow)
+        v.addWidget(self.curve_values)
+        v.addWidget(self.curve_series)
         self._on_curve_how()
 
-        # the Peaks tool: how small a peak may be
+        # peaks
         v.addWidget(_section("Peaks of a spectrum or chromatogram",
-                             "With the Peaks tool, click the trace: its peaks are added to the selected series (each "
-                             "peak's position and height; its area is kept too). The trace is read by its colour inside "
-                             "the plot's frame as its upper outline, so a noisy line and a stick spectrum read alike; "
-                             "printed labels are left out."))
-        krow = QHBoxLayout()
+                             "With the Peaks tool, click the trace: its peaks are shown, to add to the selected "
+                             "series (each peak's position and height; its area is kept too). The trace is read by "
+                             "its colour inside the plot's frame as its upper outline, so a noisy line and a stick "
+                             "spectrum read alike; printed labels are left out."))
+        qrow = QHBoxLayout()
+        self.peaks_btn = QPushButton("Click a trace", clicked=lambda: self.set_mode("peaks"))
+        qrow.addWidget(self.peaks_btn)
+        qrow.addStretch(1)
+        v.addLayout(qrow)
+        pgrid = QGridLayout()
+        pgrid.setColumnStretch(1, 1)
         self.peak_share = QDoubleSpinBox(minimum=0.1, maximum=90.0, singleStep=1.0, decimals=1, suffix=" %")
-        self.peak_share.setValue(QSettings().value("digitizer/peak_share", 5.0, type=float))
+        self.peak_share.setValue(settings.value("digitizer/peak_share", 5.0, type=float))
         self.peak_share.setToolTip("A peak counts when it stands out from its surroundings by at least this share of "
                                    "the tallest peak's height (its prominence). Raise it to skip noise.")
-        self.peak_share.valueChanged.connect(lambda val: QSettings().setValue("digitizer/peak_share", val))
+        self.peak_share.valueChanged.connect(lambda val: self._setting_changed("peak_share", val, "peaks"))
         self.peak_apart = QSpinBox(minimum=1, maximum=200, suffix=" px")
-        self.peak_apart.setValue(QSettings().value("digitizer/peak_apart", 6, type=int))
+        self.peak_apart.setValue(settings.value("digitizer/peak_apart", 6, type=int))
         self.peak_apart.setToolTip("Peaks closer than this (page pixels) count once: the taller one.")
-        self.peak_apart.valueChanged.connect(lambda val: QSettings().setValue("digitizer/peak_apart", val))
+        self.peak_apart.valueChanged.connect(lambda val: self._setting_changed("peak_apart", val, "peaks"))
         self.peak_most = QSpinBox(minimum=1, maximum=500)
-        self.peak_most.setValue(QSettings().value("digitizer/peak_most", 50, type=int))
+        self.peak_most.setValue(settings.value("digitizer/peak_most", 50, type=int))
         self.peak_most.setToolTip("At most this many peaks: the most prominent.")
-        self.peak_most.valueChanged.connect(lambda val: QSettings().setValue("digitizer/peak_most", val))
-        for label, w in (("at least", self.peak_share), ("apart", self.peak_apart), ("at most", self.peak_most)):
-            krow.addWidget(_muted(label))
-            krow.addWidget(w)
-        krow.addStretch(1)
-        v.addLayout(krow)
+        self.peak_most.valueChanged.connect(lambda val: self._setting_changed("peak_most", val, "peaks"))
+        self._setting_row(pgrid, "Prominence", self.peak_share, log=True)
+        self._setting_row(pgrid, "Apart", self.peak_apart, log=True)
+        self._setting_row(pgrid, "At most", self.peak_most, log=True)
+        v.addLayout(pgrid)
         arow = QHBoxLayout()
         arow.addWidget(_muted("Area share (%) to:"))
         self.area_column_combo = QComboBox(editable=True)
@@ -1131,23 +1271,34 @@ class DigitizerWidget(QWidget):
                 w = arow.itemAt(i).widget()
                 if w:
                     w.hide()
+
+        # error bars, and what runs by itself
+        v.addWidget(_section("Error bars and automatic steps", "Remembered for the next figures."))
+        self.auto_errors_box = QCheckBox("Find error bars whenever points are found")
+        self.auto_errors_box.setChecked(settings.value("digitizer/auto_errors", True, type=bool))
+        self.auto_errors_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_errors", on))
+        self.auto_errors_box.setToolTip("Whenever points are found automatically: a thin vertical line from a marker "
+                                        "(or a bar's top) ending in a short cap is taken as its error bar. Check "
+                                        "them; the 'Error bars' tool sets or corrects one by hand.")
+        self.auto_axes_box = QCheckBox("Calibrate the axes when suggestions arrive")
+        self.auto_axes_box.setToolTip("Places the axis markers on the outermost numbered ticks, as 'Calibrate this "
+                                      "one' above. Check them afterwards.")
+        self.auto_axes_box.setChecked(settings.value("digitizer/auto_axes", False, type=bool))   # off by default
+        self.auto_axes_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_axes", on))
+        self.auto_points_box = QCheckBox("Find the points when suggestions arrive")
+        self.auto_points_box.setChecked(settings.value("digitizer/auto_points", False, type=bool))  # off
+        self.auto_points_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_points", on))
+        self.auto_points_box.setToolTip("After the suggestions are applied (and the axes calibrated, if that's "
+                                        "on): every coordinate system's points, as 'Every kind'.")
+        v.addWidget(self.auto_errors_box)
+        for box in (self.auto_axes_box, self.auto_points_box):
+            v.addWidget(box)
+            box.setVisible(not self.plain)            # no suggestions without a run
         self.points_status = _NoteLabel()
         mute(self.points_status)
         v.addWidget(self.points_status)
-
-        v.addWidget(_section("Points", "The selected series' points, as read off the axes (before the multiplier "
-                                       "and rounding to columns)."))
-        self.points_table = QTableWidget(0, 2)
-        self.points_table.setHorizontalHeaderLabels(["x", "y"])
-        self.points_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.points_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.points_table.verticalHeader().setVisible(False)
-        self.points_table.setMinimumHeight(160)
-        self.points_table.setToolTip("Pick a point here (or click it on the figure) to move it with the arrow keys "
-                                     "(Shift: 5 pixels).")
-        self.points_table.currentCellChanged.connect(
-            lambda row, _c, _r, _c2: setattr(self, "current_point", (self.series_idx, row)) if row >= 0 else None)
-        v.addWidget(self.points_table, 1)
+        v.addStretch(1)
+        self._fill_caption_list()
         return page
 
     def _on_area_column(self, text: str) -> None:
@@ -1157,19 +1308,20 @@ class DigitizerWidget(QWidget):
         self.panel.area_column = "" if text in ("", NONE_COLUMN) else text
         self.changed.emit()
 
-    def find_peaks_at(self, x: float, y: float) -> int:
-        """The peaks of the trace clicked, added to the selected series (one undo step); how many."""
+    # ---- automatic finds, shown first (a preview) --------------------------------------------------------------
+    # Peaks, lines, markers like an example and legend entries: computed by a `_..._points` method (nothing changed),
+    # shown as dashed rings with a bar above the figure (Add / Discard), re-run as their settings change; the
+    # `find_peaks_at` / `trace_curve` / `find_points_like` methods add them at once.
+
+    def _peak_points(self, x: float, y: float, series: DigitizedSeries) -> Tuple[List[DigitizedPoint], str]:
+        """The peaks of the trace at (x, y) as points (with their areas), and a note."""
         import numpy as np
         from parameter_extractor.digitizing import peaks
-        if self.series is None:
-            self.add_series()
-        series = self.series
         panel = self.fig.panels[min(series.panel, len(self.fig.panels) - 1)]
         rgb = self._image.rgb
         colour = peaks.trace_colour(rgb, x, y)
         if colour is None:
-            self.mode_hint.setText("No line under the click: click on the trace itself.")
-            return 0
+            return [], "No line under the click: click on the trace itself."
         frame = next((f for f in self._frames() if f.contains(x, y)), None)
         if frame is not None:
             box = (frame.left + 3, frame.top + 3, frame.right - 2, frame.bottom - 3)
@@ -1182,23 +1334,147 @@ class DigitizerWidget(QWidget):
         found = peaks.peaks_in(rgb, box, colour, self.peak_share.value() / 100, self.peak_apart.value(),
                                self.peak_most.value(), exclude)
         if not found:
-            self.mode_hint.setText("No peaks found on that trace: lower 'at least' on the Points tab.")
-            return 0
+            return [], "No peaks on that trace: lower 'Prominence' (Find tab)."
         cols, tops = peaks.envelope(rgb, box, colour, 60.0, exclude)
         vals = [read_values(panel, cx, ty) for cx, ty in zip(cols, tops)]
         numeric = all(v is not None and v[0] is not None for v in vals)
         xv = np.array([v[0] for v in vals], dtype=float) if numeric else None
         yv = np.array([v[1] for v in vals], dtype=float) if numeric else None
-        start = len(series.points)
+        out = []
         for pk in found:
             px, py = peaks.refine(self._image.vectors, pk) if self._image.vectors else (pk.px, pk.py)
             area = peaks.area_in_values(pk, xv, yv) if numeric else None
-            series.points.append(DigitizedPoint(px=px, py=py, area=area or None))
-        self._undo.append((self.series_idx, list(range(start, len(series.points)))))
-        self.mode_hint.setText(f"Added {len(found)} peak(s) to '{series.label}' (Ctrl+Z removes them all). Too many "
-                               f"or too few: change 'at least' on the Points tab and click again.")
+            out.append(DigitizedPoint(px=px, py=py, area=area or None))
+        return out, f"{len(out)} peak(s)"
+
+    def _add_found(self, si: int, points: List[DigitizedPoint]) -> int:
+        """Points added to series `si` as one undo step; how many."""
+        if not points or si >= len(self.fig.series):
+            return 0
+        series = self.fig.series[si]
+        start = len(series.points)
+        series.points += points
+        self._undo.append((si, list(range(start, len(series.points)))))
+        return len(points)
+
+    def find_peaks_at(self, x: float, y: float) -> int:
+        """The peaks of the trace clicked, added to the selected series at once (one undo step); how many."""
+        if self.series is None:
+            self.add_series()
+        points, note = self._peak_points(x, y, self.series)
+        added = self._add_found(self.series_idx, points)
+        self.mode_hint.setText(f"Added {added} peak(s) to '{self.series.label}' (Ctrl+Z removes them all)."
+                               if added else note)
         self.redraw()
-        return len(found)
+        return added
+
+    def _setting_changed(self, key: str, value, kind: str) -> None:
+        """A Find tab setting moved: remembered, and the preview of its kind found again (after a short pause, so a
+        slider's drag doesn't queue a search per step)."""
+        if key:
+            QSettings().setValue(f"digitizer/{key}", value)
+        if self.preview is not None and self.preview["kind"] == kind:
+            self._preview_timer.start()
+
+    def _build_preview_bar(self) -> None:
+        """The bar above the figure while a preview is shown: what was found, Add, Discard (and the timer that finds
+        it again as settings move)."""
+        self.preview: Optional[dict] = None
+        self._preview_timer = QTimer(self, singleShot=True, interval=150)
+        self._preview_timer.timeout.connect(self._rerun_preview)
+        bar = self.preview_bar = QFrame()
+        bar.setObjectName("previewBar")
+        style_own(bar, "QFrame#previewBar { background: palette(window); border: 1px solid palette(mid); "
+                       "border-radius: 6px; }")
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(10, 6, 6, 6)
+        self.preview_label = QLabel()
+        h.addWidget(self.preview_label, 1)
+        self.preview_add_btn = QPushButton("Add", clicked=self.accept_preview)
+        self.preview_add_btn.setToolTip("Keep the points shown (Enter).")
+        self.preview_discard_btn = QPushButton("Discard", clicked=self.discard_preview)
+        self.preview_discard_btn.setToolTip("Drop them (Esc).")
+        h.addWidget(self.preview_add_btn)
+        h.addWidget(self.preview_discard_btn)
+        bar.hide()
+        self._left_layout.insertWidget(0, bar)             # right above the figure, covering none of it
+        self.canvas.on_enter = lambda: self.accept_preview() if self.preview else False
+        self.canvas.on_escape = lambda: self.discard_preview() if self.preview else False
+
+    def _compute_preview(self, p: dict) -> Tuple[object, str]:
+        kind, (x, y) = p["kind"], p["at"]
+        if kind == "caption":
+            return self._caption_points(p["entries"])
+        series = self.fig.series[p["series"]]
+        if kind == "peaks":
+            return self._peak_points(x, y, series)
+        if kind == "curve":
+            return self._curve_points(x, y, series)
+        if kind == "entry":
+            return p["points"], p["note"]
+        return self._like_points(x, y, p.get("skip"))
+
+    def start_preview(self, kind: str, x: float = 0.0, y: float = 0.0, **extra) -> int:
+        """Find `kind` ('peaks', 'curve', 'like', 'entry', 'caption') at (x, y) and show it; how many were found."""
+        if kind != "caption" and self.series is None:
+            self.add_series()
+        self.preview = dict(kind=kind, at=(x, y), series=self.series_idx, **extra)
+        return self._rerun_preview()
+
+    def _rerun_preview(self) -> int:
+        p = self.preview
+        if p is None:
+            return 0
+        if p["kind"] != "caption" and p["series"] >= len(self.fig.series):
+            self.discard_preview()
+            return 0
+        found, note = self._compute_preview(p)
+        p["found"] = found
+        count = sum(len(v) for v in found.values()) if isinstance(found, dict) else len(found)
+        what = {"peaks": "peak(s)", "curve": "point(s) along the line", "like": "marker(s) like the example",
+                "entry": "marker(s) like its symbol", "caption": "marker(s) for the caption's entries"}[p["kind"]]
+        target = "" if p["kind"] == "caption" else f" for '{self.fig.series[p['series']].label}'"
+        where = {"peaks": " -- Prominence / Apart / At most on the Find tab change it",
+                 "curve": " -- how many / where on the Find tab change it",
+                 "like": " -- Similarity on the Find tab changes it" if not self._image.vectors else "",
+                 }.get(p["kind"], "")
+        self.preview_label.setText(f"{count} {what}{target}{where}." if count else (note or "Nothing found."))
+        if note and count and p["kind"] == "caption":
+            self.preview_label.setText(self.preview_label.text() + " " + note)
+        self.preview_label.setWordWrap(True)
+        self.preview_add_btn.setEnabled(bool(count))
+        self._place_preview_bar()
+        self.redraw()
+        return count
+
+    def _place_preview_bar(self) -> None:
+        self.preview_bar.show()
+
+    def accept_preview(self) -> int:
+        """Keep what the preview shows (one undo step); how many points."""
+        p, self.preview = self.preview, None
+        self.preview_bar.hide()
+        if p is None:
+            return 0
+        if p["kind"] == "caption":
+            added = self._add_caption_found(p)
+        else:
+            added = self._add_found(p["series"], list(p.get("found") or []))
+            if added:
+                self.current_point = (p["series"], len(self.fig.series[p["series"]].points) - 1)
+            self.mode_hint.setText(f"Added {added} point(s) to '{self.fig.series[p['series']].label}' (Ctrl+Z "
+                                   f"removes them all).")
+        self.redraw()
+        return added
+
+    def discard_preview(self) -> bool:
+        self.preview = None
+        self._preview_timer.stop()
+        self.preview_bar.hide()
+        self.redraw()
+        return True
+
+    # ---- legends ---------------------------------------------------------------------------------------------------
 
     def _legend_words(self, x: float, y: float) -> list:
         """The words of the legend entry at (x, y): the text line the click is on (or just left of), from the PDF's
@@ -1230,32 +1506,160 @@ class DigitizerWidget(QWidget):
             out.append(w)
         return out
 
+    def _in_caption(self, y: float) -> bool:
+        """Below the figure's area: its caption (or the page's text), not the plot."""
+        if not self.fig.figure_bbox:
+            return False
+        return y > self.fig.figure_bbox[3] * self.fig.render_scale + 2
+
+    def _symbol_at(self, sx: float, sy: float, height: float) -> Optional[Tuple[float, float]]:
+        """The centre of a marker drawn at a legend entry's symbol place, None when there's none (a line's entry, or
+        a click on a word with nothing beside it)."""
+        box = (sx - 3 * height, sy - height, sx + 2 * height, sy + height)
+        if self._image.vectors:
+            near = vectors.markers(self._image.vectors, box, self._image.rgb)
+            if near:
+                m = min(near, key=lambda m: (m.x - sx) ** 2 + (m.y - sy) ** 2)
+                return m.x, m.y
+            return None
+        from parameter_extractor.digitizing.auto_detect import find_markers
+        found = [f for f in find_markers(self._image.rgb, tuple(int(v) for v in box))
+                 if f.size <= 2.5 * height]
+        if not found:
+            return None
+        m = min(found, key=lambda m: (m.x - sx) ** 2 + (m.y - sy) ** 2)
+        return m.x, m.y
+
     def series_from_legend(self, x: float, y: float) -> Optional[DigitizedSeries]:
-        """A series named from the legend entry clicked, with the markers drawn like its symbol (not the symbol
-        itself)."""
+        """A series named from the legend entry clicked -- in the plot's legend or in the caption's -- and the
+        markers drawn like its symbol (not the symbol itself) shown, to add."""
+        k = self._caption_entry_at(x, y)
+        if k is not None:
+            return self._series_from_caption_entry(k)
+        if self._in_caption(y):
+            self.mode_hint.setText("That's the caption: no legend entry read there. Its legend, if it has one, is "
+                                   "listed on the Find tab (Legend).")
+            return None
         words = self._legend_words(x, y)
         name = " ".join(w[4] for w in words).strip()
+        n_before = len(self.fig.series)
         series = self.add_series(name or None)
+        self._undo.append(("series", n_before))
         if words:
             height = max(w[3] - w[1] for w in words)
             sx = x if x < words[0][0] - 2 else words[0][0] - 1.6 * height
             sy = (words[0][1] + words[0][3]) / 2
         else:
             sx, sy, height = x, y, 12.0
-        if self._image.vectors:
-            from parameter_extractor.digitizing.vectors import markers
-            near = [m for m in markers(self._image.vectors, (sx - 3 * height, sy - height, sx + 2 * height,
-                                                             sy + height))]
-            if near:
-                m = min(near, key=lambda m: (m.x - sx) ** 2 + (m.y - sy) ** 2)
-                sx, sy = m.x, m.y
-        added = self.find_points_like(sx, sy, skip=(sx, sy, max(height, 8.0)))
-        self.mode_hint.setText(
-            f"Series '{series.label}' from the legend" + (f", with {added} point(s) drawn like its symbol (Ctrl+Z "
-                                                          f"removes them)." if added else
-                                                          ": no markers like its symbol -- for a line, use the Curve "
-                                                          "or Peaks tool on it."))
+        symbol = self._symbol_at(sx, sy, max(height, 8.0))
         self.set_mode("legend")
+        named = f"Series '{series.label}'" + (" named from the legend" if name else " (no legend text there)")
+        if symbol is None:
+            self.mode_hint.setText(f"{named}; no marker symbol beside it -- for a line, use the Curve or Peaks tool "
+                                   f"on it.")
+            return series
+        n = self.start_preview("like", *symbol, skip=(*symbol, max(height, 8.0)))
+        self.mode_hint.setText(f"{named}; {n} marker(s) drawn like its symbol shown -- Add keeps them.")
+        return series
+
+    # the caption's legend
+
+    def _caption_entries(self) -> list:
+        from parameter_extractor.digitizing.caption_legend import entries_for
+        if getattr(self, "_caption_cache", None) is None:
+            self._caption_cache = entries_for(self.fig)
+        return self._caption_cache
+
+    def _caption_entry_at(self, x: float, y: float) -> Optional[int]:
+        for i, (box, _d, _n) in enumerate(self._caption_entries()):
+            if box and box[0] - 3 <= x <= box[2] + 3 and box[1] - 3 <= y <= box[3] + 3:
+                return i
+        return None
+
+    def _fill_caption_list(self) -> None:
+        from parameter_extractor.digitizing.caption_legend import shared_symbols
+        entries = self._caption_entries()
+        shared = shared_symbols(entries)
+        self.caption_list.blockSignals(True)
+        self.caption_list.clear()
+        for i, (_b, desc, name) in enumerate(entries):
+            item = QListWidgetItem(f"{desc}  =  {name}" + (f"   (same symbol as {', '.join(shared[i])})"
+                                                          if i in shared else ""))
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked)
+            self.caption_list.addItem(item)
+        self.caption_list.blockSignals(False)
+        has = bool(entries)
+        self.caption_list.setVisible(has)
+        self.caption_show_btn.setVisible(has)
+        self.caption_add_btn.setVisible(has)
+        self.caption_status.setText("" if has else "No legend read in this figure's caption.")
+
+    def _checked_entries(self) -> List[int]:
+        return [i for i in range(self.caption_list.count())
+                if self.caption_list.item(i).checkState() == Qt.CheckState.Checked]
+
+    def _caption_changed(self) -> None:
+        if self.preview is not None and self.preview["kind"] == "caption":
+            self.preview["entries"] = self._checked_entries()
+            self._preview_timer.start()
+
+    def _caption_points(self, entries: Sequence[int]) -> Tuple[Dict[int, List[DigitizedPoint]], str]:
+        """{entry: points} for the caption's entries, by their symbols' descriptions, and a note."""
+        from parameter_extractor.digitizing.auto_figure import legend_markers
+        every = self._caption_entries()
+        existing = [(p.px, p.py) for s in self.fig.series for p in s.points]
+        found, notes = legend_markers(self.fig, self._image, [d for _b, d, _n in every], existing)
+        out = {i: [DigitizedPoint(px=x, py=y) for x, y in found.get(i, [])] for i in entries}
+        counts = {i: len(found.get(i, [])) for i in range(len(every))}
+        self.caption_list.blockSignals(True)
+        for i in range(min(self.caption_list.count(), len(every))):
+            item = self.caption_list.item(i)
+            base = item.text().split("  —  ")[0]
+            item.setText(f"{base}  —  {counts[i]} marker(s)")
+        self.caption_list.blockSignals(False)
+        note = "; ".join(notes)
+        self.caption_status.setText(note)
+        return out, note
+
+    def preview_caption(self) -> int:
+        """The markers fitting the ticked caption entries, shown on the figure; how many."""
+        return self.start_preview("caption", entries=self._checked_entries())
+
+    def add_caption_series(self) -> int:
+        """A series per ticked caption entry with its markers (one undo step); how many series."""
+        if self.preview is None or self.preview["kind"] != "caption":
+            self.preview_caption()
+        n = len(self._checked_entries())
+        self.accept_preview()
+        return n
+
+    def _add_caption_found(self, p: dict) -> int:
+        every = self._caption_entries()
+        n_before = len(self.fig.series)
+        added = 0
+        for i in p["entries"]:
+            series = self.add_series(every[i][2])
+            series.points += list(p["found"].get(i, []))
+            added += len(p["found"].get(i, []))
+        if len(self.fig.series) > n_before:
+            self._undo.append(("series", n_before))
+        self._refresh_series_list()
+        self.mode_hint.setText(f"{len(self.fig.series) - n_before} series from the caption's legend, with {added} "
+                               f"point(s) (Ctrl+Z removes them).")
+        return added
+
+    def _series_from_caption_entry(self, k: int) -> DigitizedSeries:
+        """The Legend tool on a caption entry: its series, and the markers its symbol describes shown, to add."""
+        _b, desc, name = self._caption_entries()[k]
+        n_before = len(self.fig.series)
+        series = self.add_series(name)
+        self._undo.append(("series", n_before))
+        found, note = self._caption_points([k])
+        self.set_mode("legend")
+        n = self.start_preview("entry", points=found.get(k, []), note=note)
+        self.mode_hint.setText(f"Series '{name}' from the caption ({desc}); {n} marker(s) like it shown -- Add keeps "
+                               f"them." + (f" {note}" if note and not n else ""))
         return series
 
     def set_siblings(self, provider: Optional[Callable[[], List[Tuple[str, DigitizedFigure]]]]) -> None:
@@ -1286,11 +1690,13 @@ class DigitizerWidget(QWidget):
     def _on_curve_how(self, *_) -> None:
         how = self.curve_how.currentData()
         QSettings().setValue("digitizer/curve_how", how)
-        self.curve_count.setVisible(how == "even")
+        self.curve_count_row.setVisible(how == "even")
         self.curve_values.setVisible(how == "values")
         self.curve_series.setVisible(how == "series")
         if how == "series":
             self._refresh_curve_series()
+        if getattr(self, "preview", None) is not None and self.preview["kind"] == "curve":
+            self._preview_timer.start()
 
     def _refresh_curve_series(self) -> None:
         current = self.curve_series.currentData()
@@ -1304,7 +1710,7 @@ class DigitizerWidget(QWidget):
         self.curve_series.blockSignals(False)
 
     def _build_figure_box(self) -> QWidget:
-        """Figure tab: settings for the whole figure, and which automatic helpers run when suggestions arrive."""
+        """Figure tab: settings for the whole figure (what runs by itself is on the Find tab)."""
         page = QWidget()
         v = QVBoxLayout(page)
         v.setSpacing(6)
@@ -1330,25 +1736,6 @@ class DigitizerWidget(QWidget):
         self.rows_by_x_box.toggled.connect(lambda on: setattr(self.fig, "rows_by_x", bool(on)))
         v.addWidget(self.rows_by_x_box)
 
-        v.addWidget(_section("Automatic helpers", "What runs by itself. Remembered for the next figures."))
-        self.auto_axes_box = QCheckBox("Calibrate the axes when suggestions arrive")
-        self.auto_axes_box.setToolTip("Places the axis markers on the outermost numbered ticks, as 'Auto-calibrate' "
-                                      "on the Axes tab. Check them afterwards.")
-        self.auto_axes_box.setChecked(QSettings().value("digitizer/auto_axes", False, type=bool))   # off by default
-        self.auto_axes_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_axes", on))
-        self.auto_points_box = QCheckBox("Find the points when suggestions arrive")
-        self.auto_points_box.setChecked(QSettings().value("digitizer/auto_points", False, type=bool))  # off
-        self.auto_points_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_points", on))
-        self.auto_points_box.setToolTip("After the suggestions are applied (and the axes calibrated, if that's "
-                                        "on): every coordinate system's points, as 'Find points automatically'.")
-        self.auto_errors_box = QCheckBox("Find error bars whenever points are found")
-        self.auto_errors_box.setChecked(QSettings().value("digitizer/auto_errors", True, type=bool))
-        self.auto_errors_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_errors", on))
-        self.auto_errors_box.setToolTip("Whenever points are found automatically: a thin vertical line from a marker "
-                                        "(or a bar's top) ending in a short cap is taken as its error bar. Check "
-                                        "them; the 'Error bars' tool sets or corrects one by hand.")
-        for box in (self.auto_axes_box, self.auto_points_box, self.auto_errors_box):
-            v.addWidget(box)
         v.addStretch(1)
         return page
 
@@ -1426,7 +1813,7 @@ class DigitizerWidget(QWidget):
         if self.canvas.mode == "example":
             self.set_mode("points")
             if button == Qt.MouseButton.LeftButton:
-                self.find_points_like(x, y)
+                self.start_preview("like", x, y)
             return
         mode = self.canvas.mode
         if button == Qt.MouseButton.RightButton and mode in ("x", "y", "check_x", "check_y") \
@@ -1442,7 +1829,7 @@ class DigitizerWidget(QWidget):
         elif mode == "z" and button == Qt.MouseButton.LeftButton:
             self.place_scale_end(x, y)
         elif mode == "peaks" and button == Qt.MouseButton.LeftButton:
-            self.find_peaks_at(x, y)
+            self.start_preview("peaks", x, y)
         elif mode == "legend" and button == Qt.MouseButton.LeftButton:
             self.series_from_legend(x, y)
         elif self.canvas.mode == "points":
@@ -1454,7 +1841,7 @@ class DigitizerWidget(QWidget):
             elif button == Qt.MouseButton.LeftButton:
                 self.add_point(x, y)
         elif self.canvas.mode == "curve" and button == Qt.MouseButton.LeftButton:
-            self.trace_curve(x, y)
+            self.start_preview("curve", x, y)
         elif self.canvas.mode == "delete" and button == Qt.MouseButton.LeftButton:
             if not self.delete_point_near(x, y) and self._check_near(x, y):
                 self.remove_check(self._check_near(x, y))
@@ -1664,6 +2051,12 @@ class DigitizerWidget(QWidget):
                 self.panel_idx = min(self.panel_idx, len(self.fig.panels) - 1)
                 self._refresh_panels()
                 self._refresh_calibration()
+                self.redraw()
+                return
+            if si == "series":                  # series added (a legend's): removed again
+                del self.fig.series[pi:]
+                self.series_idx = min(self.series_idx, len(self.fig.series) - 1)
+                self._refresh_series_list()
                 self.redraw()
                 return
             if si == "check":                   # a check mark removed: put back
@@ -1900,6 +2293,7 @@ class DigitizerWidget(QWidget):
                                  snap_to=lambda pos, pn=panel: QPointF(*snap(pn, pos.x(), pos.y())))
                 item.setPos(p.px, p.py)
                 scene.addItem(item)
+        self._draw_preview(scene)
         cur = self.current_point
         if cur and cur[0] < len(self.fig.series) and cur[1] < len(self.fig.series[cur[0]].points) \
                 and cur[0] == self.series_idx:
@@ -1917,6 +2311,28 @@ class DigitizerWidget(QWidget):
             self.changed.emit()
         except (RuntimeError, TypeError):      # a field's last edit arriving while the window is torn down
             pass
+
+    def _draw_preview(self, scene) -> None:
+        """A preview's points: dashed rings in the colour of the series they would go to."""
+        p = getattr(self, "preview", None)
+        if not p or not p.get("found"):
+            return
+        found = p["found"]
+        if isinstance(found, dict):          # caption entries: each in the colour its new series will have
+            groups = [(len(self.fig.series) + k, found.get(i, [])) for k, i in enumerate(p["entries"])]
+        else:
+            groups = [(p["series"], found)]
+        for si, pts in groups:
+            colour = QColor(SERIES_COLORS[si % len(SERIES_COLORS)])
+            pen = QPen(colour, 2)
+            pen.setStyle(Qt.PenStyle.DashLine)
+            for pt in pts:
+                ring = QGraphicsEllipseItem(-8, -8, 16, 16)
+                ring.setPen(pen)
+                ring.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+                ring.setPos(pt.px, pt.py)
+                ring.setZValue(4)
+                scene.addItem(ring)
 
     def eventFilter(self, obj, event) -> bool:
         if obj is self.series_list and event.type() == QEvent.Type.KeyPress and \
@@ -2678,11 +3094,16 @@ class DigitizerWidget(QWidget):
         c = self.canvas.mapToScene(self.canvas.viewport().rect().center())
         return c.x(), c.y()
 
+    def _say_axes(self, text: str) -> None:
+        """What the automatic calibration did: on the Axes tab, and on the Find tab where it was asked for."""
+        self.auto_status.setText(text)
+        self.find_axes_status.setText(text)
+
     def auto_calibrate(self, _checked=False, use_view: bool = True) -> str:
         """Place the current coordinate system's calibration markers automatically."""
         message, _ = calibrate_panel(self.fig, self._image, self.panel_idx,
                                      self._view_centre() if use_view else None)
-        self.auto_status.setText(message)
+        self._say_axes(message)
         self._refresh_calibration()
         self.redraw()
         return message
@@ -2698,19 +3119,19 @@ class DigitizerWidget(QWidget):
             messages.append(self.auto_calibrate(use_view=False))
         self.panel_idx = current
         self._refresh_panels()
-        self.auto_status.setText("\n".join(messages))
+        self._say_axes("\n".join(messages))
 
     def clear_axis_markers(self) -> None:
         """Remove every coordinate system's calibration markers and their values (one undo step)."""
         saved = [(p.x_cal.model_copy(), p.y_cal.model_copy()) for p in self.fig.panels]
         if not any(c.p1 or c.p2 for p in self.fig.panels for c in (p.x_cal, p.y_cal)):
-            self.auto_status.setText("No axis markers to clear.")
+            self._say_axes("No axis markers to clear.")
             return
         for p in self.fig.panels:
             p.x_cal = AxisCalibration(log=p.x_cal.log)
             p.y_cal = AxisCalibration(log=p.y_cal.log)
         self._undo.append(("calibrations", saved))
-        self.auto_status.setText(f"Axis markers cleared in {len(self.fig.panels)} coordinate system(s) "
+        self._say_axes(f"Axis markers cleared in {len(self.fig.panels)} coordinate system(s) "
                                  f"(Ctrl+Z puts them back).")
         self._refresh_calibration()
         self.redraw()
@@ -2736,21 +3157,23 @@ class DigitizerWidget(QWidget):
         if self.series is None:
             self.add_series()
         self.canvas.set_mode("example")
-        self.mode_hint.setText(f"Click one marker of '{self.series.label}' -- markers that look the same "
-                               f"will be added to it.")
+        self.mode_hint.setText(f"Click one marker of '{self.series.label}' -- the markers that look the same "
+                               f"are shown, to add to it.")
 
-    def find_points_like(self, x: float, y: float, skip: Optional[Tuple[float, float, float]] = None) -> int:
-        """Add the markers like the one at (x, y) to the selected series; returns how many. `skip`: (x, y, radius)
-        of a place whose marker isn't added (a legend's symbol)."""
+    def _like_points(self, x: float, y: float, skip: Optional[Tuple[float, float, float]] = None
+                     ) -> Tuple[List[DigitizedPoint], str]:
+        """The markers like the one at (x, y), not yet placed, as points, and a note. `skip`: (x, y, radius) of a
+        place whose marker isn't one (a legend's symbol)."""
         from parameter_extractor.digitizing.auto_axes import find_boxes_inside
         from parameter_extractor.digitizing.auto_points import centre_marker, find_similar_points
         drawn = None
         if self._image.vectors:                   # a vector figure: the markers drawn exactly like it
             frame = next((f for f in self._frames() if f.contains(x, y)), None)
             area = (frame.left, frame.top, frame.right, frame.bottom) if frame else None
-            drawn = vectors.similar_markers(self._image.vectors, x, y, area, self.canvas.scene_hit_radius())
+            drawn = vectors.similar_markers(self._image.vectors, x, y, area, self.canvas.scene_hit_radius(),
+                                            rgb=self._image.rgb)
+        existing = [(p.px, p.py) for s in self.fig.series for p in s.points]
         if drawn is not None:
-            existing = [(p.px, p.py) for s in self.fig.series for p in s.points]
             found = [(f.x, f.y, 1.0) for f in sorted(drawn, key=lambda f: (f.x, f.y))
                      if not any((f.x - ex) ** 2 + (f.y - ey) ** 2 < max(f.size / 2, 1.0) ** 2 for ex, ey in existing)]
         else:
@@ -2759,26 +3182,25 @@ class DigitizerWidget(QWidget):
             frame = next((f for f in self._frames() if f.contains(x, y)), None)
             area = (frame.left, frame.top, frame.right, frame.bottom) if frame else self._image.region()
             legends = find_boxes_inside(gray, frame) if frame else []
-            existing = [(p.px, p.py) for s in self.fig.series for p in s.points]
             found = find_similar_points(gray, (x, y), area, existing=existing,
                                         threshold=self.similarity_spin.value(), exclude=legends)
         if skip is not None:
             found = [f for f in found if (f[0] - skip[0]) ** 2 + (f[1] - skip[1]) ** 2 > skip[2] ** 2]
-        series = self.series
-        start = len(series.points)
-        series.points += [DigitizedPoint(px=px, py=py) for px, py, _ in found]
-        if found:
-            self._undo.append((self.series_idx, list(range(start, len(series.points)))))
-        self.mode_hint.setText(
-            f"Added {len(found)} point(s) like the example to '{series.label}'"
-            + (" (the markers drawn exactly like it, from the PDF's drawing). Ctrl+Z removes them all." if drawn
-               is not None else ". Check them: right-click removes one, Ctrl+Z removes them all. Lower 'similarity' "
-                                "to catch markers partly covered by lines."))
+        note = ("the markers drawn exactly like it, from the PDF's drawing" if drawn is not None else
+                "check them: lower 'Similarity' to catch markers partly covered by lines")
+        return [DigitizedPoint(px=px, py=py) for px, py, _ in found], note
+
+    def find_points_like(self, x: float, y: float, skip: Optional[Tuple[float, float, float]] = None) -> int:
+        """Add the markers like the one at (x, y) to the selected series at once; returns how many."""
+        points, note = self._like_points(x, y, skip)
+        added = self._add_found(self.series_idx, points)
+        self.mode_hint.setText(f"Added {added} point(s) like the example to '{self.series.label}' ({note}). Ctrl+Z "
+                               f"removes them all.")
         self.redraw()
-        return len(found)
+        return added
 
     def _curve_xs(self, curve, panel) -> Tuple[Optional[List[float]], str]:
-        """Pixel x positions to read a line at, as the Points tab says; (None, why) when they can't be had."""
+        """Pixel x positions to read a line at, as the Find tab says; (None, why) when they can't be had."""
         how = self.curve_how.currentData()
         if how == "even":
             return vectors.evenly(curve.pts, self.curve_count.value()), ""
@@ -2788,12 +3210,12 @@ class DigitizerWidget(QWidget):
             except ValueError:
                 return None, "The x values aren't all numbers."
             if not values:
-                return None, "Type the x values to read the line at (Points tab)."
+                return None, "Type the x values to read the line at (Find tab)."
             want = values
         else:
             other = self.curve_series.currentData()
             if other is None or other >= len(self.fig.series) or not self.fig.series[other].points:
-                return None, "Choose a series with points (Points tab) to read the line at its x values."
+                return None, "Choose a series with points (Find tab) to read the line at its x values."
             o = self.fig.series[other]
             o_panel = self.fig.panels[min(o.panel, len(self.fig.panels) - 1)]
             if o_panel is panel:
@@ -2805,11 +3227,8 @@ class DigitizerWidget(QWidget):
                           else "None of those x values is within the line's extent.")
         return xs, ""
 
-    def trace_curve(self, x: float, y: float) -> int:
-        """Points along the line clicked at (x, y) added to the selected series (one undo step); how many."""
-        if self.series is None:
-            self.add_series()
-        series = self.series
+    def _curve_points(self, x: float, y: float, series: DigitizedSeries) -> Tuple[List[DigitizedPoint], str]:
+        """Points along the line at (x, y), as the Find tab says, and a note."""
         panel = self.fig.panels[min(series.panel, len(self.fig.panels) - 1)]
         frame = next((f for f in self._frames() if f.contains(x, y)), None)
         box = (frame.left, frame.top, frame.right, frame.bottom) if frame else self._image.region()
@@ -2818,32 +3237,35 @@ class DigitizerWidget(QWidget):
         if curve is None:
             curve = vectors.trace_image(self._rgb(), box, x, y)
         if curve is None:
-            self.mode_hint.setText("No line under the click -- click right on it (zoom in for a thin one).")
-            return 0
+            return [], "No line under the click -- click right on it (zoom in for a thin one)."
         self._traced = curve
         if self.curve_how.currentData() == "vertices":
             pts = vectors.vertices(curve, y)
         else:
             xs, why = self._curve_xs(curve, panel)
             if xs is None:
-                self.mode_hint.setText(why)
-                self.redraw()
-                return 0
+                return [], why
             pts = vectors.sample_at(curve, xs, near_y=y)
         l, t, r, b = box
-        pts = [(px, py) for px, py in pts if l - 1 <= px <= r + 1 and t - 1 <= py <= b + 1]
-        start = len(series.points)
+        out: List[DigitizedPoint] = []
         for px, py in pts:
-            px, py = snap(panel, px, py)
-            if any(abs(p.px - px) < 0.5 and abs(p.py - py) < 0.5 for p in series.points):
+            if not (l - 1 <= px <= r + 1 and t - 1 <= py <= b + 1):
                 continue
-            series.points.append(DigitizedPoint(px=px, py=py))
-        added = len(series.points) - start
-        if added:
-            self._undo.append((self.series_idx, list(range(start, len(series.points)))))
+            px, py = snap(panel, px, py)
+            if any(abs(p.px - px) < 0.5 and abs(p.py - py) < 0.5 for p in list(series.points) + out):
+                continue
+            out.append(DigitizedPoint(px=px, py=py))
         source = "from the PDF's drawing" if curve.source == "drawing" else "followed through the image by its colour"
-        self.mode_hint.setText(f"Added {added} point(s) along the line ({source}) to '{series.label}'. Ctrl+Z "
-                               f"removes them all.")
+        return out, source
+
+    def trace_curve(self, x: float, y: float) -> int:
+        """Points along the line clicked at (x, y) added to the selected series at once (one undo step); how many."""
+        if self.series is None:
+            self.add_series()
+        points, note = self._curve_points(x, y, self.series)
+        added = self._add_found(self.series_idx, points)
+        self.mode_hint.setText(f"Added {added} point(s) along the line ({note}) to '{self.series.label}'. Ctrl+Z "
+                               f"removes them all." if added else note)
         self.redraw()
         return added
 

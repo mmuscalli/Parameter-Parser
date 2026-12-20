@@ -317,6 +317,54 @@ def test_cleaves_figure_2_markers_in_their_series():
         assert ed.fig.rows_by_x
 
 
+def test_cleaves_figure_3_legend_in_the_caption():
+    """Cleaves2008 Fig. 3 in the plot digitizer: its x axis calibrated from its numbers (no column named: it was taken
+    for categories), the legend written in its caption ('♦=glycine; ○=DKP; ●=gly2; ▲=gly3 ...', the symbols off the
+    text's line) read into series with the markers each symbol describes (open circles drawn as rings over a white
+    disc are open), entries sharing a symbol left without points, and the Legend tool on a caption entry."""
+    if not CLEAVES.is_file():
+        print(f"SKIP: needs {CLEAVES}"); return
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from parameter_extractor.digitizing.auto_figure import figure_for
+    from parameter_extractor.digitizing.calibration import read_values
+    from parameter_extractor.gui.digitizer import DigitizerWidget
+    from parameter_extractor.ingestion.figure_finder import find_figures
+    with tempfile.TemporaryDirectory() as tmp:
+        cand = next(c for c in find_figures(str(CLEAVES), Path(tmp)) if c.tag == "3")
+        assert [(d, n) for *_b, d, n in cand.legend] == [
+            ("filled diamond", "glycine"), ("open circle", "DKP"), ("filled circle", "gly2"),
+            ("filled triangle", "gly3"), ("filled square", "gly4"), ("filled triangle", "gly5"),
+            ("filled square", "gly6")], cand.legend
+        ed = DigitizerWidget(figure_for(cand), [], plain=True)
+        ed.auto_calibrate(use_view=False)
+        p = ed.panel
+        assert p.x_cal.complete() and {p.x_cal.p1.value, p.x_cal.p2.value} == {0.0, 50.0}, ed.auto_status.text()
+        assert ed.caption_list.count() == 7 and "same symbol as gly5" in ed.caption_list.item(3).text()
+        assert ed.add_caption_series() == 7
+        got = {s.label: len(s.points) for s in ed.fig.series}
+        assert got == {"glycine": 4, "DKP": 4, "gly2": 4, "gly3": 0, "gly4": 0, "gly5": 0, "gly6": 0}, got
+        times = sorted(round(read_values(p, q.px, q.py)[0]) for q in ed.fig.series[1].points)
+        assert times == [15, 20, 30, 50], times
+        ed.undo()
+        assert not ed.fig.series
+        # the Legend tool on the caption's 'DKP' entry; elsewhere in the caption it names nothing
+        x0, top, x1, bottom = next(e[:4] for e in ed.fig.legend if e[5] == "DKP")
+        ed.set_mode("legend")
+        ed._on_canvas_click((x0 + x1) / 2, (top + bottom) / 2, Qt.MouseButton.LeftButton)
+        assert ed.series.label == "DKP" and len(ed.preview["found"]) == 4
+        assert ed.accept_preview() == 4
+        ed._on_canvas_click(x0 - 200, bottom + 40, Qt.MouseButton.LeftButton)
+        assert len(ed.fig.series) == 1
+        # 'Like an example' on an open circle: the open ones only (without the page image: the filled ones too)
+        from parameter_extractor.digitizing import vectors
+        q = ed.fig.series[0].points[0]
+        assert len(vectors.similar_markers(ed._image.vectors, q.px, q.py, rgb=ed._image.rgb)) == 4
+        assert len(vectors.similar_markers(ed._image.vectors, q.px, q.py)) == 8
+        ed.close()
+
+
 def test_methods_the_experiments_share_are_filled_in():
     """Cleaves2008: the analysis settings, vessel and solvent were on the text-result rows only. Rows with measured
     results get a shared column's value when every row that states it has the same one -- not rows of calculated

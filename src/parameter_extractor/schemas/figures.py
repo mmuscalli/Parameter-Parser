@@ -42,6 +42,9 @@ class FigureCandidate(BaseModel):
     text_boxes: List[Tuple[float, float, float, float]] = Field(default_factory=list)
     # the same words with their text (x0, top, x1, bottom, text): a legend entry's name
     words: List[Tuple[float, float, float, float, str]] = Field(default_factory=list)
+    # a legend written in the caption ('♦=glycine'): (x0, top, x1, bottom, marker description, name), page-image
+    # pixels (digitizing/caption_legend.py)
+    legend: List[Tuple[float, float, float, float, str, str]] = Field(default_factory=list)
     # a figure in the paper's supplementary information (Fig. S1): `page` counts on from the paper's pages,
     # `page_label` is the supplement's own ('S3')
     supplement: bool = False
@@ -349,6 +352,7 @@ class DigitizedFigure(BaseModel):
     tick_numbers: List[Tuple[float, float, float]] = Field(default_factory=list)   # see FigureCandidate
     text_boxes: List[Tuple[float, float, float, float]] = Field(default_factory=list)  # see FigureCandidate
     words: List[Tuple[float, float, float, float, str]] = Field(default_factory=list)  # see FigureCandidate
+    legend: List[Tuple[float, float, float, float, str, str]] = Field(default_factory=list)  # see FigureCandidate
     data_source: str = ""                           # original reference if the plotted data is cited
     rows_by_x: bool = False                         # one row per x value, series as columns (FigurePlan.rows_by_x)
     panels: List[DigitizedPanel] = Field(default_factory=lambda: [DigitizedPanel()])
