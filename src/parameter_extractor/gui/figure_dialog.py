@@ -696,6 +696,20 @@ class FigureReviewDialog(QDialog):
         head.paper = paper
         return head
 
+    def sibling_figures(self, figure_id: str) -> list:
+        """[(name, figure)] the other figures of the same paper opened or saved so far (their editor's state, else
+        what was saved): what 'Settings from…' offers."""
+        paper = self.papers.get(figure_id, "")
+        out = []
+        for c in self.chosen:
+            k = self.key(c)
+            if k == figure_id or self.papers.get(k, "") != paper:
+                continue
+            fig = self.editors[k].fig if k in self.editors else self._saved.get(k)
+            if fig is not None:
+                out.append((c.figure_id, fig))
+        return out
+
     def open_figure(self, figure_id: str) -> None:
         """The figure's editor (made the first time; suggestions applied when in). `figure_id`: its key."""
         f = next(c for c in self.chosen if self.key(c) == figure_id)
@@ -707,6 +721,7 @@ class FigureReviewDialog(QDialog):
             from parameter_extractor.digitizing.auto_figure import figure_for
             model = self._saved[figure_id].model_copy(deep=True) if figure_id in self._saved else figure_for(f)
             ed = self.editors[figure_id] = DigitizerWidget(model, self.columns, plain=self.plain)
+            ed.set_siblings(lambda fid=figure_id: self.sibling_figures(fid))
             self.editor_stack.addWidget(ed)
             if figure_id in self._saved:
                 ed.suggestion_label.setText("Read automatically from the suggestions; check it, change what's "

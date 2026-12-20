@@ -40,6 +40,8 @@ class FigureCandidate(BaseModel):
     # pixels: automatic point finding skips them (letters with holes look like markers). Single characters
     # are left out: a scan's OCR layer can read a marker as 'o' or '+'.
     text_boxes: List[Tuple[float, float, float, float]] = Field(default_factory=list)
+    # the same words with their text (x0, top, x1, bottom, text): a legend entry's name
+    words: List[Tuple[float, float, float, float, str]] = Field(default_factory=list)
     # a figure in the paper's supplementary information (Fig. S1): `page` counts on from the paper's pages,
     # `page_label` is the supplement's own ('S3')
     supplement: bool = False
@@ -267,6 +269,20 @@ class AxisCalibration(BaseModel):
                 and (not self.log or (self.p1.value > 0 and self.p2.value > 0)))
 
 
+class ColorScale(BaseModel):
+    """A colour bar: its two ends clicked with their values, and the colours sampled between them (from p1 to p2) --
+    a point's colour then reads as a value (a colour-coded scatter plot, a heatmap's cell)."""
+    p1: Optional[CalibrationPoint] = None
+    p2: Optional[CalibrationPoint] = None
+    log: bool = False
+    colors: List[Tuple[int, int, int]] = Field(default_factory=list)
+
+    def complete(self) -> bool:
+        return (self.p1 is not None and self.p2 is not None and self.p1.value is not None
+                and self.p2.value is not None and self.p1.value != self.p2.value and len(self.colors) >= 2
+                and (not self.log or (self.p1.value > 0 and self.p2.value > 0)))
+
+
 class DigitizedPanel(BaseModel):
     name: str = "main"
     x_cal: AxisCalibration = Field(default_factory=AxisCalibration)
@@ -276,6 +292,16 @@ class DigitizedPanel(BaseModel):
     # bars running sideways: the categories (x, as for upright bars) down the side, the values (y) along the bottom --
     # the y calibration then lies along the horizontal axis
     horizontal_bars: bool = False
+    # a third variable shown by colour: its column and the colour bar's calibration
+    z: Optional[AxisVariable] = None
+    z_cal: ColorScale = Field(default_factory=ColorScale)
+    # a ternary diagram: the three corners clicked (A, B, C; each one's value = its component's value there, 100 for
+    # percentages); x and y are then components A and B (their calibrations derived from the corners), `c` is C
+    ternary: bool = False
+    corners: List[Optional[CalibrationPoint]] = Field(default_factory=list)
+    c: Optional[AxisVariable] = None
+    # a peak's area share (% of its series' total area) goes in this column, for peaks found on a spectrum
+    area_column: str = ""
 
 
 class DigitizedPoint(BaseModel):
@@ -291,6 +317,10 @@ class DigitizedPoint(BaseModel):
     # a box plot's box (the point is its median): pixel y of the upper whisker's end, the box's top and bottom, the
     # lower whisker's end -- written as '<y column>_whisker_high', '_q3', '_q1', '_whisker_low'; None = not marked
     box: Optional[List[Optional[float]]] = None
+    # the colour at the point (read against the panel's colour scale) and, for a peak found on a trace, its area in
+    # axis units (x × y)
+    rgb: Optional[Tuple[int, int, int]] = None
+    area: Optional[float] = None
 
 
 class DigitizedSeries(BaseModel):
@@ -318,6 +348,7 @@ class DigitizedFigure(BaseModel):
     figure_bbox: Optional[BBox] = None              # the detected area, PDF points (for the audit image)
     tick_numbers: List[Tuple[float, float, float]] = Field(default_factory=list)   # see FigureCandidate
     text_boxes: List[Tuple[float, float, float, float]] = Field(default_factory=list)  # see FigureCandidate
+    words: List[Tuple[float, float, float, float, str]] = Field(default_factory=list)  # see FigureCandidate
     data_source: str = ""                           # original reference if the plotted data is cited
     rows_by_x: bool = False                         # one row per x value, series as columns (FigurePlan.rows_by_x)
     panels: List[DigitizedPanel] = Field(default_factory=lambda: [DigitizedPanel()])

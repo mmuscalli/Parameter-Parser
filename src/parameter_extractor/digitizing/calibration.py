@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 from typing import Optional, Tuple
 
-from parameter_extractor.schemas.figures import AxisCalibration, DigitizedPanel
+from parameter_extractor.schemas.figures import AxisCalibration, CalibrationPoint, DigitizedPanel
 
 
 class CalibrationError(ValueError):
@@ -227,3 +227,120 @@ def tick_check(cal: AxisCalibration, numbers, reach: float = 60.0) -> Optional[T
         elif worst is None or off > worst[2]:
             worst = (value, read, off)
     return (agreeing, compared, worst) if compared else None
+
+
+# ---- ternary diagrams ----------------------------------------------------------------------------------------------
+
+def ternary_complete(panel: DigitizedPanel) -> bool:
+    corners = list(getattr(panel, "corners", None) or [])
+    return (bool(getattr(panel, "ternary", False)) and len(corners) == 3 and all(
+        c is not None and c.value is not None and c.value != 0 for c in corners))
+
+
+def ternary_axes(corners) -> Optional[Tuple[AxisCalibration, AxisCalibration]]:
+    """The x and y calibrations a ternary diagram's corners give: component A along the altitude from side BC (0)
+    to corner A (its value there), component B likewise -- the projection onto that line is the component's share,
+    so the plain two-marker reading gives it exactly. None for corners in a line."""
+    if len(corners) != 3 or any(c is None or c.value is None for c in corners):
+        return None
+    out = []
+    for i in (0, 1):
+        apex, b, c = corners[i], corners[(i + 1) % 3], corners[(i + 2) % 3]
+        dx, dy = c.px - b.px, c.py - b.py
+        d2 = dx * dx + dy * dy
+        if d2 < 1e-9:
+            return None
+        t = ((apex.px - b.px) * dx + (apex.py - b.py) * dy) / d2
+        foot = (b.px + t * dx, b.py + t * dy)
+        if math.hypot(apex.px - foot[0], apex.py - foot[1]) < 1e-6:
+            return None
+        out.append(AxisCalibration(p1=CalibrationPoint(px=foot[0], py=foot[1], value=0.0),
+                                   p2=CalibrationPoint(px=apex.px, py=apex.py, value=apex.value)))
+    return out[0], out[1]
+
+
+def ternary_values(panel: DigitizedPanel, px: float, py: float) -> Optional[Tuple[float, float, float]]:
+    """A point's three components (A, B, C) on a ternary diagram; None until its corners are placed with values."""
+    if not ternary_complete(panel):
+        return None
+    axes = ternary_axes(panel.corners)
+    if axes is None:
+        return None
+    a, b = (_interp(_fraction_along((cal.p1.px, cal.p1.py), (cal.p2.px - cal.p1.px, cal.p2.py - cal.p1.py),
+                                    (px, py)), 0.0, cal.p2.value, False) for cal in axes)
+    ca, cb, cc = (c.value for c in panel.corners)
+    return a, b, cc * (1.0 - a / ca - b / cb)
+
+
+def apply_ternary(panel: DigitizedPanel) -> bool:
+    """A ternary panel's x and y calibrations set from its corners (x = A, y = B); False while incomplete."""
+    if not ternary_complete(panel):
+        return False
+    axes = ternary_axes(panel.corners)
+    if axes is None:
+        return False
+    panel.x_cal, panel.y_cal = (cal.model_copy(update={"log": False}) for cal in axes)
+    return True
+
+
+# ---- colour scales -------------------------------------------------------------------------------------------------
+
+def sample_colour(rgb, px: float, py: float, radius: int = 1) -> Optional[Tuple[int, int, int]]:
+    """The median colour of the (2 radius + 1)² pixels around a point of an RGB image array."""
+    import numpy as np
+    h, w = rgb.shape[:2]
+    x, y = int(round(px)), int(round(py))
+    if not (0 <= x < w and 0 <= y < h):
+        return None
+    patch = rgb[max(0, y - radius):y + radius + 1, max(0, x - radius):x + radius + 1].reshape(-1, 3)
+    return tuple(int(v) for v in np.median(patch, axis=0))
+
+
+def sample_scale(rgb, p1, p2, n: int = 64) -> list:
+    """The colours along a colour bar from p1 to p2: n samples, each the median of a few pixels across the bar."""
+    out = []
+    for i in range(n):
+        t = i / (n - 1)
+        c = sample_colour(rgb, p1.px + t * (p2.px - p1.px), p1.py + t * (p2.py - p1.py), 1)
+        if c is not None:
+            out.append(c)
+    return out
+
+
+# a colour farther than this from every colour of the bar (RGB distance) isn't on the scale
+COLOUR_REACH = 60.0
+
+
+def colour_value(scale, rgb) -> Optional[float]:
+    """The value a colour stands for on a calibrated colour scale (between the two samples nearest it), or None
+    when the colour isn't on the scale."""
+    if rgb is None or not scale.complete():
+        return None
+    cols = [tuple(float(v) for v in c) for c in scale.colors]
+    target = tuple(float(v) for v in rgb)
+
+    def d2(a, b):
+        return sum((x - y) ** 2 for x, y in zip(a, b))
+    best, where = None, 0.0
+    for i in range(len(cols) - 1):                   # the nearest point on each segment between two samples
+        a, b = cols[i], cols[i + 1]
+        ab = tuple(y - x for x, y in zip(a, b))
+        n2 = sum(v * v for v in ab)
+        t = 0.0 if n2 < 1e-9 else max(0.0, min(1.0, sum((p - x) * v for p, x, v in zip(target, a, ab)) / n2))
+        dist = d2(target, tuple(x + t * v for x, v in zip(a, ab)))
+        if best is None or dist < best:
+            best, where = dist, (i + t) / (len(cols) - 1)
+    if best is None or best > COLOUR_REACH ** 2:
+        return None
+    return _interp(where, scale.p1.value, scale.p2.value, scale.log)
+
+
+# ---- reading resolution ---------------------------------------------------------------------------------------------
+
+def resolution(cal: AxisCalibration, pixels: float = 0.5) -> Optional[float]:
+    """How much of an axis's value `pixels` of the page image span (half a pixel: what a click can't tell apart);
+    None for an uncalibrated or log axis (there it is relative, not absolute)."""
+    if not cal.complete() or cal.log:
+        return None
+    length = math.hypot(cal.p2.px - cal.p1.px, cal.p2.py - cal.p1.py)
+    return abs(cal.p2.value - cal.p1.value) * pixels / length if length > 1e-6 else None

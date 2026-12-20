@@ -31,6 +31,7 @@ TOPIC_MODULES = {
     "computational chemistry": ["quantum_chemistry", "molecular_dynamics"],
     "compartments": ["compartments", "compartment_transport"],
     "spectral assignments": ["mass_spectral_assignments", "vibrational_bands", "nmr_signals"],
+    "chromatography": ["chromatographic_peaks"],
 }
 NEW = [m for ms in TOPIC_MODULES.values() for m in ms]
 
@@ -124,6 +125,7 @@ def test_values_convert_from_the_units_papers_print():
         ("molecular_dynamics", "md_simulated_time_ns", 51, "μs", 51000.0),
         ("compartment_transport", "molecular_weight_cutoff_kDa", 70000, "Da", 70.0),
         ("compartments", "compartment_diameter_um", 589, "nm", 0.589),
+        ("chromatographic_peaks", "retention_time_min", 252, "s", 4.2),
     ]
     for mid, column, v, u, expected in cases:
         got = _value(mid, column, v, u)
@@ -179,6 +181,8 @@ def test_triggers_fire_on_their_topic_not_on_others():
                         "the protocell membrane was POPC.",
         "nmr_signals": "1H NMR (400 MHz, D2O): chemical shift 3.55 (s, 2H); 13C NMR: 172.1; HSQC and HMBC "
                        "correlations.",
+        "chromatographic_peaks": "In the HPLC chromatogram Gly-Gly eluted first; retention times and peak areas "
+                                 "of each product are listed.",
     }
     for mid, text in texts.items():
         assert _step(mid).keyword_hits(text) >= 3, (mid, _step(mid).keyword_hits(text))

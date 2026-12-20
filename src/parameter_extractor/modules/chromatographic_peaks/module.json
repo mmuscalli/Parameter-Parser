@@ -1,0 +1,52 @@
+{
+  "id": "chromatographic_peaks",
+  "label": "Chromatographic peaks (HPLC, GC, ion chromatography)",
+  "description": "Records the peaks of chromatograms: each peak's retention time, the compound it is assigned to, its area, area share and height, its width, and the retention factor -- from peak tables, the text, or peaks read off a digitized chromatogram.",
+  "covers": "Retention time, retention factor, assigned compound, peak area and its share of the total, peak height and width -- not the column, eluent or detector settings (Analysis methods).",
+  "version": 1,
+  "evidence": {
+    "words": [
+      "retention time",
+      "retention times",
+      "chromatogram",
+      "chromatograms",
+      "eluted",
+      "elution",
+      "peak area",
+      "peak areas",
+      "HPLC",
+      "UPLC",
+      "ion chromatography",
+      "GC-MS",
+      "LC-MS",
+      "co-eluted",
+      "co-elution"
+    ]
+  },
+  "variable_categories": [
+    {
+      "id": "chromatographic_peaks",
+      "table_order": 90,
+      "label": "Chromatographic peaks",
+      "value_type": "any",
+      "model_assigns": true,
+      "description": "Peaks of chromatograms and what they are assigned to."
+    }
+  ],
+  "category_columns": {
+    "chromatographic_peaks": {
+      "columns": [
+        "retention_time_min",
+        "retention_factor",
+        "peak_assignment",
+        "peak_area",
+        "peak_area_pct",
+        "peak_height",
+        "peak_width_min"
+      ]
+    }
+  },
+  "row_rules": [
+    "A table or list of chromatographic peaks: one row per peak, labelled by its assignment (or its retention time when unassigned)."
+  ]
+}

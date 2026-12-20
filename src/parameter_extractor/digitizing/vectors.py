@@ -920,3 +920,19 @@ def trace_image(rgb: np.ndarray, box: Box, x: float, y: float) -> Optional[Curve
     if len(pts) < 3:
         return None
     return Curve(np.asarray(pts, dtype=float), tuple(int(c) for c in colour), source="image")
+
+
+def snap_vertex(shapes: Sequence[Shape], x: float, y: float, reach: float) -> Tuple[float, float]:
+    """A click onto the nearest drawn vertex (a ternary diagram's corner) within `reach`; unchanged when none is."""
+    best, where = reach * reach, (x, y)
+    for s in shapes:
+        x0, y0, x1, y1 = s.box
+        if x1 < x - reach or x0 > x + reach or y1 < y - reach or y0 > y + reach:
+            continue
+        for path in s.paths:
+            pts = np.asarray(path, dtype=float)
+            d = (pts[:, 0] - x) ** 2 + (pts[:, 1] - y) ** 2
+            i = int(np.argmin(d))
+            if d[i] < best:
+                best, where = float(d[i]), (float(pts[i, 0]), float(pts[i, 1]))
+    return where

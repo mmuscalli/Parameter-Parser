@@ -94,8 +94,17 @@ MODES = [("pan", "Pan", "Drag to move; scroll or pinch to zoom.", "Drag to move 
           "x values you type, at another series' x values, or at every vertex the line is drawn with (Points tab, "
           "'Points along a curve'). A line the PDF draws is read from its drawing exactly; in a picture it is "
           "followed by its colour. Ctrl+Z removes them all."),
-         ("delete", "Delete", "Click a point of the selected series to remove it.",
-          "Click a point of the selected series to remove it."),
+         ("peaks", "Peaks", "Click a spectrum's or chromatogram's trace: its peaks go to the selected series.",
+          "Spectra, chromatograms, mass spectra: click the trace (a noisy line or a stick spectrum) and its peaks are "
+          "added to the selected series -- each peak's position and height, and its area. The trace is read by its "
+          "colour inside the plot's frame; how small a peak may be is set on the Points tab ('Peaks'). Ctrl+Z "
+          "removes them all."),
+         ("legend", "Legend", "Click a legend entry: a series named from it, with the markers drawn like its symbol.",
+          "Click an entry of the plot's legend (its symbol or its text): a new series is named from the legend's "
+          "text, and the markers drawn like its symbol are added to it (as 'Like an example'). A line without "
+          "markers: the series is named, then use the Curve or Peaks tool on the line."),
+         ("delete", "Delete", "Click a point of the selected series (or a check mark) to remove it.",
+          "Click a point of the selected series to remove it, or an axis check's mark."),
          ("errors", "Error bars", "Click the ends of a point's error bars (above / below, or left / right).",
           "Click the ends of a point's error bars. A click above or below a point sets the end of its y error bar "
           "(the selected series' point nearest in x gets it); a click to its left or right sets the end of its x "
@@ -116,6 +125,10 @@ CURVE_CHOICES = [("evenly spaced", "even"), ("at these x values", "values"), ("a
 ROUND_CHOICES = [("exact", None, 0.0), ("whole numbers", 0, 0.0), ("1 decimal", 1, 0.0), ("2 decimals", 2, 0.0),
                  ("3 decimals", 3, 0.0), ("whole ±3 px, else 1 decimal", 1, 3.0),
                  ("whole ±3 px, else 2 decimals", 2, 3.0)]
+# the '+' menu of the Axes tab: kinds of coordinate system to add (label, kind)
+PANEL_KINDS = [("Another panel", "panel"), ("A second y axis for this panel (right side)", "right"),
+               ("The upper part of a broken y axis", "broken_y"), ("The right part of a broken x axis", "broken_x"),
+               ("An inset", "inset")]
 # 'Use these settings in every coordinate system' (menu entry, what it copies)
 COPY_CHOICES = [("Rounding", "rounding"), ("Columns and multipliers", "columns"), ("Log scales", "log"),
                 ("Categories (x axis)", "categories"), ("All of these", "all")]
@@ -129,6 +142,15 @@ def _transform_index(var) -> int:
         return 1 if base == "log10" else 2
     k = reciprocal_of(var)
     return next((i for i, (_l, b, kk) in enumerate(TRANSFORMS) if not b and kk and abs(kk - k) < 1e-9), 0) if k else 0
+
+
+def _same_size(a, b) -> bool:
+    """Two figures laid out alike: the same render scale and figure areas of the same size (within 2 %)."""
+    if not a.figure_bbox or not b.figure_bbox or abs(a.render_scale - b.render_scale) > 1e-6:
+        return False
+    wa, ha = a.figure_bbox[2] - a.figure_bbox[0], a.figure_bbox[3] - a.figure_bbox[1]
+    wb, hb = b.figure_bbox[2] - b.figure_bbox[0], b.figure_bbox[3] - b.figure_bbox[1]
+    return wa > 0 and ha > 0 and abs(wa - wb) <= 0.02 * wa and abs(ha - hb) <= 0.02 * ha
 
 
 class _NoteLabel(QLabel):
@@ -272,7 +294,15 @@ class PointItem(QGraphicsEllipseItem):
 
 
 # modes in which a click places something: the magnifier follows the cursor in them
-PLACING_MODES = ("x", "y", "points", "curve", "delete", "errors", "box", "check_x", "check_y", "example")
+PLACING_MODES = ("x", "y", "points", "curve", "delete", "errors", "box", "check_x", "check_y", "example", "peaks",
+                 "legend", "z", "corner_0", "corner_1", "corner_2")
+# hints for the modes started from a button rather than a tool (key: hint)
+OTHER_MODES = {"check_x": "Click a third labelled tick on the x axis, then type its value (Axes tab).",
+               "check_y": "Click a third labelled tick on the y axis, then type its value (Axes tab).",
+               "z": "Click one end of the colour bar, then the other; type their values (Axes tab, Colour scale).",
+               "corner_0": "Click corner A of the ternary diagram (where component A is 100 %).",
+               "corner_1": "Click corner B of the ternary diagram.",
+               "corner_2": "Click corner C of the ternary diagram."}
 
 
 class Loupe(QWidget):
@@ -329,6 +359,7 @@ class PlotCanvas(QGraphicsView):
     clicked = Signal(float, float, object)     # scene x, scene y, Qt.MouseButton
     hovered = Signal(float, float)
     cycle_series = Signal(int)                 # Tab: +1, Shift+Tab: -1
+    number_key = Signal(int)                   # 1-9: that series
 
     def __init__(self):
         super().__init__()
@@ -348,6 +379,22 @@ class PlotCanvas(QGraphicsView):
             self.cycle_series.emit(-1 if event.key() == Qt.Key.Key_Backtab else 1)
             return True
         return super().event(event)
+
+    # arrow keys move the current point by a pixel (Shift: five); `nudge(dx, dy)` says whether it did
+    ARROWS = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1)}
+    nudge = None
+
+    def keyPressEvent(self, event) -> None:
+        key = event.key()
+        if Qt.Key.Key_1 <= key <= Qt.Key.Key_9 and not event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
+            self.number_key.emit(key - Qt.Key.Key_0)
+            return
+        if key in self.ARROWS and self.nudge is not None:
+            step = 5.0 if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1.0
+            dx, dy = self.ARROWS[key]
+            if self.nudge(dx * step, dy * step):
+                return
+        super().keyPressEvent(event)
 
     def set_image(self, path: str) -> None:
         self.scene().clear()
@@ -436,12 +483,16 @@ class DigitizerWidget(QWidget):
         self._undo: List[tuple] = []
         self._pending_plan: Optional[FigurePlan] = None
         self._updating = False
+        self.current_point: Optional[Tuple[int, int]] = None      # the point the arrow keys move
+        self.sibling_figures: Optional[Callable[[], List[Tuple[str, DigitizedFigure]]]] = None
 
         self.canvas = PlotCanvas()
         self.canvas.set_image(figure.page_image)
         self.canvas.clicked.connect(self._on_canvas_click)
         self.canvas.hovered.connect(self._on_hover)
         self.canvas.cycle_series.connect(self.select_next_series)
+        self.canvas.number_key.connect(self.select_series_number)
+        self.canvas.nudge = self.nudge
         self.hover_label = QLabel(" ")
         left = QWidget()
         lv = QVBoxLayout(left)
@@ -544,10 +595,12 @@ class DigitizerWidget(QWidget):
         return box
 
     def _build_axes_box(self) -> QWidget:
-        """Axes tab: the coordinate system (renamed in its own box), its calibration and its columns."""
+        """Axes tab: the coordinate system (kind, automatic calibration), then one box per axis -- its markers, the
+        check from a third tick, its scale, what its values are, its column and rounding -- one under another; a
+        ternary diagram's corners and a colour scale in boxes of their own."""
         page = QWidget()
         v = QVBoxLayout(page)
-        v.setSpacing(6)
+        v.setSpacing(8)
 
         prow = QHBoxLayout()
         self.panel_combo = QComboBox(editable=True)
@@ -558,8 +611,15 @@ class DigitizerWidget(QWidget):
         self.panel_combo.currentIndexChanged.connect(self._on_panel_selected)
         self.panel_name = self.panel_combo.lineEdit()
         self.panel_name.editingFinished.connect(self._on_panel_name)
-        add_panel = QToolButton(text="+", clicked=self._add_panel)
-        add_panel.setToolTip("Add a coordinate system: for a second panel or a second y axis.")
+        add_panel = QToolButton(text="+")
+        add_panel.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        add_panel.setToolTip("Add a coordinate system: another panel, a second y axis, the other part of a broken "
+                             "axis, or an inset.")
+        add_menu = QMenu(add_panel)
+        for label, kind in PANEL_KINDS:
+            add_menu.addAction(label, lambda k=kind: self.add_panel_like(k))
+        add_panel.setMenu(add_menu)
+        self.add_panel_btn = add_panel
         self.copy_settings_btn = QPushButton("Copy to all")
         self.copy_settings_btn.setToolTip("Copy this coordinate system's settings to all the others (e.g. one "
                                           "rounding for every panel of a multi-panel bar chart). Ctrl+Z undoes.")
@@ -573,69 +633,26 @@ class DigitizerWidget(QWidget):
         prow.addWidget(self.copy_settings_btn)
         v.addLayout(prow)
 
-        # calibration: the two markers per axis, and how the axis is drawn, as one grid
-        v.addWidget(_section("Calibration", "Use the X axis / Y axis tools to place two markers on each axis (two "
-                                            "labelled ticks far apart), then type the value printed at each."))
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(4)
-        for c, text in ((1, "Marker 1"), (2, "Marker 2"), (3, "Check"), (4, "Axis")):
-            grid.addWidget(_muted(text), 0, c)
-        self.cal_edits = {}
-        for r, axis in enumerate(("x", "y"), start=1):
-            grid.addWidget(QLabel(axis.upper()), r, 0)
-            for k in (1, 2):
-                cell = QHBoxLayout()
-                status = QLabel()
-                status.setMinimumWidth(30)
-                edit = QLineEdit(placeholderText="value")
-                edit.setMinimumWidth(60)
-                edit.editingFinished.connect(lambda a=axis, kk=k: self._on_cal_value(a, kk))
-                self.cal_edits[(axis, k)] = (status, edit)
-                cell.addWidget(status)
-                cell.addWidget(edit, 1)
-                grid.addLayout(cell, r, k)
-            check = QHBoxLayout()
-            check_btn = QToolButton(text="Place", checkable=False)
-            check_btn.setToolTip(f"Check the {axis} calibration: click a third labelled tick on the figure and type "
-                                 f"its value; the status under the grid says how far off the markers read it.")
-            check_btn.clicked.connect(lambda _=False, a=axis: self.set_mode(f"check_{a}"))
-            check_edit = QLineEdit(placeholderText="value")
-            check_edit.setFixedWidth(64)
-            check_edit.editingFinished.connect(lambda a=axis: self._on_check_value(a))
-            self.cal_edits[(axis, "check")] = (check_btn, check_edit)
-            check.addWidget(check_btn)
-            check.addWidget(check_edit)
-            grid.addLayout(check, r, 3)
-            kind = QHBoxLayout()
-            log = QCheckBox("log")
-            log.setToolTip("The axis is drawn on a logarithmic scale (tick values 1, 10, 100, ...).")
-            log.toggled.connect(lambda on, a=axis: self._on_log(a, on))
-            self.cal_edits[(axis, "log")] = log
-            kind.addWidget(log)
-            if axis == "x":
-                categories = QCheckBox("categories")
-                categories.setToolTip("Bars of categories on the x axis: no x calibration; each series' category "
-                                      "goes in the X column (e.g. solid_material_name), from its condition for that "
-                                      "column or else its name.")
-                categories.toggled.connect(self._on_categories)
-                self.cal_edits[("x", "categories")] = categories
-                kind.addWidget(categories)
-            else:
-                sideways = QCheckBox("bars sideways")
-                sideways.setToolTip("Bars running sideways: the categories down the side, the values along the "
-                                    "bottom. Place the Y axis markers on the bottom axis (where the values are "
-                                    "printed); the categories still go in the X column.")
-                sideways.toggled.connect(self._on_sideways)
-                self.cal_edits[("x", "sideways")] = sideways
-                kind.addWidget(sideways)
-            kind.addStretch(1)
-            grid.addLayout(kind, r, 4)
-        grid.setColumnStretch(1, 1)
-        grid.setColumnStretch(2, 1)
-        v.addLayout(grid)
-        self.tick_status = _NoteLabel()
-        v.addWidget(self.tick_status)
+        krow = QHBoxLayout()
+        krow.addWidget(QLabel("Kind:"))
+        self.kind_combo = QComboBox()
+        self.kind_combo.addItems(["x–y plot", "ternary diagram"])
+        self.kind_combo.setToolTip("A ternary diagram is calibrated by its three corners: each point's three "
+                                   "components (A, B, C) go in three columns.")
+        self.kind_combo.currentIndexChanged.connect(self._on_kind)
+        krow.addWidget(self.kind_combo)
+        krow.addStretch(1)
+        self.settings_from_btn = QPushButton("Settings from…")
+        self.settings_from_btn.setToolTip("Use another figure's settings here: its coordinate systems' names, "
+                                          "columns, multipliers, rounding, scales and transforms -- and its "
+                                          "calibration markers too when the two figures are the same size. Ctrl+Z "
+                                          "undoes.")
+        self.settings_from_menu = QMenu(self.settings_from_btn)
+        self.settings_from_menu.aboutToShow.connect(self._fill_settings_from)
+        self.settings_from_btn.setMenu(self.settings_from_menu)
+        self.settings_from_btn.setVisible(False)          # shown when the window knows other figures
+        krow.addWidget(self.settings_from_btn)
+        v.addLayout(krow)
 
         arow = QHBoxLayout()
         arow.addWidget(_muted("Auto-calibrate:"))
@@ -656,89 +673,230 @@ class DigitizerWidget(QWidget):
         self.auto_status = _NoteLabel()
         mute(self.auto_status)
         v.addWidget(self.auto_status)
+        self.tick_status = _NoteLabel()               # the checks of the calibration, where they are seen
+        v.addWidget(self.tick_status)
+        self.auto_row = [arow.itemAt(i).widget() for i in range(arow.count()) if arow.itemAt(i).widget()]
 
-        # where the values go: column, unit multiplier and rounding per axis, as one grid
-        if self.plain:
-            v.addWidget(_section("Names", "What each axis shows: the headers of the figure's data file. Rounding "
-                                          "snaps points to that precision when placed or dragged, and rounds the "
-                                          "values written."))
-        else:
-            v.addWidget(_section("Columns", "Which dataset column each axis's values go in. × converts the axis's "
-                                            "unit (axis value × multiplier = stored value). Rounding snaps points to "
-                                            "that precision when placed or dragged, and rounds the stored values."))
-        cgrid = QGridLayout()
-        cgrid.setHorizontalSpacing(6)
-        cgrid.setVerticalSpacing(2)
-        for c, text in ((1, "Name" if self.plain else "Column"), (2, "" if self.plain else "×"), (3, "Rounding")):
-            cgrid.addWidget(_muted(text), 0, c)
-        self.var_widgets, self.var_hints, self.log_value_boxes = {}, {}, {}
-        for i, axis in enumerate(("x", "y")):
-            r = 1 + 2 * i
-            combo = QComboBox(editable=True)
+        self.cal_edits, self.var_widgets, self.var_hints, self.log_value_boxes = {}, {}, {}, {}
+        self.axis_boxes, self._axis_rows, self.corner_edits = {}, {}, {}
+        for axis in ("x", "y", "c"):
+            box = QGroupBox()
+            grid = QGridLayout(box)
+            grid.setHorizontalSpacing(8)
+            grid.setVerticalSpacing(5)
+            grid.setColumnStretch(1, 1)
+            rows = self._axis_rows[axis] = {}
+
+            def add_row(key, label, widget, rows=rows, grid=grid):
+                r = grid.rowCount()
+                lab = _muted(label)
+                grid.addWidget(lab, r, 0)
+                grid.addWidget(widget, r, 1)
+                rows[key] = (lab, widget)
+
+            if axis != "c":
+                name = axis.upper()
+                markers = QWidget()
+                mrow = QHBoxLayout(markers)
+                mrow.setContentsMargins(0, 0, 0, 0)
+                for k in (1, 2):
+                    status = QLabel()
+                    status.setMinimumWidth(34)
+                    edit = QLineEdit(placeholderText="value")
+                    edit.setMinimumWidth(60)
+                    edit.setToolTip(f"The value printed at {name}{k} (place it with the {name} axis tool).")
+                    edit.editingFinished.connect(lambda a=axis, kk=k: self._on_cal_value(a, kk))
+                    self.cal_edits[(axis, k)] = (status, edit)
+                    mrow.addWidget(status)
+                    mrow.addWidget(edit, 1)
+                add_row("markers", "Markers", markers)
+
+                check = QWidget()
+                crow = QHBoxLayout(check)
+                crow.setContentsMargins(0, 0, 0, 0)
+                check_btn = QToolButton(text="Place")
+                check_btn.setToolTip(f"Check the {axis} calibration: click a third labelled tick on the figure and "
+                                     f"type its value; the note under the boxes says how far off the markers read "
+                                     f"it.")
+                check_btn.clicked.connect(lambda _=False, a=axis: self.set_mode(f"check_{a}"))
+                check_edit = QLineEdit(placeholderText="value")
+                check_edit.setFixedWidth(70)
+                check_edit.editingFinished.connect(lambda a=axis: self._on_check_value(a))
+                check_clear = QToolButton(text="×")
+                check_clear.setToolTip("Remove the check (also: right-click it, or the Delete tool).")
+                check_clear.clicked.connect(lambda _=False, a=axis: self.remove_check(a))
+                self.cal_edits[(axis, "check")] = (check_btn, check_edit)
+                self.cal_edits[(axis, "check_clear")] = check_clear
+                crow.addWidget(check_btn)
+                crow.addWidget(check_edit)
+                crow.addWidget(check_clear)
+                crow.addStretch(1)
+                add_row("check", "Check", check)
+
+                scale = QWidget()
+                srow = QHBoxLayout(scale)
+                srow.setContentsMargins(0, 0, 0, 0)
+                log = QCheckBox("log scale")
+                log.setToolTip("The axis is drawn on a logarithmic scale (tick values 1, 10, 100, ...).")
+                log.toggled.connect(lambda on, a=axis: self._on_log(a, on))
+                self.cal_edits[(axis, "log")] = log
+                srow.addWidget(log)
+                if axis == "x":
+                    categories = QCheckBox("categories")
+                    categories.setToolTip("Bars of categories on the x axis: no x calibration; each series' "
+                                          "category goes in the X column (e.g. solid_material_name), from its "
+                                          "condition for that column or else its name.")
+                    categories.toggled.connect(self._on_categories)
+                    self.cal_edits[("x", "categories")] = categories
+                    srow.addWidget(categories)
+                else:
+                    sideways = QCheckBox("bars run sideways")
+                    sideways.setToolTip("Bars running sideways: the categories down the side, the values along the "
+                                        "bottom. Place the Y axis markers on the bottom axis (where the values are "
+                                        "printed); the categories still go in the X column.")
+                    sideways.toggled.connect(self._on_sideways)
+                    self.cal_edits[("x", "sideways")] = sideways
+                    srow.addWidget(sideways)
+                srow.addStretch(1)
+                add_row("scale", "Scale", scale)
+
+                transform = QComboBox()
+                for label, _base, _k in TRANSFORMS:
+                    transform.addItem(label)
+                transform.setToolTip("What the axis's plotted values are. Logarithms ('Log % yield', 'ln k') are "
+                                     "stored as plotted, in a column of their own ('..._log10_...', '..._ln_...'). "
+                                     "A reciprocal ('1000/T (K⁻¹)') is converted back to the quantity (1000 / value: "
+                                     "kelvin, or °C for a temperature column in °C). Not for an axis that is only "
+                                     "drawn on a log scale (use 'log scale' for that).")
+                transform.currentIndexChanged.connect(lambda i, a=axis: self._on_transform(a, i))
+                self.log_value_boxes[axis] = transform
+                add_row("values", "Values are", transform)
+
+            corner_i = {"x": 0, "y": 1, "c": 2}[axis]
+            corner = QWidget()
+            corow = QHBoxLayout(corner)
+            corow.setContentsMargins(0, 0, 0, 0)
+            cbtn = QToolButton(text="Place")
+            cbtn.setToolTip(f"Click the diagram's corner where component {'ABC'[corner_i]} is 100 %.")
+            cbtn.clicked.connect(lambda _=False, i=corner_i: self.set_mode(f"corner_{i}"))
+            cstatus = QLabel()
+            cstatus.setMinimumWidth(34)
+            cedit = QLineEdit("100")
+            cedit.setFixedWidth(70)
+            cedit.setToolTip("The component's value at its own corner (100 for percentages, 1 for fractions).")
+            cedit.editingFinished.connect(lambda i=corner_i: self._on_corner_value(i))
+            self.corner_edits[corner_i] = (cbtn, cstatus, cedit)
+            corow.addWidget(cbtn)
+            corow.addWidget(cstatus)
+            corow.addWidget(_muted("value there"))
+            corow.addWidget(cedit)
+            corow.addStretch(1)
+            add_row("corner", "Corner", corner)
+
+            combo, mult = self._column_combo(axis)
+            colw = QWidget()
+            colrow = QHBoxLayout(colw)
+            colrow.setContentsMargins(0, 0, 0, 0)
+            colrow.addWidget(combo, 1)
             if not self.plain:
-                combo.addItems([NONE_COLUMN] + self.columns)
-            combo.lineEdit().setPlaceholderText(("e.g. Time (h)" if axis == "x" else "e.g. Yield (%)") if self.plain
-                                                else "choose a column, or type a new name")
-            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            combo.setMinimumContentsLength(14)
-            completer = QCompleter(self.columns, combo)
-            completer.setFilterMode(Qt.MatchFlag.MatchContains)
-            completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-            combo.setCompleter(completer)
-            combo.currentTextChanged.connect(lambda _t, a=axis: self._on_variable(a))
-            mult = QLineEdit("1")
-            mult.setMaximumWidth(50)
-            mult.setToolTip("Axis value × multiplier = value stored in the column")
-            mult.editingFinished.connect(lambda a=axis: self._on_variable(a))
-            mult.setVisible(not self.plain)
+                colrow.addWidget(_muted("×"))
+            colrow.addWidget(mult)
+            add_row("column", "Name" if self.plain else "Column", colw)
             rounding = QComboBox()
-            rounding.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            rounding.setMinimumContentsLength(7)
             for text, _, _ in ROUND_CHOICES:
                 rounding.addItem(text)
-            rounding.setToolTip(f"Round {axis} values: points snap to this precision when placed or dragged (e.g. "
+            rounding.setToolTip(f"Round these values: points snap to this precision when placed or dragged (e.g. "
                                 f"whole numbers for an oligomer length), and the stored values are rounded. "
                                 f"'whole ±3 px' snaps to a whole number when the point is within 3 pixels of one.")
             rounding.currentIndexChanged.connect(lambda idx, a=axis: self._on_rounding(a, idx))
             self.cal_edits[(axis, "round")] = rounding
-            cgrid.addWidget(QLabel(axis.upper()), r, 0)
-            cgrid.addWidget(combo, r, 1)
-            cgrid.addWidget(mult, r, 2)
-            cgrid.addWidget(rounding, r, 3)
-            hint = _NoteLabel()                   # shown only when it has something to say
+            rw = QWidget()
+            rrow = QHBoxLayout(rw)
+            rrow.setContentsMargins(0, 0, 0, 0)
+            rrow.addWidget(rounding)
+            rrow.addStretch(1)
+            add_row("rounding", "Rounding", rw)
+            hint = _NoteLabel()
             mute(hint)
             self.var_hints[axis] = hint
-            cgrid.addWidget(hint, r + 1, 1, 1, 3)
+            grid.addWidget(hint, grid.rowCount(), 0, 1, 2)
             self.var_widgets[axis] = (combo, mult)
-        cgrid.setColumnStretch(1, 1)
-        v.addLayout(cgrid)
+            self.axis_boxes[axis] = box
+            v.addWidget(box)
 
-        # rarely needed: axes that plot logarithms or reciprocals
-        more_btn, more = _expander("Transformed axes (log, 1000/T)")
-        lrow = QHBoxLayout(more)
-        lrow.setContentsMargins(12, 0, 0, 0)
-        for axis in ("x", "y"):
-            combo = QComboBox()
-            for label, _base, _k in TRANSFORMS:
-                combo.addItem(label)
-            combo.setToolTip("What the axis's plotted values are. Logarithms ('Log % yield', 'ln k') are stored as "
-                             "plotted, in a column of their own ('..._log10_...', '..._ln_...'). A reciprocal "
-                             "('1000/T (K⁻¹)') is converted back to the quantity (1000 / value: kelvin, or °C for a "
-                             "temperature column in °C). Not for an axis that is only drawn on a log scale (use "
-                             "'log' above for that).")
-            combo.currentIndexChanged.connect(lambda i, a=axis: self._on_transform(a, i))
-            self.log_value_boxes[axis] = combo
-            lrow.addWidget(QLabel(f"{axis.upper()} values:"))
-            lrow.addWidget(combo)
-        lrow.addStretch(1)
+        # a colour scale: a third variable shown by colour (colour-coded points, heatmap cells)
+        zbtn, zbody = _expander("Colour scale (a third variable shown by colour)")
+        self.colour_expander = zbtn
+        zgrid = QGridLayout(zbody)
+        zgrid.setContentsMargins(12, 0, 0, 0)
+        zgrid.setColumnStretch(1, 1)
+        ends = QWidget()
+        erow = QHBoxLayout(ends)
+        erow.setContentsMargins(0, 0, 0, 0)
+        self.z_edits = {}
+        for k in (1, 2):
+            status = QLabel()
+            status.setMinimumWidth(34)
+            edit = QLineEdit(placeholderText="value")
+            edit.setMinimumWidth(60)
+            edit.editingFinished.connect(lambda kk=k: self._on_z_value(kk))
+            self.z_edits[k] = (status, edit)
+            erow.addWidget(status)
+            erow.addWidget(edit, 1)
+        zgrid.addWidget(_muted("Ends"), 0, 0)
+        zgrid.addWidget(ends, 0, 1)
+        zrow = QHBoxLayout()
+        self.z_place_btn = QPushButton("Place ends", clicked=lambda: self.set_mode("z"))
+        self.z_place_btn.setToolTip("Click one end of the colour bar, then the other (in the middle of the bar), "
+                                    "and type the value printed at each. Each point's colour is then read as a "
+                                    "value on that scale.")
+        self.z_log = QCheckBox("log scale")
+        self.z_log.toggled.connect(self._on_z_log)
+        self.z_clear_btn = QPushButton("Clear", clicked=self.clear_colour_scale)
+        for w in (self.z_place_btn, self.z_log, self.z_clear_btn):
+            zrow.addWidget(w)
+        zrow.addStretch(1)
+        zgrid.addLayout(zrow, 1, 1)
+        zcombo, zmult = self._column_combo("z")
+        zcol = QWidget()
+        zc = QHBoxLayout(zcol)
+        zc.setContentsMargins(0, 0, 0, 0)
+        zc.addWidget(zcombo, 1)
         if not self.plain:
-            v.addWidget(more_btn)
-            v.addWidget(more)
-        else:
-            more_btn.setParent(page)
-            more_btn.hide()
+            zc.addWidget(_muted("×"))
+        zc.addWidget(zmult)
+        zgrid.addWidget(_muted("Name" if self.plain else "Column"), 2, 0)
+        zgrid.addWidget(zcol, 2, 1)
+        self.var_widgets["z"] = (zcombo, zmult)
+        self.z_status = _NoteLabel()
+        mute(self.z_status)
+        zgrid.addWidget(self.z_status, 3, 0, 1, 2)
+        v.addWidget(zbtn)
+        v.addWidget(zbody)
         v.addStretch(1)
         return page
+
+    def _column_combo(self, axis: str):
+        """(column combo, multiplier field) for an axis -- or 'c' (a ternary diagram's third component), 'z' (the
+        colour scale's variable)."""
+        combo = QComboBox(editable=True)
+        if not self.plain:
+            combo.addItems([NONE_COLUMN] + self.columns)
+        example = {"x": "e.g. Time (h)", "y": "e.g. Yield (%)", "c": "e.g. SiO2 (%)", "z": "e.g. T_eq (K)"}[axis]
+        combo.lineEdit().setPlaceholderText(example if self.plain else "choose a column, or type a new name")
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(14)
+        completer = QCompleter(self.columns, combo)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        combo.setCompleter(completer)
+        combo.currentTextChanged.connect(lambda _t, a=axis: self._on_variable(a))
+        mult = QLineEdit("1")
+        mult.setMaximumWidth(60)
+        mult.setToolTip("Value read × multiplier = value stored in the column")
+        mult.editingFinished.connect(lambda a=axis: self._on_variable(a))
+        mult.setVisible(not self.plain)
+        return combo, mult
 
     def _build_series_box(self) -> QWidget:
         """Series tab: the list, and the selected series' axes, notes, conditions and composition."""
@@ -930,6 +1088,49 @@ class DigitizerWidget(QWidget):
         crow.addWidget(self.curve_series, 1)
         v.addLayout(crow)
         self._on_curve_how()
+
+        # the Peaks tool: how small a peak may be
+        v.addWidget(_section("Peaks of a spectrum or chromatogram",
+                             "With the Peaks tool, click the trace: its peaks are added to the selected series (each "
+                             "peak's position and height; its area is kept too). The trace is read by its colour inside "
+                             "the plot's frame as its upper outline, so a noisy line and a stick spectrum read alike; "
+                             "printed labels are left out."))
+        krow = QHBoxLayout()
+        self.peak_share = QDoubleSpinBox(minimum=0.1, maximum=90.0, singleStep=1.0, decimals=1, suffix=" %")
+        self.peak_share.setValue(QSettings().value("digitizer/peak_share", 5.0, type=float))
+        self.peak_share.setToolTip("A peak counts when it stands out from its surroundings by at least this share of "
+                                   "the tallest peak's height (its prominence). Raise it to skip noise.")
+        self.peak_share.valueChanged.connect(lambda val: QSettings().setValue("digitizer/peak_share", val))
+        self.peak_apart = QSpinBox(minimum=1, maximum=200, suffix=" px")
+        self.peak_apart.setValue(QSettings().value("digitizer/peak_apart", 6, type=int))
+        self.peak_apart.setToolTip("Peaks closer than this (page pixels) count once: the taller one.")
+        self.peak_apart.valueChanged.connect(lambda val: QSettings().setValue("digitizer/peak_apart", val))
+        self.peak_most = QSpinBox(minimum=1, maximum=500)
+        self.peak_most.setValue(QSettings().value("digitizer/peak_most", 50, type=int))
+        self.peak_most.setToolTip("At most this many peaks: the most prominent.")
+        self.peak_most.valueChanged.connect(lambda val: QSettings().setValue("digitizer/peak_most", val))
+        for label, w in (("at least", self.peak_share), ("apart", self.peak_apart), ("at most", self.peak_most)):
+            krow.addWidget(_muted(label))
+            krow.addWidget(w)
+        krow.addStretch(1)
+        v.addLayout(krow)
+        arow = QHBoxLayout()
+        arow.addWidget(_muted("Area share (%) to:"))
+        self.area_column_combo = QComboBox(editable=True)
+        self.area_column_combo.addItems([NONE_COLUMN] + self.columns)
+        self.area_column_combo.setToolTip("Each peak's share of its series' total peak area, in percent, goes in this "
+                                          "column (e.g. peak_area_pct). None: not stored.")
+        self.area_column_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.area_column_combo.setMinimumContentsLength(14)
+        self.area_column_combo.currentTextChanged.connect(self._on_area_column)
+        arow.addWidget(self.area_column_combo, 1)
+        if not self.plain:
+            v.addLayout(arow)
+        else:
+            for i in range(arow.count()):
+                w = arow.itemAt(i).widget()
+                if w:
+                    w.hide()
         self.points_status = _NoteLabel()
         mute(self.points_status)
         v.addWidget(self.points_status)
@@ -942,8 +1143,145 @@ class DigitizerWidget(QWidget):
         self.points_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.points_table.verticalHeader().setVisible(False)
         self.points_table.setMinimumHeight(160)
+        self.points_table.setToolTip("Pick a point here (or click it on the figure) to move it with the arrow keys "
+                                     "(Shift: 5 pixels).")
+        self.points_table.currentCellChanged.connect(
+            lambda row, _c, _r, _c2: setattr(self, "current_point", (self.series_idx, row)) if row >= 0 else None)
         v.addWidget(self.points_table, 1)
         return page
+
+    def _on_area_column(self, text: str) -> None:
+        if self._updating:
+            return
+        text = text.strip()
+        self.panel.area_column = "" if text in ("", NONE_COLUMN) else text
+        self.changed.emit()
+
+    def find_peaks_at(self, x: float, y: float) -> int:
+        """The peaks of the trace clicked, added to the selected series (one undo step); how many."""
+        import numpy as np
+        from parameter_extractor.digitizing import peaks
+        if self.series is None:
+            self.add_series()
+        series = self.series
+        panel = self.fig.panels[min(series.panel, len(self.fig.panels) - 1)]
+        rgb = self._image.rgb
+        colour = peaks.trace_colour(rgb, x, y)
+        if colour is None:
+            self.mode_hint.setText("No line under the click: click on the trace itself.")
+            return 0
+        frame = next((f for f in self._frames() if f.contains(x, y)), None)
+        if frame is not None:
+            box = (frame.left + 3, frame.top + 3, frame.right - 2, frame.bottom - 3)
+        else:
+            xs = [c.px for c in (panel.x_cal.p1, panel.x_cal.p2) if c] or [0, rgb.shape[1]]
+            ys = [c.py for c in (panel.y_cal.p1, panel.y_cal.p2) if c] or [0, rgb.shape[0]]
+            box = (min(xs) + 2, min(ys) - 2, max(xs) - 2, max(ys) - 3)
+        exclude = list(self.fig.text_boxes) + [(tx - 12, ty - 8, tx + 12, ty + 8)
+                                               for tx, ty, _v in self.fig.tick_numbers]
+        found = peaks.peaks_in(rgb, box, colour, self.peak_share.value() / 100, self.peak_apart.value(),
+                               self.peak_most.value(), exclude)
+        if not found:
+            self.mode_hint.setText("No peaks found on that trace: lower 'at least' on the Points tab.")
+            return 0
+        cols, tops = peaks.envelope(rgb, box, colour, 60.0, exclude)
+        vals = [read_values(panel, cx, ty) for cx, ty in zip(cols, tops)]
+        numeric = all(v is not None and v[0] is not None for v in vals)
+        xv = np.array([v[0] for v in vals], dtype=float) if numeric else None
+        yv = np.array([v[1] for v in vals], dtype=float) if numeric else None
+        start = len(series.points)
+        for pk in found:
+            px, py = peaks.refine(self._image.vectors, pk) if self._image.vectors else (pk.px, pk.py)
+            area = peaks.area_in_values(pk, xv, yv) if numeric else None
+            series.points.append(DigitizedPoint(px=px, py=py, area=area or None))
+        self._undo.append((self.series_idx, list(range(start, len(series.points)))))
+        self.mode_hint.setText(f"Added {len(found)} peak(s) to '{series.label}' (Ctrl+Z removes them all). Too many "
+                               f"or too few: change 'at least' on the Points tab and click again.")
+        self.redraw()
+        return len(found)
+
+    def _legend_words(self, x: float, y: float) -> list:
+        """The words of the legend entry at (x, y): the text line the click is on (or just left of), from the PDF's
+        text layer, else read from the image."""
+        words = [w for w in (self.fig.words or [])]
+        if not words:
+            from parameter_extractor.ingestion import table_ocr
+            if table_ocr.available():
+                import tempfile
+                from pathlib import Path
+                from PIL import Image
+                img = Image.open(self.fig.page_image)
+                box = (max(0, int(x - 40)), max(0, int(y - 30)), min(img.width, int(x + 700)),
+                       min(img.height, int(y + 30)))
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "legend.png"
+                    img.crop(box).save(path)
+                    words = [(w.box[0] + box[0], w.box[1] + box[1], w.box[2] + box[0], w.box[3] + box[1], w.text)
+                             for w in table_ocr.words(path)]
+        line = [w for w in words if w[1] - 6 <= y <= w[3] + 6 and w[2] >= x - 6 and w[0] <= x + 400]
+        if not line:
+            return []
+        line.sort(key=lambda w: w[0])
+        height = max(w[3] - w[1] for w in line)
+        out = [line[0]]
+        for w in line[1:]:                                  # the words that follow on, until a wide gap
+            if w[0] - out[-1][2] > 2.5 * height:
+                break
+            out.append(w)
+        return out
+
+    def series_from_legend(self, x: float, y: float) -> Optional[DigitizedSeries]:
+        """A series named from the legend entry clicked, with the markers drawn like its symbol (not the symbol
+        itself)."""
+        words = self._legend_words(x, y)
+        name = " ".join(w[4] for w in words).strip()
+        series = self.add_series(name or None)
+        if words:
+            height = max(w[3] - w[1] for w in words)
+            sx = x if x < words[0][0] - 2 else words[0][0] - 1.6 * height
+            sy = (words[0][1] + words[0][3]) / 2
+        else:
+            sx, sy, height = x, y, 12.0
+        if self._image.vectors:
+            from parameter_extractor.digitizing.vectors import markers
+            near = [m for m in markers(self._image.vectors, (sx - 3 * height, sy - height, sx + 2 * height,
+                                                             sy + height))]
+            if near:
+                m = min(near, key=lambda m: (m.x - sx) ** 2 + (m.y - sy) ** 2)
+                sx, sy = m.x, m.y
+        added = self.find_points_like(sx, sy, skip=(sx, sy, max(height, 8.0)))
+        self.mode_hint.setText(
+            f"Series '{series.label}' from the legend" + (f", with {added} point(s) drawn like its symbol (Ctrl+Z "
+                                                          f"removes them)." if added else
+                                                          ": no markers like its symbol -- for a line, use the Curve "
+                                                          "or Peaks tool on it."))
+        self.set_mode("legend")
+        return series
+
+    def set_siblings(self, provider: Optional[Callable[[], List[Tuple[str, DigitizedFigure]]]]) -> None:
+        """Where 'Settings from…' finds the other figures (the review window's figures of the same paper)."""
+        self.sibling_figures = provider
+        self.settings_from_btn.setVisible(provider is not None)
+
+    def nudge(self, dx: float, dy: float) -> bool:
+        """The current point (the last placed, dragged or picked in the table) moved by (dx, dy) pixels, its error
+        bars and box with it; one undo step each."""
+        cur = self.current_point
+        if cur is None or cur[0] != self.series_idx or cur[0] >= len(self.fig.series) \
+                or cur[1] >= len(self.fig.series[cur[0]].points):
+            return False
+        si, pi = cur
+        old = self.fig.series[si].points[pi]
+        self._undo.append(("point", (si, pi, old)))
+        self._on_point_moved(si, pi, QPointF(old.px + dx, old.py + dy))
+        self.redraw()
+        return True
+
+    def select_series_number(self, n: int) -> None:
+        """Number keys: series n (1-9) selected."""
+        if 1 <= n <= len(self.fig.series):
+            self.series_list.setCurrentRow(n - 1)
+            self.mode_hint.setText(f"Series {n}: {self.fig.series[n - 1].label}")
 
     def _on_curve_how(self, *_) -> None:
         how = self.curve_how.currentData()
@@ -1063,10 +1401,15 @@ class DigitizerWidget(QWidget):
         if mode == "curve" and self.curve_how.currentData() == "series":
             self._refresh_curve_series()
         self.canvas.set_mode(mode)
-        if mode.startswith("check_"):             # a third tick to check an axis's markers
-            axis = mode[-1]
-            self.mode_buttons[axis].setChecked(True)
-            self.mode_hint.setText(f"Click a third labelled tick on the {axis} axis, then type its value (Axes tab).")
+        if mode in OTHER_MODES:                  # started from a button: a check, a colour bar, a corner
+            if mode.startswith("check_"):
+                self.mode_buttons[mode[-1]].setChecked(True)
+            else:
+                self.mode_group.setExclusive(False)
+                for b in self.mode_buttons.values():
+                    b.setChecked(False)
+                self.mode_group.setExclusive(True)
+            self.mode_hint.setText(OTHER_MODES[mode])
             return
         self.mode_buttons[mode].setChecked(True)
         self.mode_hint.setText(next(short for k, _, short, _h in MODES if k == mode))
@@ -1085,19 +1428,36 @@ class DigitizerWidget(QWidget):
             if button == Qt.MouseButton.LeftButton:
                 self.find_points_like(x, y)
             return
-        if self.canvas.mode in ("x", "y") and button == Qt.MouseButton.LeftButton:
-            self.place_calibration(self.canvas.mode, x, y)
-        elif self.canvas.mode.startswith("check_") and button == Qt.MouseButton.LeftButton:
-            self.place_check(self.canvas.mode[-1], x, y)
+        mode = self.canvas.mode
+        if button == Qt.MouseButton.RightButton and mode in ("x", "y", "check_x", "check_y") \
+                and self._check_near(x, y):
+            self.remove_check(self._check_near(x, y))
+            return
+        if mode in ("x", "y") and button == Qt.MouseButton.LeftButton:
+            self.place_calibration(mode, x, y)
+        elif mode.startswith("check_") and button == Qt.MouseButton.LeftButton:
+            self.place_check(mode[-1], x, y)
+        elif mode.startswith("corner_") and button == Qt.MouseButton.LeftButton:
+            self.place_corner(int(mode[-1]), x, y)
+        elif mode == "z" and button == Qt.MouseButton.LeftButton:
+            self.place_scale_end(x, y)
+        elif mode == "peaks" and button == Qt.MouseButton.LeftButton:
+            self.find_peaks_at(x, y)
+        elif mode == "legend" and button == Qt.MouseButton.LeftButton:
+            self.series_from_legend(x, y)
         elif self.canvas.mode == "points":
             if button == Qt.MouseButton.RightButton:
-                self.delete_point_near(x, y)
+                if self._check_near(x, y) and not self._point_near(x, y, self.canvas.scene_hit_radius()):
+                    self.remove_check(self._check_near(x, y))
+                else:
+                    self.delete_point_near(x, y)
             elif button == Qt.MouseButton.LeftButton:
                 self.add_point(x, y)
         elif self.canvas.mode == "curve" and button == Qt.MouseButton.LeftButton:
             self.trace_curve(x, y)
         elif self.canvas.mode == "delete" and button == Qt.MouseButton.LeftButton:
-            self.delete_point_near(x, y)
+            if not self.delete_point_near(x, y) and self._check_near(x, y):
+                self.remove_check(self._check_near(x, y))
         elif self.canvas.mode == "errors":
             if button == Qt.MouseButton.RightButton:
                 self.clear_error_bar_near(x, y)
@@ -1259,6 +1619,7 @@ class DigitizerWidget(QWidget):
         x, y = snap(self.fig.panels[min(self.series.panel, len(self.fig.panels) - 1)], x, y)
         self.series.points.append(DigitizedPoint(px=x, py=y))
         self._undo.append((self.series_idx, len(self.series.points) - 1))
+        self.current_point = (self.series_idx, len(self.series.points) - 1)
         self.redraw()
 
     def delete_point_near(self, x: float, y: float) -> bool:
@@ -1298,6 +1659,20 @@ class DigitizerWidget(QWidget):
                 self._refresh_calibration()
                 self.redraw()
                 return
+            if si == "panels":                  # settings taken from another figure: the coordinate systems back
+                self.fig.panels[:] = pi
+                self.panel_idx = min(self.panel_idx, len(self.fig.panels) - 1)
+                self._refresh_panels()
+                self._refresh_calibration()
+                self.redraw()
+                return
+            if si == "check":                   # a check mark removed: put back
+                pj, axis, cp = pi
+                if pj < len(self.fig.panels):
+                    getattr(self.fig.panels[pj], f"{axis}_cal").check = cp
+                self._refresh_calibration()
+                self.redraw()
+                return
             if si == "point":                   # a point changed in place (error bars, a box): the old one back
                 sj, pj, old = pi
                 if sj < len(self.fig.series) and pj < len(self.fig.series[sj].points):
@@ -1328,22 +1703,41 @@ class DigitizerWidget(QWidget):
         if si < len(self.fig.series) and pi < len(self.fig.series[si].points):
             old = self.fig.series[si].points[pi]
             dx, dy = pos.x() - old.px, pos.y() - old.py      # its error bars and box move with it
+            if abs(dx) < 1e-9 and abs(dy) < 1e-9:              # placed where it is (a redraw): nothing moved
+                return
             moved = lambda v, d: v + d if v is not None else None
             self.fig.series[si].points[pi] = old.model_copy(update={
                 "px": pos.x(), "py": pos.y(),
                 "err_hi_py": moved(old.err_hi_py, dy), "err_lo_py": moved(old.err_lo_py, dy),
                 "err_left_px": moved(old.err_left_px, dx), "err_right_px": moved(old.err_right_px, dx),
-                "box": [moved(v, dy) for v in old.box] if old.box else old.box})
+                "box": [moved(v, dy) for v in old.box] if old.box else old.box, "rgb": None})
+            self.current_point = (si, pi)
             self._refresh_points_table()
 
     def _on_hover(self, x: float, y: float) -> None:
-        xy = read_values(self.panel, x, y)
-        name = self.panel.name
-        if xy and xy[0] is None:
-            self.hover_label.setText(f"{name}: y = {xy[1]:.4g} (x: categories)")
+        from parameter_extractor.digitizing.calibration import resolution, ternary_values
+        p = self.panel
+        name = p.name
+        if p.ternary:
+            abc = ternary_values(p, x, y)
+            self.hover_label.setText(f"{name}: A = {abc[0]:.4g}, B = {abc[1]:.4g}, C = {abc[2]:.4g}" if abc
+                                     else f"{name}: place the three corners to read values")
             return
-        self.hover_label.setText(f"{name}: x = {xy[0]:.4g}, y = {xy[1]:.4g}" if xy
-                                 else f"{name}: calibrate both axes to read values")
+        xy = read_values(p, x, y)
+        if xy and xy[0] is None:
+            text = f"{name}: y = {xy[1]:.4g} (x: categories)"
+        elif xy:
+            text = f"{name}: x = {xy[0]:.4g}, y = {xy[1]:.4g}"
+            res = resolution(p.y_cal)
+            if res:
+                text += f"  (half a pixel = {res:.2g} in y)"
+        else:
+            text = f"{name}: calibrate both axes to read values"
+        if p.z_cal.complete():
+            from parameter_extractor.digitizing.calibration import colour_value, sample_colour
+            z = colour_value(p.z_cal, sample_colour(self._image.rgb, x, y))
+            text += f", colour = {z:.4g}" if z is not None else ", colour: not on the scale"
+        self.hover_label.setText(text)
 
     # ---- drawing ---------------------------------------------------------------
 
@@ -1355,7 +1749,7 @@ class DigitizerWidget(QWidget):
         for pi, panel in enumerate(self.fig.panels):
             active = pi == self.panel_idx
             color = QColor(CALIBRATION_COLOR if active else "#8a8a8a")
-            for axis, cal in (("X", panel.x_cal), ("Y", panel.y_cal)):
+            for axis, cal in ((("X", panel.x_cal), ("Y", panel.y_cal)) if not panel.ternary else ()):
                 if active and cal.p1 is not None and cal.p2 is not None:
                     # guide line through the two markers, extended: if it doesn't sit on the
                     # printed axis, a marker is misplaced (values are read along this line)
@@ -1393,18 +1787,44 @@ class DigitizerWidget(QWidget):
                     label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
                     label.setPos(cp.px + 6, cp.py + 4)
                     scene.addItem(label)
+        from parameter_extractor.digitizing.calibration import TICK_TOLERANCE, axis_value, misreading
         for axis, cal in (("X", self.panel.x_cal), ("Y", self.panel.y_cal)):
             cp = cal.check                                     # the third tick checking the markers
             if cp is None:
                 continue
-            ring = QGraphicsEllipseItem(-7, -7, 14, 14)
-            pen = QPen(QColor(CALIBRATION_COLOR), 1.5)
+            read = axis_value(cal, cp.px, cp.py) if cp.value is not None else None
+            off = misreading(cal, cp.value, read) if read is not None else None
+            bad = off is not None and off > TICK_TOLERANCE
+            ring = QGraphicsEllipseItem(-4, -4, 8, 8)
+            pen = QPen(QColor("#c0392b" if bad else CALIBRATION_COLOR), 1.2)
             pen.setStyle(Qt.PenStyle.DotLine)
             ring.setPen(pen)
             ring.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
             ring.setPos(cp.px, cp.py)
+            ring.setToolTip(f"{axis} check" + (f" = {cp.value:g}" if cp.value is not None else "")
+                            + " (right-click or the Delete tool removes it)")
             scene.addItem(ring)
-            label = QGraphicsSimpleTextItem(f"{axis} check" + (f"={cp.value:g}" if cp.value is not None else ""))
+            if bad or cp.value is None:                        # labelled only while it needs attention
+                label = QGraphicsSimpleTextItem(f"{axis} check" + (f"={cp.value:g}?" if cp.value is not None else ""))
+                label.setBrush(QBrush(QColor("#c0392b" if bad else CALIBRATION_COLOR)))
+                label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+                label.setPos(cp.px + 5, cp.py + 3)
+                scene.addItem(label)
+        p = self.panel
+        marks = [(f"{'ABC'[i]}" + (f"={c.value:g}" if c.value is not None else ""), c)
+                 for i, c in enumerate(p.corners if p.ternary else []) if c is not None]
+        marks += [(f"Z{k}" + (f"={c.value:g}" if c.value is not None else ""), c)
+                  for k, c in ((1, p.z_cal.p1), (2, p.z_cal.p2)) if c is not None]
+        for text, cp in marks:                                 # ternary corners, colour bar ends
+            path = QPainterPath()
+            path.moveTo(-8, -8); path.lineTo(8, 8)
+            path.moveTo(-8, 8); path.lineTo(8, -8)
+            cross = QGraphicsPathItem(path)
+            cross.setPen(QPen(QColor(CALIBRATION_COLOR), 2))
+            cross.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+            cross.setPos(cp.px, cp.py)
+            scene.addItem(cross)
+            label = QGraphicsSimpleTextItem(text)
             label.setBrush(QBrush(QColor(CALIBRATION_COLOR)))
             label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
             label.setPos(cp.px + 6, cp.py + 4)
@@ -1428,6 +1848,7 @@ class DigitizerWidget(QWidget):
             mark.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
             mark.setPos(bx, by)
             scene.addItem(mark)
+        self._fill_colours()
         isolate = self.isolate_box.isChecked()
         for si, s in enumerate(self.fig.series):
             selected = si == self.series_idx
@@ -1479,10 +1900,23 @@ class DigitizerWidget(QWidget):
                                  snap_to=lambda pos, pn=panel: QPointF(*snap(pn, pos.x(), pos.y())))
                 item.setPos(p.px, p.py)
                 scene.addItem(item)
+        cur = self.current_point
+        if cur and cur[0] < len(self.fig.series) and cur[1] < len(self.fig.series[cur[0]].points) \
+                and cur[0] == self.series_idx:
+            pt = self.fig.series[cur[0]].points[cur[1]]       # the point the arrow keys move
+            ring = QGraphicsEllipseItem(-9, -9, 18, 18)
+            ring.setPen(QPen(QColor(CALIBRATION_COLOR), 1))
+            ring.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+            ring.setPos(pt.px, pt.py)
+            ring.setZValue(3)
+            scene.addItem(ring)
         self._refresh_points_table()
         self._refresh_series_icons()
         self._refresh_tick_check()
-        self.changed.emit()
+        try:
+            self.changed.emit()
+        except (RuntimeError, TypeError):      # a field's last edit arriving while the window is torn down
+            pass
 
     def eventFilter(self, obj, event) -> bool:
         if obj is self.series_list and event.type() == QEvent.Type.KeyPress and \
@@ -1540,37 +1974,90 @@ class DigitizerWidget(QWidget):
             self.panel.name = name
             self._refresh_panels()
 
+    def _var(self, axis: str, panel: Optional[DigitizedPanel] = None) -> AxisVariable:
+        """A coordinate system's variable: 'x', 'y', 'c' (a ternary diagram's third component) or 'z' (the colour
+        scale's) -- the last two made when first asked for."""
+        p = panel or self.panel
+        if axis in ("c", "z") and getattr(p, axis) is None:
+            setattr(p, axis, AxisVariable(label="C" if axis == "c" else "colour", column=None))
+        return getattr(p, axis)
+
     def _refresh_calibration(self) -> None:
         self._updating = True
         p = self.panel
         self.panel_name.setText(p.name)
+        ternary = bool(p.ternary)
+        self.kind_combo.setCurrentIndex(1 if ternary else 0)
         for axis in ("x", "y"):
             cal: AxisCalibration = getattr(p, f"{axis}_cal")
             for k, cp in ((1, cal.p1), (2, cal.p2)):
                 status, edit = self.cal_edits[(axis, k)]
                 status.setText(f"{axis.upper()}{k} {'✓' if cp else '·'}")
-                status.setToolTip("placed" if cp else "not placed yet -- use the Set axis tool")
+                status.setToolTip("placed" if cp else "not placed yet -- use the axis tool")
                 edit.setText(_fmt(cp.value) if cp else "")
                 edit.setEnabled(cp is not None)
             self.cal_edits[(axis, "log")].setChecked(cal.log)
-            var: AxisVariable = getattr(p, axis)
-            combo, mult = self.var_widgets[axis]
-            combo.setCurrentText(var.column or ("" if var.store else NONE_COLUMN))
-            mult.setText(_fmt(var.multiplier))
-            self.log_value_boxes[axis].setCurrentIndex(_transform_index(var))
+            self.log_value_boxes[axis].setCurrentIndex(_transform_index(getattr(p, axis)))
             check = cal.check
             self.cal_edits[(axis, "check")][1].setText(_fmt(check.value) if check and check.value is not None
                                                        else "")
             self.cal_edits[(axis, "check")][1].setEnabled(check is not None)
+            self.cal_edits[(axis, "check_clear")].setEnabled(check is not None)
+        for axis in ("x", "y", "c"):
+            var = self._var(axis) if axis != "c" or ternary else (p.c or AxisVariable(label="C", column=None))
+            combo, mult = self.var_widgets[axis]
+            combo.setCurrentText(var.column or ("" if var.store else NONE_COLUMN))
+            mult.setText(_fmt(var.multiplier))
             self.cal_edits[(axis, "round")].setCurrentIndex(
                 next((i for i, (_, d, w) in enumerate(ROUND_CHOICES)
                       if d == var.decimals and w == getattr(var, "whole_within_px", 0.0)), 0))
             self._update_column_hint(axis)
+        corners = list(p.corners or []) + [None] * 3
+        for i in range(3):
+            _btn, status, edit = self.corner_edits[i]
+            cp = corners[i]
+            status.setText(f"{'ABC'[i]} {'✓' if cp else '·'}")
+            edit.setText(_fmt(cp.value) if cp and cp.value is not None else "100")
+        # the colour scale
+        z = p.z or AxisVariable(label="colour", column=None)
+        zc = p.z_cal
+        for k, cp in ((1, zc.p1), (2, zc.p2)):
+            status, edit = self.z_edits[k]
+            status.setText(f"Z{k} {'✓' if cp else '·'}")
+            edit.setText(_fmt(cp.value) if cp else "")
+            edit.setEnabled(cp is not None)
+        self.z_log.setChecked(zc.log)
+        combo, mult = self.var_widgets["z"]
+        combo.setCurrentText(z.column or ("" if z.store else NONE_COLUMN))
+        mult.setText(_fmt(z.multiplier))
+        self.z_status.setText(f"{len(zc.colors)} colours read along the bar." if zc.colors else "")
+        if (zc.p1 or zc.p2) and not self.colour_expander.isChecked():
+            self.colour_expander.setChecked(True)
         self.cal_edits[("x", "categories")].setChecked(bool(p.x.categorical))
         self.cal_edits[("x", "sideways")].setChecked(bool(p.horizontal_bars))
+        self.area_column_combo.setCurrentText(p.area_column or NONE_COLUMN)
+        self._show_kind()
         self._show_x_calibration()
         self._updating = False
         self._refresh_tick_check()
+
+    def _show_kind(self) -> None:
+        """x-y plots show each axis's markers, check, scale and transform; a ternary diagram its corners, and a
+        third box for component C."""
+        ternary = bool(self.panel.ternary)
+        titles = {"x": ("X axis", "Component A (corner A)"), "y": ("Y axis", "Component B (corner B)"),
+                  "c": ("", "Component C (corner C)")}
+        for axis, rows in self._axis_rows.items():
+            self.axis_boxes[axis].setTitle(titles[axis][1 if ternary else 0])
+            for key, (label, widget) in rows.items():
+                shown = (key == "corner") == ternary or key in ("column", "rounding")
+                if key == "values" and self.plain:
+                    shown = False
+                label.setVisible(shown)
+                widget.setVisible(shown)
+        self.axis_boxes["c"].setVisible(ternary)
+        for w in self.auto_row:                     # the corners are placed by hand
+            w.setVisible(not ternary)
 
     def _show_x_calibration(self) -> None:
         """A category axis needs no x markers: their boxes say so instead of waiting for values."""
@@ -1581,6 +2068,229 @@ class DigitizerWidget(QWidget):
             if categorical:
                 edit.setEnabled(False)
         self.cal_edits[("x", "log")].setEnabled(not categorical)
+
+    # ---- kinds of coordinate system: ternary diagrams, colour scales, more panels -------------------------------
+
+    def _on_kind(self, index: int) -> None:
+        if self._updating:
+            return
+        p = self.panel
+        p.ternary = index == 1
+        if p.ternary:
+            p.corners = (list(p.corners) + [None] * 3)[:3]
+            self._var("c")
+            if p.x.label in ("", "x"):
+                p.x.label = "A"
+            if p.y.label in ("", "y"):
+                p.y.label = "B"
+            self.set_mode("corner_0" if p.corners[0] is None else "points")
+        self._refresh_calibration()
+        self.redraw()
+
+    def place_corner(self, i: int, x: float, y: float) -> None:
+        """A ternary diagram's corner where clicked (on the drawn triangle's vertex in a vector figure); the next
+        corner still missing comes next."""
+        if self._image.vectors:
+            x, y = vectors.snap_vertex(self._image.vectors, x, y, self.canvas.scene_hit_radius())
+        p = self.panel
+        corners = (list(p.corners) + [None] * 3)[:3]
+        old = corners[i]
+        value = old.value if old is not None and old.value is not None else \
+            (_parse_float(self.corner_edits[i][2].text()) or 100.0)
+        corners[i] = CalibrationPoint(px=x, py=y, value=value)
+        p.corners = corners
+        from parameter_extractor.digitizing.calibration import apply_ternary
+        apply_ternary(p)
+        missing = next((j for j in range(3) if corners[j] is None), None)
+        self.set_mode(f"corner_{missing}" if missing is not None else "points")
+        self._refresh_calibration()
+        self.redraw()
+
+    def _on_corner_value(self, i: int) -> None:
+        if self._updating:
+            return
+        p = self.panel
+        corners = (list(p.corners) + [None] * 3)[:3]
+        value = _parse_float(self.corner_edits[i][2].text())
+        if corners[i] is not None and value:
+            corners[i].value = value
+            p.corners = corners
+            from parameter_extractor.digitizing.calibration import apply_ternary
+            apply_ternary(p)
+            self.redraw()
+
+    def place_scale_end(self, x: float, y: float) -> None:
+        """One end of the colour bar (the first empty, else the nearer one moves); with both, the colours along it
+        are read."""
+        zc = self.panel.z_cal
+        if zc.p1 is None:
+            zc.p1 = CalibrationPoint(px=x, py=y)
+        elif zc.p2 is None:
+            zc.p2 = CalibrationPoint(px=x, py=y)
+            self.set_mode("points")
+        else:
+            near1 = (zc.p1.px - x) ** 2 + (zc.p1.py - y) ** 2 <= (zc.p2.px - x) ** 2 + (zc.p2.py - y) ** 2
+            old = zc.p1 if near1 else zc.p2
+            new = CalibrationPoint(px=x, py=y, value=old.value)
+            if near1:
+                zc.p1 = new
+            else:
+                zc.p2 = new
+        self._sample_scale()
+        self._var("z")
+        self._refresh_calibration()
+        self.redraw()
+        edit = self.z_edits[1 if zc.p2 is None else 2][1]
+        if not edit.text():
+            edit.setFocus()
+
+    def _sample_scale(self) -> None:
+        from parameter_extractor.digitizing.calibration import sample_scale
+        zc = self.panel.z_cal
+        zc.colors = sample_scale(self._image.rgb, zc.p1, zc.p2) if zc.p1 and zc.p2 else []
+        for s in self.fig.series:                       # colours are read again against the new scale
+            if self.fig.panels[min(s.panel, len(self.fig.panels) - 1)] is self.panel:
+                s.points = [p.model_copy(update={"rgb": None}) for p in s.points]
+
+    def _on_z_value(self, k: int) -> None:
+        if self._updating:
+            return
+        zc = self.panel.z_cal
+        cp = zc.p1 if k == 1 else zc.p2
+        if cp is not None:
+            cp.value = _parse_float(self.z_edits[k][1].text())
+            self.redraw()
+
+    def _on_z_log(self, on: bool) -> None:
+        if not self._updating:
+            self.panel.z_cal.log = bool(on)
+            self.redraw()
+
+    def clear_colour_scale(self) -> None:
+        from parameter_extractor.schemas.figures import ColorScale
+        self.panel.z_cal = ColorScale()
+        self._refresh_calibration()
+        self.redraw()
+
+    def _fill_colours(self) -> None:
+        """Each point's colour, for the coordinate systems with a colour scale (read once; again when moved)."""
+        for s in self.fig.series:
+            panel = self.fig.panels[min(s.panel, len(self.fig.panels) - 1)]
+            if panel.z_cal.p1 is None or panel.z_cal.p2 is None:
+                continue
+            if any(p.rgb is None for p in s.points):
+                from parameter_extractor.digitizing.calibration import sample_colour
+                rgb = self._image.rgb
+                s.points = [p if p.rgb is not None else p.model_copy(update={"rgb": sample_colour(rgb, p.px, p.py)})
+                            for p in s.points]
+
+    def add_panel_like(self, kind: str) -> DigitizedPanel:
+        """A new coordinate system: another panel, a second y axis for this one (its x axis shared), the other part
+        of a broken axis (the axis that isn't broken shared, the broken one's columns copied), or an inset (the
+        columns copied). Its markers still to place: the tool for them is selected."""
+        src = self.panel
+        base = panel_sides(src.name)[2] or src.name
+        new = DigitizedPanel(name=f"axes {len(self.fig.panels) + 1}")
+        mode, note = "x", ""
+        if kind == "right":
+            new = DigitizedPanel(name=f"{base} right y-axis".strip(), x_cal=src.x_cal.model_copy(deep=True),
+                                 x=src.x.model_copy())
+            mode, note = "y", "Second y axis: place Y1/Y2 on the right axis; the x axis is shared."
+        elif kind == "broken_y":
+            new = DigitizedPanel(name=f"{base} upper part".strip(), x_cal=src.x_cal.model_copy(deep=True),
+                                 x=src.x.model_copy(), y=src.y.model_copy())
+            mode, note = "y", ("Broken y axis: place Y1/Y2 on two ticks of the upper part; the points above the break "
+                               "go in series read against this coordinate system.")
+        elif kind == "broken_x":
+            new = DigitizedPanel(name=f"{base} right part".strip(), y_cal=src.y_cal.model_copy(deep=True),
+                                 y=src.y.model_copy(), x=src.x.model_copy())
+            mode, note = "x", ("Broken x axis: place X1/X2 on two ticks of the right part; the points beyond the break "
+                               "go in series read against this coordinate system.")
+        elif kind == "inset":
+            new = DigitizedPanel(name=f"{base} inset".strip(), x=src.x.model_copy(), y=src.y.model_copy())
+            note = "Inset: place its own X1/X2 and Y1/Y2 (the columns are copied from the main plot)."
+        self.fig.panels.append(new)
+        self.panel_idx = len(self.fig.panels) - 1
+        self._refresh_panels()
+        self.set_mode(mode)
+        self.auto_status.setText(note)
+        self.redraw()
+        return new
+
+    # ---- settings from another figure -----------------------------------------------------------------------------
+
+    def _fill_settings_from(self) -> None:
+        self.settings_from_menu.clear()
+        others = self.sibling_figures() if self.sibling_figures else []
+        for label, fig in others:
+            same = _same_size(fig, self.fig)
+            self.settings_from_menu.addAction(f"{label}" + ("  (and its calibration)" if same else ""),
+                                              lambda f=fig: self.take_settings(f))
+        if not others:
+            self.settings_from_menu.addAction("No other figure of this paper is open yet").setEnabled(False)
+
+    def take_settings(self, other: DigitizedFigure) -> str:
+        """Another figure's coordinate systems' settings here, panel by panel (names, columns, multipliers, rounding,
+        scales, transforms, kinds); their calibration markers too, moved by the figures' offset, when the two figures
+        are the same size and this one's markers aren't placed. One undo step."""
+        self._undo.append(("panels", [p.model_copy(deep=True) for p in self.fig.panels]))
+        same = _same_size(other, self.fig)
+        dx = dy = 0.0
+        if same:
+            s = self.fig.render_scale
+            dx = (self.fig.figure_bbox[0] - other.figure_bbox[0]) * s
+            dy = (self.fig.figure_bbox[1] - other.figure_bbox[1]) * s
+
+        def moved(cp):
+            return None if cp is None else cp.model_copy(update={"px": cp.px + dx, "py": cp.py + dy})
+        calibrated = 0
+        for i, op in enumerate(other.panels):
+            if i >= len(self.fig.panels):
+                self.fig.panels.append(DigitizedPanel())
+            p = self.fig.panels[i]
+            p.name = op.name
+            p.x, p.y = op.x.model_copy(), op.y.model_copy()
+            p.c = op.c.model_copy() if op.c else None
+            p.z = op.z.model_copy() if op.z else None
+            p.ternary, p.horizontal_bars, p.area_column = op.ternary, op.horizontal_bars, op.area_column
+            p.x_cal.log, p.y_cal.log, p.z_cal.log = op.x_cal.log, op.y_cal.log, op.z_cal.log
+            if same and not any((p.x_cal.p1, p.x_cal.p2, p.y_cal.p1, p.y_cal.p2)):
+                for cal, ocal in ((p.x_cal, op.x_cal), (p.y_cal, op.y_cal)):
+                    cal.p1, cal.p2 = moved(ocal.p1), moved(ocal.p2)
+                p.corners = [moved(c) for c in op.corners]
+                if op.z_cal.p1 and op.z_cal.p2:
+                    p.z_cal.p1, p.z_cal.p2 = moved(op.z_cal.p1), moved(op.z_cal.p2)
+                    p.z_cal.colors = list(op.z_cal.colors)
+                calibrated += 1
+        self._refresh_panels()
+        self._refresh_calibration()
+        message = (f"Settings taken from {other.figure_id}"
+                   + (f", with the calibration of {calibrated} coordinate system(s) (same size: check the markers)"
+                      if calibrated else "") + ". Ctrl+Z undoes.")
+        self.auto_status.setText(message)
+        self.redraw()
+        return message
+
+    # ---- checks of the calibration -------------------------------------------------------------------------------
+
+    def remove_check(self, axis: str) -> bool:
+        cal: AxisCalibration = getattr(self.panel, f"{axis}_cal")
+        if cal.check is None:
+            return False
+        self._undo.append(("check", (self.panel_idx, axis, cal.check)))
+        cal.check = None
+        self._refresh_calibration()
+        self.redraw()
+        return True
+
+    def _check_near(self, x: float, y: float) -> Optional[str]:
+        """The axis whose check point (of the current coordinate system) is under the click, if one is."""
+        r2 = self.canvas.scene_hit_radius() ** 2
+        for axis in ("x", "y"):
+            cp = getattr(self.panel, f"{axis}_cal").check
+            if cp is not None and (cp.px - x) ** 2 + (cp.py - y) ** 2 <= r2:
+                return axis
+        return None
 
     def _on_transform(self, axis: str, index: int) -> None:
         if self._updating or not 0 <= index < len(TRANSFORMS):
@@ -1631,7 +2341,7 @@ class DigitizerWidget(QWidget):
         p, lines = self.panel, []
         numbers = list(getattr(self.fig, "tick_numbers", None) or [])
         for axis in ("x", "y"):
-            if axis == "x" and p.x.categorical:
+            if axis == "x" and p.x.categorical or p.ternary:
                 continue
             cal: AxisCalibration = getattr(p, f"{axis}_cal")
             name = axis.upper()
@@ -1665,8 +2375,10 @@ class DigitizerWidget(QWidget):
 
     def _update_column_hint(self, axis: str) -> None:
         from parameter_extractor.ingestion.flatten_to_template import log_base, with_log
-        var: AxisVariable = getattr(self.panel, axis)
+        var = getattr(self.panel, axis) or AxisVariable(label="C" if axis == "c" else "colour", column=None)
         hint = ""
+        if axis not in self.var_hints:
+            return
         if self.plain:
             self.var_hints[axis].setText("")
             return
@@ -1693,8 +2405,11 @@ class DigitizerWidget(QWidget):
     def _on_rounding(self, axis: str, index: int) -> None:
         if self._updating:
             return
-        var = getattr(self.panel, axis)
+        var = self._var(axis)
         _, var.decimals, var.whole_within_px = ROUND_CHOICES[index]
+        if axis not in ("x", "y"):
+            self.changed.emit()
+            return
         # points already placed in this coordinate system snap too
         for s in self.fig.series:
             if self.fig.panels[min(s.panel, len(self.fig.panels) - 1)] is self.panel:
@@ -1728,7 +2443,7 @@ class DigitizerWidget(QWidget):
             return
         combo, mult = self.var_widgets[axis]
         text = combo.currentText().strip()
-        var: AxisVariable = getattr(self.panel, axis)
+        var: AxisVariable = self._var(axis)
         var.column = None if text in ("", NONE_COLUMN) else text
         var.store = text != NONE_COLUMN          # chosen explicitly: nothing stored for this axis
         m = _parse_float(mult.text())
@@ -2024,8 +2739,9 @@ class DigitizerWidget(QWidget):
         self.mode_hint.setText(f"Click one marker of '{self.series.label}' -- markers that look the same "
                                f"will be added to it.")
 
-    def find_points_like(self, x: float, y: float) -> int:
-        """Add the markers like the one at (x, y) to the selected series; returns how many."""
+    def find_points_like(self, x: float, y: float, skip: Optional[Tuple[float, float, float]] = None) -> int:
+        """Add the markers like the one at (x, y) to the selected series; returns how many. `skip`: (x, y, radius)
+        of a place whose marker isn't added (a legend's symbol)."""
         from parameter_extractor.digitizing.auto_axes import find_boxes_inside
         from parameter_extractor.digitizing.auto_points import centre_marker, find_similar_points
         drawn = None
@@ -2046,6 +2762,8 @@ class DigitizerWidget(QWidget):
             existing = [(p.px, p.py) for s in self.fig.series for p in s.points]
             found = find_similar_points(gray, (x, y), area, existing=existing,
                                         threshold=self.similarity_spin.value(), exclude=legends)
+        if skip is not None:
+            found = [f for f in found if (f[0] - skip[0]) ** 2 + (f[1] - skip[1]) ** 2 > skip[2] ** 2]
         series = self.series
         start = len(series.points)
         series.points += [DigitizedPoint(px=px, py=py) for px, py, _ in found]
@@ -2130,34 +2848,53 @@ class DigitizerWidget(QWidget):
         return added
 
     def _refresh_points_table(self) -> None:
+        from parameter_extractor.digitizing.calibration import colour_value, ternary_values
         s = self.series
         pts = s.points if s else []
-        panel = self.fig.panels[s.panel] if s else self.panel
+        panel = self.fig.panels[s.panel] if s and s.panel < len(self.fig.panels) else self.panel
+        heads = ["A", "B", "C"] if panel.ternary else ["x", "y"]
+        colour = panel.z_cal.complete()
+        areas = any(p.area for p in pts)
+        heads += (["colour value"] if colour else []) + (["area (%)"] if areas else [])
+        self.points_table.setColumnCount(len(heads))
+        self.points_table.setHorizontalHeaderLabels(heads)
         self.points_table.setRowCount(len(pts))
+        total = sum(p.area for p in pts if p.area) or 0.0
         for i, p in enumerate(pts):
-            xy = read_values(panel, p.px, p.py)
-            self.points_table.setItem(i, 0, QTableWidgetItem("category" if xy and xy[0] is None
-                                                             else f"{xy[0]:.4g}" if xy else "—"))
-            text = f"{xy[1]:.4g}" if xy else "—"
-            if xy and (p.err_hi_py is not None or p.err_lo_py is not None):     # the error bar, as read
-                ends = [read_values(panel, p.px, e) if e is not None else None      # a bar: often the top only
-                        for e in (p.err_hi_py, p.err_lo_py)]
-                plus = f"+{ends[0][1] - xy[1]:.3g}" if ends[0] else ""
-                minus = f"−{xy[1] - ends[1][1]:.3g}" if ends[1] else ""
-                text += f" ({'/'.join(x for x in (plus, minus) if x)})"
-            if xy and p.box:                                  # a box plot: whiskers and quartiles, as read
-                vals = [read_values(panel, p.px, e)[1] if e is not None and read_values(panel, p.px, e) else None
-                        for e in p.box]
-                text += " [" + ", ".join("—" if v is None else f"{v:.3g}" for v in reversed(vals)) + "]"
-            xtext = self.points_table.item(i, 0).text()
-            if xy and xy[0] is not None and (p.err_left_px is not None or p.err_right_px is not None):
-                ends = [read_values(panel, e, p.py) if e is not None else None
-                        for e in (p.err_right_px, p.err_left_px)]
-                plus = f"+{ends[0][0] - xy[0]:.3g}" if ends[0] else ""
-                minus = f"−{xy[0] - ends[1][0]:.3g}" if ends[1] else ""
-                self.points_table.setItem(i, 0, QTableWidgetItem(
-                    f"{xtext} ({'/'.join(x for x in (plus, minus) if x)})"))
-            self.points_table.setItem(i, 1, QTableWidgetItem(text))
+            cells = []
+            if panel.ternary:
+                abc = ternary_values(panel, p.px, p.py)
+                cells = [f"{v:.4g}" for v in abc] if abc else ["—"] * 3
+            else:
+                xy = read_values(panel, p.px, p.py)
+                xtext = "category" if xy and xy[0] is None else f"{xy[0]:.4g}" if xy else "—"
+                ytext = f"{xy[1]:.4g}" if xy else "—"
+                sideways = panel.horizontal_bars
+                y_ends = ((p.err_right_px, p.err_left_px) if sideways else (p.err_hi_py, p.err_lo_py))
+                if xy and any(e is not None for e in y_ends):                 # the error bar, as read
+                    ends = [(read_values(panel, e, p.py) if sideways else read_values(panel, p.px, e))
+                            if e is not None else None for e in y_ends]
+                    plus = f"+{abs(ends[0][1] - xy[1]):.3g}" if ends[0] else ""
+                    minus = f"−{abs(xy[1] - ends[1][1]):.3g}" if ends[1] else ""
+                    ytext += f" ({'/'.join(t for t in (plus, minus) if t)})"
+                if xy and p.box:                          # a box plot: whiskers and quartiles, as read
+                    vals = [read_values(panel, p.px, e) if e is not None else None for e in p.box]
+                    ytext += " [" + ", ".join("—" if v is None else f"{v[1]:.3g}" for v in reversed(vals)) + "]"
+                if xy and xy[0] is not None and not sideways and (p.err_left_px is not None
+                                                                  or p.err_right_px is not None):
+                    ends = [read_values(panel, e, p.py) if e is not None else None
+                            for e in (p.err_right_px, p.err_left_px)]
+                    plus = f"+{ends[0][0] - xy[0]:.3g}" if ends[0] else ""
+                    minus = f"−{xy[0] - ends[1][0]:.3g}" if ends[1] else ""
+                    xtext += f" ({'/'.join(t for t in (plus, minus) if t)})"
+                cells = [xtext, ytext]
+            if colour:
+                z = colour_value(panel.z_cal, p.rgb)
+                cells.append(f"{z:.4g}" if z is not None else "not on the scale")
+            if areas:
+                cells.append(f"{100 * p.area / total:.3g}" if p.area and total else "—")
+            for c, text in enumerate(cells):
+                self.points_table.setItem(i, c, QTableWidgetItem(text))
 
     # ---- suggestions -------------------------------------------------------------
 

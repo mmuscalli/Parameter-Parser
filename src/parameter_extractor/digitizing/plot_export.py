@@ -18,7 +18,8 @@ import re
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from parameter_extractor.digitizing.calibration import read_values, rounded
+from parameter_extractor.digitizing.calibration import (apply_ternary, colour_value, read_values, rounded,
+                                                        ternary_values)
 from parameter_extractor.schemas.figures import DigitizedFigure, DigitizedPanel
 
 SAVED_SUFFIX = ".digitized.json"
@@ -53,6 +54,9 @@ def tables(fig: DigitizedFigure) -> List[Tuple[str, List[str], List[List[str]]]]
         series = [s for s in fig.series if s.panel == i and s.points]
         if not series:
             continue
+        if panel.ternary:                         # a ternary diagram: its three components
+            panel = panel.model_copy(deep=True)
+            apply_ternary(panel)
         x_name, y_name = axis_name(panel, "x"), axis_name(panel, "y")
         pts = [p for s in series for p in s.points]
         sideways = panel.horizontal_bars          # bars running sideways: their error bars are horizontal
@@ -65,6 +69,13 @@ def tables(fig: DigitizedFigure) -> List[Tuple[str, List[str], List[List[str]]]]
                   + ([f"{y_name} error +", f"{y_name} error -"] if y_errors else [])
                   + ([f"{y_name} {what}" for what in ("whisker high", "box top (q3)", "box bottom (q1)",
                                                        "whisker low")] if boxes else []))
+        third = panel.ternary and panel.c is not None
+        colour = panel.z is not None and panel.z_cal.complete()
+        areas = any(p.area for p in pts)
+        total = {id(s): sum(p.area for p in s.points if p.area) for s in series}
+        header += (([(panel.c.column or panel.c.label or "C").strip()] if third else [])
+                   + ([(panel.z.column or panel.z.label or "colour").strip()] if colour else [])
+                   + (["peak area", "peak area (%)"] if areas else []))
         rows = []
         for s in series:
             for p in s.points:
@@ -89,6 +100,14 @@ def tables(fig: DigitizedFigure) -> List[Tuple[str, List[str], List[List[str]]]]
                     for end in (p.box or [None] * 4):
                         e = read_values(panel, p.px, end) if end is not None else None
                         row.append("" if e is None else _number(e[1], panel.y.decimals, panel.y_cal.log))
+                if third:
+                    abc = ternary_values(panel, p.px, p.py)
+                    row.append("" if abc is None else _number(abc[2], panel.c.decimals, False))
+                if colour:
+                    row.append(_number(colour_value(panel.z_cal, p.rgb), panel.z.decimals, False))
+                if areas:
+                    row += ([f"{p.area:.6g}", f"{100 * p.area / total[id(s)]:.4g}"] if p.area and total[id(s)]
+                            else ["", ""])
                 rows.append(row)
         name = f"fig-{fig.tag}"
         if many:

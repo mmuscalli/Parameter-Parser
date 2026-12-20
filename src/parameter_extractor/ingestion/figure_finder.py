@@ -386,6 +386,7 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
             text_boxes = [tuple(round(v * render_scale, 1) for v in to_render_box([w["x0"], w["top"], w["x1"],
                                                                                   w["bottom"]], offset))
                           for w in c.get("words", [])]
+            words = [(*box, w.get("text", "")) for box, w in zip(text_boxes, c.get("words", []))]
             if len(ticks) < MIN_TICKS:              # an image figure: its numbers by text recognition
                 read_ticks, read_boxes = recognized_ticks(img, figure_bbox, render_scale)
                 if len(read_ticks) > len(ticks):
@@ -395,7 +396,7 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
                 figure_id=f"Fig. {s}{number}", number=number, page=page_no + page_offset, caption=c["caption"],
                 supplement=supplement, page_label=f"S{page_no}" if supplement else "", prefix=s,
                 figure_bbox=figure_bbox, caption_bbox=caption_bbox,
-                tick_numbers=ticks, text_boxes=text_boxes, vector_file=vector_file,
+                tick_numbers=ticks, text_boxes=text_boxes, words=words, vector_file=vector_file,
                 page_image=str(out_dir / f"page-{sp}{page_no}.png"), crop_image=str(crop_path),
                 render_scale=render_scale))
     finally:

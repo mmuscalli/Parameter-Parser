@@ -520,7 +520,7 @@ def figure_for(candidate) -> DigitizedFigure:
     f = candidate
     return DigitizedFigure(figure_id=f.figure_id, number=f.number, page=f.page, caption=f.caption,
                            render_scale=f.render_scale, page_image=f.page_image, figure_bbox=f.figure_bbox,
-                           tick_numbers=list(f.tick_numbers), text_boxes=list(f.text_boxes),
+                           tick_numbers=list(f.tick_numbers), text_boxes=list(f.text_boxes), words=list(f.words),
                            supplement=f.supplement, page_label=f.page_label, prefix=f.prefix,
                            vector_file=f.vector_file)
 

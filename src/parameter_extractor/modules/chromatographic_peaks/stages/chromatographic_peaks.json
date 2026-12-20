@@ -1,0 +1,80 @@
+{
+  "name": "chromatographic_peaks",
+  "label": "Chromatographic peaks (HPLC, GC, ion chromatography)",
+  "description": "Extracts the peaks of chromatograms and what they are assigned to.",
+  "origin": "chromatographic peaks (hplc, gc, ion chromatography)",
+  "schema_name": "ChromatographicPeaksResult",
+  "system_prompt": "Extract values from a scientific paper. Report only what the paper states.",
+  "trigger": {
+    "keywords": [
+      "retention time",
+      "retention times",
+      "chromatogram",
+      "chromatograms",
+      "eluted",
+      "elution",
+      "peak area",
+      "peak areas",
+      "HPLC",
+      "UPLC",
+      "ion chromatography",
+      "GC-MS",
+      "LC-MS",
+      "co-eluted",
+      "co-elution"
+    ],
+    "min_hits": 3
+  },
+  "per": "sample",
+  "set_word": "experiment",
+  "error_suffixes": [
+    "_err_plus",
+    "_err_minus"
+  ],
+  "suffix_separator": "_",
+  "table_images": true,
+  "intro": "Extracts the peaks of chromatograms and what they are assigned to. For every set (and sample) in the structure plan below, extract the values the paper reports. A value that holds for every set goes in ONE row with `set` ''; one that differs between sets goes in each set's row; one that differs between the samples of a set goes in each sample's row.",
+  "parameters": [
+    {
+      "column": "retention_time_min",
+      "description": "Retention (elution) time of the peak.",
+      "unit": "min",
+      "uncertainties": true
+    },
+    {
+      "column": "retention_factor",
+      "description": "Retention factor k (capacity factor k'), as printed.",
+      "uncertainties": true
+    },
+    {
+      "column": "peak_assignment",
+      "description": "Compound or species the peak is assigned to, as named (e.g. 'Gly-Gly', 'DKP', 'unknown').",
+      "kind": "text"
+    },
+    {
+      "column": "peak_area",
+      "description": "Integrated area of the peak in the paper's units (counts, mAU·min, ...); the unit in `n`.",
+      "uncertainties": true
+    },
+    {
+      "column": "peak_area_pct",
+      "description": "The peak's share of the total peak area of its chromatogram.",
+      "unit": "%",
+      "uncertainties": true
+    },
+    {
+      "column": "peak_height",
+      "description": "Height of the peak in the paper's units (mAU, counts, ...); the unit in `n`.",
+      "uncertainties": true
+    },
+    {
+      "column": "peak_width_min",
+      "description": "Width of the peak (at half height, or at the base -- which in `n`).",
+      "unit": "min",
+      "uncertainties": true
+    }
+  ],
+  "rules": [
+    "Retention times in seconds are converted to minutes by the unit (`u` 's')."
+  ]
+}

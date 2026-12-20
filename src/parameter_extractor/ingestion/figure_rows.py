@@ -25,7 +25,8 @@ from typing import Dict, List, Optional, Tuple
 from parameter_extractor.ingestion.data_location import COLUMN as DATA_LOCATION, location
 from parameter_extractor.ingestion.flatten_to_template import (from_reciprocal, log_base, reciprocal_of, with_average,
                                                                with_log)
-from parameter_extractor.digitizing.calibration import is_categorical, pixel_to_data, pixel_to_y, rounded
+from parameter_extractor.digitizing.calibration import (apply_ternary, colour_value, is_categorical, pixel_to_data,
+                                                        pixel_to_y, resolution, rounded, ternary_values)
 from parameter_extractor.ingestion.flatten_to_template import (
     FIELD_TO_TEMPLATE, UNRECOGNIZED_SUFFIX, resolve_template_column, set_row_value, current_column_name,
     species_column, canonical_compound_column)
@@ -321,6 +322,9 @@ def build_figure_rows(
                                 f"-- left out.")
                 continue
             panel = fig.panels[series.panel]
+            if getattr(panel, "ternary", False):        # a ternary diagram: x and y are components A and B
+                panel = panel.model_copy(deep=True)
+                apply_ternary(panel)
             # bars of categories: no numeric x axis -- only y is calibrated, and x has no column
             categorical = is_categorical(panel)
             if not panel.y_cal.complete() or not (categorical or panel.x_cal.complete()):
@@ -398,6 +402,13 @@ def build_figure_rows(
                 problems.append(f"{fig.figure_id} series '{series.label}': point(s) read far outside the "
                                 f"{' and '.join(far)} axis range of coordinate system '{panel.name}' -- check the "
                                 f"series' 'Read against' setting and the calibration markers.")
+            # values a point carries beyond x and y: a ternary diagram's third component, a colour scale's value, a
+            # peak's share of its series' total area
+            total_area = sum(p.area for p in points if getattr(p, "area", None)) or 0.0
+            unscaled = 0
+            # a value closer to zero than half a pixel of the y axis is more than the figure can show
+            y_res = None if categorical or getattr(panel, "ternary", False) else resolution(panel.y_cal)
+            unresolved = []
             for sample_idx, pt in enumerate(points, start=1):
                 x, y = to_data(pt)
                 fields = {
@@ -497,6 +508,37 @@ def build_figure_rows(
                             err_plus=point_errors.get("_err_plus", 0.0), err_minus=point_errors.get("_err_minus", 0.0),
                             derived=derived))
 
+                if y_res and 0 < abs(y) < y_res and not getattr(series, "stacked", False):
+                    unresolved.append(sample_idx)
+                extras = []
+                if getattr(panel, "ternary", False) and panel.c is not None:
+                    third = ternary_values(panel, pt.px, pt.py)
+                    if third is not None:
+                        extras.append((panel.c, third[2], "the ternary diagram's third component"))
+                if panel.z is not None and panel.z_cal.complete():
+                    z = colour_value(panel.z_cal, pt.rgb)
+                    if z is None:
+                        unscaled += 1
+                    else:
+                        extras.append((panel.z, z, "its colour, read on the colour scale"))
+                if getattr(panel, "area_column", "") and getattr(pt, "area", None) and total_area:
+                    from parameter_extractor.schemas.figures import AxisVariable
+                    extras.append((AxisVariable(label="peak area share (%)", column=panel.area_column, decimals=2),
+                                   100.0 * pt.area / total_area, "its peak's share of the series' total area"))
+                for var, value, what in extras:
+                    column = var.column or ((var.new_column or axis_column_from_label(var.label, var.average))
+                                            if var.store and (var.new_column or var.label) else None)
+                    if not column:
+                        continue
+                    value = round(rounded(value, var.decimals) * var.multiplier, 6)
+                    read = CellSource(origin=f"{fig.figure_id} (digitized)", confidence=DIGITIZED,
+                                      source=f"{where}, point {sample_idx} (page {fig.page_label or fig.page}), {what}")
+                    if not _assign(fields, row_species, extra, column, value, registry, prov, read):
+                        new_vars.append(NewVariable(
+                            kind="figure_axis", name=column, alias_name=column, proposed_column=column, value=value,
+                            set_label=where, sample_label=f"point {sample_idx}", source=where,
+                            quote=f"'{var.label}'", origin=fig.figure_id, row_ids=[f"{set_id}{sample_idx:03d}"]))
+
                 if categorical and x_axis.column and not any(c.column == x_axis.column for c in series.conditions):
                     # the category goes in the x axis's column (Riggi2023: solid_material_name = 'kaolinite')
                     category = _series_name(series.label)
@@ -566,6 +608,12 @@ def build_figure_rows(
                     row_meta[row_obj.full_id] = (panel_sides(panel.name or "")[2] or str(series.panel), x_stored,
                                                  x_axis.column, series.label, sample_idx, panel)
                 entry += 1
+            if unresolved:
+                problems.append(f"{where}: point(s) {', '.join(map(str, unresolved))} read closer to zero than half a "
+                                f"pixel of the y axis ({y_res:.2g}) -- less than the figure can show; check them.")
+            if unscaled:
+                problems.append(f"{where}: {unscaled} point(s) have a colour that isn't on the colour scale -- their "
+                                f"colour value is left empty.")
             for v in held_species + held_conditions:
                 v.row_ids = list(series_row_ids)
             new_vars += held_species + held_conditions
