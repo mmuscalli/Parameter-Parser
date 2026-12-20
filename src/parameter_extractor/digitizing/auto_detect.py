@@ -60,6 +60,8 @@ class Found:
     box: Box = (0, 0, 0, 0)
     group: int = -1
     shape: str = ""              # set when known exactly (vectors.py: 'cross', 'plus', 'star' drawn as strokes)
+    level: int = 0               # a stacked bar's segment: 1, 2, ... above the one on the axis (vectors.py)
+    ends: tuple = ()             # a box plot's whisker ends and box edges (kind 'box', vectors.py)
 
 
 # ---- images and masks ---------------------------------------------------------------------------
@@ -267,6 +269,20 @@ def find_bars(rgb: np.ndarray, frame: Box) -> List[Found]:
                 break
     bars.sort(key=lambda b: b.x)
     return bars
+
+
+def find_bars_sideways(rgb: np.ndarray, frame: Box) -> List[Found]:
+    """Bars growing to the right from the frame's left edge: the image turned so they stand up, found as
+    `find_bars`, and turned back (each bar's point at its right end, half way down it)."""
+    from dataclasses import replace
+    l, t, r, b = frame
+    w = rgb.shape[1]
+    turned = np.ascontiguousarray(rgb.transpose(1, 0, 2)[::-1])     # turned[w-1-x, y] = rgb[y, x]
+    out = []
+    for f in find_bars(turned, (t, w - 1 - r, b, w - 1 - l)):
+        c0, r0, c1, r1 = f.box
+        out.append(replace(f, x=w - 1 - f.y, y=f.x, box=(w - 1 - r1, c0, w - 1 - r0, c1)))
+    return out
 
 
 def _stays(heights: np.ndarray, j: int, value: int, span: int = 4) -> bool:
@@ -639,7 +655,7 @@ def assign_to_series(groups: List[List[Found]], series_text: Sequence[str],
         out[0] = everything
         return out, ("" if len(groups) == 1 else
                      f"{len(groups)} kinds of marker found; all went to the one series -- check them")
-    if everything[0].kind == "bar":
+    if everything[0].kind in ("bar", "box"):
         bars = sorted(everything, key=lambda f: f.x)
         if len(bars) == len(series_text):
             return {i: [b] for i, b in enumerate(bars)}, ""

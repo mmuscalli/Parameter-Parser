@@ -118,6 +118,10 @@ class AxisVariable(BaseModel):
                                                         "the logarithms in a column of their own. False for an axis "
                                                         "that is only drawn on a log scale (ticks 1, 10, 100).")
     log_values_set: SkipJsonSchema[Optional[bool]] = None   # the user's choice in the digitizer (None: as planned / title)
+    log_base_set: SkipJsonSchema[str] = ""          # ... and its base, 'log10' / 'ln' ('': from the title, else log10)
+    # plotted values that are a RECIPROCAL of the quantity (an Arrhenius plot's '1000/T'): k, the value being k / quantity;
+    # converted back to the quantity. None: from the axis title ('1000/T', '10^4/T', '1/T'); 0: not a reciprocal
+    reciprocal_set: SkipJsonSchema[Optional[float]] = None
     # the user's rounding in the digitizer (values snap to this many decimals); not the model's
     decimals: SkipJsonSchema[Optional[int]] = None
     # ... and a value within this many pixels of a whole number becomes that whole number (0 = off): bars ending
@@ -254,6 +258,8 @@ class AxisCalibration(BaseModel):
     p1: Optional[CalibrationPoint] = None
     p2: Optional[CalibrationPoint] = None
     log: bool = False
+    # a third labelled tick clicked to check the two (the digitizer says how far off it reads); never used to read
+    check: Optional[CalibrationPoint] = None
 
     def complete(self) -> bool:
         return (self.p1 is not None and self.p2 is not None and self.p1.value is not None
@@ -267,6 +273,9 @@ class DigitizedPanel(BaseModel):
     y_cal: AxisCalibration = Field(default_factory=AxisCalibration)
     x: AxisVariable = Field(default_factory=lambda: AxisVariable(label="x", column=None))
     y: AxisVariable = Field(default_factory=lambda: AxisVariable(label="y", column=None))
+    # bars running sideways: the categories (x, as for upright bars) down the side, the values (y) along the bottom --
+    # the y calibration then lies along the horizontal axis
+    horizontal_bars: bool = False
 
 
 class DigitizedPoint(BaseModel):
@@ -276,6 +285,12 @@ class DigitizedPoint(BaseModel):
     # written as '<y column>_err_plus' / '_err_minus' (the minus negative), like the conditions' uncertainties
     err_hi_py: Optional[float] = None
     err_lo_py: Optional[float] = None
+    # an error bar in x: the pixel x of its left and right ends ('<x column>_err_plus' / '_err_minus')
+    err_left_px: Optional[float] = None
+    err_right_px: Optional[float] = None
+    # a box plot's box (the point is its median): pixel y of the upper whisker's end, the box's top and bottom, the
+    # lower whisker's end -- written as '<y column>_whisker_high', '_q3', '_q1', '_whisker_low'; None = not marked
+    box: Optional[List[Optional[float]]] = None
 
 
 class DigitizedSeries(BaseModel):
@@ -288,6 +303,9 @@ class DigitizedSeries(BaseModel):
     conditions: List[SeriesCondition] = Field(default_factory=list)   # pressure, flow rate, ... (editable)
     y_column: str = ""                              # overrides the panel's y column for this series ('' = use it)
     notes: Optional[str] = None
+    # a stacked bar chart's series: each point is a segment's top, its value measured from the top of the segment
+    # below it (another series' point at the same x), not from the axis
+    stacked: bool = False
 
 
 class DigitizedFigure(BaseModel):

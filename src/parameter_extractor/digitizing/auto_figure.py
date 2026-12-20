@@ -128,8 +128,13 @@ def apply_plan(fig: DigitizedFigure, plan: FigurePlan) -> bool:
         base = old_panels[i] if i < len(old_panels) else DigitizedPanel()
         x_cal = base.x_cal.model_copy(update={"log": pp.x.scale == "log"})
         y_cal = base.y_cal.model_copy(update={"log": pp.y.scale == "log"})
-        panels.append(DigitizedPanel(name=pp.name, x_cal=x_cal, y_cal=y_cal, x=with_new_column(pp.x),
-                                     y=with_new_column(pp.y)))
+        x_var, y_var, sideways = with_new_column(pp.x), with_new_column(pp.y), False
+        if y_var.categorical and not x_var.categorical:     # bars running sideways: categories down the side
+            x_var, y_var, sideways = y_var, x_var, True
+            x_cal, y_cal = base.x_cal.model_copy(update={"log": False}), \
+                base.y_cal.model_copy(update={"log": pp.x.scale == "log"})
+        panels.append(DigitizedPanel(name=pp.name, x_cal=x_cal, y_cal=y_cal, x=x_var, y=y_var,
+                                     horizontal_bars=sideways))
         for ps in pp.series:
             name = ps.label
             if counts.get(ps.label.strip().lower(), 0) > 1 and pp.name and pp.name.lower() not in ps.label.lower():
@@ -236,8 +241,9 @@ def calibrate_panel(fig: DigitizedFigure, image: FigureImage, panel_idx: int,
     except AutoAxisError as e:
         notes.append(str(e))
     else:
-        for axis, side, var in (("x", x_side, panel.x), ("y", y_side, panel.y)):
-            if axis == "x" and (var.categorical or not var.column and not var.tick_labels):
+        sides = (("x", x_side, panel.x), ("y", x_side if panel.horizontal_bars else y_side, panel.y))
+        for axis, side, var in sides:
+            if axis == "x" and (var.categorical or panel.horizontal_bars or not var.column and not var.tick_labels):
                 notes.append("X: categories (bars), no calibration needed")
                 ok["x"] = True
                 continue
@@ -319,6 +325,36 @@ class PointsResult:
         return "\n".join(self.notes)
 
 
+def _turned(f):
+    """A found bar seen with its axes swapped (categories down the side ordered as across)."""
+    from dataclasses import replace
+    return replace(f, x=f.y, y=f.x)
+
+
+def _assign_stacked(groups: List[list], series_text: Sequence[str]) -> Tuple[Dict[int, list], str]:
+    """A stacked bar chart's segments: each colour is a series. Matched by the colours the series' descriptions name
+    when every one names a different one; else in stack order, the lowest segments to the first series."""
+    from parameter_extractor.digitizing.auto_detect import _colour_distance, describe
+    if len(groups) != len(series_text):
+        return {}, (f"{len(groups)} colours of segment found but {len(series_text)} series here -- nothing added; "
+                    f"adjust the series or place the points by hand")
+    descs = [describe(t) for t in series_text]
+    if all("color" in d for d in descs) and len({d["color"] for d in descs}) == len(descs):
+        mean = lambda g: tuple(sum(f.color[c] for f in g) / len(g) for c in range(3))  # noqa: E731
+        pairs = sorted((_colour_distance(mean(g), d["color"]), gi, si) for gi, g in enumerate(groups)
+                       for si, d in enumerate(descs))
+        out, used_g = {}, set()
+        for dist, gi, si in pairs:
+            if gi not in used_g and si not in out and dist / 255 <= 0.55:
+                out[si] = groups[gi]
+                used_g.add(gi)
+        if len(out) == len(groups):
+            return out, ""
+    ordered = sorted(groups, key=lambda g: sum(f.level for f in g) / len(g))
+    return {i: g for i, g in enumerate(ordered)}, ("stacked segments given to the series in stack order, lowest "
+                                                   "first -- check which series each colour is")
+
+
 def _one_per_marker(points: list) -> Tuple[list, int]:
     """A series' points with any two that overlap -- the same x within half a marker, y within two and a half --
     merged into the first: one marker found twice (its body and an error bar's cap: kumar2012 Fig. 2a).
@@ -385,12 +421,18 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
                 else "markers" if plot in ("scatter", "scatter_with_fit", "line") else "auto")
         # (a line plot's points are its markers: guessing took its connecting lines for bars -- 2026-11-14)
         box = (frame.left, frame.top, frame.right, frame.bottom)
+        sideways = any(fig.panels[i].horizontal_bars for i in group)
+        if sideways:
+            kind = "bars"
         drawn = False
         if image.vectors:                         # a vector plot: its markers and bars exactly, from the drawing
             from parameter_extractor.digitizing import vectors
-            found, used = vectors.detect(image.vectors, box, kind)
+            found, used = vectors.detect(image.vectors, box, kind, sideways)
             drawn = bool(found)
-        if not drawn:
+        if not drawn and sideways:
+            from parameter_extractor.digitizing.auto_detect import find_bars_sideways
+            found, used = find_bars_sideways(image.rgb, box), "bars"
+        elif not drawn:
             found, used = detect_points(image.rgb, box, kind,
                                         exclude=find_boxes_inside(image.gray, frame) + list(fig.text_boxes),
                                         tick_numbers=fig.tick_numbers)
@@ -398,18 +440,29 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
         if symbols:
             out.notes.append(f"{names}: {symbols} legend symbol(s) left out (a word just right of each)")
         if not found:
-            out.notes.append(f"{names}: no {'bars' if used == 'bars' else 'markers'} found")
+            out.notes.append(f"{names}: no {used if used in ('bars', 'boxes') else 'markers'} found")
             out.problems.append(f"{names}: nothing found")
             continue
-        if not error_bars:
+        x_bars: dict = {}
+        if not error_bars or sideways or used == "boxes":
             bars = {}
         elif drawn:
             bars = vectors.error_bars(image.vectors, box, found)
+            x_bars = vectors.x_error_bars(image.vectors, box, found) if used == "markers" else {}
         else:
             bars = find_error_bars(image.rgb, box, found)
         index = {id(f): i for i, f in enumerate(found)}
-        assigned, note = assign_to_series(group_by_appearance(found), [fig.series[i].label for i in series],
-                                          skipped=skipped)
+        texts = [fig.series[i].label for i in series]
+        stacked = used == "bars" and any(getattr(f, "level", 0) for f in found)
+        if stacked:
+            assigned, note = _assign_stacked(group_by_appearance(found), texts)
+        elif sideways:                            # categories down the side: in order from the top
+            turned = [_turned(f) for f in found]
+            back = {id(t): f for t, f in zip(turned, found)}
+            assigned, note = assign_to_series(group_by_appearance(turned), texts, skipped=skipped)
+            assigned = {k: [back[id(t)] for t in v] for k, v in assigned.items()}
+        else:
+            assigned, note = assign_to_series(group_by_appearance(found), texts, skipped=skipped)
         stray = len(found) - sum(len(v) for v in assigned.values())
         if note and 0 < stray <= 2 and stray <= 0.05 * len(found):
             # one or two stray marks among dozens (a pale legend symbol, a misread blob): said, not a reason to leave
@@ -419,7 +472,7 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
             out.problems.append(f"{names}: {note}")
         existing = [(p.px, p.py) for i in series for p in fig.series[i].points]
         counts, with_bars = [], 0
-        for k in list(assigned):
+        for k in list(assigned) if used == "markers" else ():
             assigned[k], twins = _one_per_marker(assigned[k])
             if twins:
                 out.notes.append(f"{names}: {twins} point(s) found twice on one marker merged ('{fig.series[series[k]].label}')")
@@ -430,13 +483,17 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
                 continue                          # the user's points are never touched
             panel = fig.panels[min(s.panel, len(fig.panels) - 1)]
             start = len(s.points)
+            if stacked:
+                s.stacked = True
             for f in sorted(pts, key=lambda f: (f.x, f.y)):
-                if any((f.x - x) ** 2 + (f.y - y) ** 2 < max(f.size, 6) ** 2 for x, y in existing):
+                if not stacked and any((f.x - x) ** 2 + (f.y - y) ** 2 < max(f.size, 6) ** 2 for x, y in existing):
                     continue
                 x, y = snap(panel, f.x, f.y)
                 hi, lo = bars.get(index[id(f)], (None, None))
-                s.points.append(DigitizedPoint(px=x, py=y, err_hi_py=hi, err_lo_py=lo))
-                if hi is not None or lo is not None:
+                left, right = x_bars.get(index[id(f)], (None, None))
+                s.points.append(DigitizedPoint(px=x, py=y, err_hi_py=hi, err_lo_py=lo, err_left_px=left,
+                                               err_right_px=right, box=list(f.ends) if f.kind == "box" else None))
+                if hi is not None or lo is not None or left is not None or right is not None:
                     out.error_bars.append((si, len(s.points) - 1))
                     with_bars += 1
             if len(s.points) > start:
@@ -445,7 +502,8 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
         for k, si in enumerate(series):
             if k not in assigned and not fig.series[si].points:
                 out.problems.append(f"no points for '{fig.series[si].label}'")
-        what = ("bar tops" if used == "bars" else "markers") + (" (exact, from the PDF's drawing)" if drawn else "")
+        what = ({"bars": "bar ends" if sideways else "bar tops", "boxes": "box plots' boxes"}.get(used, "markers")
+                + (" (stacked)" if stacked else "") + (" (exact, from the PDF's drawing)" if drawn else ""))
         msg = f"{names}: {len(found)} {what} found" + (f"; added {', '.join(counts)}" if counts else
                                                        "; none added (series already have points)" if assigned
                                                        else "")

@@ -193,7 +193,39 @@ def log_base(axis) -> str:
     if chosen is False or (chosen is None and not getattr(axis, "log_values", False) and
                            (_LOG_SCALE.search(label) or not (_LOG_TITLE.search(label) or _LN_TITLE.search(label)))):
         return ""
+    if chosen and getattr(axis, "log_base_set", "") in ("log10", "ln"):
+        return axis.log_base_set
     return "ln" if _LN_TITLE.search(label) else "log10"
+
+
+_SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+# an axis title of a reciprocal: '1000/T (K-1)', '10^3/T', '10³ K/T', '1/T', '10^4 / T [K^-1]'
+_RECIPROCAL_TITLE = re.compile(r"^\s*(1|10+|10\s*\^?\s*\{?(\d)\}?)\s*(?:K\s*)?/\s*T\b")
+
+
+def reciprocal_of(axis) -> float:
+    """k when an axis plots k / quantity (an Arrhenius plot's '1000/T'): the user's digitizer choice, else the axis
+    title; 0 otherwise."""
+    chosen = getattr(axis, "reciprocal_set", None)
+    if chosen is not None:
+        return float(chosen) if chosen and chosen > 0 else 0.0
+    m = _RECIPROCAL_TITLE.match((getattr(axis, "label", "") or "").translate(_SUPERSCRIPT))
+    if not m:
+        return 0.0
+    if m.group(2):
+        return 10.0 ** int(m.group(2))
+    return float(m.group(1))
+
+
+def from_reciprocal(value: float, k: float, column: str = "") -> Optional[float]:
+    """The quantity a reciprocal axis plots (k / value), in kelvin -- or in °C for a temperature column in °C
+    ('..._temperature_C'); None for 0."""
+    if not value:
+        return None
+    q = k / value
+    if re.search(r"temperature.*_C$", column or ""):
+        q -= 273.15
+    return q
 
 
 def with_log(column: str, base: str = "log10") -> str:

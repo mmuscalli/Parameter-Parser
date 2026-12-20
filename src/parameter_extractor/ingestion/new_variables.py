@@ -594,6 +594,11 @@ def write_values(rows: List[ExtractedRow], column: str, values: List[NewVariable
             from parameter_extractor.units import _tidy
             errors = {column + suffix: _tidy(e * factor) for suffix, e in (("_err_plus", v.err_plus),
                                                                           ("_err_minus", v.err_minus)) if e}
+        if getattr(v, "derived", None) and isinstance(value, (int, float)) and isinstance(v.value, (int, float)) \
+                and v.value:                     # a box plot's quartiles and whiskers, converted like the value
+            from parameter_extractor.units import _tidy
+            factor = value / v.value
+            errors.update({column + suffix: _tidy(d * factor) for suffix, d in v.derived.items()})
         if getattr(v, "limit", 0) and isinstance(value, (int, float)):
             errors[column + "_lim"] = v.limit               # '<0.2': the bound is the value
         for rid in v.row_ids:

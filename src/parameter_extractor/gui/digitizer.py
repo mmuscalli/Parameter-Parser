@@ -96,11 +96,19 @@ MODES = [("pan", "Pan", "Drag to move; scroll or pinch to zoom.", "Drag to move 
           "followed by its colour. Ctrl+Z removes them all."),
          ("delete", "Delete", "Click a point of the selected series to remove it.",
           "Click a point of the selected series to remove it."),
-         ("errors", "Error bars", "Click the top, then the bottom, of a point's error bar.",
-          "Click the top and then the bottom of a point's error bar: the selected series' point nearest in x gets it "
-          "(a click above the point sets the upper end, below the lower). Right-click near a point removes its error "
-          "bar; Ctrl+Z undoes.")]
+         ("errors", "Error bars", "Click the ends of a point's error bars (above / below, or left / right).",
+          "Click the ends of a point's error bars. A click above or below a point sets the end of its y error bar "
+          "(the selected series' point nearest in x gets it); a click to its left or right sets the end of its x "
+          "error bar (the point nearest in y). Right-click near a point removes its error bars; Ctrl+Z undoes."),
+         ("box", "Box", "Click a box plot's box: its whiskers and quartiles go to the point.",
+          "Box plots: in a drawn figure, click the box and its whiskers and quartiles are read from the drawing; in "
+          "a picture, click the whisker top, the box top, the median, the box bottom and the whisker bottom (in any "
+          "order). The median is the point's value; the quartiles and whisker ends are written beside it "
+          "(..._q3, _q1, _whisker_high, _whisker_low). Right-click removes a point's box; Ctrl+Z undoes.")]
 NONE_COLUMN = "(none -- not stored)"
+# what an axis's plotted values are (label, log base, k of k / value)
+TRANSFORMS = [("as plotted", "", 0.0), ("log10 of the value", "log10", 0.0), ("ln of the value", "ln", 0.0),
+              ("1 / value", "", 1.0), ("1000 / value", "", 1000.0), ("10⁴ / value", "", 1e4)]
 # where the Curve tool puts points along a line (label, key)
 CURVE_CHOICES = [("evenly spaced", "even"), ("at these x values", "values"), ("at another series' x values", "series"),
                  ("at every vertex it is drawn with", "vertices")]
@@ -111,6 +119,16 @@ ROUND_CHOICES = [("exact", None, 0.0), ("whole numbers", 0, 0.0), ("1 decimal", 
 # 'Use these settings in every coordinate system' (menu entry, what it copies)
 COPY_CHOICES = [("Rounding", "rounding"), ("Columns and multipliers", "columns"), ("Log scales", "log"),
                 ("Categories (x axis)", "categories"), ("All of these", "all")]
+
+
+def _transform_index(var) -> int:
+    """The TRANSFORMS entry an axis's settings (or its title) amount to."""
+    from parameter_extractor.ingestion.flatten_to_template import log_base, reciprocal_of
+    base = log_base(var)
+    if base:
+        return 1 if base == "log10" else 2
+    k = reciprocal_of(var)
+    return next((i for i, (_l, b, kk) in enumerate(TRANSFORMS) if not b and kk and abs(kk - k) < 1e-9), 0) if k else 0
 
 
 class _NoteLabel(QLabel):
@@ -253,6 +271,60 @@ class PointItem(QGraphicsEllipseItem):
         return super().itemChange(change, value)
 
 
+# modes in which a click places something: the magnifier follows the cursor in them
+PLACING_MODES = ("x", "y", "points", "curve", "delete", "errors", "box", "check_x", "check_y", "example")
+
+
+class Loupe(QWidget):
+    """The magnifier: the figure around the cursor, enlarged, in a small round window beside it (mouse clicks go
+    through to the figure)."""
+    SIZE = 150
+    ZOOM = 4.0
+
+    def __init__(self, canvas: "PlotCanvas"):
+        super().__init__(canvas.viewport())
+        self.canvas = canvas
+        self.centre = QPointF()
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.hide()
+
+    def follow(self, view_pos, scene_pos: QPointF) -> None:
+        """Beside the cursor (up and to the right, turned back at the window's edges), showing `scene_pos`."""
+        self.centre = scene_pos
+        gap, w = 24, self.canvas.viewport().width()
+        x = view_pos.x() + gap if view_pos.x() + gap + self.SIZE < w else view_pos.x() - gap - self.SIZE
+        y = view_pos.y() - gap - self.SIZE if view_pos.y() - gap - self.SIZE > 0 else view_pos.y() + gap
+        self.move(int(max(0, x)), int(max(0, y)))
+        self.show()
+        self.raise_()
+        self.update()
+
+    def source_rect(self) -> QRectF:
+        """The part of the figure shown, in scene pixels: ZOOM times the view's own magnification."""
+        scale = max(self.canvas.transform().m11(), 1e-6) * self.ZOOM
+        half = self.SIZE / scale / 2
+        return QRectF(self.centre.x() - half, self.centre.y() - half, 2 * half, 2 * half)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        clip = QPainterPath()
+        clip.addEllipse(QRectF(1, 1, self.SIZE - 2, self.SIZE - 2))
+        painter.setClipPath(clip)
+        painter.fillRect(self.rect(), QColor("white"))
+        self.canvas.scene().render(painter, QRectF(0, 0, self.SIZE, self.SIZE), self.source_rect())
+        painter.setClipping(False)
+        mid = self.SIZE / 2
+        painter.setPen(QPen(QColor(CALIBRATION_COLOR), 1))
+        for a, b in (((mid - 12, mid), (mid - 3, mid)), ((mid + 3, mid), (mid + 12, mid)),
+                     ((mid, mid - 12), (mid, mid - 3)), ((mid, mid + 3), (mid, mid + 12))):
+            painter.drawLine(QPointF(*a), QPointF(*b))
+        painter.setPen(QPen(QColor("#555555"), 2))
+        painter.drawEllipse(QRectF(1, 1, self.SIZE - 2, self.SIZE - 2))
+        painter.end()
+
+
 class PlotCanvas(QGraphicsView):
     clicked = Signal(float, float, object)     # scene x, scene y, Qt.MouseButton
     hovered = Signal(float, float)
@@ -267,6 +339,8 @@ class PlotCanvas(QGraphicsView):
         self.mode = "pan"
         self._pixmap_item: Optional[QGraphicsPixmapItem] = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.loupe = Loupe(self)
+        self.magnify = False
 
     def event(self, event) -> bool:
         """Tab / Shift+Tab select the next / previous series instead of moving the focus."""
@@ -327,7 +401,20 @@ class PlotCanvas(QGraphicsView):
     def mouseMoveEvent(self, event) -> None:
         pos = self.mapToScene(event.position().toPoint())
         self.hovered.emit(pos.x(), pos.y())
+        if self.magnify and self.mode in PLACING_MODES:
+            self.loupe.follow(event.position(), pos)
+        elif self.loupe.isVisible():
+            self.loupe.hide()
         super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.loupe.hide()
+        super().leaveEvent(event)
+
+    def set_magnifier(self, on: bool) -> None:
+        self.magnify = bool(on)
+        if not on:
+            self.loupe.hide()
 
     def scene_hit_radius(self) -> float:
         return HIT_RADIUS_PX / max(self.transform().m11(), 1e-6)
@@ -400,6 +487,7 @@ class DigitizerWidget(QWidget):
         layout.addWidget(split)
 
         QShortcut(QKeySequence.StandardKey.Undo, self, activated=self.undo)
+        self.magnifier_box.setChecked(QSettings().value("digitizer/magnifier", False, type=bool))
         self._refresh_panels()
         self._refresh_series_list()
         self.set_mode("x")
@@ -428,22 +516,30 @@ class DigitizerWidget(QWidget):
         v = QVBoxLayout(box)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(3)
-        row = QHBoxLayout()
+        row = QGridLayout()
         row.setSpacing(3)
         self.mode_group = QButtonGroup(self)
         self.mode_buttons = {}
-        for key, label, short, hint in MODES:
+        per_row = (len(MODES) + 1) // 2
+        for i, (key, label, short, hint) in enumerate(MODES):
             b = QToolButton(text=label, checkable=True)
             b.setToolTip(hint)
             b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k))
             self.mode_group.addButton(b)
             self.mode_buttons[key] = b
-            row.addWidget(b)
+            row.addWidget(b, i // per_row, i % per_row)
         v.addLayout(row)
+        hint_row = QHBoxLayout()
         self.mode_hint = _muted("")
         self.mode_hint.setWordWrap(True)
-        v.addWidget(self.mode_hint)
+        hint_row.addWidget(self.mode_hint, 1)
+        self.magnifier_box = QCheckBox("Magnifier")
+        self.magnifier_box.setToolTip("While placing markers or points, show the figure around the cursor "
+                                      "enlarged beside it.")
+        self.magnifier_box.toggled.connect(self._on_magnifier)
+        hint_row.addWidget(self.magnifier_box, 0, Qt.AlignmentFlag.AlignTop)
+        v.addLayout(hint_row)
         v.addSpacing(4)
         return box
 
@@ -483,7 +579,7 @@ class DigitizerWidget(QWidget):
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(4)
-        for c, text in ((1, "Marker 1"), (2, "Marker 2"), (3, "Axis")):
+        for c, text in ((1, "Marker 1"), (2, "Marker 2"), (3, "Check"), (4, "Axis")):
             grid.addWidget(_muted(text), 0, c)
         self.cal_edits = {}
         for r, axis in enumerate(("x", "y"), start=1):
@@ -499,6 +595,18 @@ class DigitizerWidget(QWidget):
                 cell.addWidget(status)
                 cell.addWidget(edit, 1)
                 grid.addLayout(cell, r, k)
+            check = QHBoxLayout()
+            check_btn = QToolButton(text="Place", checkable=False)
+            check_btn.setToolTip(f"Check the {axis} calibration: click a third labelled tick on the figure and type "
+                                 f"its value; the status under the grid says how far off the markers read it.")
+            check_btn.clicked.connect(lambda _=False, a=axis: self.set_mode(f"check_{a}"))
+            check_edit = QLineEdit(placeholderText="value")
+            check_edit.setFixedWidth(64)
+            check_edit.editingFinished.connect(lambda a=axis: self._on_check_value(a))
+            self.cal_edits[(axis, "check")] = (check_btn, check_edit)
+            check.addWidget(check_btn)
+            check.addWidget(check_edit)
+            grid.addLayout(check, r, 3)
             kind = QHBoxLayout()
             log = QCheckBox("log")
             log.setToolTip("The axis is drawn on a logarithmic scale (tick values 1, 10, 100, ...).")
@@ -513,11 +621,21 @@ class DigitizerWidget(QWidget):
                 categories.toggled.connect(self._on_categories)
                 self.cal_edits[("x", "categories")] = categories
                 kind.addWidget(categories)
+            else:
+                sideways = QCheckBox("bars sideways")
+                sideways.setToolTip("Bars running sideways: the categories down the side, the values along the "
+                                    "bottom. Place the Y axis markers on the bottom axis (where the values are "
+                                    "printed); the categories still go in the X column.")
+                sideways.toggled.connect(self._on_sideways)
+                self.cal_edits[("x", "sideways")] = sideways
+                kind.addWidget(sideways)
             kind.addStretch(1)
-            grid.addLayout(kind, r, 3)
+            grid.addLayout(kind, r, 4)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(2, 1)
         v.addLayout(grid)
+        self.tick_status = _NoteLabel()
+        v.addWidget(self.tick_status)
 
         arow = QHBoxLayout()
         arow.addWidget(_muted("Auto-calibrate:"))
@@ -595,18 +713,23 @@ class DigitizerWidget(QWidget):
         cgrid.setColumnStretch(1, 1)
         v.addLayout(cgrid)
 
-        # rarely needed: axes that plot logarithms
-        more_btn, more = _expander("Logarithm axes")
+        # rarely needed: axes that plot logarithms or reciprocals
+        more_btn, more = _expander("Transformed axes (log, 1000/T)")
         lrow = QHBoxLayout(more)
         lrow.setContentsMargins(12, 0, 0, 0)
         for axis in ("x", "y"):
-            logv = QCheckBox(f"{axis.upper()} values are logarithms")
-            logv.setToolTip("The plotted values are logarithms (an axis titled 'Log % yield', 'log [Gly]'): they are "
-                            "stored as plotted, in a column of their own ('..._log10_...'), not in the column above. "
-                            "Not for an axis that is only drawn on a log scale (use 'log' above for that).")
-            logv.toggled.connect(lambda on, a=axis: self._on_log_values(a, on))
-            self.log_value_boxes[axis] = logv
-            lrow.addWidget(logv)
+            combo = QComboBox()
+            for label, _base, _k in TRANSFORMS:
+                combo.addItem(label)
+            combo.setToolTip("What the axis's plotted values are. Logarithms ('Log % yield', 'ln k') are stored as "
+                             "plotted, in a column of their own ('..._log10_...', '..._ln_...'). A reciprocal "
+                             "('1000/T (K⁻¹)') is converted back to the quantity (1000 / value: kelvin, or °C for a "
+                             "temperature column in °C). Not for an axis that is only drawn on a log scale (use "
+                             "'log' above for that).")
+            combo.currentIndexChanged.connect(lambda i, a=axis: self._on_transform(a, i))
+            self.log_value_boxes[axis] = combo
+            lrow.addWidget(QLabel(f"{axis.upper()} values:"))
+            lrow.addWidget(combo)
         lrow.addStretch(1)
         if not self.plain:
             v.addWidget(more_btn)
@@ -653,6 +776,12 @@ class DigitizerWidget(QWidget):
         self.series_panel_combo.currentIndexChanged.connect(self._on_series_panel)
         self.series_panel_label = QLabel("Read against:")
         details.addRow(self.series_panel_label, self.series_panel_combo)
+        self.stacked_box = QCheckBox("a segment of stacked bars")
+        self.stacked_box.setToolTip("The series' bars sit on another series' bars: each value is its segment's own "
+                                    "size (its top minus the top of the segment below, another series' point at the "
+                                    "same x), not the height of its top.")
+        self.stacked_box.toggled.connect(self._on_stacked)
+        details.addRow("Stacked:", self.stacked_box)
         self.notes_edit = ExpandingLineEdit("Series notes", hint="Notes about this series; they end up in "
                                                                   "each row's source_notes.")
         self.notes_edit.setPlaceholderText("notes for this series' rows")
@@ -904,6 +1033,7 @@ class DigitizerWidget(QWidget):
                     b.column, b.store, b.multiplier = a.column, a.store, a.multiplier
                     b.new_column, b.average = a.new_column, a.average
                     b.log_values, b.log_values_set = a.log_values, a.log_values_set
+                    b.log_base_set, b.reciprocal_set = a.log_base_set, a.reciprocal_set
                 if "log" in parts:
                     getattr(p, f"{axis}_cal").log = getattr(src, f"{axis}_cal").log
             if "categories" in parts:
@@ -925,10 +1055,19 @@ class DigitizerWidget(QWidget):
 
     # ---- modes & canvas interaction -----------------------------------------
 
+    def _on_magnifier(self, on: bool) -> None:
+        self.canvas.set_magnifier(on)
+        QSettings().setValue("digitizer/magnifier", bool(on))
+
     def set_mode(self, mode: str) -> None:
         if mode == "curve" and self.curve_how.currentData() == "series":
             self._refresh_curve_series()
         self.canvas.set_mode(mode)
+        if mode.startswith("check_"):             # a third tick to check an axis's markers
+            axis = mode[-1]
+            self.mode_buttons[axis].setChecked(True)
+            self.mode_hint.setText(f"Click a third labelled tick on the {axis} axis, then type its value (Axes tab).")
+            return
         self.mode_buttons[mode].setChecked(True)
         self.mode_hint.setText(next(short for k, _, short, _h in MODES if k == mode))
 
@@ -948,6 +1087,8 @@ class DigitizerWidget(QWidget):
             return
         if self.canvas.mode in ("x", "y") and button == Qt.MouseButton.LeftButton:
             self.place_calibration(self.canvas.mode, x, y)
+        elif self.canvas.mode.startswith("check_") and button == Qt.MouseButton.LeftButton:
+            self.place_check(self.canvas.mode[-1], x, y)
         elif self.canvas.mode == "points":
             if button == Qt.MouseButton.RightButton:
                 self.delete_point_near(x, y)
@@ -962,6 +1103,11 @@ class DigitizerWidget(QWidget):
                 self.clear_error_bar_near(x, y)
             elif button == Qt.MouseButton.LeftButton:
                 self.set_error_end(x, y)
+        elif self.canvas.mode == "box":
+            if button == Qt.MouseButton.RightButton:
+                self.clear_box_near(x, y)
+            elif button == Qt.MouseButton.LeftButton:
+                self.add_box_click(x, y)
 
     def _point_nearest_in_x(self, x: float):
         """(series index, point index) of the selected series' point nearest in x, or None."""
@@ -971,19 +1117,48 @@ class DigitizerWidget(QWidget):
         pi = min(range(len(s.points)), key=lambda i: abs(s.points[i].px - x))
         return self.series_idx, pi
 
-    def set_error_end(self, x: float, y: float) -> bool:
-        """An error bar's end for the selected series' point nearest in x: above the point the upper end,
-        below it the lower. One undo step each."""
-        found = self._point_nearest_in_x(x)
-        if found is None:
-            return False
-        si, pi = found
+    def _point_nearest_in_y(self, y: float):
+        s = self.series
+        if s is None or not s.points:
+            return None
+        pi = min(range(len(s.points)), key=lambda i: abs(s.points[i].py - y))
+        return self.series_idx, pi
+
+    def _replace_point(self, si: int, pi: int, **update) -> None:
+        """One point changed in place; the old one kept for Ctrl+Z."""
         p = self.fig.series[si].points[pi]
-        field = "err_hi_py" if y < p.py else "err_lo_py"     # pixel y grows downwards
-        self._undo.append(("errors", (si, pi, p.err_hi_py, p.err_lo_py)))
-        self.fig.series[si].points[pi] = p.model_copy(update={field: y})
+        self._undo.append(("point", (si, pi, p)))
+        self.fig.series[si].points[pi] = p.model_copy(update=update)
+
+    def set_error_end(self, x: float, y: float) -> bool:
+        """An error bar's end. Above or below a point (the selected series' point nearest in x): its y error bar's
+        upper or lower end; to its left or right (the point nearest in y): its x error bar's. Whichever point the
+        click is more nearly in line with decides. One undo step each."""
+        by_x, by_y = self._point_nearest_in_x(x), self._point_nearest_in_y(y)
+        if by_x is None:
+            return False
+        s = self.fig.series[by_x[0]]
+        dx = abs(s.points[by_x[1]].px - x)
+        dy = abs(s.points[by_y[1]].py - y)
+        if dx <= dy:
+            si, pi = by_x
+            p = s.points[pi]
+            self._replace_point(si, pi, **{"err_hi_py" if y < p.py else "err_lo_py": y})   # pixel y grows down
+        else:
+            si, pi = by_y
+            p = s.points[pi]
+            self._replace_point(si, pi, **{"err_left_px" if x < p.px else "err_right_px": x})
         self.redraw()
         return True
+
+    def _point_near(self, x: float, y: float, reach: float):
+        """The selected series' point nearest the click within `reach` scene pixels, or None."""
+        s = self.series
+        if s is None or not s.points:
+            return None
+        pi = min(range(len(s.points)), key=lambda i: (s.points[i].px - x) ** 2 + (s.points[i].py - y) ** 2)
+        p = s.points[pi]
+        return (self.series_idx, pi) if (p.px - x) ** 2 + (p.py - y) ** 2 <= reach ** 2 else None
 
     def clear_error_bar_near(self, x: float, y: float) -> bool:
         found = self._point_nearest_in_x(x)
@@ -991,10 +1166,56 @@ class DigitizerWidget(QWidget):
             return False
         si, pi = found
         p = self.fig.series[si].points[pi]
-        if p.err_hi_py is None and p.err_lo_py is None:
+        if all(v is None for v in (p.err_hi_py, p.err_lo_py, p.err_left_px, p.err_right_px)):
             return False
-        self._undo.append(("errors", (si, pi, p.err_hi_py, p.err_lo_py)))
-        self.fig.series[si].points[pi] = p.model_copy(update={"err_hi_py": None, "err_lo_py": None})
+        self._replace_point(si, pi, err_hi_py=None, err_lo_py=None, err_left_px=None, err_right_px=None)
+        self.redraw()
+        return True
+
+    def add_box_click(self, x: float, y: float) -> bool:
+        """A box plot for the selected series. In a drawn figure one click on the box reads it whole (the median
+        becomes a point, its whiskers and quartiles its box); in a picture five clicks, sorted by height: whisker
+        top, box top, median, box bottom, whisker bottom."""
+        if self.series is None:
+            self.add_series()
+        panel = self.fig.panels[min(self.series.panel, len(self.fig.panels) - 1)]
+        if self._image.vectors:
+            found = vectors.box_at(self._image.vectors, x, y, self.canvas.scene_hit_radius() * 2)
+            if found is not None:
+                self._box_clicks = []
+                bx, by, ends = found
+                px, py = snap(panel, bx, by)
+                self.series.points.append(DigitizedPoint(px=px, py=py, box=list(ends)))
+                self._undo.append((self.series_idx, len(self.series.points) - 1))
+                self.mode_hint.setText(f"Box read from the drawing for '{self.series.label}'.")
+                self.redraw()
+                return True
+        clicks = getattr(self, "_box_clicks", [])
+        if clicks and abs(clicks[0][0] - x) > self.canvas.scene_hit_radius() * 6:
+            clicks = []                                    # a click beside another box starts again
+        clicks.append((x, y))
+        self._box_clicks = clicks
+        if len(clicks) < 5:
+            self.mode_hint.setText(f"Box: {len(clicks)} of 5 clicks (whisker top, box top, median, box bottom, "
+                                   f"whisker bottom; any order).")
+            self.redraw()
+            return False
+        ys = sorted(c[1] for c in clicks)                 # pixel y grows downwards: top first
+        cx = sum(c[0] for c in clicks) / 5
+        self._box_clicks = []
+        px, py = snap(panel, cx, ys[2])
+        self.series.points.append(DigitizedPoint(px=px, py=py, box=[ys[0], ys[1], ys[3], ys[4]]))
+        self._undo.append((self.series_idx, len(self.series.points) - 1))
+        self.mode_hint.setText(f"Box added to '{self.series.label}'.")
+        self.redraw()
+        return True
+
+    def clear_box_near(self, x: float, y: float) -> bool:
+        self._box_clicks = []
+        found = self._point_nearest_in_x(x)
+        if found is None or self.fig.series[found[0]].points[found[1]].box is None:
+            return False
+        self._replace_point(*found, box=None)
         self.redraw()
         return True
 
@@ -1002,8 +1223,9 @@ class DigitizerWidget(QWidget):
         """Place X1/X2 (or Y1/Y2): fills the first empty slot, otherwise moves the
         nearer of the two. In a vector figure the click goes onto the drawn tick mark (or gridline) and axis line
         next to it."""
-        if self._image.vectors:
-            x, y = vectors.snap_calibration(self._image.vectors, axis, x, y, self.canvas.scene_hit_radius())
+        if self._image.vectors:                    # sideways bars: the y markers lie along the bottom axis
+            along = "x" if axis == "y" and self.panel.horizontal_bars else axis
+            x, y = vectors.snap_calibration(self._image.vectors, along, x, y, self.canvas.scene_hit_radius())
         cal: AxisCalibration = getattr(self.panel, f"{axis}_cal")
         if cal.p1 is None:
             cal.p1, k = CalibrationPoint(px=x, py=y), 1
@@ -1076,18 +1298,10 @@ class DigitizerWidget(QWidget):
                 self._refresh_calibration()
                 self.redraw()
                 return
-            if si == "errors":                  # an error-bar end set or cleared: the old ends back
-                sj, pj, hi, lo = pi
+            if si == "point":                   # a point changed in place (error bars, a box): the old one back
+                sj, pj, old = pi
                 if sj < len(self.fig.series) and pj < len(self.fig.series[sj].points):
-                    pts = self.fig.series[sj].points
-                    pts[pj] = pts[pj].model_copy(update={"err_hi_py": hi, "err_lo_py": lo})
-                self.redraw()
-                return
-            if si == "error bars":              # automatic error bars: all go at once
-                for sj, pj, hi, lo in pi:
-                    if sj < len(self.fig.series) and pj < len(self.fig.series[sj].points):
-                        pts = self.fig.series[sj].points
-                        pts[pj] = pts[pj].model_copy(update={"err_hi_py": hi, "err_lo_py": lo})
+                    self.fig.series[sj].points[pj] = old
                 self.redraw()
                 return
             if si == "points":                  # automatic points in several series: all go at once
@@ -1113,11 +1327,13 @@ class DigitizerWidget(QWidget):
     def _on_point_moved(self, si: int, pi: int, pos: QPointF) -> None:
         if si < len(self.fig.series) and pi < len(self.fig.series[si].points):
             old = self.fig.series[si].points[pi]
-            dy = pos.y() - old.py                  # its error bar moves with it
+            dx, dy = pos.x() - old.px, pos.y() - old.py      # its error bars and box move with it
+            moved = lambda v, d: v + d if v is not None else None
             self.fig.series[si].points[pi] = old.model_copy(update={
                 "px": pos.x(), "py": pos.y(),
-                "err_hi_py": old.err_hi_py + dy if old.err_hi_py is not None else None,
-                "err_lo_py": old.err_lo_py + dy if old.err_lo_py is not None else None})
+                "err_hi_py": moved(old.err_hi_py, dy), "err_lo_py": moved(old.err_lo_py, dy),
+                "err_left_px": moved(old.err_left_px, dx), "err_right_px": moved(old.err_right_px, dx),
+                "box": [moved(v, dy) for v in old.box] if old.box else old.box})
             self._refresh_points_table()
 
     def _on_hover(self, x: float, y: float) -> None:
@@ -1177,6 +1393,22 @@ class DigitizerWidget(QWidget):
                     label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
                     label.setPos(cp.px + 6, cp.py + 4)
                     scene.addItem(label)
+        for axis, cal in (("X", self.panel.x_cal), ("Y", self.panel.y_cal)):
+            cp = cal.check                                     # the third tick checking the markers
+            if cp is None:
+                continue
+            ring = QGraphicsEllipseItem(-7, -7, 14, 14)
+            pen = QPen(QColor(CALIBRATION_COLOR), 1.5)
+            pen.setStyle(Qt.PenStyle.DotLine)
+            ring.setPen(pen)
+            ring.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+            ring.setPos(cp.px, cp.py)
+            scene.addItem(ring)
+            label = QGraphicsSimpleTextItem(f"{axis} check" + (f"={cp.value:g}" if cp.value is not None else ""))
+            label.setBrush(QBrush(QColor(CALIBRATION_COLOR)))
+            label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+            label.setPos(cp.px + 6, cp.py + 4)
+            scene.addItem(label)
         traced = getattr(self, "_traced", None)
         if traced is not None and self.canvas.mode == "curve":       # the line the Curve tool read last
             path = QPainterPath()
@@ -1188,6 +1420,14 @@ class DigitizerWidget(QWidget):
             line.setOpacity(0.6)
             line.setZValue(1)
             scene.addItem(line)
+        for bx, by in getattr(self, "_box_clicks", []) if self.canvas.mode == "box" else []:
+            tick = QPainterPath()                                     # a box plot's clicks so far
+            tick.moveTo(-6, 0); tick.lineTo(6, 0)
+            mark = QGraphicsPathItem(tick)
+            mark.setPen(QPen(QColor(CALIBRATION_COLOR), 2))
+            mark.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+            mark.setPos(bx, by)
+            scene.addItem(mark)
         isolate = self.isolate_box.isChecked()
         for si, s in enumerate(self.fig.series):
             selected = si == self.series_idx
@@ -1210,12 +1450,38 @@ class DigitizerWidget(QWidget):
                     whisker.setPen(QPen(color, 0))
                     whisker.setZValue(2)
                     scene.addItem(whisker)
+                if p.err_left_px is not None or p.err_right_px is not None:   # the x error bar, with caps
+                    left = p.err_left_px if p.err_left_px is not None else p.px
+                    right = p.err_right_px if p.err_right_px is not None else p.px
+                    bar = QPainterPath()
+                    bar.moveTo(left, p.py); bar.lineTo(right, p.py)
+                    for end in (p.err_left_px, p.err_right_px):
+                        if end is not None:
+                            bar.moveTo(end, p.py - 5); bar.lineTo(end, p.py + 5)
+                    whisker = QGraphicsPathItem(bar)
+                    whisker.setPen(QPen(color, 0))
+                    whisker.setZValue(2)
+                    scene.addItem(whisker)
+                if p.box:                                                  # a box plot: box and whiskers
+                    hi, q3, q1, lo = p.box
+                    path = QPainterPath()
+                    if q3 is not None and q1 is not None:
+                        path.addRect(QRectF(p.px - 8, q3, 16, q1 - q3))
+                    for end, edge in ((hi, q3), (lo, q1)):
+                        if end is not None:
+                            path.moveTo(p.px, edge if edge is not None else p.py); path.lineTo(p.px, end)
+                            path.moveTo(p.px - 5, end); path.lineTo(p.px + 5, end)
+                    box = QGraphicsPathItem(path)
+                    box.setPen(QPen(color, 0))
+                    box.setZValue(2)
+                    scene.addItem(box)
                 item = PointItem(si, pi, color, self._on_point_moved, editable=selected,
                                  snap_to=lambda pos, pn=panel: QPointF(*snap(pn, pos.x(), pos.y())))
                 item.setPos(p.px, p.py)
                 scene.addItem(item)
         self._refresh_points_table()
         self._refresh_series_icons()
+        self._refresh_tick_check()
         self.changed.emit()
 
     def eventFilter(self, obj, event) -> bool:
@@ -1291,15 +1557,20 @@ class DigitizerWidget(QWidget):
             combo, mult = self.var_widgets[axis]
             combo.setCurrentText(var.column or ("" if var.store else NONE_COLUMN))
             mult.setText(_fmt(var.multiplier))
-            from parameter_extractor.ingestion.flatten_to_template import log_base
-            self.log_value_boxes[axis].setChecked(bool(log_base(var)))
+            self.log_value_boxes[axis].setCurrentIndex(_transform_index(var))
+            check = cal.check
+            self.cal_edits[(axis, "check")][1].setText(_fmt(check.value) if check and check.value is not None
+                                                       else "")
+            self.cal_edits[(axis, "check")][1].setEnabled(check is not None)
             self.cal_edits[(axis, "round")].setCurrentIndex(
                 next((i for i, (_, d, w) in enumerate(ROUND_CHOICES)
                       if d == var.decimals and w == getattr(var, "whole_within_px", 0.0)), 0))
             self._update_column_hint(axis)
         self.cal_edits[("x", "categories")].setChecked(bool(p.x.categorical))
+        self.cal_edits[("x", "sideways")].setChecked(bool(p.horizontal_bars))
         self._show_x_calibration()
         self._updating = False
+        self._refresh_tick_check()
 
     def _show_x_calibration(self) -> None:
         """A category axis needs no x markers: their boxes say so instead of waiting for values."""
@@ -1311,12 +1582,86 @@ class DigitizerWidget(QWidget):
                 edit.setEnabled(False)
         self.cal_edits[("x", "log")].setEnabled(not categorical)
 
-    def _on_log_values(self, axis: str, on: bool) -> None:
-        if self._updating:
+    def _on_transform(self, axis: str, index: int) -> None:
+        if self._updating or not 0 <= index < len(TRANSFORMS):
             return
-        getattr(self.panel, axis).log_values_set = bool(on)
+        _label, base, k = TRANSFORMS[index]
+        var = getattr(self.panel, axis)
+        var.log_values_set, var.log_base_set, var.reciprocal_set = bool(base), base, k
         self._update_column_hint(axis)
         self.changed.emit()
+
+    def _on_sideways(self, on: bool) -> None:
+        if self._updating:
+            return
+        self.panel.horizontal_bars = bool(on)
+        if on and not self.panel.x.categorical:     # sideways bars have categories down the side
+            self.panel.x.categorical = True
+        self._refresh_calibration()
+        self.redraw()
+
+    def place_check(self, axis: str, x: float, y: float) -> None:
+        """The third tick that checks an axis's markers: where clicked (on the drawn tick in a vector figure)."""
+        if self._image.vectors:
+            along = "x" if axis == "y" and self.panel.horizontal_bars else axis
+            x, y = vectors.snap_calibration(self._image.vectors, along, x, y, self.canvas.scene_hit_radius())
+        cal: AxisCalibration = getattr(self.panel, f"{axis}_cal")
+        old = cal.check
+        cal.check = CalibrationPoint(px=x, py=y, value=old.value if old else None)
+        self.set_mode(axis)
+        self._refresh_calibration()
+        self.redraw()
+        edit = self.cal_edits[(axis, "check")][1]
+        edit.setFocus()
+        edit.selectAll()
+
+    def _on_check_value(self, axis: str) -> None:
+        if self._updating:
+            return
+        cal: AxisCalibration = getattr(self.panel, f"{axis}_cal")
+        if cal.check is not None:
+            cal.check.value = _parse_float(self.cal_edits[(axis, "check")][1].text())
+            self.redraw()
+
+    def tick_report(self) -> List[str]:
+        """What the checks of the current coordinate system's calibration say, one line per finding: the third
+        tick placed by hand, and the figure's other printed tick numbers read with the markers. Lines that
+        start with '⚠' disagree."""
+        from parameter_extractor.digitizing.calibration import TICK_TOLERANCE, axis_value, misreading, tick_check
+        p, lines = self.panel, []
+        numbers = list(getattr(self.fig, "tick_numbers", None) or [])
+        for axis in ("x", "y"):
+            if axis == "x" and p.x.categorical:
+                continue
+            cal: AxisCalibration = getattr(p, f"{axis}_cal")
+            name = axis.upper()
+            if cal.check is not None and cal.check.value is not None:
+                read = axis_value(cal, cal.check.px, cal.check.py)
+                off = misreading(cal, cal.check.value, read) if read is not None else None
+                if off is not None:
+                    bad = off > TICK_TOLERANCE
+                    lines.append(f"{'⚠ ' if bad else '✓ '}{name} check: the tick printed {cal.check.value:g} reads "
+                                 f"{read:.4g} with these markers ({off:.1%} of their span off)"
+                                 + (" -- check the markers and their values." if bad else "."))
+            found = tick_check(cal, numbers) if numbers else None
+            if found:
+                agreeing, compared, worst = found
+                if worst is not None and agreeing * 2 < compared:
+                    printed, read, off = worst
+                    lines.append(f"⚠ {name}: {compared - agreeing} of {compared} other printed tick numbers don't "
+                                 f"fit these markers (the {printed:g} reads {read:.4g}, {off:.0%} of their span "
+                                 f"off): check the markers and their values.")
+                else:
+                    lines.append(f"✓ {name}: {agreeing} of {compared} other printed tick numbers fit these markers.")
+        return lines
+
+    def _refresh_tick_check(self) -> None:
+        lines = self.tick_report()
+        self.tick_status.setText("\n".join(lines))
+        warn = any(l.startswith("⚠") for l in lines)
+        self.tick_status.setStyleSheet("color: #b35900;" if warn else "")
+        if not warn:
+            mute(self.tick_status)
 
     def _update_column_hint(self, axis: str) -> None:
         from parameter_extractor.ingestion.flatten_to_template import log_base, with_log
@@ -1328,6 +1673,10 @@ class DigitizerWidget(QWidget):
         base = log_base(var)
         if base and var.column:
             hint = f"Logarithms: stored as plotted in '{with_log(var.column, base)}'. "
+        from parameter_extractor.ingestion.flatten_to_template import reciprocal_of
+        k = 0.0 if base else reciprocal_of(var)
+        if k and var.column:
+            hint = f"Reciprocal: {k:g} / value is stored in '{var.column}'. "
         if var.column and var.column not in self.columns:
             hint += "New variable: offered in the review at the end (accept it there)."
         elif not var.column and not (axis == "x" and var.categorical):
@@ -1457,12 +1806,20 @@ class DigitizerWidget(QWidget):
             self._refresh_panels()
             self.redraw()
 
+    def _on_stacked(self, on: bool) -> None:
+        if self._updating or self.series is None:
+            return
+        self.series.stacked = bool(on)
+        self._refresh_points_table()
+        self.changed.emit()
+
     def _refresh_series_details(self) -> None:
         self._updating = True
         s = self.series
         for w in (self.notes_edit, self.species_table, self.series_panel_combo,
-                  self.conditions_table, self.series_y_edit):
+                  self.conditions_table, self.series_y_edit, self.stacked_box):
             w.setEnabled(s is not None)
+        self.stacked_box.setChecked(bool(s and s.stacked))
         self.notes_edit.setText((s.notes or "") if s else "")
         self.series_y_edit.setText(s.y_column if s else "")
         if s:
@@ -1788,6 +2145,18 @@ class DigitizerWidget(QWidget):
                 plus = f"+{ends[0][1] - xy[1]:.3g}" if ends[0] else ""
                 minus = f"−{xy[1] - ends[1][1]:.3g}" if ends[1] else ""
                 text += f" ({'/'.join(x for x in (plus, minus) if x)})"
+            if xy and p.box:                                  # a box plot: whiskers and quartiles, as read
+                vals = [read_values(panel, p.px, e)[1] if e is not None and read_values(panel, p.px, e) else None
+                        for e in p.box]
+                text += " [" + ", ".join("—" if v is None else f"{v:.3g}" for v in reversed(vals)) + "]"
+            xtext = self.points_table.item(i, 0).text()
+            if xy and xy[0] is not None and (p.err_left_px is not None or p.err_right_px is not None):
+                ends = [read_values(panel, e, p.py) if e is not None else None
+                        for e in (p.err_right_px, p.err_left_px)]
+                plus = f"+{ends[0][0] - xy[0]:.3g}" if ends[0] else ""
+                minus = f"−{xy[0] - ends[1][0]:.3g}" if ends[1] else ""
+                self.points_table.setItem(i, 0, QTableWidgetItem(
+                    f"{xtext} ({'/'.join(x for x in (plus, minus) if x)})"))
             self.points_table.setItem(i, 1, QTableWidgetItem(text))
 
     # ---- suggestions -------------------------------------------------------------

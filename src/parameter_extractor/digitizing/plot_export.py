@@ -3,7 +3,8 @@ A digitized figure written as plain data files, for the plot digitizer (gui/plot
 columns -- each coordinate system's series and their points, as read off the axes.
 
 Per figure, in its paper's folder:
-  fig-<tag>.csv                   one row per point: series, x, y (and the error bar's ends when marked); headed
+  fig-<tag>.csv                   one row per point: series, x, y (and the error bars' sizes, a box plot's quartiles and
+                                  whisker ends, when marked); headed
                                   with the axes' names. A figure with several coordinate systems (panels, a second
                                   y axis) gets one file each: fig-<tag>_<panel>.csv.
   fig-<tag>.digitized.png         the figure with the calibration markers and the points drawn on it
@@ -53,8 +54,17 @@ def tables(fig: DigitizedFigure) -> List[Tuple[str, List[str], List[List[str]]]]
         if not series:
             continue
         x_name, y_name = axis_name(panel, "x"), axis_name(panel, "y")
-        errors = any(p.err_hi_py is not None or p.err_lo_py is not None for s in series for p in s.points)
-        header = ["series", x_name, y_name] + ([f"{y_name} error +", f"{y_name} error -"] if errors else [])
+        pts = [p for s in series for p in s.points]
+        sideways = panel.horizontal_bars          # bars running sideways: their error bars are horizontal
+        y_errors = any(((p.err_left_px, p.err_right_px) if sideways else (p.err_hi_py, p.err_lo_py)) != (None, None)
+                       for p in pts)
+        x_errors = not sideways and not panel.x.categorical and any(
+            (p.err_left_px, p.err_right_px) != (None, None) for p in pts)
+        boxes = any(p.box for p in pts)
+        header = (["series", x_name, y_name] + ([f"{x_name} error +", f"{x_name} error -"] if x_errors else [])
+                  + ([f"{y_name} error +", f"{y_name} error -"] if y_errors else [])
+                  + ([f"{y_name} {what}" for what in ("whisker high", "box top (q3)", "box bottom (q1)",
+                                                       "whisker low")] if boxes else []))
         rows = []
         for s in series:
             for p in s.points:
@@ -64,10 +74,21 @@ def tables(fig: DigitizedFigure) -> List[Tuple[str, List[str], List[List[str]]]]
                 x, y = xy
                 row = [s.label, s.label if x is None else _number(x, panel.x.decimals, panel.x_cal.log),
                        _number(y, panel.y.decimals, panel.y_cal.log)]
-                if errors:
-                    for end in (p.err_hi_py, p.err_lo_py):
-                        e = read_values(panel, p.px, end) if end is not None else None
+                if x_errors:
+                    for end in (p.err_right_px, p.err_left_px):
+                        e = read_values(panel, end, p.py) if end is not None else None
+                        row.append("" if e is None or e[0] is None else _number(abs(e[0] - x), panel.x.decimals,
+                                                                                False))
+                if y_errors:
+                    ends = ([(p.err_right_px, p.py), (p.err_left_px, p.py)] if sideways
+                            else [(p.px, p.err_hi_py), (p.px, p.err_lo_py)])
+                    for ex, ey in ends:
+                        e = read_values(panel, ex, ey) if ex is not None and ey is not None else None
                         row.append("" if e is None else _number(abs(e[1] - y), panel.y.decimals, False))
+                if boxes:
+                    for end in (p.box or [None] * 4):
+                        e = read_values(panel, p.px, end) if end is not None else None
+                        row.append("" if e is None else _number(e[1], panel.y.decimals, panel.y_cal.log))
                 rows.append(row)
         name = f"fig-{fig.tag}"
         if many:

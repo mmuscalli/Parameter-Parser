@@ -42,7 +42,7 @@ def write_column_list(columns: List[str], order: "ColumnOrder", path) -> None:
 
 def _suffix_rank(rest: str) -> int:
     """A derived column's place after its value: uncertainties and limit, modes, other estimates, priors."""
-    for rank, pattern in enumerate((r"^_?(err|lim)", r"^_?modal|^_?mode", r"^_?alt", r"^_?prior")):
+    for rank, pattern in enumerate((r"^_?(err|lim|q[13]\b|whisker)", r"^_?modal|^_?mode", r"^_?alt", r"^_?prior")):
         if re.match(pattern, rest):
             return rank
     return 4
@@ -51,6 +51,8 @@ def _suffix_rank(rest: str) -> int:
 def _numbers_first(column: str) -> tuple:
     """'x_alt2' before 'x_alt10'; within one estimate its value, then '+' and '-' uncertainty, then method."""
     column = column.replace("_err_plus", "_err_1").replace("_err_minus", "_err_2")
+    for i, suffix in enumerate(("_whisker_high", "_q3", "_q1", "_whisker_low")):   # a box from the top down
+        column = column.replace(suffix, f"_box_{i}")
     return tuple((0, int(p)) if p.isdigit() else (1, p) for p in re.split(r"(\d+)", column) if p)
 
 

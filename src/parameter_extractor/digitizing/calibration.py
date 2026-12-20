@@ -160,3 +160,70 @@ def read_values(panel: DigitizedPanel, px: float, py: float) -> Optional[Tuple[O
         except CalibrationError:
             return None
     return try_pixel_to_data(panel, px, py)
+
+
+def axis_value(cal: AxisCalibration, px: float, py: float) -> Optional[float]:
+    """The value one axis's two markers give at a pixel (projected onto their line); None while they aren't
+    complete."""
+    if not cal.complete():
+        return None
+    e = (cal.p2.px - cal.p1.px, cal.p2.py - cal.p1.py)
+    if math.hypot(*e) < 1e-6:
+        return None
+    return _interp(_fraction_along((cal.p1.px, cal.p1.py), e, (px, py)), cal.p1.value, cal.p2.value, cal.log)
+
+
+def misreading(cal: AxisCalibration, printed: float, read: float) -> Optional[float]:
+    """How far a value read with the markers is from the value printed there, as a share of the markers' span (in
+    log space on a log axis); None when it can't be told."""
+    if not cal.complete():
+        return None
+    try:
+        if cal.log:
+            if printed <= 0 or read <= 0:
+                return None
+            span = abs(math.log10(cal.p2.value) - math.log10(cal.p1.value))
+            return abs(math.log10(read) - math.log10(printed)) / span if span else None
+        span = abs(cal.p2.value - cal.p1.value)
+        return abs(read - printed) / span if span else None
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+# a third tick read within this share of the markers' span agrees with them
+TICK_TOLERANCE = 0.02
+
+
+def tick_check(cal: AxisCalibration, numbers, reach: float = 60.0) -> Optional[Tuple[int, int, Optional[tuple]]]:
+    """The axis's other printed tick numbers read with its two markers: (agreeing, compared, worst) -- worst
+    (printed, read, share off) the number that disagrees most -- or None when the markers aren't complete or no
+    other number lies along the axis. `numbers`: (x, y, value) of the figure's printed numbers, in page-image pixels;
+    one belongs to the axis when it lies beside the markers' line (within `reach` pixels, or 15 % of their span)
+    and between them or a little beyond, and isn't one of the markers' own values."""
+    if not cal.complete():
+        return None
+    e = (cal.p2.px - cal.p1.px, cal.p2.py - cal.p1.py)
+    length = math.hypot(*e)
+    if length < 1e-6:
+        return None
+    limit = max(reach, 0.15 * length)
+    agreeing, compared, worst = 0, 0, None
+    for x, y, value in numbers:
+        if value in (cal.p1.value, cal.p2.value) or (cal.log and value <= 0):
+            continue
+        f = _fraction_along((cal.p1.px, cal.p1.py), e, (x, y))
+        if not -0.15 <= f <= 1.15:
+            continue
+        across = abs((x - cal.p1.px) * e[1] - (y - cal.p1.py) * e[0]) / length
+        if across > limit:
+            continue
+        read = _interp(f, cal.p1.value, cal.p2.value, cal.log)
+        off = misreading(cal, value, read)
+        if off is None:
+            continue
+        compared += 1
+        if off <= TICK_TOLERANCE:
+            agreeing += 1
+        elif worst is None or off > worst[2]:
+            worst = (value, read, off)
+    return (agreeing, compared, worst) if compared else None

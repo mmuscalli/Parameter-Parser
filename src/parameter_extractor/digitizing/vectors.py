@@ -420,7 +420,7 @@ def similar_markers(shapes: Sequence[Shape], x: float, y: float, box: Optional[B
 MIN_BAR_PX = 3.0
 
 
-def _rects(shapes: Sequence[Shape], box: Box) -> List[Tuple[Box, RGB]]:
+def _rects(shapes: Sequence[Shape], box: Box, sideways: bool = False) -> List[Tuple[Box, RGB]]:
     out: List[Tuple[Box, RGB]] = []
     l, t, r, b = box
     for s in shapes:
@@ -433,9 +433,12 @@ def _rects(shapes: Sequence[Shape], box: Box) -> List[Tuple[Box, RGB]]:
                                         for p, q in zip(pts, np.roll(pts, -1, axis=0))):
                 continue
         x0, y0, x1, y1 = s.box
-        if x1 - x0 < MIN_BAR_PX or y1 - y0 < 0.5 or x0 < l - 2 or x1 > r + 2 or y0 < t - 2 or y1 > b + 2:
+        if x0 < l - 2 or x1 > r + 2 or y0 < t - 2 or y1 > b + 2:
             continue
-        if x1 - x0 > 0.6 * (r - l):                  # a background, a legend's box
+        across, along = ((y1 - y0, x1 - x0) if sideways else (x1 - x0, y1 - y0))
+        if across < MIN_BAR_PX or along < 0.5:
+            continue
+        if across > 0.6 * ((b - t) if sideways else (r - l)):      # a background, a legend's box
             continue
         colour = s.fill if s.fill is not None and not _light(s.fill) else s.stroke
         if colour is None or _light(colour):
@@ -447,42 +450,123 @@ def _rects(shapes: Sequence[Shape], box: Box) -> List[Tuple[Box, RGB]]:
     return out
 
 
-def bars(shapes: Sequence[Shape], box: Box) -> list:
-    """Bars (auto_detect.Found, kind 'bar') in a plot frame: rectangles standing on a common baseline (y = their
-    top), or hanging below it (y = their bottom). A stack's upper segments aren't bars of their own here."""
+def bars(shapes: Sequence[Shape], box: Box, sideways: bool = False) -> list:
+    """Bars (auto_detect.Found, kind 'bar') in a plot frame: rectangles standing on a common baseline (the point at
+    their far end), or reaching the other way from it (a negative value); with `sideways`, bars growing to the right
+    from a common left edge. A stack's upper segments are bars too, `level` 1, 2, ... (their value is measured from
+    the segment below: DigitizedSeries.stacked)."""
     from parameter_extractor.digitizing.auto_detect import Found
-    rects = _rects(shapes, box)
+    rects = _rects(shapes, box, sideways)
     if not rects:
         return []
-    bottoms: Dict[int, int] = {}
-    for (x0, y0, x1, y1), _ in rects:
-        bottoms[round(y1)] = bottoms.get(round(y1), 0) + 1
-    base, count = max(bottoms.items(), key=lambda kv: (kv[1], kv[0]))
-    if count < 2 and abs(base - box[3]) > 2:
+
+    def ends(r):
+        """(start, end, lo, hi): where a positive bar starts and ends on the value axis, its extent across it."""
+        x0, y0, x1, y1 = r
+        return (x0, x1, y0, y1) if sideways else (y1, y0, x0, x1)
+    starts: Dict[int, int] = {}
+    for r, _ in rects:
+        starts[round(ends(r)[0])] = starts.get(round(ends(r)[0]), 0) + 1
+    base, count = max(starts.items(), key=lambda kv: (kv[1], -kv[0] if sideways else kv[0]))
+    edge = box[0] if sideways else box[3]
+    if count < 2 and abs(base - edge) > 2:
         return []
+    levels: Dict[int, int] = {}
+    for i, (r, _) in enumerate(rects):
+        start, end = ends(r)[:2]
+        if abs(start - base) <= 1.5 or abs(end - base) <= 1.5 and abs(start - base) > 1:
+            levels[i] = 0
+    grown = True
+    while grown:                                     # segments standing on a placed one: a stack
+        grown = False
+        for i, (r, _) in enumerate(rects):
+            if i in levels:
+                continue
+            start, _end, lo, hi = ends(r)
+            for j, lvl in list(levels.items()):
+                _s, e_j, lo_j, hi_j = ends(rects[j][0])
+                if abs(start - e_j) <= 1.5 and min(hi, hi_j) - max(lo, lo_j) >= 0.5 * (hi - lo):
+                    levels[i], grown = lvl + 1, True
+                    break
     out = []
-    for (x0, y0, x1, y1), colour in rects:
-        if abs(y1 - base) <= 1.5:
-            y = y0
-        elif abs(y0 - base) <= 1.5 and y1 > base + 1:
-            y = y1
-        else:
+    for i, (r, colour) in enumerate(rects):
+        if i not in levels:
             continue
-        out.append(Found(x=(x0 + x1) / 2, y=y, kind="bar", color=tuple(float(c) for c in colour),
-                         size=x1 - x0, box=(x0, y0, x1, y1)))
+        start, end, lo, hi = ends(r)
+        value_at = start if levels[i] == 0 and abs(end - base) <= 1.5 and abs(start - base) > 1 else end
+        mid = (lo + hi) / 2
+        x, y = (value_at, mid) if sideways else (mid, value_at)
+        out.append(Found(x=x, y=y, kind="bar", color=tuple(float(c) for c in colour), size=hi - lo, box=r,
+                         level=levels[i]))
     return out
 
 
-def detect(shapes: Sequence[Shape], box: Box, kind: str = "auto") -> Tuple[list, str]:
-    """As auto_detect.detect_points, from the shapes: (found, kind used); nothing found -> ([], kind)."""
+# ---- box plots ----------------------------------------------------------------------------------------------------
+
+def _box_from(shapes: Sequence[Shape], r: Box, segs: List[Segment]) -> Optional[Tuple[float, float, List]]:
+    """(x, median y, [upper whisker end, box top, box bottom, lower whisker end]) for a rectangle with a median line
+    across it -- an upright box plot's box -- or None."""
+    x0, y0, x1, y1 = r
+    w = x1 - x0
+    medians = [g.pos for g in segs if not g.vertical and y0 + 1.0 < g.pos < y1 - 1.0
+               and g.a <= x0 + 0.2 * w and g.b >= x1 - 0.2 * w]
+    if not medians:
+        return None
+    cx = (x0 + x1) / 2
+    near = [g for g in segs if g.vertical and abs(g.pos - cx) <= max(1.0, 0.1 * w)]
+    top, bottom = y0, y1
+    grown = True
+    while grown:
+        grown = False
+        for g in near:
+            if g.a < top - 0.5 and g.b >= top - 1.0:
+                top, grown = g.a, True
+            if g.b > bottom + 0.5 and g.a <= bottom + 1.0:
+                bottom, grown = g.b, True
+    return cx, medians[0], [top if top < y0 - 1 else None, y0, y1, bottom if bottom > y1 + 1 else None]
+
+
+def boxes(shapes: Sequence[Shape], box: Box) -> list:
+    """Box plots' boxes (auto_detect.Found, kind 'box') in a frame: the point at the median, `ends` the whiskers'
+    ends and the box's edges (DigitizedPoint.box)."""
+    from parameter_extractor.digitizing.auto_detect import Found
+    segs = segments(shapes)
+    out = []
+    for r, colour in _rects(shapes, box):
+        got = _box_from(shapes, r, segs)
+        if got:
+            cx, med, ends = got
+            out.append(Found(x=cx, y=med, kind="box", color=tuple(float(c) for c in colour), size=r[2] - r[0],
+                             box=r, ends=tuple(ends)))
+    return out
+
+
+def box_at(shapes: Sequence[Shape], x: float, y: float, reach: float) -> Optional[Tuple[float, float, List]]:
+    """The box plot's box drawn where clicked: (x, median y, ends) as `_box_from`; None when there is none."""
+    segs = segments(shapes)
+    big = (-1e9, -1e9, 1e9, 1e9)
+    for r, _ in _rects(shapes, big):
+        if r[0] - reach <= x <= r[2] + reach and r[1] - reach <= y <= r[3] + reach:
+            got = _box_from(shapes, r, segs)
+            if got:
+                return got
+    return None
+
+
+def detect(shapes: Sequence[Shape], box: Box, kind: str = "auto", sideways: bool = False) -> Tuple[list, str]:
+    """As auto_detect.detect_points, from the shapes: (found, kind used); nothing found -> ([], kind). Box plots'
+    boxes are found before markers ('boxes')."""
     if kind in ("auto", "bars"):
-        found = bars(shapes, box)
-        if kind == "bars":
+        found = bars(shapes, box, sideways)
+        if kind == "bars" or sideways:
             return found, "bars"
         if len(found) >= 2:
             median = float(np.median([b.size for b in found]))
             if sum(0.7 * median <= b.size <= 1.3 * median for b in found) >= 2:
                 return found, "bars"
+    found = boxes(shapes, box)
+    if found:
+        return found, "boxes"
     return markers(shapes, box), "markers"
 
 
@@ -516,6 +600,35 @@ def error_bars(shapes: Sequence[Shape], box: Box, found: Sequence) -> Dict[int, 
         bottom = hi_y if hi_y > edge_lo + 1.0 else None
         if top is not None or bottom is not None:
             out[i] = (top, bottom)
+    return out
+
+
+def x_error_bars(shapes: Sequence[Shape], box: Box, found: Sequence) -> Dict[int, Tuple[Optional[float], Optional[float]]]:
+    """{index in found: (left end's x, right end's x)} from the straight horizontal lines through each marker; an end
+    that doesn't reach past the marker is None. Lines across most of the frame don't count."""
+    width = box[2] - box[0]
+    segs = [s for s in segments(shapes) if not s.vertical and s.b - s.a < 0.9 * width
+            and box[1] - 2 <= s.pos <= box[3] + 2]
+    out: Dict[int, Tuple[Optional[float], Optional[float]]] = {}
+    for i, f in enumerate(found):
+        if f.kind != "marker":
+            continue
+        tol = max(0.8, 0.08 * f.size)
+        near = [s for s in segs if abs(s.pos - f.y) <= tol]
+        if not near:
+            continue
+        edge_l, edge_r = f.box[0], f.box[2]
+        lo_x, hi_x = edge_l, edge_r
+        grown = True
+        while grown:
+            grown = False
+            for s in near:
+                if s.a <= hi_x + 1.0 and s.b >= lo_x - 1.0 and (s.a < lo_x or s.b > hi_x):
+                    lo_x, hi_x, grown = min(lo_x, s.a), max(hi_x, s.b), True
+        left = lo_x if lo_x < edge_l - 1.0 else None
+        right = hi_x if hi_x > edge_r + 1.0 else None
+        if left is not None or right is not None:
+            out[i] = (left, right)
     return out
 
 

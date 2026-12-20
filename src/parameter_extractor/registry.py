@@ -293,7 +293,8 @@ class VariableRegistry:
         # reviewed; only the pack's own columns and the user's accepted ones are known
         # the uncertainty or limit flag of a known value ('<column>_err_plus' / '_err_minus' / '_lim', the prebiotic
         # pack's naming; '_lim' 1 = an upper limit, -1 = a lower one, as the Exoplanet Archive's 'lim' columns)
-        m = re.fullmatch(r"(.+)_(?:err_(?:plus|minus)|lim)", column)
+        # a box plot's quartiles and whisker ends go with their value the same way
+        m = re.fullmatch(r"(.+)_(?:err_(?:plus|minus)|lim|q1|q3|whisker_(?:low|high))", column)
         if m and self.is_known_column(m.group(1)):
             return True
         # the logarithms of a known quantity ('<name>_log10_<unit>': a 'Log % yield' axis)

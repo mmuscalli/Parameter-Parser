@@ -23,7 +23,8 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 from parameter_extractor.ingestion.data_location import COLUMN as DATA_LOCATION, location
-from parameter_extractor.ingestion.flatten_to_template import log_base, with_average, with_log
+from parameter_extractor.ingestion.flatten_to_template import (from_reciprocal, log_base, reciprocal_of, with_average,
+                                                               with_log)
 from parameter_extractor.digitizing.calibration import is_categorical, pixel_to_data, pixel_to_y, rounded
 from parameter_extractor.ingestion.flatten_to_template import (
     FIELD_TO_TEMPLATE, UNRECOGNIZED_SUFFIX, resolve_template_column, set_row_value, current_column_name,
@@ -173,22 +174,106 @@ def contradicts_absence(column: str, value, source, texts: List[str]) -> str:
     return ""
 
 
-def _error_bar(pt, y: float, to_data, axis) -> dict:
-    """{'_err_plus': +e, '_err_minus': -e} from a point's marked error-bar ends, in the axis's values (after its
-    multiplier); {} when the point has none."""
+def _significant(value: float, digits: int = 4) -> float:
+    return float(f"{value:.{digits}g}") if value else value
+
+
+def _stored(axis, plotted: float, log_axis: bool, offset: float, k: float) -> Optional[float]:
+    """What goes in an axis's column for a plotted value: rounded to the axis's precision, times its multiplier (plus
+    a logarithm column's offset); a reciprocal axis's quantity (k / value) to 4 significant figures."""
+    value = rounded(plotted, getattr(axis, "decimals", None), log_axis)
+    if k:
+        q = from_reciprocal(value * 1.0, k, "")
+        if q is None:
+            return None
+        q *= axis.multiplier
+        if re.search(r"temperature.*_C$", axis.column or ""):
+            q -= 273.15                                 # the reciprocal of a temperature in kelvin
+        return _significant(q)
+    return round(value * axis.multiplier + offset, 6)
+
+
+def _error_bar(pt, value: float, to_data, axis, which: str = "y", k: float = 0.0, sideways: bool = False) -> dict:
+    """{'_err_plus': +e, '_err_minus': -e} from a point's marked error-bar ends (`which` axis), in the axis's values
+    (after its multiplier; a reciprocal axis's in the quantity's); {} when the point has none. `sideways`: bars
+    running sideways, whose values (y) lie along the bottom: their error bars are the horizontal ends."""
     out = {}
-    for end, suffix, sign in ((getattr(pt, "err_hi_py", None), "_err_plus", 1), (getattr(pt, "err_lo_py", None),
-                                                                                "_err_minus", -1)):
+    if sideways and which == "y":
+        for end in (getattr(pt, "err_right_px", None), getattr(pt, "err_left_px", None)):
+            if end is None:
+                continue
+            try:
+                v_end = to_data(type(pt)(px=end, py=pt.py))[1]
+            except Exception:
+                continue
+            e = round(abs(v_end - value) * axis.multiplier, 6)
+            if e:
+                out["_err_plus" if v_end > value else "_err_minus"] = e if v_end > value else -e
+        return out
+    if which == "y":
+        ends = ((getattr(pt, "err_hi_py", None), 1), (getattr(pt, "err_lo_py", None), -1))
+    else:
+        ends = ((getattr(pt, "err_right_px", None), 1), (getattr(pt, "err_left_px", None), -1))
+    stored = _stored(axis, value, False, 0.0, k) if k else None
+    for end, sign in ends:
         if end is None:
             continue
         try:
-            _, y_end = to_data(type(pt)(px=pt.px, py=end))
+            moved = type(pt)(px=pt.px, py=end) if which == "y" else type(pt)(px=end, py=pt.py)
+            v_end = to_data(moved)[1 if which == "y" else 0]
         except Exception:
             continue
-        e = round(abs(y_end - y) * axis.multiplier, 6)
+        if k:                                       # a reciprocal flips the ends: each by where it lands
+            q_end = _stored(axis, v_end, False, 0.0, k)
+            if q_end is None or stored is None:
+                continue
+            e = _significant(abs(q_end - stored), 3)
+            sign = 1 if q_end > stored else -1
+        else:
+            e = round(abs(v_end - value) * axis.multiplier, 6)
         if e:
-            out[suffix] = sign * e
+            out["_err_plus" if sign > 0 else "_err_minus"] = sign * e
     return out
+
+
+BOX_SUFFIXES = ("_whisker_high", "_q3", "_q1", "_whisker_low")
+
+
+def _box_values(pt, to_data, axis, log_axis: bool, offset: float, k: float) -> dict:
+    """A box plot's quartiles and whisker ends (DigitizedPoint.box), stored like the value: {suffix: value}."""
+    out = {}
+    for end, suffix in zip(getattr(pt, "box", None) or (), BOX_SUFFIXES):
+        if end is None:
+            continue
+        try:
+            v = to_data(type(pt)(px=pt.px, py=end))[1]
+        except Exception:
+            continue
+        stored = _stored(axis, v, log_axis, offset, k)
+        if stored is not None:
+            out[suffix] = stored
+    return out
+
+
+def _segment_base(pt, series, fig, panel_idx: int, to_data) -> Optional[float]:
+    """For a stacked bar's segment: the y value of the top of the segment just below it (another series' point at the
+    same x, in the same coordinate system); None when it stands on the axis. Bars running sideways stack to the
+    right: the segment to the left, at the same height."""
+    panel = fig.panels[panel_idx]
+    others = [q for other in fig.series if other is not series and min(other.panel, len(fig.panels) - 1) == panel_idx
+              for q in other.points]
+    if getattr(panel, "horizontal_bars", False):
+        below = [q for q in others if abs(q.py - pt.py) <= 3.0 and q.px < pt.px - 0.5]
+        nearest = (lambda q: -q.px)
+    else:
+        below = [q for q in others if abs(q.px - pt.px) <= 3.0 and q.py > pt.py + 0.5]
+        nearest = (lambda q: q.py)
+    if not below:
+        return None
+    try:
+        return to_data(min(below, key=nearest))[1]
+    except Exception:
+        return None
 
 
 def build_figure_rows(
@@ -363,21 +448,34 @@ def build_figure_rows(
                             y_axis = ax
                         else:
                             x_axis = ax
+                # a stacked bar's segment: its own size, from the top of the segment below
+                if getattr(series, "stacked", False):
+                    base = _segment_base(pt, series, fig, series.panel if series.panel < len(fig.panels) else 0,
+                                         to_data)
+                    if base is not None:
+                        y = y - base
+                # a reciprocal axis ('1000/T') gives its quantity; logarithms stay as plotted (their own column)
+                recip = {"x": 0.0 if "x" in offsets else reciprocal_of(x_axis),
+                         "y": 0.0 if "y" in offsets else reciprocal_of(y_axis)}
                 # a category axis has no number: its value is the series' category (below)
-                errors = _error_bar(pt, y, to_data, y_axis)
+                errors = _error_bar(pt, y, to_data, y_axis, "y", recip["y"], panel.horizontal_bars)
+                x_errors = {} if categorical else _error_bar(pt, x, to_data, x_axis, "x", recip["x"])
+                box = _box_values(pt, to_data, y_axis, panel.y_cal.log, offsets.get("y", 0.0), recip["y"])
                 x_stored = None
                 for axis, value in ([(y_axis, y)] if categorical else [(x_axis, x), (y_axis, y)]):
-                    offset = offsets.get("y" if axis is y_axis else "x", 0.0)
-                    log_axis = (panel.y_cal if axis is y_axis else panel.x_cal).log
-                    value = round(rounded(value, getattr(axis, "decimals", None), log_axis) * axis.multiplier
-                                  + offset, 6)
+                    name = "y" if axis is y_axis else "x"
+                    value = _stored(axis, value, (panel.y_cal if name == "y" else panel.x_cal).log,
+                                    offsets.get(name, 0.0), recip[name])
+                    if value is None:
+                        continue
                     if axis is x_axis:
                         x_stored = value
                     read = CellSource(origin=f"{fig.figure_id} (digitized)", confidence=DIGITIZED,
                                       source=f"{where}, point {sample_idx} (page {fig.page_label or fig.page}), read off axis "
                                              f"'{axis.label}'"
                                              + (f" x {axis.multiplier:g}" if axis.multiplier != 1 else ""))
-                    point_errors = errors if axis is y_axis else {}
+                    point_errors = errors if axis is y_axis else x_errors
+                    derived = box if axis is y_axis else {}
                     if _assign(fields, row_species, extra, axis.column, value, registry, prov, read):
                         resolved = (registry.alias_for("figure_axis", axis.column) or axis.column) if axis.column \
                             else None
@@ -386,6 +484,9 @@ def build_figure_rows(
                         for suffix, e in point_errors.items():       # the error bar, beside its value
                             _assign(fields, row_species, extra, resolved + suffix, e, registry, prov,
                                     read.model_copy(update={"source": read.source + ", error bar"}))
+                        for suffix, e in derived.items():            # a box plot's quartiles and whiskers
+                            _assign(fields, row_species, extra, resolved + suffix, e, registry, prov,
+                                    read.model_copy(update={"source": read.source + ", box plot"}))
                     else:
                         new_vars.append(NewVariable(
                             kind="figure_axis", name=axis.column, alias_name=axis.column,
@@ -393,7 +494,8 @@ def build_figure_rows(
                             set_label=where, sample_label=f"point {sample_idx}", source=where,
                             quote=f"axis '{axis.label}'", origin=fig.figure_id,
                             row_ids=[f"{set_id}{sample_idx:03d}"],
-                            err_plus=point_errors.get("_err_plus", 0.0), err_minus=point_errors.get("_err_minus", 0.0)))
+                            err_plus=point_errors.get("_err_plus", 0.0), err_minus=point_errors.get("_err_minus", 0.0),
+                            derived=derived))
 
                 if categorical and x_axis.column and not any(c.column == x_axis.column for c in series.conditions):
                     # the category goes in the x axis's column (Riggi2023: solid_material_name = 'kaolinite')

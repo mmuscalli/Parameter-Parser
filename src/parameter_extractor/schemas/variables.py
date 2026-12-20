@@ -9,7 +9,7 @@ review step can accept it (creating a column), merge it with a known variable
 as a synonym, or ignore it. Saved per run as new_variables.json.
 """
 from __future__ import annotations
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 from parameter_extractor.schemas.common import QUOTE_DESC, SOURCE_DESC
@@ -42,6 +42,8 @@ class NewVariable(BaseModel):
     err_plus: float = 0.0                       # uncertainty in the value's unit (written as <column>_err_plus /
     err_minus: float = 0.0                      # _err_minus when the variable is accepted); 0 = none
     limit: int = 0                              # 1 an upper limit ('<'), -1 a lower one: <column>_lim (2026-11-21)
+    # values that go beside it, by suffix, in the value's unit (a box plot's '_q1', '_q3', '_whisker_low' / '_high')
+    derived: Dict[str, float] = Field(default_factory=dict)
     # the paper's words around the quote (validation/quotes.quote_context), shown in the review: '' = not found
     context_before: str = ""
     context_after: str = ""
