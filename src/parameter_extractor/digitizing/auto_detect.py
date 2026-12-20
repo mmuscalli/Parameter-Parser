@@ -59,6 +59,7 @@ class Found:
     size: float = 0.0
     box: Box = (0, 0, 0, 0)
     group: int = -1
+    shape: str = ""              # set when known exactly (vectors.py: 'cross', 'plus', 'star' drawn as strokes)
 
 
 # ---- images and masks ---------------------------------------------------------------------------
@@ -513,6 +514,8 @@ SHAPE_PROTOTYPES = {"circle": (0.77, 0.0), "square": (1.0, 0.0), "triangle": (0.
 
 
 def shape_of(f: Found) -> str:
+    if f.shape:
+        return f.shape
     if abs(f.pointing) >= 0.05:
         return "triangle" if f.pointing > 0 else "down triangle"
     if abs(f.sideways) >= 0.05:
@@ -584,7 +587,11 @@ def describe(text: str) -> dict:
             break
     if any(w in ("cross", "plus", "x", "star", "asterisk", "line", "dashed", "dotted") for w in words) \
             and "shape" not in out:
-        out["shape"] = "stroke"              # drawn with lines only: not findable here
+        out["shape"] = "stroke"              # drawn with lines only: not findable in the image
+        if any(w in ("cross", "plus", "x", "star", "asterisk") for w in words):
+            # a marker of strokes ('crosses', 'a line with crosses'): found among a vector figure's shapes (vectors.py)
+            out["strokes"] = ("plus" if "plus" in words else "star" if any(w in ("star", "asterisk") for w in words)
+                              else "cross")
     colours = [w for w in words if w in COLOURS]
     if colours:
         out["color"] = COLOURS[colours[0]]
@@ -601,12 +608,12 @@ def _fits(desc: dict, g: List[Found]) -> Optional[float]:
             if desc["filled"] != (solid > SOLID):
                 return None
         if "shape" in desc:
-            if desc["shape"] == "stroke":
+            if desc["shape"] == "stroke" and not desc.get("strokes"):
                 return None
             counts: Dict[str, int] = {}
             for f in g:
                 counts[shape_of(f)] = counts.get(shape_of(f), 0) + 1
-            if max(counts, key=counts.get) != desc["shape"]:
+            if max(counts, key=counts.get) != (desc.get("strokes") or desc["shape"]):
                 return None
     if "color" in desc:
         mean = tuple(np.mean([f.color for f in g], axis=0))

@@ -3,7 +3,10 @@ work on the figures automatic reading can't parse yet). Each paper's figures are
 its saved figure_planner.fig<N>.output.json applied, and the automatic reader (digitizing/auto_figure.auto_digitize)
 run; how many figures it reads and why the others aren't is printed, and every figure's outcome saved as JSON.
 
-    ../.venv/bin/python scripts/figure_bench.py QUEUE_FOLDER OUT.json [--compare EARLIER.json]
+    ../.venv/bin/python scripts/figure_bench.py QUEUE_FOLDER OUT.json [--compare EARLIER.json] [--no-vectors]
+
+--no-vectors reads every figure from its page image only, as a figure that is a picture is read (the shapes a vector
+plot is drawn with -- digitizing/vectors.py -- left unused): compare it with a normal run to see what they add.
 
 A queue run with figures read automatically (or with the window's suggestions asked) has the suggestions. Compare
 two outputs to see which figures a change made readable, and which it lost.
@@ -21,10 +24,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-CACHE = ROOT / "runs" / ".figure_bench_cache"          # found figures per paper (runs/ is local, never pushed)
+CACHE = ROOT / "runs" / ".figure_bench_cache_v2"       # found figures per paper (runs/ is local, never pushed)
 
 
-def bench(queue: Path) -> list:
+def bench(queue: Path, use_vectors: bool = True) -> list:
     from parameter_extractor.digitizing.auto_figure import auto_digitize, figure_for
     from parameter_extractor.ingestion.figure_finder import find_figures
     from parameter_extractor.schemas.figures import FigurePlan
@@ -45,9 +48,12 @@ def bench(queue: Path) -> list:
             saved = run / f"figure_planner.fig{re.sub(r'[^0-9]', '', f.figure_id)}.output.json"
             plan = FigurePlan.model_validate_json(saved.read_text()) if saved.is_file() else None
             rec = dict(paper=paper, fig=f.figure_id, kind=plan.plot_kind if plan else None,
-                       data_plot=plan.is_data_plot if plan else None)
+                       data_plot=plan.is_data_plot if plan else None, drawn=bool(use_vectors and f.vector_file))
             try:
-                r = auto_digitize(figure_for(f), plan)
+                fig = figure_for(f)
+                if not use_vectors:
+                    fig.vector_file = ""
+                r = auto_digitize(fig, plan)
                 rec.update(easy=r.easy, reasons=r.reasons, summary=r.summary,
                            points=sum(len(s.points) for s in r.figure.series))
             except Exception as e:                     # one figure never stops the bench
@@ -61,8 +67,9 @@ def main() -> None:
     ap.add_argument("queue", type=Path)
     ap.add_argument("out", type=Path)
     ap.add_argument("--compare", type=Path, help="an earlier output: the figures now read and those lost")
+    ap.add_argument("--no-vectors", action="store_true", help="read every figure from its page image only")
     args = ap.parse_args()
-    out = bench(args.queue)
+    out = bench(args.queue, use_vectors=not args.no_vectors)
     args.out.write_text(json.dumps(out, indent=1))
     data = [x for x in out if x["data_plot"]]
     print(f"{len(out)} figures, {len(data)} data plots, {sum(x['easy'] for x in out)} read automatically")

@@ -24,6 +24,14 @@ either way; drag in Pan mode. Right: tools.
      points' from one example (auto_points.py), and 'Find points automatically' --
      bar tops / marker centres sorted into the series (auto_detect.py). 'Clear all
      axis markers' empties every coordinate system's calibration (Ctrl+Z undoes).
+  6. Curve: click a line -- points along it go to the selected series, evenly spaced,
+     at typed x values, at another series' x values or at the vertices it is drawn with.
+
+A figure the PDF draws as vector graphics (digitizing/vectors.py) is read from its
+drawing wherever it can be: clicks on a marker go to its exact centre (on a bar's top
+edge, to its middle), axis clicks onto the drawn tick mark and axis line, 'Like an
+example' and 'Find points automatically' take the drawn markers, bars and error bars,
+and the Curve tool the drawn line. A figure that is a picture works on its pixels.
 
 Several coordinate systems ("axes") are supported for multi-panel figures or
 a second y-axis: each has its own calibration and columns, and each series
@@ -49,13 +57,14 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSettings, Qt, Signal
 from PySide6.QtGui import (QBrush, QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPen,
                            QPixmap, QShortcut)
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFormLayout, QGraphicsEllipseItem,
+    QSpinBox, QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFormLayout, QGraphicsEllipseItem,
     QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem, QGraphicsScene, QGraphicsSimpleTextItem,
     QGraphicsView, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
     QDoubleSpinBox, QGridLayout, QSizePolicy, QListWidgetItem, QMenu, QPushButton, QScrollArea, QSplitter, QStyledItemDelegate,
     QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
+from parameter_extractor.digitizing import vectors
 from parameter_extractor.digitizing.annotate import CALIBRATION_COLOR, SERIES_COLORS
 from parameter_extractor.digitizing.auto_figure import (FigureImage, apply_plan as apply_plan_to, calibrate_panel,
                                                         fill_concentrations, find_points, frame_of, panel_sides,
@@ -80,6 +89,11 @@ MODES = [("pan", "Pan", "Drag to move; scroll or pinch to zoom.", "Drag to move 
          ("points", "Add points", "Click each point of the selected series. Drag to adjust; right-click removes.",
           "Click each data point of the selected series. Drag to adjust; right-click to remove; Shift+click adds a "
           "point on top of an existing one; Ctrl+Z undoes."),
+         ("curve", "Curve", "Click a line: points along it go to the selected series (Points tab: where).",
+          "Click a line or curve of the plot: points along it are added to the selected series -- evenly spaced, at "
+          "x values you type, at another series' x values, or at every vertex the line is drawn with (Points tab, "
+          "'Points along a curve'). A line the PDF draws is read from its drawing exactly; in a picture it is "
+          "followed by its colour. Ctrl+Z removes them all."),
          ("delete", "Delete", "Click a point of the selected series to remove it.",
           "Click a point of the selected series to remove it."),
          ("errors", "Error bars", "Click the top, then the bottom, of a point's error bar.",
@@ -87,6 +101,9 @@ MODES = [("pan", "Pan", "Drag to move; scroll or pinch to zoom.", "Drag to move 
           "(a click above the point sets the upper end, below the lower). Right-click near a point removes its error "
           "bar; Ctrl+Z undoes.")]
 NONE_COLUMN = "(none -- not stored)"
+# where the Curve tool puts points along a line (label, key)
+CURVE_CHOICES = [("evenly spaced", "even"), ("at these x values", "values"), ("at another series' x values", "series"),
+                 ("at every vertex it is drawn with", "vertices")]
 # (label, decimals, snap to a whole number within this many pixels)
 ROUND_CHOICES = [("exact", None, 0.0), ("whole numbers", 0, 0.0), ("1 decimal", 1, 0.0), ("2 decimals", 2, 0.0),
                  ("3 decimals", 3, 0.0), ("whole ±3 px, else 1 decimal", 1, 3.0),
@@ -179,6 +196,32 @@ def _parse_float(text: str) -> Optional[float]:
     except ValueError:
         return None
 
+
+
+def _px_for_x(panel: DigitizedPanel, curve, value: float) -> Optional[float]:
+    """The pixel x along a curve where the coordinate system reads `value` on its x axis (None outside the curve's
+    extent, or without an x calibration)."""
+    lo, hi = float(curve.pts[:, 0].min()), float(curve.pts[:, 0].max())
+    level = float(sorted(curve.pts[:, 1])[len(curve.pts) // 2])
+
+    def read(px):
+        xy = try_pixel_to_data(panel, px, level)
+        return None if not xy or xy[0] is None else xy[0]
+    a, b = read(lo), read(hi)
+    if a is None or b is None or a == b:
+        return None
+    if not min(a, b) - 1e-9 * abs(b - a) <= value <= max(a, b) + 1e-9 * abs(b - a):
+        return None
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        m = read(mid)
+        if m is None:
+            return None
+        if (m < value) == (a < b):
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
 
 
 class PointItem(QGraphicsEllipseItem):
@@ -693,9 +736,10 @@ class DigitizerWidget(QWidget):
                              "Finds the tops of bars, or the centres of filled and open markers (circles, squares, "
                              "triangles, diamonds), in the plot and adds them to the series that have no points yet "
                              "-- by bar order, or by matching each kind of marker to the series' marker description "
-                             "('open circles'). Works on clean plots; markers drawn as lines (+, x) and markers on "
-                             "lines as thick as themselves are missed. Check every point; Ctrl+Z removes them all. "
-                             "Error bars too, if that's on in the Figure tab."))
+                             "('open circles'). In a figure the PDF draws as vector graphics they are read exactly "
+                             "from its drawing, crosses and pluses too; in a picture, markers drawn as lines (+, x) "
+                             "and markers on lines as thick as themselves are missed. Check every point; Ctrl+Z "
+                             "removes them all. Error bars too, if that's on in the Figure tab."))
         prow = QHBoxLayout()
         self.auto_points_btn = QPushButton("This coordinate system", clicked=lambda: self.auto_find_points())
         self.auto_points_btn.setToolTip("Bar tops / marker centres in the current coordinate system's plot (every "
@@ -724,6 +768,39 @@ class DigitizerWidget(QWidget):
         frow.addWidget(self.similarity_spin)
         frow.addStretch(1)
         v.addLayout(frow)
+
+        # the Curve tool: where its points go along the clicked line
+        v.addWidget(_section("Points along a curve",
+                             "With the Curve tool, click a line of the plot: points along it are added to the selected "
+                             "series. A line the PDF draws as vector graphics is read exactly from its drawing; in a "
+                             "picture it is followed by its colour (dashes and markers on it are crossed)."))
+        crow = QHBoxLayout()
+        self.curve_how = QComboBox()
+        for label, key in CURVE_CHOICES:
+            self.curve_how.addItem(label, key)
+        saved = QSettings().value("digitizer/curve_how", "even", type=str)
+        self.curve_how.setCurrentIndex(max(self.curve_how.findData(saved), 0))
+        self.curve_how.setToolTip("Evenly spaced: a number of points over the line's length in x. At these x values: "
+                                  "the values you type (in the x axis' units). At another series' x values: the x of "
+                                  "each of its points (a model curve read where the data were measured). At every "
+                                  "vertex: the points the line is drawn through (a line plotted point to point).")
+        self.curve_count = QSpinBox(minimum=2, maximum=500)
+        self.curve_count.setValue(QSettings().value("digitizer/curve_count", 20, type=int))
+        self.curve_count.setToolTip("How many points, evenly spaced over the line's extent in x.")
+        self.curve_values = QLineEdit()
+        self.curve_values.setPlaceholderText("x values, e.g. 0, 5, 10, 24")
+        self.curve_values.setToolTip("The x values to read the line at, in the x axis' units, separated by commas or "
+                                     "spaces (the x axis must be calibrated).")
+        self.curve_series = QComboBox()
+        self.curve_series.setToolTip("The series whose points' x values the line is read at.")
+        self.curve_how.currentIndexChanged.connect(self._on_curve_how)
+        self.curve_count.valueChanged.connect(lambda n: QSettings().setValue("digitizer/curve_count", n))
+        crow.addWidget(self.curve_how)
+        crow.addWidget(self.curve_count)
+        crow.addWidget(self.curve_values, 1)
+        crow.addWidget(self.curve_series, 1)
+        v.addLayout(crow)
+        self._on_curve_how()
         self.points_status = _NoteLabel()
         mute(self.points_status)
         v.addWidget(self.points_status)
@@ -738,6 +815,26 @@ class DigitizerWidget(QWidget):
         self.points_table.setMinimumHeight(160)
         v.addWidget(self.points_table, 1)
         return page
+
+    def _on_curve_how(self, *_) -> None:
+        how = self.curve_how.currentData()
+        QSettings().setValue("digitizer/curve_how", how)
+        self.curve_count.setVisible(how == "even")
+        self.curve_values.setVisible(how == "values")
+        self.curve_series.setVisible(how == "series")
+        if how == "series":
+            self._refresh_curve_series()
+
+    def _refresh_curve_series(self) -> None:
+        current = self.curve_series.currentData()
+        self.curve_series.blockSignals(True)
+        self.curve_series.clear()
+        for i, s in enumerate(self.fig.series):
+            if i != self.series_idx:
+                self.curve_series.addItem(f"{s.label} ({len(s.points)} points)", i)
+        k = self.curve_series.findData(current)
+        self.curve_series.setCurrentIndex(k if k >= 0 else 0)
+        self.curve_series.blockSignals(False)
 
     def _build_figure_box(self) -> QWidget:
         """Figure tab: settings for the whole figure, and which automatic helpers run when suggestions arrive."""
@@ -829,6 +926,8 @@ class DigitizerWidget(QWidget):
     # ---- modes & canvas interaction -----------------------------------------
 
     def set_mode(self, mode: str) -> None:
+        if mode == "curve" and self.curve_how.currentData() == "series":
+            self._refresh_curve_series()
         self.canvas.set_mode(mode)
         self.mode_buttons[mode].setChecked(True)
         self.mode_hint.setText(next(short for k, _, short, _h in MODES if k == mode))
@@ -854,6 +953,8 @@ class DigitizerWidget(QWidget):
                 self.delete_point_near(x, y)
             elif button == Qt.MouseButton.LeftButton:
                 self.add_point(x, y)
+        elif self.canvas.mode == "curve" and button == Qt.MouseButton.LeftButton:
+            self.trace_curve(x, y)
         elif self.canvas.mode == "delete" and button == Qt.MouseButton.LeftButton:
             self.delete_point_near(x, y)
         elif self.canvas.mode == "errors":
@@ -899,7 +1000,10 @@ class DigitizerWidget(QWidget):
 
     def place_calibration(self, axis: str, x: float, y: float) -> None:
         """Place X1/X2 (or Y1/Y2): fills the first empty slot, otherwise moves the
-        nearer of the two."""
+        nearer of the two. In a vector figure the click goes onto the drawn tick mark (or gridline) and axis line
+        next to it."""
+        if self._image.vectors:
+            x, y = vectors.snap_calibration(self._image.vectors, axis, x, y, self.canvas.scene_hit_radius())
         cal: AxisCalibration = getattr(self.panel, f"{axis}_cal")
         if cal.p1 is None:
             cal.p1, k = CalibrationPoint(px=x, py=y), 1
@@ -922,8 +1026,14 @@ class DigitizerWidget(QWidget):
             edit.setFocus()
 
     def add_point(self, x: float, y: float) -> None:
+        """A point for the selected series where clicked -- in a vector figure on the exact centre of the marker
+        clicked, or the middle of a bar's top edge."""
         if self.series is None:
             self.add_series()
+        if self._image.vectors:
+            hit = vectors.snap_point(self._image.vectors, x, y, self.canvas.scene_hit_radius())
+            if hit is not None:
+                x, y = hit
         x, y = snap(self.fig.panels[min(self.series.panel, len(self.fig.panels) - 1)], x, y)
         self.series.points.append(DigitizedPoint(px=x, py=y))
         self._undo.append((self.series_idx, len(self.series.points) - 1))
@@ -1067,6 +1177,17 @@ class DigitizerWidget(QWidget):
                     label.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
                     label.setPos(cp.px + 6, cp.py + 4)
                     scene.addItem(label)
+        traced = getattr(self, "_traced", None)
+        if traced is not None and self.canvas.mode == "curve":       # the line the Curve tool read last
+            path = QPainterPath()
+            path.moveTo(*traced.pts[0])
+            for px, py in traced.pts[1:]:
+                path.lineTo(px, py)
+            line = QGraphicsPathItem(path)
+            line.setPen(QPen(QColor(CALIBRATION_COLOR), 0))
+            line.setOpacity(0.6)
+            line.setZValue(1)
+            scene.addItem(line)
         isolate = self.isolate_box.isChecked()
         for si, s in enumerate(self.fig.series):
             selected = si == self.series_idx
@@ -1550,24 +1671,106 @@ class DigitizerWidget(QWidget):
         """Add the markers like the one at (x, y) to the selected series; returns how many."""
         from parameter_extractor.digitizing.auto_axes import find_boxes_inside
         from parameter_extractor.digitizing.auto_points import centre_marker, find_similar_points
-        gray = self._gray()
-        x, y = centre_marker(gray, x, y)
-        frame = next((f for f in self._frames() if f.contains(x, y)), None)
-        area = (frame.left, frame.top, frame.right, frame.bottom) if frame else self._image.region()
-        legends = find_boxes_inside(gray, frame) if frame else []
-        existing = [(p.px, p.py) for s in self.fig.series for p in s.points]
-        found = find_similar_points(gray, (x, y), area, existing=existing,
-                                    threshold=self.similarity_spin.value(), exclude=legends)
+        drawn = None
+        if self._image.vectors:                   # a vector figure: the markers drawn exactly like it
+            frame = next((f for f in self._frames() if f.contains(x, y)), None)
+            area = (frame.left, frame.top, frame.right, frame.bottom) if frame else None
+            drawn = vectors.similar_markers(self._image.vectors, x, y, area, self.canvas.scene_hit_radius())
+        if drawn is not None:
+            existing = [(p.px, p.py) for s in self.fig.series for p in s.points]
+            found = [(f.x, f.y, 1.0) for f in sorted(drawn, key=lambda f: (f.x, f.y))
+                     if not any((f.x - ex) ** 2 + (f.y - ey) ** 2 < max(f.size / 2, 1.0) ** 2 for ex, ey in existing)]
+        else:
+            gray = self._gray()
+            x, y = centre_marker(gray, x, y)
+            frame = next((f for f in self._frames() if f.contains(x, y)), None)
+            area = (frame.left, frame.top, frame.right, frame.bottom) if frame else self._image.region()
+            legends = find_boxes_inside(gray, frame) if frame else []
+            existing = [(p.px, p.py) for s in self.fig.series for p in s.points]
+            found = find_similar_points(gray, (x, y), area, existing=existing,
+                                        threshold=self.similarity_spin.value(), exclude=legends)
         series = self.series
         start = len(series.points)
         series.points += [DigitizedPoint(px=px, py=py) for px, py, _ in found]
         if found:
             self._undo.append((self.series_idx, list(range(start, len(series.points)))))
-        self.mode_hint.setText(f"Added {len(found)} point(s) like the example to '{series.label}'. Check them: "
-                               f"right-click removes one, Ctrl+Z removes them all. Lower 'similarity' to catch "
-                               f"markers partly covered by lines.")
+        self.mode_hint.setText(
+            f"Added {len(found)} point(s) like the example to '{series.label}'"
+            + (" (the markers drawn exactly like it, from the PDF's drawing). Ctrl+Z removes them all." if drawn
+               is not None else ". Check them: right-click removes one, Ctrl+Z removes them all. Lower 'similarity' "
+                                "to catch markers partly covered by lines."))
         self.redraw()
         return len(found)
+
+    def _curve_xs(self, curve, panel) -> Tuple[Optional[List[float]], str]:
+        """Pixel x positions to read a line at, as the Points tab says; (None, why) when they can't be had."""
+        how = self.curve_how.currentData()
+        if how == "even":
+            return vectors.evenly(curve.pts, self.curve_count.value()), ""
+        if how == "values":
+            try:
+                values = [float(v) for v in re.split(r"[,;\s]+", self.curve_values.text().strip()) if v]
+            except ValueError:
+                return None, "The x values aren't all numbers."
+            if not values:
+                return None, "Type the x values to read the line at (Points tab)."
+            want = values
+        else:
+            other = self.curve_series.currentData()
+            if other is None or other >= len(self.fig.series) or not self.fig.series[other].points:
+                return None, "Choose a series with points (Points tab) to read the line at its x values."
+            o = self.fig.series[other]
+            o_panel = self.fig.panels[min(o.panel, len(self.fig.panels) - 1)]
+            if o_panel is panel:
+                return [p.px for p in o.points], ""
+            want = [xy[0] for p in o.points for xy in [try_pixel_to_data(o_panel, p.px, p.py)] if xy and xy[0] is not None]
+        xs = [px for v in want for px in [_px_for_x(panel, curve, v)] if px is not None]
+        if not xs:
+            return None, ("Calibrate the x axis first." if try_pixel_to_data(panel, 0, 0) is None
+                          else "None of those x values is within the line's extent.")
+        return xs, ""
+
+    def trace_curve(self, x: float, y: float) -> int:
+        """Points along the line clicked at (x, y) added to the selected series (one undo step); how many."""
+        if self.series is None:
+            self.add_series()
+        series = self.series
+        panel = self.fig.panels[min(series.panel, len(self.fig.panels) - 1)]
+        frame = next((f for f in self._frames() if f.contains(x, y)), None)
+        box = (frame.left, frame.top, frame.right, frame.bottom) if frame else self._image.region()
+        reach = self.canvas.scene_hit_radius()
+        curve = vectors.curve_at(self._image.vectors, x, y, reach, box) if self._image.vectors else None
+        if curve is None:
+            curve = vectors.trace_image(self._rgb(), box, x, y)
+        if curve is None:
+            self.mode_hint.setText("No line under the click -- click right on it (zoom in for a thin one).")
+            return 0
+        self._traced = curve
+        if self.curve_how.currentData() == "vertices":
+            pts = vectors.vertices(curve, y)
+        else:
+            xs, why = self._curve_xs(curve, panel)
+            if xs is None:
+                self.mode_hint.setText(why)
+                self.redraw()
+                return 0
+            pts = vectors.sample_at(curve, xs, near_y=y)
+        l, t, r, b = box
+        pts = [(px, py) for px, py in pts if l - 1 <= px <= r + 1 and t - 1 <= py <= b + 1]
+        start = len(series.points)
+        for px, py in pts:
+            px, py = snap(panel, px, py)
+            if any(abs(p.px - px) < 0.5 and abs(p.py - py) < 0.5 for p in series.points):
+                continue
+            series.points.append(DigitizedPoint(px=px, py=py))
+        added = len(series.points) - start
+        if added:
+            self._undo.append((self.series_idx, list(range(start, len(series.points)))))
+        source = "from the PDF's drawing" if curve.source == "drawing" else "followed through the image by its colour"
+        self.mode_hint.setText(f"Added {added} point(s) along the line ({source}) to '{series.label}'. Ctrl+Z "
+                               f"removes them all.")
+        self.redraw()
+        return added
 
     def _refresh_points_table(self) -> None:
         s = self.series

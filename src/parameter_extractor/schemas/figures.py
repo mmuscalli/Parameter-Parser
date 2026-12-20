@@ -45,6 +45,9 @@ class FigureCandidate(BaseModel):
     supplement: bool = False
     page_label: str = ""
     prefix: str = ""               # an appendix's letter: 'A' for 'Fig. A1' (Riggi2023)
+    # the shapes the PDF draws the figure with (digitizing/vectors.py), page-image pixels; '' for a figure that is a
+    # picture, or one drawn with too many shapes
+    vector_file: str = ""
 
     @property
     def tag(self) -> str:
@@ -305,6 +308,7 @@ class DigitizedFigure(BaseModel):
     supplement: bool = False                        # see FigureCandidate
     page_label: str = ""
     prefix: str = ""
+    vector_file: str = ""                           # see FigureCandidate
     # digitized without the editor ("Digitize easy figures automatically", digitizing/auto_figure.py)
     auto_digitized: bool = False
     auto_summary: str = ""

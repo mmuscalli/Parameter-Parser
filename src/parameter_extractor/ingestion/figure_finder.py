@@ -340,17 +340,21 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
     import pypdfium2 as pdfium
     from parameter_extractor.ingestion.pdf_parser import open_plumber, render_offset, to_render_box
 
+    from parameter_extractor.digitizing import vectors
+
     with open_plumber(pdf_path) as doc:
         caps = [c for i, page in enumerate(doc.pages, start=1)
                 for c in _find_on_page(page, i, SI_CAPTION_RE if supplement else CAPTION_RE)]
 
-    best: Dict[Tuple[str, int], dict] = {}
-    for c in caps:
-        key = ("S" if supplement else c["prefix"], c["number"])     # Fig. 1 and Fig. A1 are different figures
-        if key not in best or c["size"] < best[key]["size"] - 0.2:
-            best[key] = c
-    if not best:
-        return []
+        best: Dict[Tuple[str, int], dict] = {}
+        for c in caps:
+            key = ("S" if supplement else c["prefix"], c["number"])     # Fig. 1 and Fig. A1 are different figures
+            if key not in best or c["size"] < best[key]["size"] - 0.2:
+                best[key] = c
+        if not best:
+            return []
+        # the shapes each figure is drawn with (a vector plot's markers, bars, ticks and lines)
+        shapes = {key: vectors.read_page(doc.pages[c["page_no"] - 1], c["figure_bbox"]) for key, c in best.items()}
 
     out_dir.mkdir(parents=True, exist_ok=True)
     sp = "S" if supplement else ""          # a supplement's page names
@@ -374,6 +378,8 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
             crop_box = [round(v * render_scale) for v in (fx0, ftop, max(fx1, cx1), cbottom + 2)]
             crop_path = out_dir / f"fig-{s}{number}.png"
             img.crop(crop_box).save(crop_path)
+            vector_file = vectors.save(shapes[(s, number)], offset, render_scale,
+                                       out_dir / f"fig-{s}{number}.vectors.json.gz")
             ticks = [((x0 + x1) / 2 * render_scale, (t + b) / 2 * render_scale, v)
                      for (x0, t, x1, b), v in _numbers_in(_not_prose(c.get("numbers", []), c.get("words", [])),
                                                           figure_bbox, offset)]
@@ -389,7 +395,7 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
                 figure_id=f"Fig. {s}{number}", number=number, page=page_no + page_offset, caption=c["caption"],
                 supplement=supplement, page_label=f"S{page_no}" if supplement else "", prefix=s,
                 figure_bbox=figure_bbox, caption_bbox=caption_bbox,
-                tick_numbers=ticks, text_boxes=text_boxes,
+                tick_numbers=ticks, text_boxes=text_boxes, vector_file=vector_file,
                 page_image=str(out_dir / f"page-{sp}{page_no}.png"), crop_image=str(crop_path),
                 render_scale=render_scale))
     finally:

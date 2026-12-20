@@ -163,7 +163,15 @@ class FigureImage:
 
     def __init__(self, fig: DigitizedFigure):
         self.fig = fig
-        self._gray = self._rgb = self._frames = None
+        self._gray = self._rgb = self._frames = self._vectors = None
+
+    @property
+    def vectors(self) -> list:
+        """The shapes the PDF draws the figure with (digitizing/vectors.py); [] for a picture."""
+        if self._vectors is None:
+            from parameter_extractor.digitizing import vectors
+            self._vectors = vectors.load(vectors.file_for(self.fig))
+        return self._vectors
 
     @property
     def gray(self):
@@ -239,6 +247,9 @@ def calibrate_panel(fig: DigitizedFigure, image: FigureImage, panel_idx: int,
             except AutoAxisError as e:
                 notes.append(f"{axis.upper()}: {e}")
                 continue
+            if image.vectors:
+                (ax, ay), (bx, by) = (_on_drawn_ticks(image.vectors, frame, side, px, py)
+                                      for px, py in ((ax, ay), (bx, by)))
             cal: AxisCalibration = getattr(panel, f"{axis}_cal")
             setattr(panel, f"{axis}_cal", AxisCalibration(
                 p1=CalibrationPoint(px=float(ax), py=float(ay), value=float(av)),
@@ -246,6 +257,25 @@ def calibrate_panel(fig: DigitizedFigure, image: FigureImage, panel_idx: int,
             notes.append(f"{axis.upper()}: {av:g} to {bv:g} placed")
             ok[axis] = True
     return f"{panel.name}: " + "; ".join(notes) + " -- check the markers.", ok
+
+
+def _on_drawn_ticks(shapes, frame, side: str, px: float, py: float) -> Tuple[float, float]:
+    """A calibration marker moved onto the drawn tick mark at its number (the number's centre can sit a little off
+    it) and onto the drawn axis line."""
+    import numpy as np
+    from parameter_extractor.digitizing import vectors
+    box = (frame.left, frame.top, frame.right, frame.bottom)
+    horizontal = side in ("bottom", "top")
+    marks = vectors.ticks(shapes, box, side)
+    along = px if horizontal else py
+    if len(marks) >= 2:
+        step = float(np.median(np.diff(marks)))
+        near = min(marks, key=lambda t: abs(t - along))
+        if abs(near - along) <= max(3.0, 0.25 * step):
+            along = near
+    line = vectors.axis_line(shapes, box, side)
+    across = (py if horizontal else px) if line is None else line
+    return (along, across) if horizontal else (across, along)
 
 
 def frame_of(fig: DigitizedFigure, image: FigureImage, panel_idx: int,
@@ -355,9 +385,15 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
                 else "markers" if plot in ("scatter", "scatter_with_fit", "line") else "auto")
         # (a line plot's points are its markers: guessing took its connecting lines for bars -- 2026-11-14)
         box = (frame.left, frame.top, frame.right, frame.bottom)
-        found, used = detect_points(image.rgb, box, kind,
-                                    exclude=find_boxes_inside(image.gray, frame) + list(fig.text_boxes),
-                                    tick_numbers=fig.tick_numbers)
+        drawn = False
+        if image.vectors:                         # a vector plot: its markers and bars exactly, from the drawing
+            from parameter_extractor.digitizing import vectors
+            found, used = vectors.detect(image.vectors, box, kind)
+            drawn = bool(found)
+        if not drawn:
+            found, used = detect_points(image.rgb, box, kind,
+                                        exclude=find_boxes_inside(image.gray, frame) + list(fig.text_boxes),
+                                        tick_numbers=fig.tick_numbers)
         found, symbols = _without_legend_symbols(found, fig.text_boxes)
         if symbols:
             out.notes.append(f"{names}: {symbols} legend symbol(s) left out (a word just right of each)")
@@ -365,7 +401,12 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
             out.notes.append(f"{names}: no {'bars' if used == 'bars' else 'markers'} found")
             out.problems.append(f"{names}: nothing found")
             continue
-        bars = find_error_bars(image.rgb, box, found) if error_bars else {}
+        if not error_bars:
+            bars = {}
+        elif drawn:
+            bars = vectors.error_bars(image.vectors, box, found)
+        else:
+            bars = find_error_bars(image.rgb, box, found)
         index = {id(f): i for i, f in enumerate(found)}
         assigned, note = assign_to_series(group_by_appearance(found), [fig.series[i].label for i in series],
                                           skipped=skipped)
@@ -404,7 +445,7 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
         for k, si in enumerate(series):
             if k not in assigned and not fig.series[si].points:
                 out.problems.append(f"no points for '{fig.series[si].label}'")
-        what = "bar tops" if used == "bars" else "markers"
+        what = ("bar tops" if used == "bars" else "markers") + (" (exact, from the PDF's drawing)" if drawn else "")
         msg = f"{names}: {len(found)} {what} found" + (f"; added {', '.join(counts)}" if counts else
                                                        "; none added (series already have points)" if assigned
                                                        else "")
@@ -422,7 +463,8 @@ def figure_for(candidate) -> DigitizedFigure:
     return DigitizedFigure(figure_id=f.figure_id, number=f.number, page=f.page, caption=f.caption,
                            render_scale=f.render_scale, page_image=f.page_image, figure_bbox=f.figure_bbox,
                            tick_numbers=list(f.tick_numbers), text_boxes=list(f.text_boxes),
-                           supplement=f.supplement, page_label=f.page_label, prefix=f.prefix)
+                           supplement=f.supplement, page_label=f.page_label, prefix=f.prefix,
+                           vector_file=f.vector_file)
 
 
 @dataclass
@@ -433,20 +475,27 @@ class AutoResult:
     summary: str
 
 
-def markers_on_every_series(plan: FigurePlan) -> bool:
+def _findable(marker: str, drawn: bool) -> bool:
+    """Whether a series' marker can be found: a shape, or -- among a vector figure's shapes -- crosses, pluses and
+    stars too."""
+    from parameter_extractor.digitizing.auto_detect import describe
+    d = describe(marker or "")
+    return d.get("shape") not in (None, "stroke") or drawn and bool(d.get("strokes"))
+
+
+def markers_on_every_series(plan: FigurePlan, drawn: bool = False) -> bool:
     """A line plot whose every series is drawn with a marker shape the detector finds ('filled circles', 'open
     squares'): its points are the markers, and the connecting lines are opened away like other thin lines (
     2026-11-14: 66 line plots of the pack study were left out). A series drawn only as a line ('dashed line', or no
     marker named) has no points to find."""
-    from parameter_extractor.digitizing.auto_detect import describe
     series = [s for p in plan.panels for s in p.series]
-    return bool(series) and all(describe(s.marker or "").get("shape") not in (None, "stroke") for s in series)
+    return bool(series) and all(_findable(s.marker, drawn) for s in series)
 
 
-def _unfindable_series(plan: FigurePlan) -> list:
-    """The series whose marker the detector can't find: a line alone, crosses, asterisks, or none named."""
-    from parameter_extractor.digitizing.auto_detect import describe
-    return [sr for p in plan.panels for sr in p.series if describe(sr.marker or "").get("shape") in (None, "stroke")]
+def _unfindable_series(plan: FigurePlan, drawn: bool = False) -> list:
+    """The series whose marker the detector can't find: a line alone, crosses and asterisks (unless `drawn`: the
+    figure's shapes are known), or none named."""
+    return [sr for p in plan.panels for sr in p.series if not _findable(sr.marker, drawn)]
 
 
 def _without_series(plan: FigurePlan, drop: list) -> FigurePlan:
@@ -471,11 +520,12 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
     # series drawn without a marker the detector finds (crosses, asterisks, a line alone) are left out and named,
     # when other series have such markers (kumar2012's six figures, 9-16 series of diamonds,
     # squares and triangles, were refused for one series of crosses each)
-    left_out = _unfindable_series(plan) if plan.plot_kind == "line" else []     # scatter plots as before
+    drawn = bool(FigureImage(fig).vectors)
+    left_out = _unfindable_series(plan, drawn) if plan.plot_kind == "line" else []     # scatter plots as before
     all_series = [sr for p in plan.panels for sr in p.series]
     if left_out and len(left_out) < len(all_series):
         plan = _without_series(plan, left_out)
-    elif plan.plot_kind == "line" and not markers_on_every_series(plan):
+    elif plan.plot_kind == "line" and not markers_on_every_series(plan, drawn):
         reasons.append("a line plot without markers on every series (only the markers of a line plot can be "
                        "found automatically)")
     if plan.plot_kind not in ("bar", "scatter", "scatter_with_fit", "line"):
