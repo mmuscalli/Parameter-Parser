@@ -36,7 +36,7 @@ def _failed_run(out: Path) -> Path:
 def _quiet(w):
     """No dialogs a test would have to click: no new-variable review, no figure review."""
     w._review_new_variables = lambda groups, unfound, registry: []
-    w.review_figures_box.setChecked(False)
+    w.dont_stop_box.setChecked(True)
     w.review_variables_box.setChecked(False)
 
 

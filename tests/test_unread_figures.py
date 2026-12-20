@@ -176,8 +176,10 @@ def test_the_review_in_the_window():
     shown = {}
 
     def exec_(dialog):
+        first = dialog.cards[dialog.key(dialog.figures[0])]
         shown.update(figures=[f.figure_id for f in dialog.figures], notes=dict(dialog.notes),
-                     caption=(dialog.caption.text()), title=dialog.windowTitle())
+                     caption=first.detail.text(), title=dialog.windowTitle())
+        assert dialog.stack.currentWidget() is dialog.overview_page              # every figure on its card
         plan = dialog.bridge._plan_fn(dialog.figures[0])                   # the saved suggestions, no request
         assert plan.figure_id == "Fig. 1"
         f = dialog.figures[0]
@@ -207,9 +209,9 @@ def test_the_review_in_the_window():
 
 
 def test_several_papers_in_one_review():
-    """A queue's unread figures: every paper's in ONE review -- figures of different papers share ids, choosing can
-    be paused and taken up again, the overview groups the chosen ones by paper, and each paper's figures are saved
-    for its own folder."""
+    """A queue's unread figures: every paper's in ONE review -- figures of different papers share ids, they are on
+    the overview under each paper's name with their own Skip and the paper's Skip all, and each paper's figures are
+    saved for its own folder."""
     from PySide6.QtWidgets import QApplication, QLabel, QWidget
     from parameter_extractor.gui import figure_dialog, unread_review
     app = QApplication.instance() or QApplication([])
@@ -220,24 +222,29 @@ def test_several_papers_in_one_review():
         ids = [f.figure_id for f in dialog.figures]
         assert ids == ["Fig. 1", "Fig. 4", "Fig. 1", "Fig. 4"], ids               # two papers, the same ids
         assert len({dialog.key(f) for f in dialog.figures}) == 4
-        assert dialog.paper_line.text().startswith("Paper 1 of 2 · Smith2001")
-        assert dialog.pause_btn.isVisible() and dialog.skip_paper_btn.isVisible()
-        dialog._choose()                                                      # paper 1's Fig. 1
-        dialog._pause_choosing()                                              # to the overview
         app.processEvents()
-        assert dialog.stack.currentWidget() is dialog.overview_page
-        assert len(dialog.undecided()) == 3 and dialog.undecided_bar.isVisible()
-        assert "3 figure(s)" in dialog.undecided_label.text()
-        dialog._resume_choosing()                                             # back at paper 1's Fig. 4
-        assert dialog.figure.figure_id == "Fig. 4" and dialog.paper_line.text().startswith("Paper 1 of 2")
-        dialog._skip_paper()                                                  # the rest of paper 1
-        assert dialog.paper_line.text().startswith("Paper 2 of 2 · Jones2002")
-        dialog._choose()                                                      # paper 2's Fig. 1
-        dialog._skip()                                                        # paper 2's Fig. 4: the end
+        assert dialog.stack.currentWidget() is dialog.overview_page               # every figure on its card
+        assert len(dialog.undecided()) == 4
+        heads = [h.findChild(QLabel).text() for h in dialog._paper_heads]
+        assert [t.split(" · ")[0] for t in heads] == ["Paper 1 of 2", "Paper 2 of 2"], heads
+        assert "Smith2001" in heads[0] and "Jones2002" in heads[1]
+        assert all(not h.skip_button.isHidden() and h.skip_button.isEnabled() for h in dialog._paper_heads)
+        a1, a4, b1, b4 = dialog.figures
+        dialog.cards[dialog.key(a4)].skip_button.click()                          # a card's own Skip
+        assert dialog.state(a4) == "skipped" and len(dialog.undecided()) == 3
+        dialog._paper_heads[1].skip_button.click()                                # all of paper 2
         app.processEvents()
-        assert dialog.stack.currentWidget() is dialog.overview_page and not dialog.undecided()
-        assert [h.text() for h in dialog._paper_heads] == ["Paper 1 of 2 · Smith2001", "Paper 2 of 2 · Jones2002"]
-        first, second = dialog.chosen
+        assert dialog.state(b1) == dialog.state(b4) == "skipped"
+        dialog.cards[dialog.key(b1)].button.click()                               # Digitize brings one back
+        app.processEvents()
+        dialog.show_overview()
+        assert dialog.state(b4) == "skipped" and dialog.state(b1) != "skipped", (dialog.state(b4), dialog.state(b1))
+        assert dialog.undecided() == [a1]
+        dialog.cards[dialog.key(a1)].button.click()
+        app.processEvents()
+        dialog.show_overview()
+        assert not dialog.undecided()
+        first, second = a1, b1
         dialog.open_figure(dialog.key(second))                               # the right paper's figure opens
         assert dialog.current is second and dialog.paper_line.text().startswith("Paper 2 of 2")
         for f, n in ((first, 3), (second, 5)):

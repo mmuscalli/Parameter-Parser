@@ -2,7 +2,7 @@
 File > Digitize figures from PDFs…: the digitizer on its own, for values read off a plot or two without a run. No
 model, no cost: papers dropped on the window (or added with Add papers…) have their figures found locally
 (ingestion/figure_finder.find_figures, as a run does), and each figure becomes a card on the figure review's
-overview (gui/figure_dialog.FigureReviewDialog in its `plain` mode: no choosing pass, no suggestions, axes named
+overview (gui/figure_dialog.FigureReviewDialog in its `plain` mode: no Skip, no suggestions, axes named
 instead of assigned to dataset columns).
 
 Each figure is written as it is saved, into a folder per paper under the results folder's "Digitized figures"

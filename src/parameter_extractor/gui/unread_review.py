@@ -1,8 +1,7 @@
 """File > Review a run's unread figures… and the link at the end of a queue that read its figures automatically
-: the figures a finished run or queue didn't digitize (unread_figures.py), every paper's in ONE figure review --
-choose or skip them paper after paper (pausable: Back to the overview / Choose the rest), then digitize the chosen
-ones from the overview, grouped by paper -- each with why automatic reading left it out and its saved suggestions in
-the editor. Figures of different papers share ids ('Fig. 1'), so the review tells them apart by paper folder and id
+: the figures a finished run or queue didn't digitize (unread_figures.py), every paper's in ONE figure overview,
+grouped by paper -- digitize or skip each, with why automatic reading left it out and its saved suggestions in the
+editor. Figures of different papers share ids ('Fig. 1'), so the review tells them apart by paper folder and id
 (`key_of`). The figures digitized there are saved outside the earlier folders, each as it is saved, and the run (or
 queue) is rebuilt with them: its answers reused, nothing asked of the model, a new folder.
 
@@ -69,10 +68,9 @@ def review(main, folder: Path) -> Optional[Path]:
                       f"{plots} figure(s) of {len(papers)} paper(s) weren't digitized"
                       + (f", and {pictures} more were taken for pictures (schemes, spectra, apparatus...)"
                          if pictures else "") + ".", parent=main)
-    box.setInformativeText("Choose the ones to digitize or skip, paper after paper, plots first, with why each "
-                           "wasn't read automatically; 'Back to the overview' digitizes the ones chosen so far. "
-                           "Then the dataset is rebuilt with them in a new folder -- the run's answers reused, "
-                           "nothing sent, no cost.")
+    box.setInformativeText("They open in an overview, grouped by paper, with why each wasn't read automatically: "
+                           "digitize or skip each one. Then the dataset is rebuilt with them in a new folder -- the "
+                           "run's answers reused, nothing sent, no cost.")
     with_pictures = QCheckBox(f"Include the {pictures} figure(s) taken for pictures")
     if pictures:
         box.setCheckBox(with_pictures)

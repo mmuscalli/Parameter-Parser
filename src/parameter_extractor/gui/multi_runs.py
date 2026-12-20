@@ -6,8 +6,10 @@ progress bar and Papers list.
 - FocusedRun: some parameters unticked -> focused_search.run_focused_search over the papers on a background thread;
   results in the "Search results" tab (one row per paper and object, a column per parameter, as
   focused_results.csv).
-- QueueRun: a full extraction of several papers -> paper_queue.PaperQueue: each paper read first so its figures can be
-  reviewed while the extraction carries on, then (optionally) each paper's new-variable review, then one combined CSV.
+- QueueRun: a full extraction of several papers -> paper_queue.PaperQueue: each paper read first, its figures joining
+  ONE figure overview for the whole queue (grouped by paper) while the extraction carries on, then (optionally) the
+  papers' new-variable review, then one combined CSV. "Don't stop for figures": nobody is asked (simple plots read
+  automatically with that option on, the rest left for afterwards).
 """
 from __future__ import annotations
 import threading
@@ -202,8 +204,10 @@ class QueueRun(QObject):
         self.main = main
         self.queue = None
         self.summary: Optional[dict] = None
-        self._review = None                      # the figure review open now
-        self._review_paper = None
+        self._review = None                      # the figure overview open now (every paper's figures)
+        self._in_review: list = []               # the papers whose figures are on it
+        self._fig_keys: dict = {}                # id(figure) -> its key there ('<paper number>/<figure id>')
+        self._fig_paper: dict = {}               # figure key -> its paper
         self.skip_remaining_figures = False
         self._finishing = False
         self._review_variables_at_end = True
@@ -277,8 +281,6 @@ class QueueRun(QObject):
         if self.queue is None or paper not in self.queue.papers:
             return
         self.main.queue_view.paper_changed(paper)
-        if paper is self._review_paper and self._review is not None:      # its title, once the details are in
-            self._review.set_paper(self.paper_line(paper))
         figures = paper.figures
         fig_text = ("" if not figures else f", {len(paper.digitized)}/{len(figures)} figures digitized"
                     if paper.figures_reviewed else f", reading {len(figures)} figures automatically"
@@ -289,35 +291,45 @@ class QueueRun(QObject):
         done = sum(p.status in ("finished", "failed", "cancelled", "extracted") for p in self.queue.papers)
         self.main.progress.setValue(done)
 
-    def _next_to_review(self):
+    def _ready_for_review(self) -> list:
+        """Papers read whose figures aren't on the overview yet, in the list's order (a paper still being read
+        holds back the ones after it, so the overview keeps the list's order)."""
+        out = []
         for paper in self.queue.papers:
-            if paper.extraction is not None and paper.figures and not paper.figures_reviewed \
-                    and paper.status not in ("failed", "cancelled"):
-                return paper
             if paper.extraction is None and paper.status in ("waiting", "reading"):
-                return None          # keep the list's order: wait until this paper has been read
-        return None
+                break
+            if paper.extraction is not None and paper.figures and not paper.figures_reviewed \
+                    and paper not in self._in_review and id(paper) not in self._reading_figures \
+                    and paper.status not in ("failed", "cancelled"):
+                out.append(paper)
+        return out
 
     def _tick(self) -> None:
-        """Every 0.7 s: open the next figure review, or -- when everything is extracted and reviewed -- assemble."""
+        """Every 0.7 s: the papers just read onto the figure overview, or -- when everything is extracted and
+        reviewed -- assemble."""
         if self.queue is None or self._finishing:
             return
-        if self._review is None:
-            if self.skip_remaining_figures:
-                for paper in self.queue.papers:
-                    if paper.extraction is not None and not paper.figures_reviewed \
-                            and id(paper) not in self._reading_figures:
-                        if self._reads_figures(paper):
-                            self._read_figures(paper)
-                        else:
-                            paper.skipped = [f.figure_id for f in paper.figures]
-                            paper.figures_reviewed = True
-                            self._paper_changed(paper)
-            paper = None if self.skip_remaining_figures else self._next_to_review()
-            if paper is not None:
-                self._open_review(paper)
-                return
+        if self.skip_remaining_figures:
+            for paper in self.queue.papers:
+                if paper.extraction is not None and not paper.figures_reviewed and paper not in self._in_review \
+                        and id(paper) not in self._reading_figures:
+                    if self._reads_figures(paper):
+                        self._read_figures(paper)
+                    else:
+                        paper.skipped = [f.figure_id for f in paper.figures]
+                        paper.figures_reviewed = True
+                        self._paper_changed(paper)
+        else:
+            ready = self._ready_for_review()
+            if ready:
+                self._add_to_review(ready)
         waiting = [p for p in self.queue.papers if not p.extracted.is_set()]
+        if self._review is not None:
+            reading = [p for p in self.queue.papers if p.extraction is None and p.status in ("waiting", "reading")]
+            self._review.set_background_status(
+                f"{len(reading)} paper(s) still to be read: their figures join this overview as each is read."
+                if reading else "Every paper has been read." + (f" {len(waiting)} still being extracted."
+                                                               if waiting else ""))
         if self._review is None and self.queue.all_extracted and not waiting:
             if any(p.extraction is not None and p.figures and not p.figures_reviewed
                    and p.status not in ("failed", "cancelled") for p in self.queue.papers):
@@ -366,32 +378,70 @@ class QueueRun(QObject):
             self._relay.changed.emit(paper)
         self._figure_pool.submit(work)
 
-    def _open_review(self, paper) -> None:
-        from parameter_extractor.gui import figure_dialog
+    def _key(self, fig) -> str:
+        return self._fig_keys.get(id(fig), fig.figure_id)
+
+    def _plan(self, fig):
         from parameter_extractor.pipeline import plan_figure
-        extraction = paper.extraction
-        bridge = figure_dialog.PlanBridge(lambda fig, ex=extraction: plan_figure(ex, fig), parent=self.main)
-        self._review, self._review_paper = figure_dialog.FigureReviewDialog(
-            extraction.figures, extraction.vocab["all_columns"], plan_bridge=bridge, parent=self.main,
-            auto_digitize=extraction.ctx.config.auto_digitize_figures), paper
-        self._review.setWindowTitle(f"Figures -- {paper.label} ({paper.prefix})")
-        self._review.set_paper(self.paper_line(paper))
-        figure_dialog.save_as_you_go(self._review, extraction.ctx.run_dir / "figures")
-        steps = self.main.queue_view.steps_for(paper)
-        self._review.attach_progress(steps.mirror())
-        self._review.suggestions_changed.connect(steps.suggestions)
-        self._review.finished.connect(self._review_closed)
-        self._review.set_background_status("The papers' text extraction runs in the background.")
-        self.main.status.setText(f"Review the figures of {paper.label}…")
-        self._review.show()
-        self.main.notifier.notify("Figures to review", f"The figures of {paper.label} are ready for review.",
-                                  ended=False)
+        return plan_figure(self._fig_paper[self._key(fig)].extraction, fig)
+
+    def _add_to_review(self, papers) -> None:
+        """The papers' figures onto the queue's one figure overview (opened with the first)."""
+        from parameter_extractor.gui import figure_dialog
+        figures, names = [], {}
+        for paper in papers:
+            n = self.queue.papers.index(paper) + 1
+            for fig in paper.extraction.figures:
+                key = f"{n}/{fig.figure_id}"
+                self._fig_keys[id(fig)] = key
+                self._fig_paper[key] = paper
+                names[key] = self.paper_line(paper)
+                figures.append(fig)
+            self._in_review.append(paper)
+        if self._review is None:
+            first = papers[0].extraction
+            bridge = figure_dialog.PlanBridge(self._plan, parent=self.main)
+            self._review = figure_dialog.FigureReviewDialog(
+                [], first.vocab["all_columns"], plan_bridge=bridge, parent=self.main,
+                auto_digitize=first.ctx.config.auto_digitize_figures, key=self._key, papers={})
+            self._review.setWindowTitle("Figures -- the queue's papers")
+            self._review.figure_saved_as.connect(self._write_figure)
+            self._review.finished.connect(self._review_closed)
+            self._review.add_figures(figures, names)
+            self._review.show()
+            self.main.notifier.notify("Figures to review", f"The figures of {papers[0].label} are ready for review.",
+                                      ended=False)
+        else:
+            self._review.add_figures(figures, names)
+        self.main.status.setText(f"Figures of {len(self._in_review)} paper(s) on the overview -- digitize or skip "
+                                 f"them while the others are read…")
+        for paper in papers:
+            self._paper_changed(paper)
+
+    def _write_figure(self, key: str, fig) -> None:
+        """Each figure as it is saved, into its paper's run folder (the finish writes it again; a resume finds it)."""
+        from parameter_extractor.digitizing.annotate import save_digitized
+        paper = self._fig_paper.get(key)
+        if paper is None:
+            return
+        try:
+            save_digitized(fig, paper.extraction.ctx.run_dir / "figures")
+        except Exception as e:                    # never in the way of the review; the finish writes it again
+            from parameter_extractor.gui.error_log import record
+            record(f"Couldn't save {getattr(fig, 'figure_id', 'a figure')} as it was digitized: {e}")
 
     def _review_closed(self, _result: int) -> None:
-        review, paper = self._review, self._review_paper
-        self._review = self._review_paper = None
-        if paper is not None:
-            paper.digitized, paper.skipped = list(review.digitized), list(review.skipped)
+        """The overview finished (or closed): each paper on it gets its digitized figures, the rest skipped. Papers
+        read later open a new overview."""
+        review, papers = self._review, self._in_review
+        self._review, self._in_review = None, []
+        saved = review.saved_items() if review is not None else []
+        for paper in papers:
+            mine = {k: fig for k, fig in saved if self._fig_paper.get(k) is paper}
+            keys = {f"{self.queue.papers.index(paper) + 1}/{f.figure_id}" for f in paper.figures}
+            paper.digitized = [fig for k, fig in mine.items() if k in keys]
+            done = {fig.figure_id for fig in paper.digitized}
+            paper.skipped = [f.figure_id for f in paper.figures if f.figure_id not in done]
             paper.figures_reviewed = True
             self._paper_changed(paper)
 

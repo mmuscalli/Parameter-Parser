@@ -23,7 +23,7 @@ import re
 
 from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor.gui.widgets import mute  # noqa: E402
-from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl
+from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
@@ -123,6 +123,8 @@ MODEL_PROFILE_CHOICES = [
 
 
 class MainWindow(QMainWindow):
+    _figures_read = Signal(object)      # "Don't stop for figures": a single run's figures read automatically
+
     def __init__(self):
         super().__init__()
         from parameter_extractor import APP_TITLE
@@ -137,6 +139,9 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._resume_old = None         # the run folder a running resume / rebuild reuses (resume.py)
         self._resumed_figures = None    # its digitized figures (digitized, skipped)
+        self._auto_figures = None       # "Don't stop for figures": "pending" while read, then (digitized, skipped)
+        self._unattended_dir = None     # that run's folder, while its figures were read without asking
+        self._figures_read.connect(self._on_figures_read)
         self._unread_folder = None      # a finished queue with figures automatic reading left out (the status link)
         self._grow_folder = None        # a finished queue with values found without a column (the status link)
         self._stopped_dir = None        # the folder of the last run that failed or was cancelled
@@ -703,7 +708,14 @@ class MainWindow(QMainWindow):
         self.auto_figures_box.setToolTip(
             "For figures you choose to digitize: a simple bar chart or scatter plot is read without opening the "
             "digitizer (and listed under Things to check, so you can verify it). Other figures open in the digitizer "
-            "as usual. In a run of several papers without choosing figures: every figure of each paper is tried.")
+            "as usual. With 'Don't stop for figures': every figure of each paper is tried.")
+        self.dont_stop_box = QCheckBox("Don't stop for figures")
+        self.dont_stop_box.setToolTip(
+            "Off (the default): each paper's figures open in an overview as soon as it has been read, to digitize or "
+            "skip while the extraction carries on (a run of several papers: one overview, the papers' figures "
+            "joining it as each is read). On: the run never waits for you -- with 'Read simple plots "
+            "automatically' the simple plots are read, the other figures left out; they can be digitized after "
+            "the run (a link at the end, or File › Review a run's unread figures…).")
         self.shared_box = QCheckBox("Fill in methods the experiments share")
         self.shared_box.setChecked(True)
         self.shared_box.setToolTip(
@@ -725,7 +737,8 @@ class MainWindow(QMainWindow):
             "the answers and the values disagree. It changes what the steps are asked, so compare runs made the "
             "same way. Single columns, compounds included, are marked 'Must answer' in the data pack's Columns "
             "tab: those are always answered for.")
-        for box in (self.suggest_box, self.text_rows_box, self.shared_box, self.auto_figures_box, self.check_all_box):
+        for box in (self.suggest_box, self.text_rows_box, self.shared_box, self.auto_figures_box, self.dont_stop_box,
+                    self.check_all_box):
             self.reading_section.body.addWidget(box)
 
         self.saved_section = CollapsibleSection("Saved with the results")
@@ -752,17 +765,10 @@ class MainWindow(QMainWindow):
         mv.setContentsMargins(0, 0, 0, 0)
         mv.setSpacing(4)
         mv.addWidget(self._section("Several papers"))
-        self.review_figures_box = QCheckBox("Choose figures to digitize as each paper is read")
-        self.review_figures_box.setToolTip(
-            "Each paper's figures are offered for digitizing as soon as it has been read, while the others carry on. "
-            "Unticked, nobody is asked: with 'Read simple plots automatically' on, every figure's suggestions are asked "
-            "and the simple plots read; the others (and their suggestions) can be digitized by hand when the queue "
-            "ends. With it off, figures are skipped.")
         self.review_variables_box = QCheckBox("Review suggested new columns at the end")
         self.review_variables_box.setToolTip("When every paper is done, each paper's suggested new columns are shown in "
                                              "turn (your choices carry over). Unticked, they stay out of the dataset "
                                              "(listed in each paper's new_variables.json).")
-        mv.addWidget(self.review_figures_box)
         mv.addWidget(self.review_variables_box)
         v.insertWidget(0, self.multi_widget)          # the groups that apply to this run come first
 
@@ -799,7 +805,7 @@ class MainWindow(QMainWindow):
     def option_toggles(self) -> List[QCheckBox]:
         """The on/off run options, in the panel's order."""
         return [self.batch_box, self.arxiv_box, self.si_box, self.suggest_box, self.text_rows_box, self.shared_box, self.auto_figures_box,
-                self.check_all_box, self.images_box, self.all_figures_box, self.equations_box]
+                self.dont_stop_box, self.check_all_box, self.images_box, self.all_figures_box, self.equations_box]
 
     def _update_options_summary(self, *_args) -> None:
         """Kept for callers of the old summary line: the mode line says what the run will do now."""
@@ -1231,7 +1237,7 @@ class MainWindow(QMainWindow):
         if self.settings_dialog.handoff_box is not None:
             self.settings_dialog.handoff_edit.setText(self._settings.value("dev/handoff_dir", ""))
             self.settings_dialog.handoff_box.setChecked(self._settings.value("dev/handoff", False, type=bool))
-        self.review_figures_box.setChecked(self._settings.value("queue/review_figures", True, type=bool))
+        self.dont_stop_box.setChecked(self._settings.value("figures/dont_stop", False, type=bool))
         self.review_variables_box.setChecked(self._settings.value("queue/review_variables", True, type=bool))
         self.words_edit.setText(self._settings.value("focused/search_words", ""))
         self.whole_box.setChecked(self._settings.value("focused/whole_paper", False, type=bool))
@@ -1289,7 +1295,7 @@ class MainWindow(QMainWindow):
 
     def _save_preferences(self) -> None:
         self._settings.setValue("output_dir", self.out_edit.text().strip())
-        self._settings.setValue("queue/review_figures", self.review_figures_box.isChecked())
+        self._settings.setValue("figures/dont_stop", self.dont_stop_box.isChecked())
         self._settings.setValue("queue/review_variables", self.review_variables_box.isChecked())
         self._settings.setValue("focused/search_words", self.words_edit.text())
         self._settings.setValue("focused/whole_paper", self.whole_box.isChecked())
@@ -1561,10 +1567,10 @@ class MainWindow(QMainWindow):
                                        self.tables_box.isChecked(), self.plan_box.isChecked(),
                                        self.check_every_box.isChecked())
             else:
-                self.skip_figures_btn.setHidden(not self.review_figures_box.isChecked())
+                self.skip_figures_btn.setHidden(self.dont_stop_box.isChecked())
                 self.skip_figures_btn.setEnabled(True)
                 self.notifier.start()
-                self.queue_run.start(items, config, self.review_figures_box.isChecked(),
+                self.queue_run.start(items, config, not self.dont_stop_box.isChecked(),
                                      self.review_variables_box.isChecked())
             self._set_inputs_enabled(False)          # after starting: it counts as running now
             self.cancel_btn.setEnabled(True)
@@ -1643,6 +1649,7 @@ class MainWindow(QMainWindow):
         self._single_item = pdf
         self._extraction, self._extraction_ok, self._review = None, False, None
         self._resume_old, self._resumed_figures, self._stopped_dir = resume_from, None, None
+        self._auto_figures = self._unattended_dir = None
         self.notifier.start()
         self._worker = PipelineWorker(pdf, config)
         self._thread = QThread(self)
@@ -1782,6 +1789,9 @@ class MainWindow(QMainWindow):
         self._extraction = extraction
         if self._quitting:
             return
+        if self.dont_stop_box.isChecked():          # nobody asked: simple plots read, the rest left for later
+            self._read_figures_unattended(extraction)
+            return
         bridge = PlanBridge(lambda fig: plan_figure(extraction, fig), parent=self)
         self._review = FigureReviewDialog(extraction.figures, extraction.vocab["all_columns"],
                                           plan_bridge=bridge, parent=self,
@@ -1794,6 +1804,31 @@ class MainWindow(QMainWindow):
         self._review.suggestions_changed.connect(self.run_view.suggestions)
         self._review.show()
         self._update_run_enabled()
+
+    def _read_figures_unattended(self, extraction: Extraction) -> None:
+        """'Don't stop for figures' on one paper: with 'Read simple plots automatically', every figure's
+        suggestions asked and the simple plots read on a thread (as a queue does); else every figure skipped."""
+        config = extraction.ctx.config
+        if not (config.auto_digitize_figures and not config.rebuild):
+            self._auto_figures = ([], [f.figure_id for f in extraction.figures])
+            return
+        self._auto_figures = "pending"
+        self._unattended_dir = extraction.ctx.run_dir
+        import threading
+        from parameter_extractor.pipeline import auto_digitize_figures
+
+        def work():
+            try:
+                found, still = auto_digitize_figures(extraction)
+            except Exception as e:                   # never stops the run: the figures left out
+                found, still = [], [f.figure_id for f in extraction.figures]
+                extraction.auto_figure_notes.append(f"automatic digitizing failed ({e})")
+            self._figures_read.emit((found, still))
+        threading.Thread(target=work, daemon=True, name="figures-unattended").start()
+
+    def _on_figures_read(self, result) -> None:
+        self._auto_figures = result
+        self._maybe_finish()
 
     def _on_succeeded(self, extraction: Extraction) -> None:
         self._extraction, self._extraction_ok = extraction, True
@@ -1929,10 +1964,10 @@ class MainWindow(QMainWindow):
                 self.papers.add_items([p["item"] for p in papers])
                 self.papers.clear_statuses()
                 self.retry_btn.setHidden(True)
-                self.skip_figures_btn.setHidden(rebuild or not self.review_figures_box.isChecked())
+                self.skip_figures_btn.setHidden(rebuild or self.dont_stop_box.isChecked())
                 self.skip_figures_btn.setEnabled(True)
                 self.notifier.start()
-                self.queue_run.start([], base, self.review_figures_box.isChecked() and not rebuild,
+                self.queue_run.start([], base, not self.dont_stop_box.isChecked() and not rebuild,
                                      self.review_variables_box.isChecked(), resume_from=folder, rebuild=rebuild)
                 self._set_inputs_enabled(False)
                 self.cancel_btn.setEnabled(True)
@@ -1963,6 +1998,10 @@ class MainWindow(QMainWindow):
 
     def _maybe_finish(self) -> None:
         review_open = self._review is not None and self._review.isVisible()
+        if self._auto_figures == "pending":             # 'Don't stop for figures': still reading them
+            if not self._running:
+                self.status.setText("Text extraction finished -- reading the simple plots automatically…")
+            return
         if self._running:
             if not review_open and self._review is not None:
                 self.status.setText("Figures reviewed — waiting for the text extraction to finish…")
@@ -1982,6 +2021,9 @@ class MainWindow(QMainWindow):
         review, self._review = self._review, None
         digitized = review.digitized if review else []
         skipped = review.skipped if review else []
+        if isinstance(self._auto_figures, tuple):        # read without stopping ('Don't stop for figures')
+            digitized, skipped = self._auto_figures
+        self._auto_figures = None
         if self._resumed_figures is not None:             # a resumed run: the earlier run's figures
             digitized, skipped = self._resumed_figures
         extraction = self._extraction
@@ -2062,6 +2104,14 @@ class MainWindow(QMainWindow):
                             + (f" ({n_fig_rows} digitized from figures)" if n_fig_rows else "")
                             + f", {n_flags} item(s) flagged for review. Saved to {result.run_dir}")
         self.show_result(result)
+        if self._unattended_dir is not None:              # read without stopping: the rest offered afterwards
+            from parameter_extractor import unread_figures
+            n = unread_figures.counts(result.run_dir)["plots"]
+            if n:
+                self._unread_folder = result.run_dir
+                self.status.setText(self.status.text() + f" <a href='unread'>Review the {n} figure(s) automatic "
+                                                         f"reading couldn't read</a>")
+            self._unattended_dir = None
         if self._single_item is not None:
             self.tag_in_zotero([(self._single_item, True)], {self._single_item: (result.csv_path, False)})
         self.notifier.notify(f"{result.run_dir.name.rsplit('_', 1)[0]}: run finished",
@@ -2237,7 +2287,7 @@ class MainWindow(QMainWindow):
                   self.model_connections_action, self.passes_combo, self.words_edit, self.add_pdfs_action, self.add_list_action,
                   self.open_results_action, self.resume_action, self.rebuild_action,
                   self.export_requests_action, self.import_answers_action,
-                  self.output_action, self.lookups_action, *self.option_toggles(), self.review_figures_box,
+                  self.output_action, self.lookups_action, *self.option_toggles(),
                   self.review_variables_box, self.tables_box, self.plan_box, self.whole_box, self.check_every_box):
             w.setEnabled(enabled)
         self._inputs_locked = not enabled

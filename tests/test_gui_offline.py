@@ -409,11 +409,13 @@ def test_digitize_a_figure_by_clicking():
         bridge = InstantPlans(plan)
         dlg = FigureReviewDialog(figures, ["duration_hr", "sampled_Gly-Gly_aq_%yield"], plan_bridge=bridge)
         dlg.show(); _pump()
-        assert "Fig. 3" in dlg.header.text()
-        dlg.skip_btn.click()                                  # skip Fig. 3
-        assert "Fig. 5" in dlg.header.text()
-        dlg.digitize_btn.click()                              # the overview: Fig. 5's card, suggestions in
+        assert dlg.stack.currentWidget() is dlg.overview_page        # every figure on the overview, not decided
+        assert [c.state for c in dlg.cards.values()] == ["undecided", "undecided"]
+        assert dlg.cards["Fig. 3"].skip_button.isVisible()
+        dlg.cards["Fig. 3"].skip_button.click()               # skip Fig. 3 on its card
+        dlg.cards["Fig. 5"].button.click()                    # Digitize Fig. 5: its suggestions asked, in at once
         assert dlg.stack.currentWidget() is dlg.overview_page and dlg.cards["Fig. 5"].state == "ready"
+        assert dlg.cards["Fig. 3"].state == "skipped" and not dlg.cards["Fig. 3"].skip_button.isVisible()
         dlg.cards["Fig. 5"].button.click()
         ed = dlg.editor
         assert bridge.requests == ["Fig. 5"]
@@ -461,9 +463,10 @@ def test_digitize_a_figure_by_clicking():
         assert r.species_mM == {"initial_KCl_aq_mM": 3000} and "K+" in r.source_notes
 
 
-def test_choose_every_figure_first_then_digitize():
-    """Skip/Digitize is decided for every figure before any digitizer opens; the
-    chosen ones then open in order, their suggestions requested when chosen."""
+def test_figures_are_digitized_or_skipped_on_their_cards():
+    """Every figure is a card from the start: Digitize asks its suggestions, Skip leaves it out (Digitize brings it
+    back), "Skip all figures from this paper" skips what isn't digitized; figures not decided are skipped at the
+    end."""
     if not PDF.is_file():
         print(f"SKIP: needs {PDF}"); return
     plan = FigurePlan(figure_id="x", is_data_plot=True, plot_kind="scatter", duplicates_tabulated_data=False,
@@ -473,20 +476,62 @@ def test_choose_every_figure_first_then_digitize():
         bridge = InstantPlans(plan)
         dlg = FigureReviewDialog(figures, ["duration_hr"], plan_bridge=bridge)
         dlg.show(); _pump()
-        dlg.digitize_btn.click()                              # Fig. 1: digitize
-        assert dlg.editor is None and "Fig. 3" in dlg.header.text() and dlg.stack.currentIndex() == 0
-        assert "so far: Fig. 1" in dlg.choose_hint.text()
-        dlg.skip_btn.click()                                  # Fig. 3: skip
-        dlg.digitize_btn.click()                              # Fig. 5: digitize -> now the overview
-        assert bridge.requests == ["Fig. 1", "Fig. 5"]       # prefetched when chosen
-        assert dlg.stack.currentWidget() is dlg.overview_page and list(dlg.cards) == ["Fig. 1", "Fig. 5"]
+        assert list(dlg.cards) == ["Fig. 1", "Fig. 3", "Fig. 5"] and bridge.requests == []   # nothing asked yet
+        assert dlg.skip_all_btn.text() == "Skip all figures from this paper" and "3 not decided" in \
+            dlg.overview_summary.text()
+        dlg.cards["Fig. 1"].button.click()                    # Digitize
+        dlg.cards["Fig. 3"].skip_button.click()               # Skip
+        dlg.cards["Fig. 5"].button.click()
+        assert bridge.requests == ["Fig. 1", "Fig. 5"]       # asked when chosen
+        assert [dlg.cards[k].state for k in ("Fig. 1", "Fig. 3", "Fig. 5")] == ["ready", "skipped", "ready"]
+        assert dlg.cards["Fig. 3"].button.text() == "Digitize"
         dlg.cards["Fig. 1"].button.click()
-        assert dlg.stack.currentIndex() == 1 and dlg.editor.fig.figure_id == "Fig. 1"
-        assert "1 of 2 chosen" in dlg.header.text()
+        assert dlg.stack.currentWidget() is dlg.digitize_page and dlg.editor.fig.figure_id == "Fig. 1"
+        assert "1 of 3" in dlg.header.text()
         dlg.cancel_digitizing_btn.click()                     # changed my mind about Fig. 1: on to Fig. 5
-        assert dlg.editor.fig.figure_id == "Fig. 5" and "2 of 2 chosen" in dlg.header.text()
-        dlg.reject()                                          # closing: Fig. 5 not done -> skipped
+        assert dlg.editor.fig.figure_id == "Fig. 5" and "3 of 3" in dlg.header.text()
+        dlg.overview_btn.click()
+        dlg.cards["Fig. 3"].button.click()                    # a skipped figure brought back
+        assert bridge.requests == ["Fig. 1", "Fig. 5", "Fig. 3"] and dlg.cards["Fig. 3"].state == "ready"
+        dlg.skip_all_btn.click()                              # every figure not digitized: skipped
+        assert all(c.state == "skipped" for c in dlg.cards.values())
+        assert not dlg.skip_all_btn.isEnabled()
+        dlg.reject()
         assert sorted(dlg.skipped) == ["Fig. 1", "Fig. 3", "Fig. 5"] and dlg.digitized == []
+
+
+def test_figures_of_several_papers_join_the_overview():
+    """A queue's overview: papers' figures added as each is read, under the paper's name with its own Skip all (and
+    its supplement's); figures not decided are skipped when it finishes."""
+    if not PDF.is_file():
+        print(f"SKIP: needs {PDF}"); return
+    with tempfile.TemporaryDirectory() as tmp:
+        found = [f for f in find_figures(str(PDF), Path(tmp)) if f.number in (1, 3)]
+        second = [f.model_copy(update={"supplement": True}) for f in found]
+        keys = {}
+        for n, figs in ((1, found), (2, second)):
+            for f in figs:
+                keys[id(f)] = f"{n}/{f.figure_id}"
+        bridge = HeldPlans()
+        dlg = FigureReviewDialog([], ["duration_hr"], plan_bridge=bridge, key=lambda f: keys[id(f)], papers={})
+        dlg.show(); _pump()
+        dlg.add_figures(found, {keys[id(f)]: "Paper 1 of 2 · eder1994" for f in found})
+        assert list(dlg.cards) == ["1/Fig. 1", "1/Fig. 3"]
+        dlg.cards["1/Fig. 1"].button.click()
+        dlg.add_figures(second, {keys[id(f)]: "Paper 2 of 2 · other" for f in second})      # the next paper read
+        _pump()
+        assert list(dlg.cards) == ["1/Fig. 1", "1/Fig. 3", "2/Fig. 1", "2/Fig. 3"]
+        heads = {h.paper: h for h in dlg._paper_heads}
+        assert set(heads) == {"Paper 1 of 2 · eder1994", "Paper 2 of 2 · other"}
+        assert dlg.skip_all_btn.text() == "Skip all figures not decided" and dlg.skip_si_btn.isVisible()
+        heads["Paper 2 of 2 · other"].skip_button.click()    # the second paper's figures all skipped
+        assert [dlg.cards[k].state for k in dlg.cards] == ["waiting", "undecided", "skipped", "skipped"]
+        assert not dlg.skip_si_btn.isVisible()
+        _pump()
+        _screenshot(dlg, "4d_overview_two_papers")
+        dlg.finish_btn.click()
+        assert dlg.result() == dlg.DialogCode.Accepted and dlg.saved_items() == []
+        assert dlg.skipped == ["Fig. 1", "Fig. 3", "Fig. 1", "Fig. 3"]
 
 
 class HeldPlans:
@@ -513,7 +558,8 @@ def test_the_overview_of_the_chosen_figures():
         dlg.open_when_ready.setChecked(False)
         dlg.resize(1300, 850)
         dlg.show(); _pump()
-        dlg.digitize_btn.click(); dlg.digitize_btn.click(); dlg.digitize_btn.click()     # Figs. 1, 3, 5
+        for k in ("Fig. 1", "Fig. 3", "Fig. 5"):              # Digitize on each card
+            dlg.cards[k].button.click()
         assert dlg.stack.currentWidget() is dlg.overview_page and dlg.editor is None
         assert [c.state for c in dlg.cards.values()] == ["waiting"] * 3
         assert "Start without" in dlg.cards["Fig. 1"].button.text() and "Fig. 1, Fig. 3, Fig. 5" in dlg.finish_note.text()
@@ -558,7 +604,7 @@ def test_one_chosen_figure_fills_the_overview():
         dlg = FigureReviewDialog(figures, ["duration_hr"], plan_bridge=HeldPlans())
         dlg.resize(1300, 850)
         dlg.show(); _pump()
-        dlg.digitize_btn.click(); _pump()
+        _pump()
         card = dlg.cards["Fig. 5"]
         assert card._wide and card.width() > 0.8 * dlg.cards_scroll.viewport().width()
         assert card.picture.width() > 500
@@ -960,11 +1006,16 @@ class SkipReview(QObject):
     """Stands in for FigureReviewDialog in the queue: opens, then skips every figure."""
     finished = Signal(int)
     figure_saved = Signal(object)
+    figure_saved_as = Signal(str, object)
     suggestions_changed = Signal(int, int)
     opened, papers = [], []
     def __init__(self, figures, columns, plan_bridge=None, parent=None, **_):
         super().__init__()
-        self.figures, self.digitized, self.skipped = figures, [], [f.figure_id for f in figures]
+        self.figures, self.digitized, self.skipped = list(figures), [], [f.figure_id for f in figures]
+    def add_figures(self, figures, papers=None):
+        self.figures += figures
+        SkipReview.papers += sorted(set((papers or {}).values()))
+    def saved_items(self): return []
     def setWindowTitle(self, title): SkipReview.opened.append(title)
     def set_paper(self, text): SkipReview.papers.append(text)
     def set_background_status(self, text): pass
@@ -1018,8 +1069,9 @@ def test_several_papers_from_the_main_page():
         qv.finish(); qv.papers.set_finished(False)
         assert qv.papers.zones()[0][0] == "done" and qv.papers._stack.label == "2 done"
         qv.papers.set_finished(True)
-        assert SkipReview.opened == ["Figures -- eder1994 (001)", "Figures -- truman2024 (002)"]   # in list order
-        # each review names its paper, its place in the queue first (its title once the paper's details are in)
+        # one overview for the queue (another only if the first was finished before a paper was read)
+        assert SkipReview.opened and set(SkipReview.opened) == {"Figures -- the queue's papers"}, SkipReview.opened
+        # each paper's figures under its name, its place in the queue first
         assert any(t.startswith("Paper 1 of 2 · eder1994") for t in SkipReview.papers), SkipReview.papers
         assert any(t.startswith("Paper 2 of 2 · truman2024") for t in SkipReview.papers), SkipReview.papers
         statuses = [w.papers.table.item(r, 1).text() for r in range(2)]
@@ -1096,7 +1148,7 @@ def test_queue_without_review_reads_figures_automatically():
         w.key_edit.setText("x")
         w.papers.add_items([EDER, TRUMAN])
         w.review_variables_box.setChecked(False)
-        w.review_figures_box.setChecked(False)
+        w.dont_stop_box.setChecked(True)
         w.auto_figures_box.setChecked(True)
         w.run_btn.click()
         for _ in range(1200):
@@ -1111,7 +1163,7 @@ def test_queue_without_review_reads_figures_automatically():
         statuses = [w.papers.table.item(r, 1).text() for r in range(2)]
         assert statuses[0].startswith("Done, 42 rows, 0/5 figures digitized"), statuses
         w.auto_figures_box.setChecked(False)
-        w.review_figures_box.setChecked(True)
+        w.dont_stop_box.setChecked(False)
         w.close()
 
 
