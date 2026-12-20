@@ -1001,17 +1001,22 @@ class MainWindow(QMainWindow):
             self.status_message("Nothing added from Zotero: " + "; ".join(dialog.problems[:3]))
         return dialog
 
-    def tag_in_zotero(self, outcomes) -> bool:
-        """[(paper as listed, read?)]: the papers that came from Zotero tagged there (Settings > Zotero), on a
-        thread; the outcome is added to the status line. False when nothing is tagged."""
+    def tag_in_zotero(self, outcomes, files=None) -> bool:
+        """[(paper as listed, read?)]: the papers that came from Zotero tagged there, and `files` ({paper: (its
+        dataset, leave out empty columns?)}) attached to them, as chosen in Settings > Zotero; on a thread, the
+        outcome added to the status line. False when nothing is done."""
         d = self.settings_dialog
-        if not d.zotero_tag_box.isChecked() or not self.zotero_origins:
+        tag, attach = d.zotero_tag_box.isChecked(), d.zotero_attach_box.isChecked()
+        if not (tag or attach) or not self.zotero_origins:
             return False
         from parameter_extractor import packs
         conn = d.zotero_connection()
         local_key = key_store.load_key(key_store.ZOTERO_LOCAL_ACCOUNT) if conn.mode == "local" else ""
-        label = packs.current().manifest.label if d.zotero_pack_tag_box.isChecked() else ""
-        return self.zotero_tagging.tag_run(conn, outcomes, self.zotero_origins, label, local_key)
+        label = packs.current().manifest.label
+        return self.zotero_tagging.after_run(conn, outcomes, self.zotero_origins, local_key=local_key, tag=tag,
+                                             pack_tag=label if d.zotero_pack_tag_box.isChecked() else "",
+                                             files={str(k): v for k, v in (files or {}).items()} if attach else None,
+                                             pack_label=label)
 
     def _build_run_controls(self) -> QVBoxLayout:
         self.run_btn = QPushButton("Extract data", clicked=self._start_run, default=True)
@@ -1238,6 +1243,7 @@ class MainWindow(QMainWindow):
         self.settings_dialog.zotero_user_edit.setText(self._settings.value("zotero/user_id", ""))
         self.settings_dialog.zotero_tag_box.setChecked(self._settings.value("zotero/tag", False, type=bool))
         self.settings_dialog.zotero_pack_tag_box.setChecked(self._settings.value("zotero/pack_tag", False, type=bool))
+        self.settings_dialog.zotero_attach_box.setChecked(self._settings.value("zotero/attach", False, type=bool))
         stored_zotero = key_store.load_key(key_store.ZOTERO_ACCOUNT)
         self._zotero_was_stored = bool(stored_zotero)
         if stored_zotero:
@@ -1326,6 +1332,7 @@ class MainWindow(QMainWindow):
         self._settings.setValue("zotero/user_id", self.settings_dialog.zotero_user_edit.text().strip())
         self._settings.setValue("zotero/tag", self.settings_dialog.zotero_tag_box.isChecked())
         self._settings.setValue("zotero/pack_tag", self.settings_dialog.zotero_pack_tag_box.isChecked())
+        self._settings.setValue("zotero/attach", self.settings_dialog.zotero_attach_box.isChecked())
         zkey = self.zotero_key_edit.text().strip()
         if self.remember_zotero_box.isChecked() and zkey:
             if not key_store.save_key(zkey, key_store.ZOTERO_ACCOUNT):
@@ -1688,7 +1695,9 @@ class MainWindow(QMainWindow):
                                                              f"automatic reading couldn't read</a>")
             if not queue.rebuild:
                 self.tag_in_zotero([(p.item, p.status == "finished") for p in queue.papers
-                                    if p.status in ("finished", "failed")])
+                                    if p.status in ("finished", "failed")],
+                                   {p.item: (p.result.csv_path, True) for p in queue.papers
+                                    if p.status == "finished" and p.result is not None})
             if not queue.rebuild:                         # values without a column, in 2+ papers (pack_growth.py)
                 from parameter_extractor import pack_growth
                 common = [q for q in pack_growth.found_without_column(queue.out_dir, self.registry_path)
@@ -2054,7 +2063,7 @@ class MainWindow(QMainWindow):
                             + f", {n_flags} item(s) flagged for review. Saved to {result.run_dir}")
         self.show_result(result)
         if self._single_item is not None:
-            self.tag_in_zotero([(self._single_item, True)])
+            self.tag_in_zotero([(self._single_item, True)], {self._single_item: (result.csv_path, False)})
         self.notifier.notify(f"{result.run_dir.name.rsplit('_', 1)[0]}: run finished",
                              f"{len(result.rows)} rows, {n_flags} item(s) to check.")
 

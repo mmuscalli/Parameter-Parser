@@ -8,17 +8,22 @@ PDF. Two ways in, chosen in Settings > Zotero:
 - "web": the zotero.org Web API v3 with an API key (zotero.org/settings/keys); its user ID comes with the key. Group
   libraries too. A PDF stored in Zotero's storage is downloaded once into the app's data folder (`cache_dir`).
 
-Reading changes nothing. Writing is only `Tagger` (tags added to / removed from papers after a run, the user's
-choice in Settings): through the web key (it needs write access), or locally with a key Zotero 10+ gives after the
+Reading changes nothing. Writing is only `Tagger` (tags added to / removed from papers after a run, and each
+paper's data file attached to it, `attach`: the user's choices in Settings): through the web key (it needs write access), or locally with a key Zotero 10+ gives after the
 user allows it in a Zotero dialog (`POST /local/authorize`; "Allow" = one write, "Always Allow" = kept). The tags
-are merged with the item's own (re-read just before, its version checked), many papers in one request. Keys are
-passed in; they never go into files or logs.
+are merged with the item's own (re-read just before, its version checked), many papers in one request. A data file
+is a child attachment named `data_file_name` (RUMMAGED_eder1994_Prebiotic-Chemistry.csv): a new one created, an
+existing one of that name given the new file (Zotero's upload steps: authorize, send, register; locally the file goes
+to Zotero itself). Each step is a write, so locally attaching needs a key the user allowed always. Keys are passed
+in; they never go into files or logs.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,6 +51,8 @@ class ZoteroAuthError(ZoteroError):
     """401: no write key, or one Zotero no longer accepts (used, or cleared in Zotero's settings)."""
 
 
+DATA_PREFIX = "RUMMAGED_"          # the data files' names (data_file_name)
+DATA_TAG = "RUMMAGED: data"       # on each data file's attachment: how they're found (data_files)
 TAG_DONE = "RUMMAGED: extracted"
 TAG_FAILED = "RUMMAGED: failed"
 PACK_TAG = "RUMMAGED: {}"          # with the data pack's name, when chosen
@@ -98,6 +105,7 @@ class Item:
     url: str = ""
     pdf_key: str = ""              # its PDF attachment ('' none)
     tags: List[str] = field(default_factory=list)
+    data_files: List[str] = field(default_factory=list)     # its RUMMAGED data files in Zotero (data_files)
 
     @property
     def authors(self) -> str:
@@ -115,7 +123,8 @@ class Item:
 # ---- requests ------------------------------------------------------------------------------------------------------
 
 def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bool = False, tries: int = 4,
-             method: str = "GET", body=None, headers: Optional[dict] = None, timeout: float = TIMEOUT):
+             method: str = "GET", body=None, headers: Optional[dict] = None, timeout: float = TIMEOUT,
+             form: Optional[dict] = None):
     """(body, headers): JSON (or bytes when `raw`). Waits as the Web API asks (Backoff / Retry-After). `body`: sent
     as JSON (writes)."""
     url = conn.url + path + ("?" + urllib.parse.urlencode(params) if params else "")
@@ -126,6 +135,9 @@ def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bo
     if body is not None:
         data = json.dumps(body).encode()
         sent["Content-Type"] = "application/json"
+    if form is not None:
+        data = urllib.parse.urlencode(form).encode()
+        sent["Content-Type"] = "application/x-www-form-urlencoded"
     sent.update(headers or {})
     for attempt in range(tries):
         try:
@@ -300,8 +312,10 @@ def pdf(conn: Connection, lib: Library, item: Item, cache_dir: Path) -> Path:
             raise ZoteroError(f"The PDF of '{item.title[:60]}' isn't on this computer (Zotero has its record only: "
                               f"open it in Zotero to download it).")
         return path
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    target = cache_dir / f"{lib.kind}-{lib.id}-{item.pdf_key}.pdf"
+    # named like the app's papers (eder1994.pdf: the run folder and files take the name), one folder per attachment
+    folder = cache_dir / f"{lib.kind}-{lib.id}-{item.pdf_key}"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{paper_stem(item)}.pdf"
     if target.is_file():
         return target
     try:
@@ -330,6 +344,34 @@ def tree(cols: List[Collection]) -> Dict[str, List[Collection]]:
     for c in cols:
         out.setdefault(c.parent if c.parent in keys else "", []).append(c)
     return out
+
+
+def _plain(text: str) -> str:
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+
+
+def paper_stem(item: Item) -> str:
+    """'eder1994': the first author's family name in lower case and the year (the item key when there's neither)."""
+    name = re.sub(r"[^a-z0-9]", "", _plain(item.creators[0]).lower()) if item.creators else ""
+    return (name + item.year) or item.key.lower()
+
+
+def data_file_name(stem: str, pack_label: str, ext: str = "csv") -> str:
+    """RUMMAGED_eder1994_Prebiotic-Chemistry.csv"""
+    words = [w[:1].upper() + w[1:] for w in re.split(r"[^A-Za-z0-9]+", _plain(pack_label)) if w]
+    return f"{DATA_PREFIX}{stem}_{'-'.join(words) or 'Data'}.{ext}"
+
+
+def data_files(conn: Connection, lib: Library) -> Dict[str, List[str]]:
+    """{item key: the names of its RUMMAGED data files}: the library's attachments tagged DATA_TAG (a tag filter is
+    exact on both APIs; the local quick search doesn't look at attachment titles)."""
+    out: Dict[str, List[str]] = {}
+    for o in _all(conn, f"{lib.prefix(conn)}/items", {"itemType": "attachment", "tag": DATA_TAG, "include": "data"}):
+        d = o.get("data", {})
+        name = d.get("filename") or d.get("title") or ""
+        if d.get("parentItem") and name.startswith(DATA_PREFIX):
+            out.setdefault(d["parentItem"], []).append(name)
+    return {k: sorted(v) for k, v in out.items()}
 
 
 # ---- writing tags ----------------------------------------------------------------------------------------------------
@@ -384,13 +426,18 @@ class Tagger:
         return {"Zotero-Server-ID": self._server(), "Zotero-API-Key": self.local_key}
 
     def _post(self, prefix: str, objs: List[dict]) -> dict:
+        # (a one-time key is used up by its first write: _write forgets it)
+        return self._write(lambda h: _request(self.conn, f"{prefix}/items", method="POST", body=objs, headers=h,
+                                              tries=2)[0]) or {}
+
+    def _write(self, fn):
+        """One write request through `fn(headers)`, the local key renewed once when Zotero no longer takes it."""
         for attempt in range(2):
             try:
-                answer, _ = _request(self.conn, f"{prefix}/items", method="POST", body=objs,
-                                     headers=self._write_headers(), tries=2)
+                answer = fn(self._write_headers())
                 if not self._kept:
-                    self.local_key = ""         # a one-time key is used up by its first write
-                return answer or {}
+                    self.local_key = ""
+                return answer
             except ZoteroAuthError:
                 if self.conn.mode == "web":
                     raise ZoteroError("zotero.org refused to write: give the API key write access "
@@ -398,7 +445,65 @@ class Tagger:
                 self.local_key, self._kept = "", False
                 if attempt:
                     raise ZoteroError("Zotero didn't accept the write key twice: nothing was changed.") from None
-        return {}
+
+    @property
+    def can_attach(self) -> bool:
+        """Attaching makes several writes: on this computer only with a key the user allowed always."""
+        if self.conn.mode == "web":
+            return True
+        if not self.local_key:
+            self.authorize()
+        return self._kept
+
+    def attach(self, lib: Library, parent: str, path: Path, name: str) -> str:
+        """The file as the paper's child attachment `name`: 'attached' (new), 'replaced' (the file of an existing
+        attachment of that name), 'unchanged' (the same file is there)."""
+        if not self.can_attach:
+            raise ZoteroError("attaching data files needs 'Always Allow' in Zotero's dialog (each file takes "
+                              "several writes): nothing was attached.")
+        prefix = lib.prefix(self.conn)
+        content = Path(path).read_bytes()
+        md5 = hashlib.md5(content).hexdigest()
+        children, _ = _request(self.conn, f"{prefix}/items/{parent}/children", {"include": "data"})
+        old = next((c for c in children or [] if c.get("data", {}).get("itemType") == "attachment"
+                    and (c["data"].get("filename") == name or c["data"].get("title") == name)), None)
+        if old is not None and DATA_TAG not in [t.get("tag") for t in old["data"].get("tags", [])]:
+            self.tag(lib, {old["key"]: ([DATA_TAG], [])})      # found again by the Zotero window (data_files)
+        if old is not None and old["data"].get("md5") == md5:
+            return "unchanged"
+        if old is None:
+            obj = {"itemType": "attachment", "parentItem": parent, "linkMode": "imported_file", "title": name,
+                   "accessDate": "", "url": "", "note": "", "tags": [{"tag": DATA_TAG}], "relations": {},
+                   "contentType": "text/csv" if name.endswith(".csv") else "application/json", "charset": "utf-8",
+                   "filename": name, "md5": None, "mtime": None}
+            answer = self._write(lambda h: _request(self.conn, f"{prefix}/items", method="POST", body=[obj],
+                                                    headers=h, tries=2)[0]) or {}
+            made = (answer.get("successful") or {}).get("0") or {}
+            key = made.get("key") or (answer.get("success") or {}).get("0", "")
+            if not key:
+                failed = (answer.get("failed") or {}).get("0") or {}
+                raise ZoteroError(f"Zotero didn't make the attachment: {failed.get('message', 'no reason given')}")
+            match = {"If-None-Match": "*"}
+        else:
+            key, match = old["key"], {"If-Match": old["data"].get("md5") or "*"}
+        form = {"md5": md5, "filename": name, "filesize": len(content), "mtime": int(time.time() * 1000)}
+        auth = self._write(lambda h: _request(self.conn, f"{prefix}/items/{key}/file", method="POST", form=form,
+                                              headers={**h, **match}, tries=2)[0]) or {}
+        if not auth.get("exists"):
+            upload = auth.get("prefix", "").encode() + content + auth.get("suffix", "").encode()
+            request = urllib.request.Request(auth["url"], data=upload, method="POST",
+                                             headers={"Content-Type": auth.get("contentType")
+                                                      or "application/octet-stream"})
+            try:
+                with urllib.request.urlopen(request, timeout=TIMEOUT):
+                    pass
+            except urllib.error.HTTPError as e:
+                raise ZoteroError(f"Sending the file to Zotero failed ({e.code}).") from None
+            except (urllib.error.URLError, OSError) as e:
+                raise ZoteroError(f"Sending the file to Zotero failed ({getattr(e, 'reason', e)}).") from None
+            self._write(lambda h: _request(self.conn, f"{prefix}/items/{key}/file", method="POST",
+                                           form={"upload": auth["uploadKey"]}, headers={**h, **match}, tries=2))
+        return "attached" if old is None else "replaced"
 
     def tag(self, lib: Library, changes: Dict[str, Tuple[List[str], List[str]]]) -> Dict[str, str]:
         """{item key: (tags to add, tags to remove)} -> {item key: 'changed' | 'unchanged' | why it failed}."""

@@ -71,10 +71,13 @@ class Zotero:
     prompts = 0
     writes = []                  # (path, objects)
     bump_once = ""               # an item changed in Zotero just before the next write (412 for it)
+    attachments = []             # child attachments made: their JSON
+    files = {}                   # attachment key -> bytes stored
+    uploads = {}                 # upload key -> (attachment key, md5, filename, bytes received)
 
 
 def _by_key():
-    return {o["key"]: o for o in LIBRARY + GROUP}
+    return {o["key"]: o for o in LIBRARY + GROUP + Zotero.attachments}
 
 
 for _o in LIBRARY + GROUP:
@@ -131,9 +134,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._page([{"id": 77, "data": {"id": 77, "name": "Lab group"}}], q)
         if path == f"{user}/collections":
             return self._page(COLLECTIONS, q)
+        if path in (f"{user}/items", "/groups/77/items") and (q.get("itemType") or [""])[0] == "attachment":
+            tag = (q.get("tag") or [""])[0]
+            return self._page([a for a in Zotero.attachments
+                               if not tag or tag in [t["tag"] for t in a["data"]["tags"]]], q)
+        if path.endswith("/children"):
+            parent = path.split("/")[-2]
+            return self._page([a for a in Zotero.attachments if a["data"]["parentItem"] == parent], q)
         if path in (f"{user}/items", "/groups/77/items") and q.get("itemKey"):
             wanted = q["itemKey"][0].split(",")
-            return self._page([o for o in LIBRARY + GROUP if o["key"] in wanted], q)
+            return self._page([o for o in LIBRARY + GROUP + Zotero.attachments if o["key"] in wanted], q)
         if path in (f"{user}/items/top", f"{user}/items"):
             return self._page(LIBRARY, q)
         if path == f"{user}/collections/COLTOP01/items/top":
@@ -149,8 +159,23 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, b"Not found", ctype="text/plain")
 
     def do_POST(self):
+        import hashlib
         path = urllib.parse.urlparse(self.path).path
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if path.startswith(("/local/api/local/uploads/", "/s3/")):      # the file itself: the upload key is enough
+            key = path.rsplit("/", 1)[-1]
+            att, md5, name, _ = Zotero.uploads[key]
+            if path.startswith("/s3/"):
+                assert raw.startswith(b"PRE") and raw.endswith(b"SUF") and \
+                    self.headers.get("Content-Type") == "multipart/form-data; boundary=x"
+                raw = raw[3:-3]
+            if hashlib.md5(raw).hexdigest() != md5:
+                return self._send(400, b"MD5 mismatch", ctype="text/plain")
+            Zotero.uploads[key] = (att, md5, name, raw)
+            return self._send(201, b"")
+        form = urllib.parse.parse_qs(raw.decode()) \
+            if self.headers.get("Content-Type") == "application/x-www-form-urlencoded" else None
+        body = None if form is not None else json.loads(raw or b"null")
         if path == "/local/api/local/authorize":
             if self.headers.get("Zotero-Server-ID") != "SERVER1":
                 return self._send(428, b"Zotero-Server-ID not provided", ctype="text/plain")
@@ -175,8 +200,19 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Zotero-API-Key") != KEY:
                 return self._send(403, b"Write access denied", ctype="text/plain")
             path = path[len("/web"):]
+        if path.endswith("/file"):
+            return self._file(path, form, local=self.path.startswith("/local/"))
         assert path.endswith("/items") and isinstance(body, list) and len(body) <= 50
         Zotero.writes.append((path, body))
+        if all("key" not in o for o in body):         # new child attachments
+            out = {"successful": {}, "failed": {}}
+            for i, obj in enumerate(body):
+                assert obj["itemType"] == "attachment" and obj["linkMode"] == "imported_file" and obj["parentItem"]
+                key = f"ATT{len(Zotero.attachments):05d}"
+                made = {"key": key, "version": 1, "data": dict(obj, key=key, version=1)}
+                Zotero.attachments.append(made)
+                out["successful"][str(i)] = made
+            return self._send(200, out)
         if Zotero.bump_once:                         # changed in Zotero meanwhile
             _by_key()[Zotero.bump_once]["version"] += 1
             Zotero.bump_once = ""
@@ -191,6 +227,36 @@ class Handler(BaseHTTPRequestHandler):
             item["data"]["version"] = item["version"]
             out["successful"][str(i)] = item
         return self._send(200, out)
+
+    def _file(self, path, form, local):
+        key = path.split("/")[-2]
+        att = next(a for a in Zotero.attachments if a["key"] == key)["data"]
+        if self.headers.get("If-None-Match") == "*":
+            if att["md5"]:
+                return self._send(412, b"File exists", ctype="text/plain")
+        elif self.headers.get("If-Match"):
+            if self.headers["If-Match"] != att["md5"]:
+                return self._send(412, b"The file has changed remotely", ctype="text/plain")
+        else:
+            return self._send(428, b"If-Match or If-None-Match was not provided", ctype="text/plain")
+        Zotero.writes.append((path, form))
+        if "upload" in form:                          # register
+            att_key, md5, name, data = Zotero.uploads.pop(form["upload"][0])
+            assert att_key == key and data is not None, "registered before the file was sent"
+            att.update(md5=md5, filename=name)
+            Zotero.files[key] = data
+            return self._send(204, b"")
+        md5, name = form["md5"][0], form["filename"][0]
+        assert int(form["mtime"][0]) > 10 ** 12, "milliseconds"
+        if md5 == att["md5"]:
+            return self._send(200, {"exists": 1})
+        upload = f"UP{len(Zotero.uploads)}{key}"
+        Zotero.uploads[upload] = (key, md5, name, None)
+        if local:
+            return self._send(200, {"url": f"{BASE}/local/api/local/uploads/{upload}", "contentType": "text/csv",
+                                    "prefix": "", "suffix": "", "uploadKey": upload})
+        return self._send(200, {"url": f"{BASE}/s3/{upload}", "contentType": "multipart/form-data; boundary=x",
+                                "prefix": "PRE", "suffix": "SUF", "uploadKey": upload})
 
     def end_headers(self):
         if self.path.startswith("/local/"):
@@ -269,10 +335,10 @@ def test_the_web_api():
     eder = zt.items(conn, libs[0])[0]
     cache = WORK / "web_cache"
     path = zt.pdf(conn, libs[0], eder, cache)
-    assert path.parent == cache and path.read_bytes() == PDF_BYTES
+    assert path.parent.parent == cache and path.name == "eder1994.pdf" and path.read_bytes() == PDF_BYTES
     Zotero.asked.clear()
     assert zt.pdf(conn, libs[0], eder, cache) == path and not Zotero.asked, "downloaded once"
-    assert not list(cache.glob("*.part"))
+    assert not list(cache.rglob("*.part"))
 
 
 def test_tags_after_a_run():
@@ -337,6 +403,52 @@ def test_tags_after_a_run():
     assert zt.merged_tags([{"tag": "a"}], [], ["b"]) is None
 
 
+def test_data_files():
+    from parameter_extractor.gui.zotero_tagging import paper_csv
+    lib = zt.libraries(LOCAL)[0]
+    assert zt.paper_stem(zt._item(EDER)) == "eder1994"
+    assert zt.paper_stem(zt.Item("K1", "t", creators=["Müller-Schmidt"], year="2001")) == "mullerschmidt2001"
+    assert zt.paper_stem(zt.Item("K1ABC", "t")) == "k1abc"
+    assert zt.data_file_name("eder1994", "Prebiotic chemistry") == "RUMMAGED_eder1994_Prebiotic-Chemistry.csv"
+    assert zt.data_file_name("kim2017", "Exoplanets (transits)") == "RUMMAGED_kim2017_Exoplanets-Transits.csv"
+    src = WORK / "paper.csv"
+    src.write_text("a,b,c\n1,,x\n2,,\n", encoding="utf-8")
+    assert paper_csv(src, WORK / "kept.csv", False).read_text() == src.read_text(), "a single run's file as it is"
+    assert paper_csv(src, WORK / "cut.csv", True).read_text().splitlines() == ["a,c", "1,x", "2,"]
+    name = zt.data_file_name("eder1994", "Prebiotic chemistry")
+    # allowed only once: attaching needs Always Allow (several writes), nothing made
+    Zotero.answer, Zotero.keys, Zotero.attachments[:] = "once", {}, []
+    try:
+        zt.Tagger(LOCAL).attach(lib, "AAAA1111", src, name)
+        raise AssertionError("needs Always Allow")
+    except zt.ZoteroError as e:
+        assert "Always Allow" in str(e)
+    assert not Zotero.attachments
+    # always: made, sent to Zotero itself, registered
+    Zotero.answer = "always"
+    tagger = zt.Tagger(LOCAL)
+    assert tagger.attach(lib, "AAAA1111", src, name) == "attached"
+    (att,) = Zotero.attachments
+    assert att["data"]["parentItem"] == "AAAA1111" and att["data"]["title"] == name
+    assert Zotero.files[att["key"]] == src.read_bytes() and att["data"]["filename"] == name
+    assert zt.data_files(LOCAL, lib) == {"AAAA1111": [name]}
+    # an attachment of that name made before it was tagged: tagged when met again, then found
+    att["data"]["tags"] = []
+    assert zt.data_files(LOCAL, lib) == {}
+    assert tagger.attach(lib, "AAAA1111", src, name) == "unchanged"
+    assert zt.data_files(LOCAL, lib) == {"AAAA1111": [name]}
+    # the same file again: nothing written; a new one: the attachment's file replaced, not a second attachment
+    writes = len(Zotero.writes)
+    assert tagger.attach(lib, "AAAA1111", src, name) == "unchanged" and len(Zotero.writes) == writes
+    src.write_text("a,b,c\n3,,y\n", encoding="utf-8")
+    assert tagger.attach(lib, "AAAA1111", src, name) == "replaced"
+    assert len(Zotero.attachments) == 1 and Zotero.files[att["key"]] == src.read_bytes()
+    # zotero.org: the same steps, the file sent with the prefix and suffix the API gives
+    _, conn = zt.check(WEB)
+    assert zt.Tagger(conn).attach(zt.libraries(conn)[0], "BBBB2222", src, "RUMMAGED_lopez2023_X.csv") == "attached"
+    assert Zotero.files[Zotero.attachments[-1]["key"]] == src.read_bytes()
+
+
 def test_tagging_from_the_window():
     from PySide6.QtWidgets import QApplication
     from parameter_extractor.gui.zotero_tagging import ZoteroTagging
@@ -361,7 +473,7 @@ def test_tagging_from_the_window():
     while not lines and time.time() < end:
         app.processEvents()
         time.sleep(0.02)
-    assert "not tagged" in lines[0] and "wasn't allowed" in lines[0], lines
+    assert "not done" in lines[0] and "wasn't allowed" in lines[0] and ".." not in lines[0], lines
     Zotero.answer = "always"
 
 
@@ -378,7 +490,7 @@ def test_the_main_windows_hook():
     lib = zt.libraries(LOCAL)[0]
     d = SettingsDialog()
     d.zotero_connection = lambda: LOCAL
-    w = types.SimpleNamespace(settings_dialog=d, zotero_origins={"e.pdf": (lib, "AAAA1111")},
+    w = types.SimpleNamespace(settings_dialog=d, zotero_origins={"e.pdf": (lib, "AAAA1111", "eder1994")},
                               zotero_tagging=ZoteroTagging())
     lines = []
     w.zotero_tagging.finished.connect(lines.append)
@@ -401,7 +513,27 @@ def test_the_main_windows_hook():
         main_window.key_store = real
     assert lines and "tagged" in lines[0], lines
     assert Zotero.prompts == prompts, "the kept key was used: Zotero didn't ask"
-    assert zt.PACK_TAG.format(packs.current().manifest.label) in [t["tag"] for t in EDER["data"]["tags"]]
+    label = packs.current().manifest.label
+    assert zt.PACK_TAG.format(label) in [t["tag"] for t in EDER["data"]["tags"]]
+    # data files too: a queue's paper gets its own rows without its empty columns
+    data = WORK / "queue_paper.csv"
+    data.write_text("sample_id,empty,value\ns1,,5\n", encoding="utf-8")
+    d.zotero_tag_box.setChecked(False)
+    d.zotero_attach_box.setChecked(True)
+    lines.clear()
+    real, main_window.key_store = main_window.key_store, stored
+    try:
+        assert hook(w, [("e.pdf", True)], {Path("e.pdf"): (data, True)})
+        end = time.time() + 10
+        while not lines and time.time() < end:
+            app.processEvents()
+            time.sleep(0.02)
+    finally:
+        main_window.key_store = real
+    assert "1 data file(s) attached" in lines[0] and "tagged" not in lines[0], lines
+    made = [a for a in Zotero.attachments if a["data"]["parentItem"] == "AAAA1111"][0]
+    assert made["data"]["filename"] == zt.data_file_name("eder1994", label)
+    assert Zotero.files[made["key"]].decode().splitlines() == ["sample_id,value", "s1,5"]
 
 
 def test_the_window():
@@ -442,11 +574,14 @@ def test_the_window():
     assert [str(r) for r in refs] == ["2308.05343", "10.1007/s11084-007-9067-4"], refs
     assert refs[0].label == "Lopez et al. 2023"
     assert len(d.problems) == 1 and "Nothing to read it by" in d.problems[0]
-    assert d.origins[str(LOCAL_PDF)][1] == "AAAA1111" and d.origins["2308.05343"][1] == "BBBB2222"
+    assert d.origins[str(LOCAL_PDF)][1:] == ("AAAA1111", "eder1994") and d.origins["2308.05343"][1] == "BBBB2222"
     again = ZoteroDialog(LOCAL)
     again.wait()
     read = {again.table.item(r, 0).text(): again.table.item(r, 4).text() for r in range(again.table.rowCount())}
     assert read["Influence of alkali cations"] == "Extracted", read
+    data = {again.table.item(r, 0).text(): again.table.item(r, 5).text() for r in range(again.table.rowCount())}
+    assert data["Influence of alkali cations"].endswith("file") or data["Influence of alkali cations"].endswith(
+        "files"), data
     again.hide_read_box.setChecked(True)
     found = again.found
     assert again.table.rowCount() == len(found) - sum(zt.TAG_DONE in i.tags for i in found) < len(found)

@@ -4,7 +4,7 @@ A library, its collections as a tree, the papers of the one chosen (or a search)
 PDFs into the paper list -- Zotero's own files on this computer, or downloaded from zotero.org once -- and a paper
 without a PDF by its arXiv ID or DOI when it has one. This window changes nothing in the library. Requests run on
 a background thread; the window stays usable. Papers a run has tagged in Zotero (gui/zotero_tagging.py) show it
-in the Read column.
+in the Read column, and their RUMMAGED data files in the Data column.
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ class ZoteroDialog(QDialog):
         self.found: List[zt.Item] = []     # the collection's papers (shown: those not hidden)
         self.chosen: list = []             # what Add returns: PDF paths and PaperRefs
         self.problems: List[str] = []      # papers that couldn't be added, and why
-        self.origins: dict = {}            # each added paper (as listed) -> (its library, its item key)
+        self.origins: dict = {}            # each added paper (as listed) -> (library, item key, file-name stem)
         self._ticked: Dict[str, zt.Item] = {}     # item key -> item, kept across collections and searches
         self._request = 0
         self._pending = 0                  # requests not answered yet
@@ -74,14 +74,14 @@ class ZoteroDialog(QDialog):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["Paper", "Authors", "Year", "PDF", "Read"])
+        self.table = QTableWidget(0, 6)
+        self.table.setHorizontalHeaderLabels(["Paper", "Authors", "Year", "PDF", "Read", "Data"])
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for c in (1, 2, 3, 4):
+        for c in (1, 2, 3, 4, 5):
             h.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         style_rows(self.table)
         self.table.itemChanged.connect(self._on_tick)
@@ -207,7 +207,16 @@ class ZoteroDialog(QDialog):
 
         def progress(got, total):
             self._progress.emit(n, f"Reading the papers… {got} of {total}")
-        self._run("items", lambda: zt.items(self.conn, lib, col, query, progress), "Reading the papers…")
+        def load():
+            found = zt.items(self.conn, lib, col, query, progress)
+            try:
+                files = zt.data_files(self.conn, lib)
+            except zt.ZoteroError:
+                files = {}                     # the papers still shown
+            for it in found:
+                it.data_files = files.get(it.key, [])
+            return found
+        self._run("items", load, "Reading the papers…")
 
     def _got_items(self, found: List[zt.Item]) -> None:
         self.found = found
@@ -228,8 +237,12 @@ class ZoteroDialog(QDialog):
                                                    it.arxiv and f"arXiv {it.arxiv}") if x))
             pdf = "PDF" if it.pdf_key else (f"arXiv {it.arxiv}" if it.arxiv else "DOI" if it.doi else "—")
             read = "Extracted" if zt.TAG_DONE in it.tags else "Failed" if zt.TAG_FAILED in it.tags else ""
+            data = QTableWidgetItem(f"{len(it.data_files)} file{'s' if len(it.data_files) > 1 else ''}"
+                                    if it.data_files else "")
+            if it.data_files:
+                data.setToolTip("RUMMAGED data files attached in Zotero:\n" + "\n".join(it.data_files))
             cells = [title, QTableWidgetItem(it.authors), QTableWidgetItem(it.year), QTableWidgetItem(pdf),
-                     QTableWidgetItem(read)]
+                     QTableWidgetItem(read), data]
             others = [t for t in it.tags if t.startswith("RUMMAGED: ") and t not in (zt.TAG_DONE, zt.TAG_FAILED)]
             if read:
                 cells[4].setToolTip(f"Tagged in Zotero by an earlier run: {', '.join([read.lower()] + others)}.")
@@ -298,7 +311,7 @@ class ZoteroDialog(QDialog):
                 if it.pdf_key:
                     try:
                         out.append(zt.pdf(self.conn, lib, it, zt.cache_dir()))
-                        origins[str(out[-1])] = (lib, it.key)
+                        origins[str(out[-1])] = (lib, it.key, zt.paper_stem(it))
                         continue
                     except zt.ZoteroError as e:
                         if not it.identifier:
@@ -306,7 +319,7 @@ class ZoteroDialog(QDialog):
                             continue
                 if it.identifier:
                     out.append(PaperRef(it.identifier, label))
-                    origins[str(out[-1])] = (lib, it.key)
+                    origins[str(out[-1])] = (lib, it.key, zt.paper_stem(it))
                 else:
                     problems.append(f"'{it.title[:60]}': no PDF in Zotero, and no arXiv ID or DOI to read it by.")
             return out, problems, origins

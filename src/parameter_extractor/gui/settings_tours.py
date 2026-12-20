@@ -63,6 +63,12 @@ def _zotero(d) -> List[Step]:
             ("The data pack's name", "One more tag, to find the papers read with a data pack."),
             ("Allowing it", "On this computer Zotero asks first, in its own window: Always Allow keeps it.")]),
             lambda: [d.zotero_tag_box, d.zotero_pack_tag_box]),
+        Step("Data files after a run", rich("Each paper's data, as a CSV in its Zotero entry:", [
+            ("One paper", "The run's whole dataset."),
+            ("Several papers", "Each paper gets its own rows, without the columns it has no value in; the combined "
+                               "file stays in the results folder."),
+            ("The name", "RUMMAGED_, the first author and year, then the data pack: a later run replaces it.")]),
+            lambda: [d.zotero_attach_box]),
     ]
 
 

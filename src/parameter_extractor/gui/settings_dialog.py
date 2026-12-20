@@ -329,6 +329,13 @@ class SettingsDialog(QDialog):
         _option(tv, self.zotero_pack_tag_box, "e.g. <i>" + zotero.PACK_TAG.format("Prebiotic chemistry") + "</i>")
         self.zotero_tag_box.toggled.connect(self.zotero_pack_tag_box.setEnabled)
         self.zotero_pack_tag_box.setEnabled(False)
+        self.zotero_attach_box = QCheckBox("After a run, attach each paper's data to it")
+        self.zotero_attach_box.setToolTip("A CSV in the paper's Zotero entry. A run of one paper: its whole dataset; "
+                                          "a run of several: each paper's own rows, without the columns it has "
+                                          "no value in. A file of the same name is replaced.")
+        _option(tv, self.zotero_attach_box, "e.g. <i>" + zotero.data_file_name("eder1994", "Prebiotic chemistry")
+                + "</i>. On this computer it needs <b>Always Allow</b>; zotero.org files count toward your "
+                  "storage.")
         v.addWidget(self.zotero_tags_box)
         v.addStretch(1)
         self._zotero_test = 0
