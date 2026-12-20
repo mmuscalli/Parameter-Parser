@@ -190,8 +190,8 @@ class ZoteroDialog(QDialog):
                 (parent_item.addChild(item) if parent_item is not None else self.tree.addTopLevelItem(item))
                 add(item, c.key)
         add(None, "")
+        self.tree.setCurrentItem(top)          # signals still blocked: read once, below
         self.tree.blockSignals(False)
-        self.tree.setCurrentItem(top)
         self._load_items()
 
     def collection(self) -> str:
@@ -205,8 +205,10 @@ class ZoteroDialog(QDialog):
         col, query = self.collection(), self.search.text().strip()
         n = self._request + 1
 
+        once = " (read whole once; later only what changed)" if self.conn.mode == "web" else ""
+
         def progress(got, total):
-            self._progress.emit(n, f"Reading the papers… {got} of {total}")
+            self._progress.emit(n, f"Reading the papers… {got} of {total}" + (once if got < total else ""))
         def load():
             found = zt.items(self.conn, lib, col, query, progress)
             try:
@@ -227,6 +229,13 @@ class ZoteroDialog(QDialog):
         self.shown = found
         t = self.table
         t.blockSignals(True)
+        t.setUpdatesEnabled(False)
+        # columns sized to their contents re-measure every row each time a cell changes: fixed while filling
+        h = t.horizontalHeader()
+        modes = [h.sectionResizeMode(c) for c in range(t.columnCount())]
+        for c in range(t.columnCount()):
+            h.setSectionResizeMode(c, QHeaderView.ResizeMode.Fixed)
+        t.setRowCount(0)                       # cleared first: replacing cells one by one is far slower
         t.setRowCount(len(found))
         for r, it in enumerate(found):
             title = QTableWidgetItem(it.title)
@@ -251,6 +260,9 @@ class ZoteroDialog(QDialog):
                                     if it.identifier else "No PDF and no arXiv ID or DOI: it can't be added.")
             for c, cell in enumerate(cells):
                 t.setItem(r, c, cell)
+        for c, mode in enumerate(modes):
+            h.setSectionResizeMode(c, mode)
+        t.setUpdatesEnabled(True)
         t.blockSignals(False)
         with_pdf = sum(bool(i.pdf_key) for i in found)
         self.status.setText((f"{_papers(len(found))}, {with_pdf} with a PDF." if found else

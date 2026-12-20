@@ -74,6 +74,15 @@ class Zotero:
     attachments = []             # child attachments made: their JSON
     files = {}                   # attachment key -> bytes stored
     uploads = {}                 # upload key -> (attachment key, md5, filename, bytes received)
+    version = 5                  # the library's version (the Web API's Last-Modified-Version)
+    deleted = {}                 # key -> the library version it was deleted at
+    gzipped = 0                  # answers sent compressed
+
+
+def bump(obj):
+    """An object changed: the library's version goes up and the object takes it (as on zotero.org)."""
+    Zotero.version += 1
+    obj["version"] = obj["data"]["version"] = Zotero.version
 
 
 def _by_key():
@@ -85,6 +94,7 @@ for _o in LIBRARY + GROUP:
     _o["data"]["version"] = 5
     _o["data"].setdefault("tags", [])
 EDER["data"]["tags"] = [{"tag": "peptides", "type": 1}, {"tag": "RUMMAGED: failed"}]
+EDER["data"]["collections"] = ["COLTOP01"]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -95,6 +105,13 @@ class Handler(BaseHTTPRequestHandler):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if self.path.startswith("/web") and self.command == "GET":
+            self.send_header("Last-Modified-Version", str(Zotero.version))
+            if "gzip" in self.headers.get("Accept-Encoding", "") and code == 200 and len(data) > 200:
+                import gzip
+                data = gzip.compress(data)
+                self.send_header("Content-Encoding", "gzip")
+                Zotero.gzipped += 1
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(data)))
@@ -130,10 +147,22 @@ class Handler(BaseHTTPRequestHandler):
         user = "/users/123" if web else "/users/0"
         if web and path == "/keys/current":
             return self._send(200, {"userID": 123, "username": "tester", "access": {"user": {"library": True}}})
+        if web and path in (f"{user}/items", "/groups/77/items") and q.get("since"):
+            since = int(q["since"][0])
+            if int(self.headers.get("If-Modified-Since-Version", "-1")) >= Zotero.version:
+                return self._send(304, b"")
+            assert (q.get("format") or [""])[0] == "versions" and (q.get("includeTrashed") or [""])[0] == "1"
+            mine = LIBRARY + Zotero.attachments if path.startswith(user) else GROUP
+            return self._send(200, {o["key"]: o["version"] for o in mine if o["version"] > since})
+        if web and path in (f"{user}/deleted", "/groups/77/deleted"):
+            since = int(q["since"][0])
+            return self._send(200, {"items": [k for k, v in Zotero.deleted.items() if v > since], "collections": []})
         if path == f"{user}/groups":
             return self._page([{"id": 77, "data": {"id": 77, "name": "Lab group"}}], q)
         if path == f"{user}/collections":
             return self._page(COLLECTIONS, q)
+        if path == "/groups/77/collections":
+            return self._page([], q)
         if path in (f"{user}/items", "/groups/77/items") and (q.get("itemType") or [""])[0] == "attachment":
             tag = (q.get("tag") or [""])[0]
             return self._page([a for a in Zotero.attachments
@@ -210,11 +239,12 @@ class Handler(BaseHTTPRequestHandler):
                 assert obj["itemType"] == "attachment" and obj["linkMode"] == "imported_file" and obj["parentItem"]
                 key = f"ATT{len(Zotero.attachments):05d}"
                 made = {"key": key, "version": 1, "data": dict(obj, key=key, version=1)}
+                bump(made)
                 Zotero.attachments.append(made)
                 out["successful"][str(i)] = made
             return self._send(200, out)
         if Zotero.bump_once:                         # changed in Zotero meanwhile
-            _by_key()[Zotero.bump_once]["version"] += 1
+            bump(_by_key()[Zotero.bump_once])
             Zotero.bump_once = ""
         items, out = _by_key(), {"successful": {}, "unchanged": {}, "failed": {}}
         for i, obj in enumerate(body):
@@ -223,8 +253,7 @@ class Handler(BaseHTTPRequestHandler):
                 out["failed"][str(i)] = {"key": obj["key"], "code": 412, "message": "Item has been modified"}
                 continue
             item["data"]["tags"] = obj["tags"]
-            item["version"] += 1
-            item["data"]["version"] = item["version"]
+            bump(item)
             out["successful"][str(i)] = item
         return self._send(200, out)
 
@@ -244,6 +273,7 @@ class Handler(BaseHTTPRequestHandler):
             att_key, md5, name, data = Zotero.uploads.pop(form["upload"][0])
             assert att_key == key and data is not None, "registered before the file was sent"
             att.update(md5=md5, filename=name)
+            bump(next(a for a in Zotero.attachments if a["key"] == key))
             Zotero.files[key] = data
             return self._send(204, b"")
         md5, name = form["md5"][0], form["filename"][0]
@@ -339,6 +369,75 @@ def test_the_web_api():
     Zotero.asked.clear()
     assert zt.pdf(conn, libs[0], eder, cache) == path and not Zotero.asked, "downloaded once"
     assert not list(cache.rglob("*.part"))
+
+
+def test_a_large_library_kept_between_openings():
+    """zotero.org: a library read whole once (pages asked several at a time, compressed), then kept; opening it again
+    asks only whether it changed, and then only for what changed -- edited, trashed, deleted, a paper given a PDF.
+    Collections and searches are applied to the kept copy."""
+    _, conn = zt.check(WEB)
+    group = zt.libraries(conn)[1]
+    kept = WORK / "kept" / "group.json"
+    Zotero.asked.clear()
+    Zotero.gzipped = 0
+    pages = []
+    found = zt.items(conn, group, progress=lambda got, total: pages.append((got, total)), kept=kept)
+    assert [i.key for i in found] == [o["key"] for o in GROUP], "the server's order"
+    assert pages[0] == (100, 230) and pages[-1] == (230, 230) and len(pages) == 3, pages
+    assert Zotero.gzipped >= 3, "pages asked compressed"
+    saved = json.loads(kept.read_text())
+    assert saved["version"] == Zotero.version and len(saved["items"]) == 230
+    assert "abstractNote" not in json.dumps(saved), "only the fields read are kept"
+
+    Zotero.asked.clear()
+    assert [i.key for i in zt.items(conn, group, kept=kept)] == [o["key"] for o in GROUP]
+    assert [p for p, _ in Zotero.asked] == ["/web/groups/77/items"], ("unchanged: one question", Zotero.asked)
+
+    edited, trashed, removed = GROUP[5], GROUP[6], GROUP[7]
+    edited["data"]["title"] = "Renamed in Zotero"
+    bump(edited)
+    trashed["data"]["deleted"] = 1
+    bump(trashed)
+    GROUP.remove(removed)
+    Zotero.version += 1
+    Zotero.deleted[removed["key"]] = Zotero.version
+    try:
+        Zotero.asked.clear()
+        found = zt.items(conn, group, kept=kept)
+        keys = [i.key for i in found]
+        assert keys[0] == edited["key"] and found[0].title == "Renamed in Zotero", "a change comes first"
+        assert trashed["key"] not in keys and removed["key"] not in keys and len(keys) == 228, (len(keys), Zotero.asked)
+        asked = [p for p, _ in Zotero.asked]
+        assert "/web/groups/77/items/top" not in asked, ("not read whole again", asked)
+        assert json.loads(kept.read_text())["version"] == Zotero.version
+        assert [i.key for i in zt.items(conn, group, query="renamed", kept=kept)] == [edited["key"]]
+        assert [i.key for i in zt.items(conn, group, query="author123 2020", kept=kept)] == ["G0000123"]
+    finally:
+        edited["data"]["title"] = "Group paper 5"
+        trashed["data"].pop("deleted")
+        GROUP.insert(7, removed)
+        Zotero.deleted.clear()
+        bump(edited), bump(trashed), bump(removed)
+
+    # My Library: a paper given a PDF (a new attachment; the paper itself unchanged) and a collection
+    mine, kept_mine = zt.libraries(conn)[0], WORK / "kept" / "mine.json"
+    assert not zt.items(conn, mine, kept=kept_mine)[2].pdf_key
+    att = {"key": "ATTPDF01", "version": 0, "data": {"key": "ATTPDF01", "itemType": "attachment",
+                                                      "parentItem": DOI_ONLY["key"], "contentType": "application/pdf",
+                                                      "linkMode": "imported_file", "tags": []}}
+    bump(att)
+    Zotero.attachments.append(att)
+    DOI_ONLY["links"]["attachment"] = {"href": "http://zotero.test/users/123/items/ATTPDF01",
+                                       "attachmentType": "application/pdf"}
+    try:
+        found = {i.key: i for i in zt.items(conn, mine, kept=kept_mine)}
+        assert found[DOI_ONLY["key"]].pdf_key == "ATTPDF01", "its paper read again"
+        assert [i.key for i in zt.items(conn, mine, "COLTOP01", kept=kept_mine)] == [EDER["key"]]
+        assert [i.key for i in zt.items(conn, mine, query="alkali", kept=kept_mine)] == [EDER["key"]]
+    finally:
+        Zotero.attachments.remove(att)
+        DOI_ONLY["links"].pop("attachment")
+        bump(DOI_ONLY)
 
 
 def test_tags_after_a_run():
@@ -560,7 +659,17 @@ def test_the_window():
     d.tree.setCurrentItem(d.tree.topLevelItem(1))        # another collection: the ticks are kept
     d.wait()
     assert d.table.rowCount() == 1 and d.table.item(0, 0).checkState() == Qt.CheckState.Checked
-    d.tree.setCurrentItem(top)
+    asked = len(Zotero.asked)
+    d.library_combo.setCurrentIndex(1)                    # the group: 230 papers, read once (not twice)
+    d.wait()
+    assert d.table.rowCount() == 230
+    assert sum(p.endswith("/groups/77/items/top") for p, _ in Zotero.asked[asked:]) == 3, "3 pages, once"
+    h = d.table.horizontalHeader()
+    assert h.sectionResizeMode(1) == h.ResizeMode.ResizeToContents
+    d.library_combo.setCurrentIndex(0)
+    d.wait()
+    d.tree.setCurrentItem(d.tree.topLevelItem(0))
+    top = d.tree.topLevelItem(0)
     d.wait()
     for r in range(4):
         d.table.item(r, 0).setCheckState(Qt.CheckState.Checked)
@@ -593,6 +702,28 @@ def test_the_window():
     assert asked == [1]
     assert panel.add_items(d.chosen) == 3
     app.processEvents()
+
+
+def test_a_long_list_fills_quickly():
+    """The papers' table filled again (another collection, a search, Hide papers already extracted): columns sized to
+    their contents re-measured every row for each cell set -- 400 papers took ~17 s, a 1,900-paper library minutes."""
+    from PySide6.QtWidgets import QApplication
+    from parameter_extractor.gui.zotero_dialog import ZoteroDialog
+    app = QApplication.instance() or QApplication([])
+    d = ZoteroDialog(zt.Connection("local", base="http://127.0.0.1:9"))      # nothing there: no papers read
+    d.show()
+    d.wait()
+    found = [zt.Item(key=f"K{i:07d}", title=f"A transiting planet paper {i}", creators=[f"Author{i}"], year="2020")
+             for i in range(400)]
+    started = time.time()
+    for _ in range(3):
+        d._got_items(found)
+        app.processEvents()
+    took = time.time() - started
+    assert d.table.rowCount() == 400 and took < 3, took
+    h = d.table.horizontalHeader()
+    assert h.sectionResizeMode(0) == h.ResizeMode.Stretch and h.sectionResizeMode(2) == h.ResizeMode.ResizeToContents
+    d.reject()
 
 
 def test_the_settings_page():

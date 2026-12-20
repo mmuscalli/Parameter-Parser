@@ -19,6 +19,7 @@ in; they never go into files or logs.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import re
@@ -128,7 +129,7 @@ def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bo
     """(body, headers): JSON (or bytes when `raw`). Waits as the Web API asks (Backoff / Retry-After). `body`: sent
     as JSON (writes)."""
     url = conn.url + path + ("?" + urllib.parse.urlencode(params) if params else "")
-    sent = {"Zotero-API-Version": "3", "User-Agent": "RUMMAGED (Zotero reader)"}
+    sent = {"Zotero-API-Version": "3", "User-Agent": "RUMMAGED (Zotero reader)", "Accept-Encoding": "gzip"}
     if conn.mode == "web" and conn.api_key:
         sent["Zotero-API-Key"] = conn.api_key
     data = None
@@ -144,6 +145,8 @@ def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bo
             request = urllib.request.Request(url, data=data, headers=sent, method=method)
             with urllib.request.urlopen(request, timeout=timeout) as r:
                 body, got = r.read(), dict(r.headers)
+            if _header(got, "Content-Encoding").lower() == "gzip":
+                body = gzip.decompress(body)
             backoff = got.get("Backoff")
             if backoff and backoff.isdigit():
                 time.sleep(min(int(backoff), 10))
@@ -151,6 +154,8 @@ def _request(conn: Connection, path: str, params: Optional[dict] = None, raw: bo
                 return body, got
             return (json.loads(body) if body.strip() else None), got
         except urllib.error.HTTPError as e:
+            if e.code == 304:                 # If-Modified-Since-Version: nothing changed
+                return None, dict(e.headers)
             text = e.read().decode("utf-8", "replace")[:300]
             if e.code == 401:
                 raise ZoteroAuthError(text or "401") from None
@@ -179,14 +184,36 @@ def _explain(conn: Connection, code: int, text: str) -> str:
 
 
 def _all(conn: Connection, path: str, params: Optional[dict] = None,
-         progress: Optional[Callable[[int, int], None]] = None) -> list:
-    """Every object of a multi-object request, page by page (Total-Results)."""
-    out, start = [], 0
+         progress: Optional[Callable[[int, int], None]] = None, parallel: int = 1,
+         first_headers: Optional[dict] = None) -> list:
+    """Every object of a multi-object request, page by page (Total-Results). `parallel` > 1: the pages after the
+    first asked that many at a time (in order in the result). `first_headers`: filled with the first page's."""
+    page, headers = _request(conn, path, dict(params or {}, limit=PAGE, start=0))
+    if first_headers is not None:
+        first_headers.update(headers)
+    out = list(page or [])
+    total = int(_header(headers, "Total-Results") or len(out) or 0)
+    if progress:
+        progress(len(out), total)
+    if not page or len(out) >= total:
+        return out
+    if parallel > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        step = len(page)
+        with ThreadPoolExecutor(parallel) as pool:
+            pages = pool.map(lambda start: _request(conn, path, dict(params or {}, limit=PAGE, start=start))[0],
+                             range(step, total, step))
+            for more in pages:
+                out += more or []
+                if progress:
+                    progress(min(len(out), total), total)
+        return out
+    start = len(out)
     while True:
         page, headers = _request(conn, path, dict(params or {}, limit=PAGE, start=start))
         page = page or []
         out += page
-        total = int(headers.get("Total-Results", len(out)) or 0)
+        total = int(_header(headers, "Total-Results") or len(out) or 0)
         if progress:
             progress(len(out), total)
         if not page or len(out) >= total:
@@ -276,14 +303,24 @@ def _item(obj: dict) -> Item:
 
 
 def items(conn: Connection, lib: Library, collection: str = "", query: str = "",
-          progress: Optional[Callable[[int, int], None]] = None) -> List[Item]:
+          progress: Optional[Callable[[int, int], None]] = None, kept: Optional[Path] = None) -> List[Item]:
     """The papers (top-level items) of a library or one of its collections, with their PDF attachment. `query`:
-    Zotero's quick search (title, creator, year)."""
-    path = f"{lib.prefix(conn)}/collections/{collection}/items/top" if collection else f"{lib.prefix(conn)}/items/top"
-    params = {"include": "data"}
-    if query:
-        params["q"] = query
-    objs = [o for o in _all(conn, path, params, progress) if o.get("data", {}).get("itemType") not in SKIPPED_TYPES]
+    Zotero's quick search (title, creator, year). On zotero.org the library is read from the copy kept by
+    `library_items` (only what changed is asked for; `kept`: that copy's file, default `library_file`), and the
+    collection and the search are applied to it here."""
+    if conn.mode == "web":
+        objs = library_items(conn, lib, progress, kept)
+        if collection:
+            objs = [o for o in objs if collection in (o.get("data", {}).get("collections") or [])]
+        if query:
+            objs = [o for o in objs if _matches(o, query)]
+    else:
+        path = f"{lib.prefix(conn)}/collections/{collection}/items/top" if collection else f"{lib.prefix(conn)}/items/top"
+        params = {"include": "data"}
+        if query:
+            params["q"] = query
+        objs = _all(conn, path, params, progress)
+    objs = [o for o in objs if o.get("data", {}).get("itemType") not in SKIPPED_TYPES]
     found = [_item(o) for o in objs]
     # each item's best attachment comes with it (links.attachment); only when none does, though some items have
     # attachments, are the library's attachments read to find the PDFs
@@ -296,6 +333,121 @@ def items(conn: Connection, lib: Library, collection: str = "", query: str = "",
         for item in found:
             item.pdf_key = attachments.get(item.key, "")
     return found
+
+
+def _matches(obj: dict, query: str) -> bool:
+    """Zotero's quick search ("Title, Creator, Year"): every word of `query` in the title, a creator's name or the
+    date (case ignored)."""
+    d = obj.get("data", {})
+    names = " ".join(" ".join(str(c.get(k, "")) for k in ("lastName", "firstName", "name"))
+                     for c in d.get("creators") or [])
+    text = " ".join([d.get("title", "") or "", names, d.get("date", "") or ""]).lower()
+    return all(word in text for word in query.lower().split())
+
+
+# ---- a library kept between openings (zotero.org) --------------------------------------------------------------------
+# A large library on zotero.org is ~8 KB a paper (abstracts and all), so reading it whole each time the window opens,
+# a collection is chosen or a search typed took minutes. Its papers are kept (only the fields read here) with the
+# library's version; later only what changed since is asked for (the Web API's syncing: If-Modified-Since-Version,
+# ?since=&format=versions, /deleted), and collections and searches are applied to the copy.
+
+SYNC_PARALLEL = 4                  # pages asked at once when a library is read whole
+KEY_CHUNK = 50                     # the Web API's limit of itemKey= per request
+REREAD_ABOVE = 1000                # more changed items than this: the library read whole again
+_KEPT_FIELDS = ("key", "version", "itemType", "title", "creators", "date", "DOI", "url", "extra", "archiveID",
+                "publicationTitle", "proceedingsTitle", "tags", "collections")
+
+
+def library_file(conn: Connection, lib: Library) -> Path:
+    from parameter_extractor.registry import default_registry_path
+    return default_registry_path().parent / "zotero_libraries" / f"{conn.mode}-{lib.kind}-{lib.id}.json"
+
+
+def _kept(obj: dict) -> dict:
+    d = obj.get("data", {})
+    out = {"key": obj.get("key", d.get("key", "")), "data": {k: d[k] for k in _KEPT_FIELDS if k in d},
+           "meta": {"numChildren": obj.get("meta", {}).get("numChildren", 0)}, "links": {}}
+    if obj.get("links", {}).get("attachment"):
+        out["links"]["attachment"] = {k: obj["links"]["attachment"].get(k) for k in ("href", "attachmentType")}
+    return out
+
+
+def _version(headers: dict) -> int:
+    v = _header(headers, "Last-Modified-Version")
+    return int(v) if v.isdigit() else 0
+
+
+def library_items(conn: Connection, lib: Library, progress: Optional[Callable[[int, int], None]] = None,
+                  path: Optional[Path] = None) -> List[dict]:
+    """The library's top-level items (only the fields `_item` and the searches read), newest changes first: read
+    whole the first time, then brought up to date from what changed since. Kept in `path` (`library_file`)."""
+    path = path or library_file(conn, lib)
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+        assert isinstance(kept.get("version"), int) and isinstance(kept.get("items"), dict)
+    except (OSError, ValueError, AssertionError, AttributeError):
+        kept = None
+    if kept is not None:
+        kept = _brought_up_to_date(conn, lib.prefix(conn), kept, progress)
+    if kept is None:
+        headers: dict = {}
+        objs = _all(conn, f"{lib.prefix(conn)}/items/top", {"include": "data"}, progress, SYNC_PARALLEL, headers)
+        kept = {"version": _version(headers), "items": {o["key"]: _kept(o) for o in objs if o.get("key")}}
+    if kept["version"]:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".part")
+            tmp.write_text(json.dumps(kept), encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            pass                                       # read again next time
+    return list(kept["items"].values())
+
+
+def _by_keys(conn: Connection, prefix: str, keys: List[str]) -> List[dict]:
+    out = []
+    for i in range(0, len(keys), KEY_CHUNK):
+        out += _all(conn, f"{prefix}/items", {"itemKey": ",".join(keys[i:i + KEY_CHUNK]), "include": "data",
+                                              "includeTrashed": 1})
+    return out
+
+
+def _brought_up_to_date(conn: Connection, prefix: str, kept: dict,
+                        progress: Optional[Callable[[int, int], None]]) -> Optional[dict]:
+    """`kept` with what changed since its version (None: read the library whole instead)."""
+    since = kept["version"]
+    changed, headers = _request(conn, f"{prefix}/items", {"since": since, "format": "versions", "includeTrashed": 1},
+                                headers={"If-Modified-Since-Version": str(since)})
+    if changed is None:                                # 304: nothing changed
+        return kept
+    if not isinstance(changed, dict) or len(changed) > REREAD_ABOVE or not _version(headers):
+        return None
+    items = dict(kept["items"])
+    deleted, _ = _request(conn, f"{prefix}/deleted", {"since": since})
+    gone = set((deleted or {}).get("items") or [])
+    for key in gone:
+        items.pop(key, None)
+    # a paper whose PDF was removed: read again (its best attachment changes)
+    again = {k for k, o in items.items()
+             if (o.get("links", {}).get("attachment", {}).get("href") or "").rstrip("/").rsplit("/", 1)[-1] in gone}
+    fresh: Dict[str, dict] = {}
+    for o in _by_keys(conn, prefix, sorted(changed)):
+        d = o.get("data", {})
+        if d.get("parentItem"):                        # an attachment or note: its paper's best attachment
+            again.add(d["parentItem"])
+        elif d.get("deleted"):                         # in the trash
+            items.pop(o.get("key"), None)
+        else:
+            fresh[o["key"]] = _kept(o)
+    again -= set(fresh)
+    for o in _by_keys(conn, prefix, sorted(again)):
+        if not o.get("data", {}).get("parentItem") and not o.get("data", {}).get("deleted"):
+            fresh[o["key"]] = _kept(o)
+    if progress:
+        progress(len(items), len(items))
+    for key in fresh:
+        items.pop(key, None)
+    return {"version": _version(headers), "items": {**fresh, **items}}
 
 
 def pdf(conn: Connection, lib: Library, item: Item, cache_dir: Path) -> Path:

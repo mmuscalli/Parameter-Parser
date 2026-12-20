@@ -24,6 +24,7 @@ docs/local_model_server_brief.md
 docs/local_model_server_report.md
 docs/module_topics_2026-12.md
 docs/platform_builds_2026-12.md
+docs/exoplanet_consistency_plan_2026-12.md
 .vscode/
 eval/*
 !eval/gold_standard/
