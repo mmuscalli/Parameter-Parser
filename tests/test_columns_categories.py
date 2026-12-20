@@ -53,9 +53,10 @@ def test_a_kind_of_value_is_edited_beside_its_columns():
         assert e.structure_page.kind(cid)["label"] == "Fit models"
         panel.fill.setCurrentIndex(panel.fill.findData("paper"))   # the same setting as the Structure tab's
         assert e.structure_page.kind(cid)["fill"] == "paper"
-        shared = "metadata"                                       # every pack's: shown, not edited here
+        shared = "metadata"                    # every pack's: changed for every pack, or kept for this one
         e.show_category(shared)
-        assert panel.cid == shared and not panel.label.isEnabled() and panel.level.isEnabled()
+        assert panel.cid == shared and panel.mode == "app" and panel.level.isEnabled()
+        assert [panel.scope.itemData(i) for i in range(panel.scope.count())] == ["standard", "mine"]
         new = e.add_category("Light source")
         assert e._category_header(new) is not None and e.structure_page.kind(new)["level"] == "sample"
         _save(e)
@@ -218,18 +219,91 @@ def test_the_map_heading_row_and_explanations():
     canvas._info_popup.close()
 
 
-def test_the_categories_window_refills_without_leftovers():
-    """Choosing another data pack in the Variable categories window: only the new rows' controls are shown (the
-    replaced ones used to stay drawn while the window was open from another window)."""
-    from PySide6.QtWidgets import QComboBox
-    from parameter_extractor.gui.categories_dialog import CategoriesDialog
-    packs.activate("prebiotic_chemistry")
-    with tempfile.TemporaryDirectory() as tmp:
-        dlg = CategoriesDialog(Path(tmp) / "r.json")
-        dlg.area_combo.setCurrentIndex(dlg.area_combo.findData("exoplanets"))
-        shown = [c for c in dlg.table.findChildren(QComboBox) if c.parentWidget().isVisibleTo(dlg)]
-        assert len(shown) == dlg.table.rowCount()
-        dlg.close()
+def test_any_kind_of_value_is_changed_from_the_columns_tab():
+    """A shared kind of value changed for one data pack only, then for every pack; a module's kind for this pack; the
+    app's own read-only pack too -- kept in the app data (kinds.py), saved at once; Reset puts them back."""
+    from parameter_extractor import variable_categories as vc
+    from parameter_extractor.gui.pack_windows import PackEditor
+    with tempfile.TemporaryDirectory() as tmp, patch.object(packs, "user_packs_dir", lambda: Path(tmp) / "packs"), \
+            patch.object(QMessageBox, "warning", lambda *a, **k: QMessageBox.StandardButton.Yes):
+        registry = Path(tmp) / "registry.json"
+        try:
+            pack = packs.create_pack("mine", "Mine", base=Path(tmp) / "packs", source=packs.available()["exoplanets"])
+            e = PackEditor(pack.folder, registry_path=registry)
+            panel = e.category_panel
+            e.show_category("metadata")
+            panel.scope.setCurrentIndex(panel.scope.findData("mine"))
+            panel.label.setText("Study details")
+            panel.label.editingFinished.emit()
+            assert e._category_header("metadata").text(0) == "Study details"
+            assert json.loads(registry.read_text())["categories"]["mine"]["changed"] == \
+                {"metadata": {"label": "Study details"}}
+            assert vc.by_id("metadata", packs.Pack(pack.folder)).label == "Study details"   # this pack only
+            assert vc.by_id("metadata", packs.available()["exoplanets"]).label != "Study details"
+            assert panel.reset_btn.isEnabled()
+            panel.reset_btn.click()
+            assert "categories" not in json.loads(registry.read_text()) or \
+                "mine" not in json.loads(registry.read_text())["categories"]
+            panel.scope.setCurrentIndex(panel.scope.findData("standard"))             # every pack
+            panel.description.setPlainText("About the study.")
+            panel.body.edited.emit()
+            assert vc.by_id("metadata", packs.available()["exoplanets"]).description == "About the study."
+            e.close()
+
+            builtin = PackEditor(packs.available()["prebiotic_chemistry"].folder, registry_path=registry)
+            p = builtin.category_panel                     # the app's own pack: its kinds changed in the app data
+            kind = next(c.id for c in vc.categories(packs.available()["prebiotic_chemistry"])
+                        if c.id not in vc.RESERVED_IDS and c.id not in ("metadata", "methodology", "other"))
+            builtin.show_category(kind)
+            assert p.mode == "app" and not p.label.isReadOnly() and p.scope.count() == 1
+            p.label.setText("Renamed here")
+            p.label.editingFinished.emit()
+            assert vc.by_id(kind, packs.available()["prebiotic_chemistry"]).label == "Renamed here"
+            assert not p.level.isEnabled()                 # the pack's own settings stay read-only
+            builtin.close()
+        finally:
+            vc.use_local({})
+
+
+def test_the_shared_kinds_page():
+    """Data Packs > Kinds of value… opens the editor on this page: the shared kinds, changed for every pack, the
+    user's own added, renamed and removed."""
+    from parameter_extractor import variable_categories as vc
+    from parameter_extractor.gui.pack_windows import PackEditor
+    with tempfile.TemporaryDirectory() as tmp, \
+            patch.object(QMessageBox, "warning", lambda *a, **k: QMessageBox.StandardButton.Yes):
+        registry = Path(tmp) / "registry.json"
+        try:
+            e = PackEditor(packs.available()["exoplanets"].folder, registry_path=registry)   # read-only: still usable
+            e.tabs.setCurrentIndex(e.tab_index("Shared kinds of value"))
+            e.show()
+            app.processEvents()
+            page = e.shared_kinds
+            ids = [page.list.item(r).data(0x0100) for r in range(page.list.count())]
+            assert ids[:3] == ["metadata", "methodology", "other"], ids
+            assert page.add_btn.isEnabled() and not page.form.label.isReadOnly()
+            cid = page.add("Safety")
+            assert cid == "safety" and page.remove_btn.isVisible() and not page.form.ident.isReadOnly()
+            page.form.model_assigns.setChecked(True)       # no description yet: refused, said why
+            assert page.problem.isVisibleTo(page) and not vc.by_id("safety", packs.available()["exoplanets"]).assignable
+            page.form.description.setPlainText("hazards")
+            page.form.edited.emit()
+            page.form.model_assigns.setChecked(True)
+            assert vc.by_id("safety", packs.available()["exoplanets"]).assignable
+            page.form.ident.setText("lab_safety")
+            page.form.ident.editingFinished.emit()
+            assert vc.by_id("lab_safety", packs.available()["exoplanets"]) is not None
+            page._remove()
+            assert vc.by_id("lab_safety", packs.available()["exoplanets"]) is None
+            page.list.setCurrentRow(0)                     # an app kind: changed, then reset
+            page.form.label.setText("Study")
+            page.form.label.editingFinished.emit()
+            assert "changed" in page.list.item(0).text() and page.reset_btn.isEnabled()
+            page.reset_btn.click()
+            assert "changed" not in page.list.item(0).text()
+            e.close()
+        finally:
+            vc.use_local({})
 
 
 if __name__ == "__main__":

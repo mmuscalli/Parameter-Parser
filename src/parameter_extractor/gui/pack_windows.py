@@ -620,7 +620,10 @@ class PackEditor(QDialog):
                  "paper it runs for (files in the pack's stages/ folder)."),
                 ("Rules", self._rules_tab(), "This data pack's rules for the shared prompts (e.g. planning rows)."),
                 ("Formulas", self._formulas_tab(), "This data pack's calculations written as formulas."))),
-            ("Review", (
+            ("Every data pack", (
+                ("Shared kinds of value", self._shared_kinds_tab(), "The kinds of value every data pack has, changed "
+                 "for every pack at once (kept in your app data)."),)),
+            ("Review", (     # last: the code finds Check as the last page
                 ("Check", self._check_tab(), "Problems the app finds in this data pack."),)))
         for heading, group in pages:
             self.tabs.add_group(heading)
@@ -672,6 +675,7 @@ class PackEditor(QDialog):
         if self.read_only:
             for tab in range(self.tabs.count() - 1):            # Check stays usable
                 self._lock(self.tabs.page(tab))
+            self.category_panel.show_category(self.category_panel.cid)     # its own read-only state, after the lock
         self.run_check()
 
     def showEvent(self, event) -> None:
@@ -971,15 +975,33 @@ class PackEditor(QDialog):
         RegistryDialog(self.registry_path, parent=self, area=self.draft.manifest.get("id")).exec()
 
     def _open_categories(self) -> None:
-        from parameter_extractor.gui.categories_dialog import CategoriesDialog
+        """The Shared kinds of value page (the panel's button)."""
+        self.tabs.setCurrentIndex(self.tab_index("Shared kinds of value"))
+
+    # ---- Shared kinds of value (every data pack; gui/kinds_page.py) ----------------------------------------------
+
+    def _kind_store(self):
+        from parameter_extractor.kinds import KindStore
+        return KindStore(self.registry_path)
+
+    def _kind_pack(self):
+        """The pack as saved, when the app knows it (its kinds' changes are kept under its id)."""
         if self.draft.manifest.get("id") not in packs.available():
-            QMessageBox.information(self, "Save first", "Save the data pack first: its categories are edited "
-                                                        "once the app knows it.")
-            return
-        dlg = CategoriesDialog(self.registry_path, parent=self)
-        dlg.area_combo.setCurrentIndex(max(dlg.area_combo.findData(self.draft.manifest["id"]), 0))
-        dlg.exec()
-        self.category_panel.show_category(self.category_panel.cid)        # as changed there
+            return None
+        return self._saved_pack()
+
+    def _shared_kinds_tab(self) -> QWidget:
+        from parameter_extractor.gui.kinds_page import SharedKindsPage
+        self.shared_kinds = SharedKindsPage(self._kind_store)
+        self.shared_kinds.changed.connect(self._kinds_changed)
+        return self.shared_kinds
+
+    def _kinds_changed(self) -> None:
+        """Kinds of value changed in the app data: the Columns tab's names and order follow."""
+        shown = self.category_panel.cid
+        self._fill_column_tree(self.draft.columns)
+        if shown and self._category_header(shown) is not None:
+            self.column_tree.setCurrentItem(self._category_header(shown))
 
     # ---- Columns ------------------------------------------------------------------------
 
@@ -1042,8 +1064,9 @@ class PackEditor(QDialog):
         # the selected kind of value's settings (the categories in the Data packs window)
         from parameter_extractor.gui.category_panel import CategoryPanel
         self.category_panel = CategoryPanel(self.draft.manifest, self.structure_page, self._saved_categories,
-                                            self.read_only, open_all=self._open_categories)
-        self.category_panel.setFixedWidth(360)
+                                            self.read_only, store=self._kind_store, pack=self._kind_pack)
+        self.category_panel.shared_requested.connect(self._open_categories)
+        self.category_panel.setFixedWidth(400)
         self.category_panel.changed.connect(self._category_renamed)
         self.category_panel.remove_requested.connect(self._remove_category)
         self.column_tree.currentItemChanged.connect(lambda item, _old: self._show_category_of(item))
@@ -1086,8 +1109,11 @@ class PackEditor(QDialog):
     def _category_renamed(self, cid: str) -> None:
         header = self._category_header(cid)
         own = self.category_panel.own_entry(cid)
-        if header is not None and own is not None:
-            header.setText(0, own.get("label", cid))
+        if header is None and self.category_panel.mode == "app":       # a kind of the user's own got another id
+            self._kinds_changed()
+        elif header is not None:
+            header.setText(0, own.get("label", cid) if own is not None and self.category_panel.mode == "pack"
+                           else self.category_panel.title.text())
 
     def _add_category(self) -> None:
         label, ok = QInputDialog.getText(self, "Add a kind of value", "Name of the new kind of value (variable "
@@ -1135,6 +1161,11 @@ class PackEditor(QDialog):
         n = len(self._column_children(header)) if header is not None else 0
         if n and QMessageBox.question(self, "Remove this kind of value?", f"Its {n} column(s) move to Other. "
                                       "Remove it?") != QMessageBox.StandardButton.Yes:
+            return
+        if self.category_panel.mode == "app":                 # one the user added in their app data
+            self.category_panel.remove_app_kind(cid)
+            self.category_panel.show_category(None)
+            self._kinds_changed()
             return
         self.remove_category(cid)
 
@@ -3242,14 +3273,22 @@ class PackEditor(QDialog):
         return self.findChildren(HelpButton)
 
     def _lock(self, widget: QWidget) -> None:
-        """Read-only (the app's own data packs): everything can be looked at, nothing changed."""
+        """Read-only (the app's own data packs): everything can be looked at, nothing changed -- but what is kept in
+        the user's app data (marked 'appData': the kinds of value) stays usable."""
+        def app_data(w) -> bool:
+            while w is not None and w is not widget.parentWidget():
+                if w.property("appData"):
+                    return True
+                w = w.parentWidget()
+            return False
         for child in widget.findChildren(QWidget):
+            if app_data(child):
+                continue
             if isinstance(child, (QLineEdit, QPlainTextEdit)):
                 child.setReadOnly(True)
             elif child in (self.rules_page.show_btn, self.rules_page.modules_btn, self.require_btn,
                            self.unrequire_btn) or (isinstance(child, QPushButton)
-                                               and child.text() in ("Fit to window", "Export image…", "Open folder",
-                                                                    "Variable categories (all data packs)…")) \
+                                               and child.text() in ("Fit to window", "Export image…", "Open folder")) \
                     or child in self._actions.get("remembered", []):
                 continue                       # looking at things: a prompt, the map, other tabs; 'Must answer'
                                                # (kept in the user's app data, not the pack)

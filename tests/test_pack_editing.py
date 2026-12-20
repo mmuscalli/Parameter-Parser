@@ -379,7 +379,7 @@ def test_menu():
                                                              "Copy a data pack…", "Check data pack…",
                                                              "Check a data pack on past runs…",
                                                              "Grow a data pack from a run…", "Import a data pack…", "Export a data pack…",
-                                                             "Remembered from your reviews…", "Variable categories…",
+                                                             "Remembered from your reviews…", "Kinds of value…",
                                                              "Remove data pack…", "Open data packs folder"]
     w._set_inputs_enabled(False)                                                     # locked during a run
     assert not w.new_pack_action.isEnabled() and not w.edit_pack_action.isEnabled()

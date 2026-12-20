@@ -16,6 +16,7 @@ import os
 SERVICE = "parameter-extractor"
 ACCOUNT = "anthropic-api-key"
 ADS_ACCOUNT = "ads-api-token"          # optional NASA ADS token (ADS bibcode lookups)
+ZOTERO_ACCOUNT = "zotero-api-key"       # optional zotero.org API key (zotero.py, web mode)
 LOCAL_ACCOUNT = "local-model-server"   # optional key of an OpenAI-compatible local server (local_models.py)
 
 

@@ -641,6 +641,7 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         Step("2 · Add papers",
              rich("The papers to read. Several run one after another.", [
                       ("PDFs", "<b>Add PDFs…</b>, or drop them on the window."),
+                      ("From Zotero…", "Choose papers in your Zotero library (set up in Settings › Zotero)."),
                       ("arXiv ID, DOI or link", "Type it and press Enter."),
                       ("Supplements", "A file next to a paper, named like it plus <code>_SI</code>, is read with "
                                       "it.")]),

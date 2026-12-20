@@ -322,7 +322,7 @@ def test_pages_and_module_groups():
         nav = e.tabs.nav
         rows = [nav.item(r) for r in range(nav.count())]
         headings = [i.text() for i in rows if i.data(e.tabs.PAGE) is None]
-        assert headings == ["SEE THE PACK", "SET UP", "WHAT'S EXTRACTED", "REVIEW"]
+        assert headings == ["SEE THE PACK", "SET UP", "WHAT'S EXTRACTED", "EVERY DATA PACK", "REVIEW"], headings
         assert e.tabs.tabBar().isHidden() and e.tabs.count() == sum(i.data(e.tabs.PAGE) is not None for i in rows)
         modules_item = next(i for i in rows if i.text().strip() == "Modules")
         nav.setCurrentItem(modules_item)                                 # the sidebar picks the page ...

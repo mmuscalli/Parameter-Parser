@@ -11,7 +11,8 @@ A category says what KIND of variable a suggestion is and how its values are rep
 Every pack gets packs/variable_categories.json (Metadata, Experimental Methodology); a pack adds
 its own (listed first) -- or replaces a shared one by id -- with "variable_categories" in its pack.json.
 The user can change the bundled ones' label / description / format / order and add their own, per pack or for
-every pack (Variables > Variable categories; kept in the registry file, applied via `use_local`).
+every pack (the pack editor: the Columns tab's panel and the Shared kinds of value page; kinds.py; kept in the
+registry file, applied via `use_local`). A pack's changes may also change a shared kind for that pack only.
 Categories with `sources` are filled from where a value comes from (species with no column,
 added solution volumes); the others (and any with model_assigns) are the ones the model chooses from (`cat` on an open-ended
 stage's `other` items). Two built-in groups end the list: hand-typed figure columns and values
@@ -140,7 +141,12 @@ def categories(pack: Optional[Pack] = None, local: Optional[dict] = None) -> Lis
     own = bundled_own(pack)
     _add_pack_columns(own, pack)
     own = _edited(own, local.get(pack.id, {}))
-    return own + shared_categories(local, pack) + [FIGURE, ASSUMED]
+    shared = shared_categories(local, pack)
+    # the pack's own changes to a shared kind (that pack only), over the changes for every pack
+    mine = local.get(pack.id, {}).get("changed", {})
+    shared = [c.model_copy(update={k: v for k, v in mine[c.id].items() if k in EDITABLE_FIELDS}) if c.id in mine
+              else c for c in shared]
+    return own + shared + [FIGURE, ASSUMED]
 
 
 def table_categories(pack: Optional[Pack] = None, local: Optional[dict] = None,

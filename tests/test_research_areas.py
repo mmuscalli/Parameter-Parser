@@ -199,51 +199,47 @@ def test_remembered_variables_window():
         assert "builtin_columns" not in json.loads(path.read_text())
 
 
-def test_categories_window():
+def test_kind_store():
+    """kinds.KindStore (the pack editor's changes to kinds of value): kept per area in the registry file, saved at
+    once, in use straight away and in later runs; only what differs from the app's is kept; Reset."""
     pack = packs.activate(PRE)
-    from PySide6.QtWidgets import QApplication
-    QApplication.instance() or QApplication([])
-    from parameter_extractor.gui.categories_dialog import C_ID, CategoriesDialog
+    from parameter_extractor.kinds import KindStore
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "r.json"
         try:
-            dlg = CategoriesDialog(path)
-            assert dlg.area == PRE and [r["id"] for r in dlg.rows()][:3] == ["starting_species", "kinetics", "products"]
-            assert not dlg.table.item(0, C_ID).flags() & dlg.table.item(0, C_ID).flags().ItemIsEditable
-            dlg.builtin_confirmed = True
-            r = [x["id"] for x in dlg.rows()].index("analysis")
-            assert dlg.set_row(r, dict(dlg.rows()[r], label="Product analysis", max_words=20))
-            dlg.add_category({"id": "light_source", "label": "Light source", "description": "lamps and filters",
-                              "table_order": 35})
-            assert dlg.problems() == []
-            dlg.add_category({"id": "metadata", "label": "Dup", "description": "x"})       # a shared id
-            assert any("'metadata' is already used" in p for p in dlg.problems())
-            assert dlg.remove_row(len(dlg.rows()) - 1) and not dlg.remove_row(0)          # app's own: kept
-            dlg.area_combo.setCurrentIndex(dlg.area_combo.findData(STANDARD))
-            assert [r["id"] for r in dlg.rows()] == ["metadata", "methodology", "other"]
-            dlg.add_category({"id": "safety", "label": "Safety", "description": ""})
-            assert any("needs a description" in p for p in dlg.problems())
-            dlg.set_row(3, dict(dlg.rows()[3], description="hazards"))
-            dlg._save()
+            store = KindStore(path)
+            kind = store.kind("analysis", PRE, pack)
+            store.set("analysis", PRE, dict(label="Product analysis", max_words=20, description=kind.description), pack)
+            light = store.add(PRE, "Light source", description="lamps and filters", table_order=35)
+            assert light == "light_source"
+            assert store.add(PRE, "Metadata") == "metadata_2"                       # a taken id isn't reused
+            assert store.remove("metadata_2") and not store.remove("analysis")      # the app's own: kept
+            safety = store.add(STANDARD, "Safety")
+            assert store.rename(safety, "metadata") and store.rename(safety, "Bad id")   # problems said
+            assert store.rename(safety, "lab_safety") is None
+            assert [c.id for c in store.shared()][-2:] == ["lab_safety", "other"]   # the user's before Other
             saved = json.loads(path.read_text())["categories"]
             assert saved[PRE]["changed"] == {"analysis": {"label": "Product analysis", "max_words": 20}}
             assert [c["id"] for c in saved[PRE]["added"]] == ["light_source"]
-            assert [c["id"] for c in saved[STANDARD]["added"]] == ["safety"]
-            # in use straight away (the window applies them) and from the registry file in later runs
+            assert [c["id"] for c in saved[STANDARD]["added"]] == ["lab_safety"]
+            # in use straight away and from the registry file in later runs
             assert vc.by_id("analysis").label == "Product analysis" and vc.by_id("light_source")
             vc.use_local({})
             assert vc.by_id("light_source") is None
             vc.use_local(VariableRegistry(path).local_categories)
             ids = [c.id for c in vc.categories(pack)]        # after the pack's (and its modules') own, before the shared
             assert ids.index("light_source") == ids.index("metadata") - 1 and ids.index("analysis") < ids.index("light_source")
-
-            dlg = CategoriesDialog(path)                     # reset an app category; back to the bundled one
-            dlg.builtin_confirmed = True
-            r = [x["id"] for x in dlg.rows()].index("analysis")
-            dlg.table.setCurrentCell(r, 0)
-            dlg._reset_selected()
-            dlg.save()
+            # a shared kind for one pack only, over the change for every pack
+            store.set("metadata", STANDARD, {"label": "Study"})
+            store.set("metadata", PRE, {"label": "Paper details"}, pack)
+            assert vc.by_id("metadata", pack).label == "Paper details"
+            assert vc.by_id("metadata", packs.available()["exoplanets"]).label == "Study"
+            store.set("metadata", PRE, {"label": "Study"}, pack)          # the same as every pack's: nothing kept
+            assert "metadata" not in store.edits[PRE]["changed"]
+            store.reset("analysis", PRE)
+            store.reset("metadata", STANDARD)
             assert "changed" not in json.loads(path.read_text())["categories"].get(PRE, {})
+            assert vc.by_id("metadata", pack).label != "Study"
         finally:
             vc.use_local({})
 

@@ -1,6 +1,6 @@
 """
 Settings: what is set once, one page each in a sidebar, as the Models window does it. Accounts (the Anthropic API
-key, the NASA ADS token: each its own page, with what belongs to that account) and the app's own settings (where
+key, the NASA ADS token, Zotero: each its own page, with what belongs to that account) and the app's own settings (where
 results are saved, online lookups, notifications and updates; the developer handoff in developer builds). Which
 models answer is the Models window's (gui/models_window.py). Opened from the menu (Settings…, Cmd+,) or the main
 window's Settings button. Walkthroughs: gui/settings_tours.py.
@@ -14,8 +14,8 @@ from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QFont
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QRadioButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from parameter_extractor.gui import themes
@@ -29,12 +29,13 @@ PAGE_ROLE = Qt.ItemDataRole.UserRole + 1
 PAGES: Dict[str, Tuple[str, str, str]] = {
     "anthropic": ("Anthropic", "Anthropic", "The API key Claude's requests are sent with."),
     "ads": ("NASA ADS", "NASA ADS", "Looks papers up by their ADS bibcode. Optional."),
+    "zotero": ("Zotero", "Zotero", "Adds papers from your Zotero library (the papers step's From Zotero…). Optional."),
     "results": ("Results", "Results", "Where runs are saved."),
     "lookups": ("Online lookups", "Online lookups", "Checks that ask a public database."),
     "app": ("Notifications and updates", "Notifications and updates", "What the app tells you, and when."),
     "developer": ("Developer", "Developer", "Developer builds only."),
 }
-GROUPS: List[Tuple[str, List[str]]] = [("Accounts", ["anthropic", "ads"]),
+GROUPS: List[Tuple[str, List[str]]] = [("Accounts", ["anthropic", "ads", "zotero"]),
                                        ("This app", ["results", "lookups", "app", "developer"])]
 
 
@@ -95,6 +96,7 @@ class SettingsDialog(QDialog):
     # emitted when the dialog is closed: the main window saves the settings then (keys to the keychain
     # too), not only when a run starts -- the ADS token was otherwise lost if no extraction followed
     closed = Signal()
+    _zotero_checked = Signal(int, str, str)     # (test number, line to show, the user ID found): from a thread
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -128,7 +130,8 @@ class SettingsDialog(QDialog):
         body.addLayout(right, 1)
 
         self.handoff_box, self.handoff_edit, self.handoff_btn = None, None, None
-        builders = {"anthropic": self._anthropic_page, "ads": self._ads_page, "results": self._results_page,
+        builders = {"anthropic": self._anthropic_page, "ads": self._ads_page, "zotero": self._zotero_page,
+                    "results": self._results_page,
                     "lookups": self._lookups_page, "app": self._app_page, "developer": self._developer_page}
         for heading, ids in GROUPS:
             ids = [i for i in ids if i != "developer" or self._developer]
@@ -269,6 +272,95 @@ class SettingsDialog(QDialog):
         v.addStretch(1)
         return page
 
+    def _zotero_page(self) -> QWidget:
+        page, v = _page()
+        self.zotero_local_radio = QRadioButton("Zotero on this computer")
+        self.zotero_web_radio = QRadioButton("My library on zotero.org")
+        self.zotero_local_radio.setChecked(True)
+        group = QButtonGroup(page)
+        for b in (self.zotero_local_radio, self.zotero_web_radio):
+            group.addButton(b)
+        self.zotero_local_note = _hint("Zotero 7 or later, open while you choose papers. Once, in Zotero: "
+                                       "Settings › Advanced › tick <b>Allow other applications on this computer "
+                                       "to communicate with Zotero</b>. No key needed; the PDFs are read from "
+                                       "Zotero's own folder.")
+        self.zotero_mode_box = QWidget()
+        mv = QVBoxLayout(self.zotero_mode_box)
+        mv.setContentsMargins(0, 0, 0, 0)
+        mv.setSpacing(6)
+        mv.addWidget(self.zotero_local_radio)
+        mv.addWidget(self.zotero_local_note)
+        mv.addSpacing(6)
+        mv.addWidget(self.zotero_web_radio)
+        v.addWidget(self.zotero_mode_box)
+        self.zotero_web_box = QWidget()
+        wv = QVBoxLayout(self.zotero_web_box)
+        wv.setContentsMargins(0, 0, 0, 0)
+        wv.setSpacing(10)
+        form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(10)
+        wv.addLayout(form)
+        self.zotero_key_edit, self.show_zotero_box = _secret("a read-only key is enough")
+        form.addRow("API key", _row(self.zotero_key_edit, self.show_zotero_box))
+        self.remember_zotero_box = QCheckBox("Remember on this computer (system keychain)")
+        form.addRow("", self.remember_zotero_box)
+        self.zotero_user_edit = QLineEdit(placeholderText="filled in by Test the connection")
+        form.addRow("User ID", self.zotero_user_edit)
+        wv.addWidget(_hint("Make a key at <a href='https://www.zotero.org/settings/keys/new'>zotero.org › Settings "
+                           "› Security</a>: <i>Allow library access</i>, and <i>Read only</i> for any groups to "
+                           "read. Each PDF is downloaded once and kept on this computer."))
+        v.addWidget(self.zotero_web_box)
+        self.zotero_test_btn = QPushButton("Test the connection", clicked=self.test_zotero)
+        self.zotero_test_btn.setAutoDefault(False)
+        self.zotero_status = _hint()
+        v.addWidget(_row(self.zotero_status, self.zotero_test_btn))
+        v.addWidget(_hint("RUMMAGED only reads from Zotero: nothing in your library is changed."))
+        v.addStretch(1)
+        self._zotero_test = 0
+        self._zotero_checked.connect(self._on_zotero_checked)
+        self.zotero_web_radio.toggled.connect(self._zotero_mode)
+        self._zotero_mode()
+        return page
+
+    def _zotero_mode(self) -> None:
+        self.zotero_web_box.setEnabled(self.zotero_web_radio.isChecked())
+        self.zotero_status.setText("")
+
+    def zotero_connection(self):
+        from parameter_extractor import zotero
+        if self.zotero_web_radio.isChecked():
+            return zotero.Connection("web", api_key=self.zotero_key_edit.text().strip(),
+                                     user_id=self.zotero_user_edit.text().strip())
+        return zotero.Connection("local")
+
+    def test_zotero(self) -> None:
+        import threading
+        from parameter_extractor import zotero
+        self._zotero_test += 1
+        n, conn = self._zotero_test, self.zotero_connection()
+        self.zotero_status.setText("Asking Zotero…")
+        self.zotero_test_btn.setEnabled(False)
+
+        def work():
+            try:
+                line, found = zotero.check(conn)
+                self._zotero_checked.emit(n, line, found.user_id)
+            except zotero.ZoteroError as e:
+                self._zotero_checked.emit(n, str(e), "")
+            except Exception as e:             # noqa: BLE001 -- shown on the page, never a crash
+                self._zotero_checked.emit(n, f"{type(e).__name__}: {e}", "")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_zotero_checked(self, n: int, line: str, user_id: str) -> None:
+        if n != self._zotero_test:
+            return
+        self.zotero_test_btn.setEnabled(True)
+        self.zotero_status.setText(line)
+        if user_id and self.zotero_web_radio.isChecked():
+            self.zotero_user_edit.setText(user_id)
+
     def _results_page(self) -> QWidget:
         page, v = _page()
         form = _form(v)
@@ -362,6 +454,7 @@ class SettingsDialog(QDialog):
     def lock(self, locked: bool) -> None:
         """Read-only while a run uses these settings."""
         for w in (self.key_edit, self.remember_key_box, self.ads_edit, self.remember_ads_box, self.out_edit,
+                  self.zotero_mode_box, self.zotero_web_box,
                   self.out_btn, self.pubchem_box, self.handoff_box, self.handoff_edit, self.handoff_btn):
             if w is None:
                 continue

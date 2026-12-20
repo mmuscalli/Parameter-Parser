@@ -171,7 +171,29 @@ def _columns(e) -> List[Step]:
         Step("A kind of value's settings", rich("Click a column or a kind of value to see its settings here.", [
             ("Settings", "Its name and description, the type of value, the level it's recorded for, and how missing "
                          "values are filled in (as on the Structure page)."),
-            ("Add a kind of value…", "Makes a new one.")]), lambda: [e.category_panel, e.add_kind_btn]),
+            ("Change for", "A kind every data pack shares: change it for all of them, or keep a version for this "
+                           "data pack only. Reset puts it back."),
+            ("Add a kind of value…", "Makes a new one.")],
+            "This pack's own kinds are saved with it; the others are kept in your app data at once, so they can be "
+            "changed in the app's own data packs too."), lambda: [e.category_panel, e.add_kind_btn]),
+    ]
+
+
+def _shared_kinds(e) -> List[Step]:
+    k = e.shared_kinds
+    return [
+        Step("Shared kinds of value", rich("The kinds of value every data pack has: what a column holds, and where "
+                                           "its block sits in the dataset.", [
+            ("The list", "Choose one to see its settings. <i>changed</i>: you changed one of the app's; <i>yours</i>: "
+                         "one you added."),
+            ("Add a kind of value", "One of your own, in every data pack.")]), lambda: [k.list, k.add_btn]),
+        Step("Its settings", rich("Changed for every data pack at once, and saved as you change them.", [
+            ("Name and description", "The description is what the model is told the kind holds."),
+            ("Value format", "One number with a unit, text, or either."),
+            ("Table order", "Where its block of columns sits (lower = further left)."),
+            ("Reset / Remove", "Reset puts one of the app's back; Remove takes away one of yours.")],
+            "A data pack can keep its own version of one: on its Columns tab, 'Change for: This data pack only'."),
+             lambda: [k.form, k.reset_btn, k.remove_btn]),
     ]
 
 
@@ -283,7 +305,8 @@ def _check(e) -> List[Step]:
 
 PAGES: Dict[str, Callable] = {"Map": _map, "Overview": _overview, "General": _general, "Structure": _structure,
                               "Modules": _modules, "Columns": _columns, "Compounds": _compounds, "Steps": _steps,
-                              "Rules": _rules, "Formulas": _formulas, "Check": _check}
+                              "Rules": _rules, "Formulas": _formulas, "Check": _check,
+                              "Shared kinds of value": _shared_kinds}
 
 
 def page_steps(editor, name: str) -> List[Step]:

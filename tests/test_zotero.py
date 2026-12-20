@@ -1,0 +1,287 @@
+"""
+Papers from Zotero (zotero.py, gui/zotero_dialog.py), against a small Zotero server played in this process: the
+local API (no key; switched off until allowed in Zotero), the Web API (a key; its user ID from /keys/current;
+PDFs downloaded once), paging, waiting when asked to, the libraries, collections nested, papers with a PDF, an arXiv
+ID or a DOI, and the window that adds them to the paper list. Nothing reaches a real Zotero.
+
+Run with: python tests/test_zotero.py
+"""
+import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from parameter_extractor import zotero as zt  # noqa: E402
+
+PDF_BYTES = b"%PDF-1.4\n% a test file\n"
+WORK = Path(tempfile.mkdtemp(prefix="zotero_test_"))
+LOCAL_PDF = WORK / "storage" / "Eder and Rode - 1994.pdf"
+LOCAL_PDF.parent.mkdir(parents=True)
+LOCAL_PDF.write_bytes(PDF_BYTES)
+KEY = "test-key"
+
+
+def _paper(key, title, creators, date="", doi="", url="", extra="", pdf=""):
+    obj = {"key": key, "data": {"key": key, "itemType": "journalArticle", "title": title, "creators": creators,
+                                "date": date, "DOI": doi, "url": url, "extra": extra},
+           "meta": {"numChildren": 1 if pdf else 0}, "links": {}}
+    if pdf:
+        obj["links"]["attachment"] = {"href": f"http://zotero.test/users/0/items/{pdf}",
+                                      "attachmentType": "application/pdf"}
+    return obj
+
+
+EDER = _paper("AAAA1111", "Influence of alkali cations", [{"lastName": "Eder", "firstName": "A."},
+                                                          {"lastName": "Rode", "firstName": "B."}],
+              "1994-03", doi="10.1039/DT9940001125", pdf="PDF11111")
+PREPRINT = _paper("BBBB2222", "A planet around a star", [{"name": "Ana Lopez", "creatorType": "author"},
+                                                        {"name": "Ben Kim"}, {"name": "Cy Ode"}],
+                  "2023", url="https://arxiv.org/abs/2308.05343")
+DOI_ONLY = _paper("CCCC3333", "Only a DOI", [{"lastName": "Ohara"}], "2007",
+                  extra="Some note\nDOI: 10.1007/s11084-007-9067-4.")
+BARE = _paper("DDDD4444", "Nothing to read it by", [], "")
+NOTE = {"key": "NNNN5555", "data": {"key": "NNNN5555", "itemType": "note", "note": "a note"}, "meta": {}}
+LIBRARY = [EDER, PREPRINT, DOI_ONLY, BARE, NOTE]
+GROUP = [_paper(f"G{n:07d}", f"Group paper {n}", [{"lastName": f"Author{n}"}], "2020") for n in range(230)]
+COLLECTIONS = [{"key": "COLTOP01", "data": {"key": "COLTOP01", "name": "Peptides", "parentCollection": False},
+                "meta": {"numItems": 1}},
+               {"key": "COLSUB02", "data": {"key": "COLSUB02", "name": "Glycine", "parentCollection": "COLTOP01"},
+                "meta": {"numItems": 0}}]
+
+
+class Zotero:
+    """What the fake server does: switches and what it was asked."""
+    local_enabled = True
+    busy_once = False
+    asked = []
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, headers=None, ctype="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _page(self, objs, q):
+        query = (q.get("q") or [""])[0].lower()
+        if query:
+            objs = [o for o in objs if query in json.dumps(o["data"]).lower()]
+        start, limit = int((q.get("start") or ["0"])[0]), int((q.get("limit") or ["25"])[0])
+        assert limit <= 100, "the Web API's pages are at most 100"
+        self._send(200, objs[start:start + limit], {"Total-Results": str(len(objs)), "X-Zotero-Version": "10.0"})
+
+    def do_GET(self):
+        url = urllib.parse.urlparse(self.path)
+        q, path = urllib.parse.parse_qs(url.query), url.path
+        Zotero.asked.append((path, self.headers.get("Zotero-API-Key", "")))
+        assert self.headers.get("Zotero-API-Version") == "3"
+        if path.startswith("/local/"):           # the local API, served under /local/api
+            if not Zotero.local_enabled:
+                return self._send(403, b"Local API is not enabled", ctype="text/plain")
+            path = path[len("/local/api"):]
+            web = False
+        else:                                    # the Web API, served under /web
+            path = path[len("/web"):]
+            web = True
+            if self.headers.get("Zotero-API-Key") != KEY:
+                return self._send(403, b"Invalid key", ctype="text/plain")
+            if Zotero.busy_once:
+                Zotero.busy_once = False
+                return self._send(429, b"Too many requests", {"Retry-After": "0"}, ctype="text/plain")
+        user = "/users/123" if web else "/users/0"
+        if web and path == "/keys/current":
+            return self._send(200, {"userID": 123, "username": "tester", "access": {"user": {"library": True}}})
+        if path == f"{user}/groups":
+            return self._page([{"id": 77, "data": {"id": 77, "name": "Lab group"}}], q)
+        if path == f"{user}/collections":
+            return self._page(COLLECTIONS, q)
+        if path in (f"{user}/items/top", f"{user}/items"):
+            return self._page(LIBRARY, q)
+        if path == f"{user}/collections/COLTOP01/items/top":
+            return self._page([EDER], q)
+        if path == f"{user}/collections/COLSUB02/items/top":
+            return self._page([], q)
+        if path == "/groups/77/items/top":
+            return self._page(GROUP, q)
+        if not web and path == f"{user}/items/PDF11111/file/view/url":
+            return self._send(200, LOCAL_PDF.as_uri().encode(), ctype="text/plain")
+        if web and path == f"{user}/items/PDF11111/file":
+            return self._send(200, PDF_BYTES, ctype="application/pdf")
+        return self._send(404, b"Not found", ctype="text/plain")
+
+
+SERVER = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+threading.Thread(target=SERVER.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{SERVER.server_address[1]}"
+LOCAL = zt.Connection("local", base=BASE + "/local/api")
+WEB = zt.Connection("web", api_key=KEY, base=BASE + "/web")
+
+
+def test_the_local_api():
+    Zotero.local_enabled = False
+    try:
+        zt.check(LOCAL)
+        raise AssertionError("a switched-off local API must say how to switch it on")
+    except zt.ZoteroError as e:
+        assert str(e) == zt.ENABLE_HELP, e
+    Zotero.local_enabled = True
+    line, _ = zt.check(LOCAL)
+    assert "10.0" in line and "this computer" in line, line
+    assert all(not key for _, key in Zotero.asked), "no key is sent to the local API"
+    libs = zt.libraries(LOCAL)
+    assert [(lib.kind, lib.id, lib.name) for lib in libs] == [("user", "0", "My Library"), ("group", "77", "Lab group")]
+    found = zt.items(LOCAL, libs[0])
+    assert [i.key for i in found] == ["AAAA1111", "BBBB2222", "CCCC3333", "DDDD4444"], "notes are left out"
+    eder, preprint, doi_only, bare = found
+    assert (eder.authors, eder.year, eder.doi, eder.pdf_key) == ("Eder and Rode", "1994", "10.1039/DT9940001125",
+                                                                 "PDF11111")
+    assert preprint.authors == "Lopez et al." and preprint.identifier == "2308.05343", preprint
+    assert doi_only.identifier == "10.1007/s11084-007-9067-4", "a DOI in Extra, without its full stop"
+    assert bare.identifier == "" and not bare.pdf_key
+    assert zt.pdf(LOCAL, libs[0], eder, WORK / "cache") == LOCAL_PDF, "Zotero's own file, not a copy"
+    assert not (WORK / "cache").exists()
+    try:
+        zt.pdf(LOCAL, libs[0], bare, WORK / "cache")
+        raise AssertionError("no PDF")
+    except zt.ZoteroError:
+        pass
+    assert [i.key for i in zt.items(LOCAL, libs[0], query="alkali")] == ["AAAA1111"]
+    assert [i.key for i in zt.items(LOCAL, libs[0], "COLTOP01")] == ["AAAA1111"]
+    nested = zt.tree(zt.collections(LOCAL, libs[0]))
+    assert [c.name for c in nested[""]] == ["Peptides"] and [c.name for c in nested["COLTOP01"]] == ["Glycine"]
+    pages = []
+    group = zt.items(LOCAL, libs[1], progress=lambda got, total: pages.append((got, total)))
+    assert len(group) == 230 and pages == [(100, 230), (200, 230), (230, 230)], pages
+
+
+def test_zotero_not_running():
+    try:
+        zt.check(zt.Connection("local", base="http://127.0.0.1:9"))
+        raise AssertionError("nothing listens there")
+    except zt.ZoteroError as e:
+        assert str(e) == zt.NOT_RUNNING
+
+
+def test_the_web_api():
+    try:
+        zt.check(zt.Connection("web", base=BASE + "/web"))
+        raise AssertionError("a key is needed")
+    except zt.ZoteroError as e:
+        assert "API key" in str(e)
+    try:
+        zt.check(zt.Connection("web", api_key="wrong", base=BASE + "/web"))
+        raise AssertionError("a wrong key is refused")
+    except zt.ZoteroError as e:
+        assert "refused" in str(e)
+    line, conn = zt.check(WEB)
+    assert conn.user_id == "123" and "tester" in line, (line, conn)
+    Zotero.busy_once = True                      # 429 + Retry-After: asked again
+    libs = zt.libraries(conn)
+    assert libs[0].id == "123" and libs[0].prefix(conn) == "/users/123"
+    eder = zt.items(conn, libs[0])[0]
+    cache = WORK / "web_cache"
+    path = zt.pdf(conn, libs[0], eder, cache)
+    assert path.parent == cache and path.read_bytes() == PDF_BYTES
+    Zotero.asked.clear()
+    assert zt.pdf(conn, libs[0], eder, cache) == path and not Zotero.asked, "downloaded once"
+    assert not list(cache.glob("*.part"))
+
+
+def test_the_window():
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    from parameter_extractor.gui.paper_list import PaperListPanel
+    from parameter_extractor.gui.zotero_dialog import ZoteroDialog
+    from parameter_extractor.ingestion.arxiv_source import PaperRef
+    app = QApplication.instance() or QApplication([])
+    Zotero.local_enabled = False
+    d = ZoteroDialog(LOCAL)
+    d.wait()
+    assert d.status.text() == zt.ENABLE_HELP and not d.add_btn.isEnabled()
+    d.reject()
+    Zotero.local_enabled = True
+    d = ZoteroDialog(LOCAL)
+    d.show()
+    d.wait()
+    assert d.library_combo.count() == 2 and d.table.rowCount() == 4, d.status.text()
+    top = d.tree.topLevelItem(0)
+    assert top.text(0) == "All papers" and d.tree.topLevelItem(1).child(0).text(0) == "Glycine"
+    d.tick_with_pdf()
+    assert [i.key for i in d.ticked()] == ["AAAA1111"] and d.add_btn.text() == "Add 1 paper"
+    d.tree.setCurrentItem(d.tree.topLevelItem(1))        # another collection: the ticks are kept
+    d.wait()
+    assert d.table.rowCount() == 1 and d.table.item(0, 0).checkState() == Qt.CheckState.Checked
+    d.tree.setCurrentItem(top)
+    d.wait()
+    for r in range(4):
+        d.table.item(r, 0).setCheckState(Qt.CheckState.Checked)
+    assert d.add_btn.text() == "Add 4 papers"
+    d._add()
+    d.wait()
+    assert d.result() == 1
+    assert d.chosen[0] == LOCAL_PDF and isinstance(d.chosen[0], Path)
+    refs = d.chosen[1:]
+    assert all(isinstance(r, PaperRef) for r in refs)
+    assert [str(r) for r in refs] == ["2308.05343", "10.1007/s11084-007-9067-4"], refs
+    assert refs[0].label == "Lopez et al. 2023"
+    assert len(d.problems) == 1 and "Nothing to read it by" in d.problems[0]
+    panel = PaperListPanel()
+    asked = []
+    panel.zotero_requested.connect(lambda: asked.append(1))
+    panel.zotero_btn.click()
+    assert asked == [1]
+    assert panel.add_items(d.chosen) == 3
+    app.processEvents()
+
+
+def test_the_settings_page():
+    from PySide6.QtWidgets import QApplication
+    from parameter_extractor.gui.settings_dialog import SettingsDialog
+    app = QApplication.instance() or QApplication([])
+    d = SettingsDialog()
+    assert "zotero" in d.page_ids()
+    assert d.zotero_connection().mode == "local" and not d.zotero_web_box.isEnabled()
+    d.zotero_web_radio.setChecked(True)
+    assert d.zotero_web_box.isEnabled()
+    d.zotero_key_edit.setText(f" {KEY} ")
+    conn = d.zotero_connection()
+    assert (conn.mode, conn.api_key) == ("web", KEY)
+    d.zotero_connection = lambda: zt.Connection("web", api_key=KEY, base=BASE + "/web")
+    d.test_zotero()
+    end = time.time() + 10
+    while not d.zotero_test_btn.isEnabled() and time.time() < end:
+        app.processEvents()
+        time.sleep(0.02)
+    assert "tester" in d.zotero_status.text() and d.zotero_user_edit.text() == "123", d.zotero_status.text()
+    d.lock(True)
+    assert not d.zotero_web_box.isEnabled() and not d.zotero_mode_box.isEnabled()
+    d.lock(False)
+    from parameter_extractor.gui import key_store
+    assert key_store.ZOTERO_ACCOUNT not in (key_store.ACCOUNT, key_store.ADS_ACCOUNT, key_store.LOCAL_ACCOUNT)
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print(f"PASS: {name}")
+    SERVER.shutdown()
+    print("All Zotero tests passed.")

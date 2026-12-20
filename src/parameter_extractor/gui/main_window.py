@@ -308,7 +308,9 @@ class MainWindow(QMainWindow):
         self.registry_action = QAction("Remembered from your reviews…", self, triggered=lambda: self.open_registry())
         self.registry_action.setToolTip("Columns you accepted, synonyms, compound names and your changes to pack "
                                         "columns, by data pack")
-        self.categories_action = QAction("Variable categories…", self, triggered=self.open_categories)
+        self.categories_action = QAction("Kinds of value…", self, triggered=self.open_categories)
+        self.categories_action.setToolTip("The kinds of value every data pack shares; a data pack's own are on its "
+                                          "Columns tab")
         # sharing (pack_sharing.py): one .rummagedpack file each way
         self.export_pack_action = QAction("Export a data pack…", self, triggered=lambda: self.export_data_pack())
         self.export_pack_action.setToolTip("One file to send: the pack, its modules of your own, and (if you like) "
@@ -389,6 +391,7 @@ class MainWindow(QMainWindow):
         d = self.settings_dialog
         self.key_edit, self.show_key_box, self.remember_key_box = d.key_edit, d.show_key_box, d.remember_key_box
         self.ads_edit, self.remember_ads_box = d.ads_edit, d.remember_ads_box
+        self.zotero_key_edit, self.remember_zotero_box = d.zotero_key_edit, d.remember_zotero_box
         self.out_edit, self.pubchem_box = d.out_edit, d.pubchem_box
         for edit in (self.key_edit, self.out_edit):
             edit.textChanged.connect(self._update_run_enabled)
@@ -452,6 +455,7 @@ class MainWindow(QMainWindow):
         self.papers.changed.connect(self._update_run_enabled)
         self.papers.message.connect(self.status_message)
         self.papers.selected.connect(self._paper_selected)
+        self.papers.zotero_requested.connect(self.add_from_zotero)
         self.pdf_edit = self.papers.id_edit            # the typed paper: run directly, or Enter adds it
         self.pdf_edit.textChanged.connect(self._update_run_enabled)
         pl.addWidget(self.papers)
@@ -965,6 +969,30 @@ class MainWindow(QMainWindow):
         self.settings_dialog.raise_()
         self.settings_dialog.activateWindow()
 
+    def add_from_zotero(self):
+        """The papers step's From Zotero…: papers chosen in the user's Zotero library added to the list."""
+        conn = self.settings_dialog.zotero_connection()
+        if conn.mode == "web" and not (conn.api_key and conn.user_id):
+            self.settings_dialog.show_page("zotero")
+            self.open_settings()
+            self.status_message("Zotero: add your zotero.org API key and test the connection, then From Zotero… "
+                                "again (or choose Zotero on this computer).")
+            return None
+        from parameter_extractor.gui.zotero_dialog import ZoteroDialog
+        dialog = ZoteroDialog(conn, self)
+        if dialog.exec() and dialog.chosen:
+            added = self.papers.add_items(dialog.chosen)
+            text = f"Added {added} paper(s) from Zotero."
+            if added < len(dialog.chosen):
+                text += f" {len(dialog.chosen) - added} already in the list."
+            if dialog.problems:
+                text += f" Not added ({len(dialog.problems)}): " + "; ".join(dialog.problems[:3])
+                text += " …" if len(dialog.problems) > 3 else ""
+            self.status_message(text)
+        elif dialog.problems:
+            self.status_message("Nothing added from Zotero: " + "; ".join(dialog.problems[:3]))
+        return dialog
+
     def _build_run_controls(self) -> QVBoxLayout:
         self.run_btn = QPushButton("Extract data", clicked=self._start_run, default=True)
         self.run_btn.setStyleSheet("QPushButton { font-weight: 600; padding: 4px 18px; }")
@@ -1185,6 +1213,14 @@ class MainWindow(QMainWindow):
         self.tables_box.setChecked(self._settings.value("focused/whole_tables", True, type=bool))
         self.check_every_box.setChecked(self._settings.value("focused/check_every", False, type=bool))
         self._load_plan_box()
+        if self._settings.value("zotero/mode", "local") == "web":
+            self.settings_dialog.zotero_web_radio.setChecked(True)
+        self.settings_dialog.zotero_user_edit.setText(self._settings.value("zotero/user_id", ""))
+        stored_zotero = key_store.load_key(key_store.ZOTERO_ACCOUNT)
+        self._zotero_was_stored = bool(stored_zotero)
+        if stored_zotero:
+            self.zotero_key_edit.setText(stored_zotero)
+            self.remember_zotero_box.setChecked(True)
         stored_ads = key_store.load_key(key_store.ADS_ACCOUNT)
         self._ads_was_stored = bool(stored_ads)
         if stored_ads:
@@ -1264,6 +1300,16 @@ class MainWindow(QMainWindow):
         elif self._ads_was_stored:
             key_store.delete_key(key_store.ADS_ACCOUNT)
             self._ads_was_stored = False
+        self._settings.setValue("zotero/mode", "web" if self.settings_dialog.zotero_web_radio.isChecked() else "local")
+        self._settings.setValue("zotero/user_id", self.settings_dialog.zotero_user_edit.text().strip())
+        zkey = self.zotero_key_edit.text().strip()
+        if self.remember_zotero_box.isChecked() and zkey:
+            if not key_store.save_key(zkey, key_store.ZOTERO_ACCOUNT):
+                self.status.setText("Note: couldn't save the Zotero key to the system keychain.")
+            self._zotero_was_stored = True
+        elif self._zotero_was_stored:
+            key_store.delete_key(key_store.ZOTERO_ACCOUNT)
+            self._zotero_was_stored = False
         key = self.key_edit.text().strip()
         if self.remember_key_box.isChecked() and key:
             if not key_store.save_key(key):
@@ -2123,9 +2169,11 @@ class MainWindow(QMainWindow):
         self._on_pack_changed(self.pack_combo.currentIndex())
 
     def open_categories(self) -> None:
-        """Create / edit the categories of new variables, per data pack."""
-        from parameter_extractor.gui.categories_dialog import CategoriesDialog
-        CategoriesDialog(self.registry_path, parent=self).exec()
+        """Data Packs > Kinds of value…: the selected data pack's editor on its Shared kinds of value page (a pack's
+        own kinds are on its Columns tab, a step away)."""
+        from parameter_extractor import packs
+        pack = packs.available().get(self.pack_combo.currentData() or "") or packs.current()
+        self._open_pack_editor(pack.folder, "Shared kinds of value")
         self._load_category_edits()
 
     def _load_category_edits(self) -> None:

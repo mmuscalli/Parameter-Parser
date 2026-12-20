@@ -41,6 +41,25 @@ def _ads(d) -> List[Step]:
         lambda: [d.ads_edit, d.show_ads_box, d.remember_ads_box])]
 
 
+def _zotero(d) -> List[Step]:
+    return [
+        Step("Where your Zotero library is", rich("The papers step's <b>From Zotero…</b> reads your library from "
+                                                   "one of two places:", [
+            ("On this computer", "Zotero 7 or later, open while you choose. Once, in Zotero: Settings › Advanced › "
+                                 "Allow other applications on this computer to communicate with Zotero. No key."),
+            ("zotero.org", "Your online library: with an API key, from any computer.")]),
+            lambda: [d.zotero_mode_box]),
+        Step("The zotero.org key", rich("Only for the online library.", [
+            ("API key", "Made at zotero.org › Settings › Security; read-only access is enough."),
+            ("Remember", "Keeps it in the system keychain for next time."),
+            ("User ID", "Your library's number: Test the connection fills it in.")]),
+            lambda: [d.zotero_web_box]),
+        Step("Test the connection", rich("Asks Zotero for one paper and says what it found, or what to change.",
+                                         [], "Nothing in your library is changed: the app only reads it."),
+             lambda: [d.zotero_test_btn, d.zotero_status]),
+    ]
+
+
 def _lookups(d) -> List[Step]:
     return [Step("Online lookups", rich("Two public databases help check a run's values:", [
         ("PubChem", "Recognises other names for the same compound."),
@@ -69,7 +88,7 @@ def _developer(d) -> List[Step]:
 
 
 def page_steps(d, page: str) -> List[Step]:
-    pages = {"anthropic": lambda d: [_key(d)], "ads": _ads, "results": lambda d: [_results(d)],
+    pages = {"anthropic": lambda d: [_key(d)], "ads": _ads, "zotero": _zotero, "results": lambda d: [_results(d)],
              "lookups": _lookups, "app": _app, "developer": _developer}
     steps = pages[page](d)
     for step in steps:

@@ -36,6 +36,7 @@ class PaperListPanel(QWidget):
     changed = Signal()                 # papers added or removed
     message = Signal(str)              # something to tell the user (bad identifiers, papers added)
     selected = Signal(int)             # a paper's row was selected (its results can be shown)
+    zotero_requested = Signal()        # From Zotero…: the main window opens the Zotero window
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -62,10 +63,14 @@ class PaperListPanel(QWidget):
         row = QHBoxLayout()
         self.buttons = []
         for text, slot in (("Add PDFs…", self.add_pdfs), ("Add list (CSV)…", self.add_list),
+                           ("From Zotero…", lambda: self.zotero_requested.emit()),
                            ("Remove", self.remove_selected), ("Clear", self.clear)):
             button = QPushButton(text, clicked=slot)
             self.buttons.append(button)
             row.addWidget(button)
+        self.zotero_btn = self.buttons[2]
+        self.zotero_btn.setToolTip("Choose papers from your Zotero library: their PDFs are added, and a paper "
+                                   "without one by its arXiv ID or DOI. Set up in Settings › Zotero.")
         row.addStretch(1)
         layout.addLayout(row)
 
