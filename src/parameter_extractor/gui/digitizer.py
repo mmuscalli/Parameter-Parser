@@ -293,10 +293,14 @@ class PlotCanvas(QGraphicsView):
 class DigitizerWidget(QWidget):
     changed = Signal()
 
-    def __init__(self, figure: DigitizedFigure, template_columns: List[str], parent=None):
+    def __init__(self, figure: DigitizedFigure, template_columns: List[str], parent=None, plain: bool = False):
+        """`plain`: a figure read for itself, not for a dataset (gui/plot_digitizer.py): the axes get names
+        instead of columns, and the series' conditions, compositions and the figure's dataset settings are left
+        out."""
         super().__init__(parent)
         self.fig = figure
-        self.columns = template_columns
+        self.plain = plain
+        self.columns = [] if plain else template_columns
         self.panel_idx = 0
         self.series_idx = -1
         self._undo: List[tuple] = []
@@ -331,7 +335,12 @@ class DigitizerWidget(QWidget):
         self.tabs.addTab(self._build_axes_box(), "Axes")
         self.tabs.addTab(self._build_series_box(), "Series")
         self.tabs.addTab(self._build_points_box(), "Points")
-        self.tabs.addTab(self._build_figure_box(), "Figure")
+        figure_page = self._build_figure_box()
+        if plain:                         # its settings are the dataset's; kept (their switches are read), not shown
+            figure_page.setParent(self)
+            figure_page.hide()
+        else:
+            self.tabs.addTab(figure_page, "Figure")
         rv.addWidget(self.tabs, 1)
         scroll = QScrollArea(widgetResizable=True)
         scroll.setWidget(right)
@@ -488,20 +497,27 @@ class DigitizerWidget(QWidget):
         v.addWidget(self.auto_status)
 
         # where the values go: column, unit multiplier and rounding per axis, as one grid
-        v.addWidget(_section("Columns", "Which dataset column each axis's values go in. × converts the axis's unit "
-                                        "(axis value × multiplier = stored value). Rounding snaps points to that "
-                                        "precision when placed or dragged, and rounds the stored values."))
+        if self.plain:
+            v.addWidget(_section("Names", "What each axis shows: the headers of the figure's data file. Rounding "
+                                          "snaps points to that precision when placed or dragged, and rounds the "
+                                          "values written."))
+        else:
+            v.addWidget(_section("Columns", "Which dataset column each axis's values go in. × converts the axis's "
+                                            "unit (axis value × multiplier = stored value). Rounding snaps points to "
+                                            "that precision when placed or dragged, and rounds the stored values."))
         cgrid = QGridLayout()
         cgrid.setHorizontalSpacing(6)
         cgrid.setVerticalSpacing(2)
-        for c, text in ((1, "Column"), (2, "×"), (3, "Rounding")):
+        for c, text in ((1, "Name" if self.plain else "Column"), (2, "" if self.plain else "×"), (3, "Rounding")):
             cgrid.addWidget(_muted(text), 0, c)
         self.var_widgets, self.var_hints, self.log_value_boxes = {}, {}, {}
         for i, axis in enumerate(("x", "y")):
             r = 1 + 2 * i
             combo = QComboBox(editable=True)
-            combo.addItems([NONE_COLUMN] + self.columns)
-            combo.lineEdit().setPlaceholderText("choose a column, or type a new name")
+            if not self.plain:
+                combo.addItems([NONE_COLUMN] + self.columns)
+            combo.lineEdit().setPlaceholderText(("e.g. Time (h)" if axis == "x" else "e.g. Yield (%)") if self.plain
+                                                else "choose a column, or type a new name")
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(14)
             completer = QCompleter(self.columns, combo)
@@ -513,6 +529,7 @@ class DigitizerWidget(QWidget):
             mult.setMaximumWidth(50)
             mult.setToolTip("Axis value × multiplier = value stored in the column")
             mult.editingFinished.connect(lambda a=axis: self._on_variable(a))
+            mult.setVisible(not self.plain)
             rounding = QComboBox()
             rounding.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             rounding.setMinimumContentsLength(7)
@@ -548,8 +565,12 @@ class DigitizerWidget(QWidget):
             self.log_value_boxes[axis] = logv
             lrow.addWidget(logv)
         lrow.addStretch(1)
-        v.addWidget(more_btn)
-        v.addWidget(more)
+        if not self.plain:
+            v.addWidget(more_btn)
+            v.addWidget(more)
+        else:
+            more_btn.setParent(page)
+            more_btn.hide()
         v.addStretch(1)
         return page
 
@@ -608,8 +629,9 @@ class DigitizerWidget(QWidget):
                                          "initial_pressure_bar). A column name that doesn't exist yet becomes a "
                                          "new variable for the review.")
         self.conditions_table.itemChanged.connect(self._on_condition_edited)
-        v.addLayout(_titled_row("Conditions", self._add_condition_row, self._remove_condition_row,
-                                "condition"))
+        conditions_row = _titled_row("Conditions", self._add_condition_row, self._remove_condition_row,
+                                     "condition")
+        v.addLayout(conditions_row)
         v.addWidget(self.conditions_table)
 
         self.species_table = QTableWidget(0, 3)
@@ -621,8 +643,9 @@ class DigitizerWidget(QWidget):
         self.species_table.setToolTip("The series' starting concentrations (e.g. from the caption: '100 mM "
                                       "glycine'), in mM.")
         self.species_table.itemChanged.connect(self._on_species_edited)
-        v.addLayout(_titled_row("Starting composition (mM)", self._add_species_row, self._remove_species_row,
-                                "species"))
+        species_row = _titled_row("Starting composition (mM)", self._add_species_row, self._remove_species_row,
+                                  "species")
+        v.addLayout(species_row)
         v.addWidget(self.species_table)
 
         # rarely needed settings, out of the way until opened
@@ -641,6 +664,13 @@ class DigitizerWidget(QWidget):
         more.addRow("y values go in:", self.series_y_edit)
         v.addWidget(self.more_btn)
         v.addWidget(self.more_options)
+        if self.plain:                    # what a dataset row needs; a plot read for itself has none of it
+            for row in (conditions_row, species_row):
+                for i in range(row.count()):
+                    if row.itemAt(i).widget() is not None:
+                        row.itemAt(i).widget().hide()
+            for w in (self.conditions_table, self.species_table, self.more_btn, self.more_options):
+                w.hide()
         v.addStretch(1)
         return page
 
@@ -1171,6 +1201,9 @@ class DigitizerWidget(QWidget):
         from parameter_extractor.ingestion.flatten_to_template import log_base, with_log
         var: AxisVariable = getattr(self.panel, axis)
         hint = ""
+        if self.plain:
+            self.var_hints[axis].setText("")
+            return
         base = log_base(var)
         if base and var.column:
             hint = f"Logarithms: stored as plotted in '{with_log(var.column, base)}'. "

@@ -212,6 +212,10 @@ class MainWindow(QMainWindow):
         self.unread_figures_action = QAction("Review a run's unread figures…", self,
                                              triggered=lambda: self.review_unread_figures())
         file_menu.addAction(self.unread_figures_action)
+        # the digitizer alone: figures found locally, no run, nothing sent (gui/plot_digitizer.py)
+        self.plot_digitizer_action = QAction("Digitize figures from PDFs…", self,
+                                             triggered=lambda: self.open_plot_digitizer())
+        file_menu.addAction(self.plot_digitizer_action)
         file_menu.addSeparator()
         # requests answered by another assistant the user chooses (exchange.py)
         self.export_requests_action = QAction("Export requests for another assistant…", self,
@@ -1801,6 +1805,20 @@ class MainWindow(QMainWindow):
         if added is not None:
             self._unread_folder = None
             self.resume_run(Path(folder), rebuild=True, added_figures=str(added))
+
+    def open_plot_digitizer(self, paths=()) -> None:
+        """File > Digitize figures from PDFs…: the digitizer without a run (gui/plot_digitizer.py), beside this
+        window; one at a time (open again: brought to the front, `paths` added to it)."""
+        from parameter_extractor.gui.plot_digitizer import PlotDigitizer, output_root
+        d = getattr(self, "plot_digitizer", None)
+        if d is None or not d.isVisible():
+            d = self.plot_digitizer = PlotDigitizer(output_root(Path(self.out_edit.text().strip()
+                                                                     or str(DEFAULT_OUTPUT_DIR))), self)
+            d.setModal(False)
+            d.show()
+        d.add_papers(paths)
+        d.raise_()
+        d.activateWindow()
 
     def resume_run(self, folder=None, rebuild: bool = False, added_figures: str = "") -> None:
         """File > Resume a stopped run… / Rebuild a run's dataset… (W1, resume.py): a run folder or a paper queue's

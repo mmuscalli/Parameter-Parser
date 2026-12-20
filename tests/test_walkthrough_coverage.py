@@ -146,6 +146,30 @@ def test_the_flags_window():
     w.close()
 
 
+def test_the_settings_window():
+    from parameter_extractor.gui import settings_tours
+    from parameter_extractor.gui.settings_dialog import SettingsDialog
+    for dev in ("", "1"):
+        with patch.dict(os.environ, {"PARAMETER_EXTRACTOR_DEV": dev}):
+            d = SettingsDialog()
+        assert ("developer" in d.page_ids()) == bool(dev)
+        d.show()
+        _pump(0.2)
+        for page in d.page_ids():
+            d.show_page(page)
+            _pump(0.1)
+            assert d.page() == page
+            missing = uncovered(d, settings_tours.page_steps(d, page))
+            assert not missing, (page, missing)
+        # the main tour's branch: each step's controls are on the page it shows
+        for step in settings_tours.branch_steps(d):
+            if step.show:
+                step.show()
+                _pump(0.05)
+            assert all(t.isVisible() for t in step.targets()), step.title
+        d.hide()
+
+
 def test_the_main_windows_tour():
     from parameter_extractor.gui import main_window, tour
     w = main_window.MainWindow()

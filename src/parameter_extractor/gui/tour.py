@@ -709,21 +709,8 @@ def after_new_pack(tour: GuidedTour, created_label: str, chosen: bool) -> None:
 # ---- branches: the windows the main tour's controls open -------------------------------------------------------------------
 
 def settings_steps(d) -> List[Step]:
-    return [
-        Step("Your API key",
-             rich("Paste your Anthropic API key: it starts <code>sk-ant-</code>.", [
-                      ("Remember", "Keeps it in the system keychain for next time.")],
-                  "It is sent only to Anthropic, with your requests."),
-             targets=lambda: [d.key_edit, d.show_key_box, d.remember_key_box]),
-        Step("Where results go",
-             rich("Every run is saved in its own folder here: the dataset (CSV), the model's answers and the "
-                  "checks.", [("Choose…", "Picks another folder.")]),
-             targets=lambda: [d.out_edit] + [b for b in d.findChildren(QPushButton) if b.text().startswith("Choose")]),
-        Step("That's it here",
-             rich("The rest of Settings (lookups, notifications, a model server) can wait.", [],
-                  "Close Settings to go on with the tour."),
-             next_label="Close Settings"),
-    ]
+    from parameter_extractor.gui import settings_tours
+    return settings_tours.branch_steps(d)
 
 
 def assistant_steps(a) -> List[Step]:

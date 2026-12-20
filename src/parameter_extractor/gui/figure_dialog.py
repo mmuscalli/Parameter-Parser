@@ -52,9 +52,11 @@ CARD_STATES = {
     "done": ("Digitized", "ok", 2),
     "auto": ("Read automatically", "ok", 2),
     "skipped": ("Skipped", "muted", 1),
+    "todo": ("Not digitized yet", "muted", 1),       # a figure read for itself (no suggestions asked)
 }
 CARD_BUTTONS = {"waiting": "Start without suggestions", "ready": "Digitize", "error": "Digitize by hand",
-                "working": "Continue", "done": "Open again", "auto": "Check", "skipped": "Open again"}
+                "working": "Continue", "done": "Open again", "auto": "Check", "skipped": "Open again",
+                "todo": "Digitize"}
 
 
 class FigureClock(QObject):
@@ -298,13 +300,16 @@ class FigureReviewDialog(QDialog):
     def __init__(self, figures: List[FigureCandidate], template_columns: List[str],
                  plan_bridge: Optional[PlanBridge] = None, parent=None, auto_digitize: bool = False,
                  notes: Optional[Dict[str, str]] = None, key: Optional[Callable[[FigureCandidate], str]] = None,
-                 papers: Optional[Dict[str, str]] = None):
+                 papers: Optional[Dict[str, str]] = None, plain: bool = False):
         """`notes`: figure key -> why automatic reading left it out (a finished run's figures offered again,
         gui/unread_review.py), shown with the figure and in its editor. `key`: what tells figures apart (default
         their figure id; figures of several papers repeat ids). `papers`: figure key -> its paper's name, for
         figures of several papers in one review: the overview groups them by paper and choosing can be paused
-        (Back to the overview; the overview's Choose the rest goes on)."""
+        (Back to the overview; the overview's Choose the rest goes on). `plain`: figures read for themselves, not for
+        a dataset (gui/plot_digitizer.py): no choosing pass (every figure is on the overview), no suggestions, axes
+        named instead of assigned to columns."""
         super().__init__(parent)
+        self.plain = plain
         self.key = key or (lambda f: f.figure_id)
         self.papers = papers or {}
         # "Digitize easy figures automatically": a chosen figure whose suggestions parse
@@ -465,7 +470,11 @@ class FigureReviewDialog(QDialog):
         self.progress_slot.setContentsMargins(0, 0, 0, 4)
         layout.addLayout(self.progress_slot)
         layout.addWidget(self.stack, 1)
-        self._next()
+        if plain:
+            self._pass2 = True
+            self.show_overview()
+        else:
+            self._next()
 
     def set_paper(self, text: str) -> None:
         """The paper these figures are from, above the title (plain text)."""
@@ -609,7 +618,7 @@ class FigureReviewDialog(QDialog):
         if ed is not None and not ed._untouched():
             return "working"
         if self.bridge is None:
-            return "ready"
+            return "todo" if self.plain else "ready"
         kind = self._plans.get(fid, (None,))[0]
         return {"plan": "ready", "error": "error"}.get(kind, "waiting")
 
@@ -731,7 +740,7 @@ class FigureReviewDialog(QDialog):
         if ed is None:
             from parameter_extractor.digitizing.auto_figure import figure_for
             model = self._saved[figure_id].model_copy(deep=True) if figure_id in self._saved else figure_for(f)
-            ed = self.editors[figure_id] = DigitizerWidget(model, self.columns)
+            ed = self.editors[figure_id] = DigitizerWidget(model, self.columns, plain=self.plain)
             self.editor_stack.addWidget(ed)
             if figure_id in self._saved:
                 ed.suggestion_label.setText("Read automatically from the suggestions; check it, change what's "
@@ -752,7 +761,8 @@ class FigureReviewDialog(QDialog):
             self.set_paper(self.papers.get(figure_id, ""))
         self.clock.start(figure_id)
         i = self.chosen.index(f)
-        self.header.setText(f"Digitizing {f.figure_id} ({_where(f)}) -- {i + 1} of {len(self.chosen)} chosen")
+        self.header.setText(f"Digitizing {f.figure_id} ({_where(f)}) -- {i + 1} of {len(self.chosen)}"
+                            + ("" if self.plain else " chosen"))
         prev, nxt = (self.chosen[i - 1] if i > 0 else None), (self.chosen[i + 1] if i + 1 < len(self.chosen) else None)
         self.prev_btn.setText(f"◀  {prev.figure_id}" if prev else "◀")
         self.next_btn.setText(f"{nxt.figure_id}  ▶" if nxt else "▶")
@@ -771,7 +781,7 @@ class FigureReviewDialog(QDialog):
         from the start); else the overview."""
         i = self.chosen.index(self.current)
         order = self.chosen[i + 1:] + self.chosen[:i]
-        nxt = next((f for f in order if not self._done(f) and self.state(f) in ("ready", "error", "working")), None)
+        nxt = next((f for f in order if not self._done(f) and self.state(f) in ("ready", "error", "working", "todo")), None)
         if nxt is not None:
             self.open_figure(self.key(nxt))
         else:
@@ -787,7 +797,8 @@ class FigureReviewDialog(QDialog):
         if unsaved and QMessageBox.question(
                 self, "Finish digitizing?",
                 f"{', '.join(unsaved)} {'has' if len(unsaved) == 1 else 'have'} points that aren't saved; they'll "
-                f"be left out of the dataset. Finish anyway?") != QMessageBox.StandardButton.Yes:
+                f"{'not be saved' if self.plain else 'be left out of the dataset'}. Finish anyway?") \
+                != QMessageBox.StandardButton.Yes:
             return
         self._close_pass2()
         self.accept()
@@ -883,12 +894,12 @@ class FigureReviewDialog(QDialog):
             panel = fig.panels[s.panel]
             if read_values(panel, s.points[0].px, s.points[0].py) is None:
                 issues.append(f"'{s.label}': its axes ('{panel.name}') aren't fully calibrated.")
-            elif not (panel.x.column or panel.y.column or s.y_column):
+            elif not self.plain and not (panel.x.column or panel.y.column or s.y_column):
                 issues.append(f"'{s.label}': neither axis of '{panel.name}' is assigned to a column.")
         if not any(s.points for s in fig.series):
             issues.append("No points have been clicked yet.")
         from parameter_extractor.ingestion.figure_rows import convert_condition
-        for s in fig.series:
+        for s in ([] if self.plain else fig.series):
             for c in s.conditions:
                 _, _, problem = convert_condition(c)
                 if problem and s.points:
@@ -901,7 +912,8 @@ class FigureReviewDialog(QDialog):
             answer = QMessageBox.question(
                 self, "Save anyway?",
                 "Some of this figure's data can't be used yet:\n\n- " + "\n- ".join(issues)
-                + "\n\nThose series will be left out of the dataset. Save anyway?")
+                + ("\n\nThose series will be left out of the figure's files." if self.plain else
+                   "\n\nThose series will be left out of the dataset.") + " Save anyway?")
             if answer != QMessageBox.StandardButton.Yes:
                 return
         fid = self.key(self.current)
