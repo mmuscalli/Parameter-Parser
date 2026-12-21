@@ -633,7 +633,9 @@ class DigitizerWidget(QWidget):
         self.magnifier_box.setChecked(QSettings().value("digitizer/magnifier", False, type=bool))
         self._refresh_panels()
         self._refresh_series_list()
-        self.set_mode("x")
+        # placing points first: an axis marker placed by a stray click would move a calibration already made
+        # (by the suggestions or automatically); the Calibrate tools are one click away
+        self.set_mode("points")
         self.redraw()
 
     @property

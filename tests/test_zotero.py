@@ -577,8 +577,8 @@ def test_tagging_from_the_window():
 
 
 def test_the_main_windows_hook():
-    """MainWindow.tag_in_zotero: off unless ticked in Settings; the pack's name only when chosen; a kept local key
-    from the keychain."""
+    """MainWindow.tag_in_zotero: tags off unless ticked in Settings; the pack's name only when chosen; a kept local
+    key from the keychain; data files only for the papers ticked for it in the Zotero window."""
     import types
     from PySide6.QtWidgets import QApplication
     from parameter_extractor import packs
@@ -590,7 +590,7 @@ def test_the_main_windows_hook():
     d = SettingsDialog()
     d.zotero_connection = lambda: LOCAL
     w = types.SimpleNamespace(settings_dialog=d, zotero_origins={"e.pdf": (lib, "AAAA1111", "eder1994")},
-                              zotero_tagging=ZoteroTagging())
+                              zotero_attach=set(), zotero_tagging=ZoteroTagging())
     lines = []
     w.zotero_tagging.finished.connect(lines.append)
     hook = main_window.MainWindow.tag_in_zotero
@@ -618,7 +618,8 @@ def test_the_main_windows_hook():
     data = WORK / "queue_paper.csv"
     data.write_text("sample_id,empty,value\ns1,,5\n", encoding="utf-8")
     d.zotero_tag_box.setChecked(False)
-    d.zotero_attach_box.setChecked(True)
+    assert not hook(w, [("e.pdf", True)], {Path("e.pdf"): (data, True)}), "not ticked for its data"
+    w.zotero_attach = {"e.pdf"}
     lines.clear()
     real, main_window.key_store = main_window.key_store, stored
     try:
@@ -674,6 +675,13 @@ def test_the_window():
     for r in range(4):
         d.table.item(r, 0).setCheckState(Qt.CheckState.Checked)
     assert d.add_btn.text() == "Add 4 papers"
+    from parameter_extractor.gui.zotero_dialog import ATTACH_COL
+    assert d.attach_all_box.isChecked() is False
+    assert all(d.table.item(r, ATTACH_COL).checkState() == Qt.CheckState.Unchecked for r in range(4))
+    d.attach_all_box.click()                                  # every paper, then one unticked by hand
+    assert all(d.table.item(r, ATTACH_COL).checkState() == Qt.CheckState.Checked for r in range(4))
+    lopez = next(r for r in range(4) if d.table.item(r, 0).data(Qt.ItemDataRole.UserRole + 1) == "BBBB2222")
+    d.table.item(lopez, ATTACH_COL).setCheckState(Qt.CheckState.Unchecked)
     d._add()
     d.wait()
     assert d.result() == 1
@@ -684,8 +692,11 @@ def test_the_window():
     assert refs[0].label == "Lopez et al. 2023"
     assert len(d.problems) == 1 and "Nothing to read it by" in d.problems[0]
     assert d.origins[str(LOCAL_PDF)][1:] == ("AAAA1111", "eder1994") and d.origins["2308.05343"][1] == "BBBB2222"
+    assert d.attach == {str(LOCAL_PDF), "10.1007/s11084-007-9067-4"}, d.attach
     again = ZoteroDialog(LOCAL)
     again.wait()
+    assert again.attach_all_box.isChecked(), "the box's choice remembered"
+    again.attach_all_box.click()
     read = {again.table.item(r, 0).text(): again.table.item(r, 4).text() for r in range(again.table.rowCount())}
     assert read["Influence of alkali cations"] == "Extracted", read
     data = {again.table.item(r, 0).text(): again.table.item(r, 5).text() for r in range(again.table.rowCount())}

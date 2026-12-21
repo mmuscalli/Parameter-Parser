@@ -11,6 +11,7 @@ given points, every point found assigned to a series, and no series left ambiguo
 its reason, and the figure is left for the user.
 """
 from __future__ import annotations
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -20,10 +21,18 @@ from parameter_extractor.schemas.figures import (AxisCalibration, AxisVariable, 
                                                  DigitizedPanel, DigitizedPoint, DigitizedSeries, FigurePlan,
                                                  SpeciesAmount)
 
-# automatic points snap to whole numbers within this many pixels, else to 2 decimals (Riggi2023's bars
-# ending on whole lengths read 2.07 / 4.03 with the axis line a few pixels off; averages like 3.5 stay)
+# Automatic reading keeps values exact: snapping every axis to whole numbers within 3 px moved points that weren't
+# on whole numbers, and a fixed number of decimals erases an axis of small values. An axis whose points nearly all
+# sit on whole numbers (Riggi2023's bars ending on whole lengths, read 2.07 / 4.03 with the axis line a few pixels
+# off; time points at whole hours) gets 'whole ±3 px, else 2 decimals' (`whole_number_axes`).
 AUTO_WHOLE_WITHIN_PX = 3.0
 AUTO_DECIMALS = 2
+WHOLE_MIN_POINTS = 5            # points on the axis, at least
+WHOLE_SHARE = 0.8               # ... of which this share within WHOLE_CLOSE_PX of a whole number
+WHOLE_CLOSE_PX = 1.5
+WHOLE_MIN_PX_PER_UNIT = 12.0    # a whole number every 12 px or more: by chance a value is that close 25 % of the time
+WHOLE_CHANCE = 1e-3             # ... and that many that close by chance less likely than this (6 points, 5 close at
+                                # 12.7 px a unit -- an adsorption isotherm's µmol/g -- is 0.35 %: kept exact)
 
 
 # ---- the model's suggestions -> the figure's coordinate systems and series ------------------------------------
@@ -721,10 +730,6 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
                        f"markers are parsed automatically)")
     if reasons or not apply_plan(fig, plan):
         return AutoResult(fig, False, reasons or ["the suggestions have no coordinate systems"], "")
-    for panel in fig.panels:                 # whole numbers when within a few pixels, else 2 decimals
-        for var in (panel.x, panel.y):
-            if var.decimals is None and not var.whole_within_px:
-                var.decimals, var.whole_within_px = AUTO_DECIMALS, AUTO_WHOLE_WITHIN_PX
     image = FigureImage(fig)
     notes = []
     for i, panel in enumerate(fig.panels):
@@ -751,6 +756,10 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
         reasons += result.problems
         if not any(s.points for s in fig.series):
             reasons.append("no points found")
+        whole = whole_number_axes(fig)
+        if whole:
+            notes.append("rounded to whole numbers within 3 px (nearly every point sits on one): "
+                         + ", ".join(whole))
     if left_out and len(left_out) < len(all_series):
         notes.append("not read automatically (no marker the detector finds -- add them by hand if wanted): "
                      + "; ".join(f"'{sr.label}' ({sr.marker or 'no marker named'})" for sr in left_out))
@@ -759,6 +768,43 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
     if not reasons:
         fig.auto_digitized, fig.auto_summary = True, "\n".join(notes)
     return AutoResult(fig, not reasons, reasons, "\n".join(notes))
+
+
+def whole_number_axes(fig: DigitizedFigure) -> List[str]:
+    """Axes the user hasn't given a rounding whose automatically found points nearly all sit on whole numbers: set to
+    'whole ±3 px, else 2 decimals' and their points snapped again. The axes changed ('Panel A x')."""
+    from parameter_extractor.digitizing.calibration import is_categorical
+    changed = []
+    for pi, panel in enumerate(fig.panels):
+        points = [p for s in fig.series if min(s.panel, len(fig.panels) - 1) == pi for p in s.points]
+        hit = False
+        for axis, var, cal in (("x", panel.x, panel.x_cal), ("y", panel.y, panel.y_cal)):
+            if var.decimals is not None or var.whole_within_px or not cal.complete() or cal.log \
+                    or (axis == "x" and is_categorical(panel)) or len(points) < WHOLE_MIN_POINTS:
+                continue
+            ex, ey = cal.p2.px - cal.p1.px, cal.p2.py - cal.p1.py
+            length = (ex * ex + ey * ey) ** 0.5
+            span = abs(cal.p2.value - cal.p1.value)
+            if not span or length / span < WHOLE_MIN_PX_PER_UNIT:
+                continue
+            per_unit = length / span
+            close = 0
+            for p in points:
+                t = ((p.px - cal.p1.px) * ex + (p.py - cal.p1.py) * ey) / (length * length)
+                value = cal.p1.value + t * (cal.p2.value - cal.p1.value)
+                close += abs(value - round(value)) * per_unit <= WHOLE_CLOSE_PX
+            n, near = len(points), min(1.0, 2 * WHOLE_CLOSE_PX / per_unit)    # by chance this close
+            chance = sum(math.comb(n, k) * near ** k * (1 - near) ** (n - k) for k in range(close, n + 1))
+            if close >= WHOLE_SHARE * n and chance < WHOLE_CHANCE:
+                var.decimals, var.whole_within_px = AUTO_DECIMALS, AUTO_WHOLE_WITHIN_PX
+                changed.append(f"{panel.name} {axis}")
+                hit = True
+        if hit:
+            for s in fig.series:
+                if min(s.panel, len(fig.panels) - 1) == pi:
+                    for p in s.points:
+                        p.px, p.py = snap(panel, p.px, p.py)
+    return changed
 
 
 def legend_markers(fig: DigitizedFigure, image: FigureImage, descriptions: Sequence[str],

@@ -530,6 +530,12 @@ def test_figures_of_several_papers_join_the_overview():
         heads["Paper 2 of 2 · other"].skip_button.click()    # the second paper's figures all skipped
         assert [dlg.cards[k].state for k in dlg.cards] == ["waiting", "undecided", "skipped", "skipped"]
         assert not dlg.skip_si_btn.isVisible()
+        assert dlg.pick_all_btn.isEnabled() and dlg.pick_all_btn.text() == "Digitize all figures not decided"
+        assert "only for the figures you choose" in dlg.overview_text.text()
+        dlg.pick_all_btn.click()                              # the one not decided: chosen, its suggestions asked
+        assert [dlg.cards[k].state for k in dlg.cards] == ["waiting", "waiting", "skipped", "skipped"]
+        assert bridge.requests == ["Fig. 1", "Fig. 3"] and not dlg.pick_all_btn.isEnabled()
+        assert dlg.stack.currentWidget() is dlg.overview_page   # nothing opened
         _pump()
         _screenshot(dlg, "4d_overview_two_papers")
         dlg.finish_btn.click()

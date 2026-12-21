@@ -4,14 +4,16 @@ A library, its collections as a tree, the papers of the one chosen (or a search)
 PDFs into the paper list -- Zotero's own files on this computer, or downloaded from zotero.org once -- and a paper
 without a PDF by its arXiv ID or DOI when it has one. This window changes nothing in the library. Requests run on
 a background thread; the window stays usable. Papers a run has tagged in Zotero (gui/zotero_tagging.py) show it
-in the Read column, and their RUMMAGED data files in the Data column.
+in the Read column, and their RUMMAGED data files in the Data column. "Attach data" ticks, per paper, which
+papers get their data attached in Zotero after the run (`attach`; the last choice of the box under the list is
+the default for papers not ticked by hand).
 """
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
@@ -20,6 +22,7 @@ from parameter_extractor import zotero as zt
 from parameter_extractor.gui.widgets import fit_to_screen, mute, style_rows
 
 KEY_ROLE = Qt.ItemDataRole.UserRole + 1
+ATTACH_COL = 6                             # the 'Attach data' column
 ALL = ""                                   # the collection tree's "All papers"
 
 
@@ -42,6 +45,9 @@ class ZoteroDialog(QDialog):
         self.chosen: list = []             # what Add returns: PDF paths and PaperRefs
         self.problems: List[str] = []      # papers that couldn't be added, and why
         self.origins: dict = {}            # each added paper (as listed) -> (library, item key, file-name stem)
+        self.attach: set = set()           # the added papers (as listed) whose data a run attaches in Zotero
+        self._attach_all = QSettings().value("zotero/attach", False, type=bool)
+        self._attach: Dict[str, bool] = {}        # item key -> attach its data (ticked by hand), across collections
         self._ticked: Dict[str, zt.Item] = {}     # item key -> item, kept across collections and searches
         self._request = 0
         self._pending = 0                  # requests not answered yet
@@ -74,14 +80,19 @@ class ZoteroDialog(QDialog):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["Paper", "Authors", "Year", "PDF", "Read", "Data"])
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels(["Paper", "Authors", "Year", "PDF", "Read", "Data", "Attach data"])
+        self.table.horizontalHeaderItem(ATTACH_COL).setToolTip(
+            "Tick to attach the paper's data to its Zotero entry after the run: a CSV named RUMMAGED_<author>"
+            "<year>_<data pack>: the paper's rows, without the columns it has no value in (the results folder "
+            "keeps every column). A file of the same name is replaced. On this computer Zotero asks first (Always Allow); zotero.org files count "
+            "toward your storage.")
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for c in (1, 2, 3, 4, 5):
+        for c in (1, 2, 3, 4, 5, 6):
             h.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         style_rows(self.table)
         self.table.itemChanged.connect(self._on_tick)
@@ -92,9 +103,16 @@ class ZoteroDialog(QDialog):
         self.hide_read_box = QCheckBox("Hide papers already extracted")
         self.hide_read_box.setToolTip(f"Papers tagged '{zt.TAG_DONE}' in Zotero: an earlier run read them.")
         self.hide_read_box.toggled.connect(lambda _on: self._got_items(self.found))
+        self.attach_all_box = QCheckBox("Attach data to every paper")
+        self.attach_all_box.setToolTip("Ticks (or unticks) Attach data for every paper; also the choice for papers "
+                                       "shown later. Remembered for the next time.")
+        self.attach_all_box.setChecked(self._attach_all)
+        self.attach_all_box.clicked.connect(self._set_attach_all)
         row.addWidget(self.tick_pdfs_btn)
         row.addWidget(self.untick_btn)
         row.addStretch(1)
+        row.addWidget(self.attach_all_box)
+        row.addSpacing(12)
         row.addWidget(self.hide_read_box)
         rv.addLayout(row)
         split.addWidget(right)
@@ -250,8 +268,13 @@ class ZoteroDialog(QDialog):
                                     if it.data_files else "")
             if it.data_files:
                 data.setToolTip("RUMMAGED data files attached in Zotero:\n" + "\n".join(it.data_files))
+            attach = QTableWidgetItem()
+            attach.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            attach.setCheckState(Qt.CheckState.Checked if self.attaches(it.key) else Qt.CheckState.Unchecked)
+            attach.setData(KEY_ROLE, it.key)
+            attach.setToolTip("Attach this paper's data to it in Zotero after the run.")
             cells = [title, QTableWidgetItem(it.authors), QTableWidgetItem(it.year), QTableWidgetItem(pdf),
-                     QTableWidgetItem(read), data]
+                     QTableWidgetItem(read), data, attach]
             others = [t for t in it.tags if t.startswith("RUMMAGED: ") and t not in (zt.TAG_DONE, zt.TAG_FAILED)]
             if read:
                 cells[4].setToolTip(f"Tagged in Zotero by an earlier run: {', '.join([read.lower()] + others)}.")
@@ -271,7 +294,23 @@ class ZoteroDialog(QDialog):
         self._update_add()
 
     # ---- choosing ------------------------------------------------------------------------------------------------------
+    def attaches(self, key: str) -> bool:
+        """Whether a paper's data is attached after the run: ticked by hand, else the box's choice."""
+        return self._attach.get(key, self._attach_all)
+
+    def _set_attach_all(self, on: bool) -> None:
+        self._attach_all = on
+        self._attach.clear()
+        QSettings().setValue("zotero/attach", on)
+        self.table.blockSignals(True)
+        for r in range(self.table.rowCount()):
+            self.table.item(r, ATTACH_COL).setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        self.table.blockSignals(False)
+
     def _on_tick(self, cell: QTableWidgetItem) -> None:
+        if cell.column() == ATTACH_COL:
+            self._attach[cell.data(KEY_ROLE)] = cell.checkState() == Qt.CheckState.Checked
+            return
         if cell.column() != 0:
             return
         it = next((i for i in self.shown if i.key == cell.data(KEY_ROLE)), None)
@@ -316,7 +355,7 @@ class ZoteroDialog(QDialog):
 
         def fetch():
             from parameter_extractor.ingestion.arxiv_source import PaperRef
-            out, problems, origins = [], [], {}
+            out, problems, origins, attach = [], [], {}, set()
             for k, it in enumerate(chosen, start=1):
                 self._progress.emit(n, f"Getting the PDFs… {k} of {len(chosen)}")
                 label = " ".join(x for x in (it.authors, it.year) if x)
@@ -324,6 +363,8 @@ class ZoteroDialog(QDialog):
                     try:
                         out.append(zt.pdf(self.conn, lib, it, zt.cache_dir()))
                         origins[str(out[-1])] = (lib, it.key, zt.paper_stem(it))
+                        if self.attaches(it.key):
+                            attach.add(str(out[-1]))
                         continue
                     except zt.ZoteroError as e:
                         if not it.identifier:
@@ -332,13 +373,15 @@ class ZoteroDialog(QDialog):
                 if it.identifier:
                     out.append(PaperRef(it.identifier, label))
                     origins[str(out[-1])] = (lib, it.key, zt.paper_stem(it))
+                    if self.attaches(it.key):
+                        attach.add(str(out[-1]))
                 else:
                     problems.append(f"'{it.title[:60]}': no PDF in Zotero, and no arXiv ID or DOI to read it by.")
-            return out, problems, origins
+            return out, problems, origins, attach
         self._run("pdfs", fetch, "Getting the PDFs…")
 
     def _got_pdfs(self, result) -> None:
-        self.chosen, self.problems, self.origins = result
+        self.chosen, self.problems, self.origins, self.attach = result
         self.accept()
 
     def done(self, r: int) -> None:

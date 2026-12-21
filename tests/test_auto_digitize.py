@@ -203,6 +203,38 @@ def test_concentrations_found_fill_empty_species():
     assert (c.name, c.concentration_mM) == ("Gly", 220.0)    # added where the series lacked the species
 
 
+def test_whole_numbers_only_where_nearly_every_point_sits_on_one():
+    """Automatic reading keeps every axis exact; an axis whose points nearly all sit on whole numbers (a day count,
+    a number of cycles) is rounded to whole numbers within 3 px, its points snapped; a set rounding is kept."""
+    from parameter_extractor.digitizing.auto_figure import whole_number_axes
+    from parameter_extractor.schemas.figures import (AxisCalibration, CalibrationPoint, DigitizedFigure,
+                                                     DigitizedPanel, DigitizedPoint, DigitizedSeries)
+
+    def figure(xs, ys):
+        panel = DigitizedPanel()
+        # x: 0..10 over 400 px (40 px a unit); y: 0..1 over 300 px (300 px a unit, values like 0.37)
+        panel.x_cal = AxisCalibration(p1=CalibrationPoint(px=100, py=400, value=0),
+                                      p2=CalibrationPoint(px=500, py=400, value=10))
+        panel.y_cal = AxisCalibration(p1=CalibrationPoint(px=100, py=400, value=0),
+                                      p2=CalibrationPoint(px=100, py=100, value=1))
+        pts = [DigitizedPoint(px=100 + 40 * x, py=400 - 300 * y) for x, y in zip(xs, ys)]
+        return DigitizedFigure(figure_id="Fig. 1", number=1, page=1, caption="", render_scale=1, page_image="",
+                               panels=[panel], series=[DigitizedSeries(label="a", points=pts)])
+
+    ys = [0.11, 0.37, 0.52, 0.64, 0.83, 0.91]
+    fig = figure([1.01, 2, 2.98, 4.02, 5, 6.01], ys)          # whole days, read within a pixel
+    changed = whole_number_axes(fig)
+    assert len(changed) == 1 and changed[0].endswith(" x"), changed
+    panel = fig.panels[0]
+    assert panel.x.whole_within_px == 3 and panel.y.decimals is None and not panel.y.whole_within_px
+    assert [p.px for p in fig.series[0].points] == [140, 180, 220, 260, 300, 340], "snapped to the whole numbers"
+    assert whole_number_axes(figure([1.3, 2.6, 3.1, 4.7, 5.5, 6.2], ys)) == [], "values between: kept exact"
+    assert whole_number_axes(figure([1, 2, 3], ys[:3])) == [], "too few points to tell"
+    fig = figure([1, 2, 3, 4, 5, 6], ys)
+    fig.panels[0].x.decimals = 1                              # the user's rounding is kept
+    assert whole_number_axes(fig) == []
+
+
 def test_errors_are_recorded():
     import tempfile
     from unittest.mock import patch

@@ -407,6 +407,7 @@ class MainWindow(QMainWindow):
         # papers added from Zotero (as listed -> (library, item key)), tagged there when their run ends
         from parameter_extractor.gui.zotero_tagging import ZoteroTagging
         self.zotero_origins: dict = {}
+        self.zotero_attach: set = set()   # papers (as listed) whose data is attached in Zotero after a run
         self.zotero_tagging = ZoteroTagging(self)
         self.zotero_tagging.finished.connect(lambda line: self.status.setText(f"{self.status.text()} {line}"))
         self.zotero_tagging.key_kept.connect(lambda key: key_store.save_key(key, key_store.ZOTERO_LOCAL_ACCOUNT))
@@ -1020,6 +1021,8 @@ class MainWindow(QMainWindow):
         dialog = ZoteroDialog(conn, self)
         if dialog.exec() and dialog.chosen:
             self.zotero_origins.update(dialog.origins)
+            self.zotero_attach -= set(dialog.origins)
+            self.zotero_attach |= set(dialog.attach)
             added = self.papers.add_items(dialog.chosen)
             text = f"Added {added} paper(s) from Zotero."
             if added < len(dialog.chosen):
@@ -1034,10 +1037,12 @@ class MainWindow(QMainWindow):
 
     def tag_in_zotero(self, outcomes, files=None) -> bool:
         """[(paper as listed, read?)]: the papers that came from Zotero tagged there, and `files` ({paper: (its
-        dataset, leave out empty columns?)}) attached to them, as chosen in Settings > Zotero; on a thread, the
-        outcome added to the status line. False when nothing is done."""
+        dataset, leave out empty columns?)}) attached to the papers ticked for it in the Zotero window (tags as
+        chosen in Settings > Zotero); on a thread, the outcome added to the status line. False when nothing is
+        done."""
         d = self.settings_dialog
-        tag, attach = d.zotero_tag_box.isChecked(), d.zotero_attach_box.isChecked()
+        files = {str(k): v for k, v in (files or {}).items() if str(k) in self.zotero_attach}
+        tag, attach = d.zotero_tag_box.isChecked(), bool(files)
         if not (tag or attach) or not self.zotero_origins:
             return False
         from parameter_extractor import packs
@@ -1046,7 +1051,7 @@ class MainWindow(QMainWindow):
         label = packs.current().manifest.label
         return self.zotero_tagging.after_run(conn, outcomes, self.zotero_origins, local_key=local_key, tag=tag,
                                              pack_tag=label if d.zotero_pack_tag_box.isChecked() else "",
-                                             files={str(k): v for k, v in (files or {}).items()} if attach else None,
+                                             files=files if attach else None,
                                              pack_label=label)
 
     def _build_run_controls(self) -> QVBoxLayout:
@@ -1275,7 +1280,6 @@ class MainWindow(QMainWindow):
         self.settings_dialog.zotero_user_edit.setText(self._settings.value("zotero/user_id", ""))
         self.settings_dialog.zotero_tag_box.setChecked(self._settings.value("zotero/tag", False, type=bool))
         self.settings_dialog.zotero_pack_tag_box.setChecked(self._settings.value("zotero/pack_tag", False, type=bool))
-        self.settings_dialog.zotero_attach_box.setChecked(self._settings.value("zotero/attach", False, type=bool))
         stored_zotero = key_store.load_key(key_store.ZOTERO_ACCOUNT)
         self._zotero_was_stored = bool(stored_zotero)
         if stored_zotero:
@@ -1364,7 +1368,6 @@ class MainWindow(QMainWindow):
         self._settings.setValue("zotero/user_id", self.settings_dialog.zotero_user_edit.text().strip())
         self._settings.setValue("zotero/tag", self.settings_dialog.zotero_tag_box.isChecked())
         self._settings.setValue("zotero/pack_tag", self.settings_dialog.zotero_pack_tag_box.isChecked())
-        self._settings.setValue("zotero/attach", self.settings_dialog.zotero_attach_box.isChecked())
         zkey = self.zotero_key_edit.text().strip()
         if self.remember_zotero_box.isChecked() and zkey:
             if not key_store.save_key(zkey, key_store.ZOTERO_ACCOUNT):
@@ -2185,7 +2188,7 @@ class MainWindow(QMainWindow):
                     f"figure(s)</a> to add their values."))
             self._unattended_dir = None
         if self._single_item is not None:
-            self.tag_in_zotero([(self._single_item, True)], {self._single_item: (result.csv_path, False)})
+            self.tag_in_zotero([(self._single_item, True)], {self._single_item: (result.csv_path, True)})
         self.notifier.notify(f"{result.run_dir.name.rsplit('_', 1)[0]}: run finished",
                              f"{counted(len(result.rows), 'row')}, {n_flags} item(s) to check.")
 

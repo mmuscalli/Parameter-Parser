@@ -1,4 +1,4 @@
-__version__ = "0.7.71"  # the one place it is set: pyproject, the app bundle, About, run_summary.json
+__version__ = "0.7.72"  # the one place it is set: pyproject, the app bundle, About, run_summary.json
 
 # The app's name (it was Parameter Extractor). Stored names stay as they were: the data folder
 # (registry.APP_NAME), saved preferences, keychain entries, the Python package and the command-line tools.
