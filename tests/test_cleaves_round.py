@@ -426,6 +426,79 @@ def test_cleaves_find_all_points_makes_the_series():
         ed.close()
 
 
+def test_axis_titles_read_from_the_figure():
+    """The plot digitizer names its axes from the titles printed beside them: automatically when the axes are
+    calibrated (only names still empty), from the Find tab's 'Read the axis titles', or by clicking each title (the
+    y title turned on its side); one undo step each. In a run's digitizer the titles go to the printed titles."""
+    if not CLEAVES.is_file():
+        print(f"SKIP: needs {CLEAVES}"); return
+    from parameter_extractor.digitizing import axis_titles
+    if not axis_titles.available():
+        print("SKIP: no text recognition"); return
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from parameter_extractor.digitizing.auto_figure import FigureImage, figure_for
+    from parameter_extractor.gui.digitizer import DigitizerWidget
+    from parameter_extractor.ingestion.figure_finder import find_figures
+    left = Qt.MouseButton.LeftButton
+    with tempfile.TemporaryDirectory() as tmp:
+        figs = {c.tag: c for c in find_figures(str(CLEAVES), Path(tmp))}
+        fig3 = figure_for(figs["3"])
+        frame = min(FigureImage(fig3).frames, key=lambda f: f.left)
+        assert axis_titles.find_titles(fig3, frame) == {"x": "Time (mins)", "y": "log (% yield / recovery)"}
+        ed = DigitizerWidget(figure_for(figs["2"]), [], plain=True)
+        assert "Axis titles read" in ed.auto_calibrate(use_view=False)
+        assert (ed.panel.x.column, ed.panel.y.column) == ("T (°C)", "log (% yield / recovery)")
+        assert ed.var_widgets["y"][0].currentText() == "log (% yield / recovery)"
+        ed.undo()
+        assert (ed.panel.x.column, ed.panel.y.column) == (None, None)
+        ed.var_widgets["x"][0].setCurrentText("Temperature")      # a name typed is kept by the automatic reading
+        ed.read_axis_titles(use_view=False, only_empty=True)
+        assert (ed.panel.x.column, ed.panel.y.column) == ("Temperature", "log (% yield / recovery)")
+        ed.undo()
+        # clicked: the x title's words, then the y title's (running up the side)
+        ed.start_click_titles()
+        assert ed.canvas.mode == "title_x"
+        ed._on_canvas_click(354, 1592, left)
+        assert ed.panel.x.column == "T (°C)" and ed.canvas.mode == "title_y", ed.mode_hint.text()
+        ed._on_canvas_click(163, 1400, left)
+        assert ed.panel.y.column == "log (% yield / recovery)" and not ed.canvas.mode.startswith("title_")
+        ed.start_click_titles()
+        ed._on_escape()
+        assert not ed.canvas.mode.startswith("title_")
+        ed.close()
+        ed = DigitizerWidget(figure_for(figs["2"]), [], plain=False)
+        ed.auto_calibrate(use_view=False)
+        assert ed.panel.y.column is None                 # a run's digitizer: nothing automatic, no column
+        assert "Axis titles read" in ed.read_axis_titles(use_view=False)
+        assert ed.panel.y.label == "log (% yield / recovery)" and ed.panel.y.column is None
+        ed.close()
+
+
+def test_axis_title_lines_chosen_without_text_recognition():
+    """The choice among the lines read beside an axis: the nearest line of words, not tick numbers or a misread one,
+    not tick labels set far apart, not the caption; the panel's letter left out; the words of a clicked title."""
+    from parameter_extractor.digitizing.axis_titles import _clicked_line, _title_line
+    # beneath an x axis at y = 100, 300 px wide: tick numbers, the title, a row of category labels, a caption line
+    words = [(10, 110, 30, 124, "0"), (140, 110, 160, 124, "50"), (280, 110, 300, 124, "100"),
+             (120, 135, 160, 151, "Time"), (164, 135, 200, 151, "(min)"),
+             (0, 160, 40, 174, "quartz"), (120, 160, 160, 174, "calcite"), (250, 160, 290, 174, "pyrite"),
+             (0, 190, 30, 204, "Fig."), (34, 190, 40, 204, "3."), (44, 190, 90, 204, "Yields")]
+    assert _title_line(words, False, 100, 300) == "Time (min)"
+    assert _title_line(words[5:], False, 100, 300) == ""
+    assert _title_line([(120, 135, 140, 151, "co"), (150, 135, 160, 151, "10")], False, 100, 300) == ""
+    assert _title_line([(120, 135, 140, 151, "pH")], False, 100, 300) == "pH"
+    # up the side of a y axis at x = 100, in reading order (bottom to top); tick numbers nearer the axis
+    side = [(80, 290, 94, 300, "0.5"), (80, 190, 94, 200, "1.0"),
+            (60, 220, 76, 316, "Concentration"), (60, 180, 76, 216, "(mM)")]
+    assert _title_line(side, True, 100, 300) == "Concentration (mM)"
+    assert _title_line([(120, 135, 136, 151, "(b)"), (140, 135, 160, 151, "Gly"), (164, 135, 200, 151, "(mM)")],
+                       False, 100, 300) == "Gly (mM)"
+    assert _clicked_line([(120, 135, 160, 151, "Time"), (164, 135, 200, 151, "(min)"),
+                          (400, 135, 440, 151, "far")], 170, 140, vertical=False) == "Time (min)"
+
+
 def test_methods_the_experiments_share_are_filled_in():
     """Cleaves2008: the analysis settings, vessel and solvent were on the text-result rows only. Rows with measured
     results get a shared column's value when every row that states it has the same one -- not rows of calculated

@@ -376,7 +376,10 @@ OTHER_MODES = {"check_x": "Click a third labelled tick on the x axis, then type 
                "z": "Click one end of the colour bar, then the other; type their values (Axes tab, Colour scale).",
                "corner_0": "Click corner A of the ternary diagram (where component A is 100 %).",
                "corner_1": "Click corner B of the ternary diagram.",
-               "corner_2": "Click corner C of the ternary diagram."}
+               "corner_2": "Click corner C of the ternary diagram.",
+               "title_x": "Click the x axis's title in the figure: its words are read into the axis's name.",
+               "title_y": "Click the y axis's title in the figure (it may run up the side): its words are read into "
+                          "the axis's name."}
 
 
 class Loupe(QWidget):
@@ -1254,7 +1257,9 @@ class DigitizerWidget(QWidget):
         # the axes
         v.addWidget(_section("Axes", "Finds the plot's frame and its tick numbers and places X1/X2 and Y1/Y2 on the "
                                      "outermost numbered ticks. Zoom to the panel first if the figure has several. "
-                                     "Check the markers afterwards (Axes tab)."))
+                                     "Check the markers afterwards (Axes tab). 'Read the axis titles' reads the "
+                                     "words printed beside the axes into their names; where it misses one, 'Click "
+                                     "the titles…' reads the words you click."))
         arow = QHBoxLayout()
         self.auto_axes_btn = QPushButton("Calibrate this one", clicked=self.auto_calibrate)
         self.auto_axes_btn.setToolTip("The current coordinate system's axis markers, on its outermost numbered "
@@ -1270,6 +1275,18 @@ class DigitizerWidget(QWidget):
         arow.addStretch(1)
         v.addLayout(arow)
         self.auto_row = [self.auto_axes_btn, self.auto_axes_all_btn, self.clear_axes_btn]
+        trow = QHBoxLayout()
+        self.titles_btn = QPushButton("Read the axis titles", clicked=lambda: self.read_axis_titles())
+        self.titles_btn.setToolTip("Reads the words printed beside the current coordinate system's axes (its x title "
+                                   "below the tick numbers, its y title up the side) into the axes' names. Ctrl+Z "
+                                   "puts the old names back.")
+        self.click_titles_btn = QPushButton("Click the titles…", clicked=self.start_click_titles)
+        self.click_titles_btn.setToolTip("Then click the x axis's title, then the y axis's: the words clicked are "
+                                         "read into the axes' names (Esc stops).")
+        for b in (self.titles_btn, self.click_titles_btn):
+            trow.addWidget(b)
+        trow.addStretch(1)
+        v.addLayout(trow)
         self.find_axes_status = _NoteLabel()
         mute(self.find_axes_status)
         v.addWidget(self.find_axes_status)
@@ -1568,7 +1585,7 @@ class DigitizerWidget(QWidget):
         bar.hide()
         self._left_layout.insertWidget(1, bar)             # right above the figure, covering none of it
         self.canvas.on_enter = lambda: self.accept_preview() if self.preview else False
-        self.canvas.on_escape = lambda: self.discard_preview() if self.preview else False
+        self.canvas.on_escape = self._on_escape
 
     def _compute_preview(self, p: dict) -> Tuple[object, str]:
         kind, (x, y) = p["kind"], p["at"]
@@ -1999,6 +2016,8 @@ class DigitizerWidget(QWidget):
             self.place_corner(int(mode[-1]), x, y)
         elif mode == "z" and button == Qt.MouseButton.LeftButton:
             self.place_scale_end(x, y)
+        elif mode.startswith("title_") and button == Qt.MouseButton.LeftButton:
+            self.pick_axis_title(mode[-1], x, y)
         elif mode == "peaks" and button == Qt.MouseButton.LeftButton:
             self.start_preview("peaks", x, y)
         elif mode == "legend" and button == Qt.MouseButton.LeftButton:
@@ -2210,6 +2229,14 @@ class DigitizerWidget(QWidget):
                     series.points = pts
                 self._refresh_calibration()
                 self.redraw()
+                return
+            if si == "names":                   # axis titles read: the axes' names back
+                for pj, axis, column, store, label in pi:
+                    if pj < len(self.fig.panels):
+                        var = getattr(self.fig.panels[pj], axis)
+                        var.column, var.store, var.label = column, store, label
+                self._refresh_calibration()
+                self.changed.emit()
                 return
             if si == "calibrations":            # 'Clear all axis markers': put them back
                 for panel, (x_cal, y_cal) in zip(self.fig.panels, pi):
@@ -3300,7 +3327,10 @@ class DigitizerWidget(QWidget):
         """Place the current coordinate system's calibration markers automatically."""
         message, _ = calibrate_panel(self.fig, self._image, self.panel_idx,
                                      self._view_centre() if use_view else None)
-        self._say_axes(message)
+        if self.plain:                    # a plot read for itself: unnamed axes named from their titles
+            read = self.read_axis_titles(use_view=use_view, only_empty=True, quiet=True)
+            if read:
+                message += " " + read
         self._refresh_calibration()
         self.redraw()
         return message
@@ -3332,6 +3362,105 @@ class DigitizerWidget(QWidget):
                                  f"(Ctrl+Z puts them back).")
         self._refresh_calibration()
         self.redraw()
+
+    # ---- axis titles ----------------------------------------------------------------------------------------------
+
+    def _title_text(self, axis: str) -> str:
+        """What an axis is called now: its name in the plot digitizer, else its printed title."""
+        var = self._var(axis)
+        if self.plain:
+            return (var.column or "").strip()
+        return "" if (var.label or "").strip() in ("", "x", "y") else var.label.strip()
+
+    def _set_titles(self, titles: Dict[str, str], only_empty: bool = False) -> List[str]:
+        """Axis titles into the current coordinate system: the plot digitizer's names, else the printed titles a
+        column is offered from (one undo step). The axes named, as 'x', 'y'."""
+        saved, named = [], []
+        for axis in ("x", "y"):
+            text = (titles.get(axis) or "").strip()
+            if not text or (only_empty and self._title_text(axis)) or text == self._title_text(axis):
+                continue
+            var = self._var(axis)
+            saved.append((self.panel_idx, axis, var.column, var.store, var.label))
+            if self.plain:
+                var.column, var.store = text, True
+            else:
+                var.label = text
+            named.append(axis)
+        if saved:
+            self._undo.append(("names", saved))
+            self._refresh_calibration()
+            self.changed.emit()
+        return named
+
+    def read_axis_titles(self, use_view: bool = True, only_empty: bool = False, quiet: bool = False) -> str:
+        """Read the current coordinate system's axis titles from the figure (digitizing/axis_titles.py) into its
+        axes. The message (for `quiet`, only what was read, else also on the hint line)."""
+        from parameter_extractor.digitizing.auto_axes import AutoAxisError
+        from parameter_extractor.digitizing.axis_titles import available, find_titles
+        try:
+            frame = self._frame_of(self.panel_idx, use_view)
+        except (AutoAxisError, ValueError, IndexError) as e:
+            message = "" if quiet else f"No plot frame found to read titles beside: {e}"
+        else:
+            x_side, y_side, _ = panel_sides(self.panel.name)
+            titles = find_titles(self.fig, frame, x_side, y_side)
+            if self.panel.horizontal_bars:       # bars sideways: the values run along the bottom
+                titles = {"x": titles["y"], "y": titles["x"]}
+            named = self._set_titles(titles, only_empty)
+            what = "name" if self.plain else "printed title"
+            if named:
+                message = "Axis titles read: " + ", ".join(f"{a} '{titles[a]}'" for a in named) + \
+                          f" -- check the {what}s (Axes tab); Ctrl+Z puts the old ones back."
+            elif quiet:
+                message = ""
+            elif titles["x"] or titles["y"]:
+                message = "The axis titles read are the ones already there."
+            else:
+                message = ("No axis titles read beside the plot" + ("" if available() else
+                           " (the y title needs the system's text recognition)") +
+                           ": use 'Click the titles…', or type the names (Axes tab).")
+        if message and not quiet:
+            self._say_axes(message)
+            self.mode_hint.setText(message)
+        return message
+
+    def _on_escape(self) -> bool:
+        """Esc: drops a preview, or stops clicking axis titles."""
+        if self.preview:
+            return self.discard_preview()
+        if self.canvas.mode.startswith("title_"):
+            self._titles_both = False
+            self.set_mode(getattr(self, "_titles_from", "pan") or "pan")
+            return True
+        return False
+
+    def start_click_titles(self) -> None:
+        """'Click the titles…': the x axis's title, then the y axis's."""
+        self._titles_from = self.canvas.mode if not self.canvas.mode.startswith("title_") else "pan"
+        self._titles_both = True
+        self.set_mode("title_x")
+
+    def pick_axis_title(self, axis: str, x: float, y: float) -> str:
+        """The axis title clicked at (x, y), read into the axis (one undo step each)."""
+        from parameter_extractor.digitizing.axis_titles import title_at
+        text = title_at(self.fig, x, y, axis)
+        if text:
+            self._set_titles({axis: text})
+            said = f"{axis.upper()} title: '{text}'."
+        else:
+            said = f"No words read there for the {axis} title -- click on the title's words, or type it (Axes tab)."
+        if text and axis == "x" and getattr(self, "_titles_both", False):
+            self.set_mode("title_y")
+            self.mode_hint.setText(said + " " + OTHER_MODES["title_y"])
+        elif text:
+            self._titles_both = False
+            self.set_mode(getattr(self, "_titles_from", "pan") or "pan")
+            self.mode_hint.setText(said + " Ctrl+Z puts the old name back.")
+        else:
+            self.mode_hint.setText(said)
+        self.redraw()
+        return text
 
     def _frame_of(self, panel_idx: int, use_view: bool):
         return frame_of(self.fig, self._image, panel_idx, self._view_centre() if use_view else None)
