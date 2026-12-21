@@ -325,10 +325,65 @@ class PointsResult:
     error_bars: List[Tuple[int, int]] = field(default_factory=list)        # (series, point) that got one
     notes: List[str] = field(default_factory=list)
     problems: List[str] = field(default_factory=list)                     # why it isn't 'easy'
+    new_series_from: Optional[int] = None    # the first series find_points made (make_series), for undo
 
     @property
     def message(self) -> str:
         return "\n".join(self.notes)
+
+
+_PLAIN_NAME = re.compile(r"series\s*\d+", re.I)
+
+
+def _sort_into_series(fig: DigitizedFigure, groups: list, series: List[int], panel: int):
+    """Kinds of marker given to series, for find_points(make_series=True): each kind to the series whose name
+    describes it (one only), the rest to the empty series with plain names, then to new series (appended to
+    `series` and fig.series). ({index into series: markers}, '')."""
+    from parameter_extractor.digitizing.auto_detect import COLOURS, SOLID, _colour_distance, _fits, describe, shape_of
+    from parameter_extractor.digitizing.caption_legend import entries_for
+    assigned: Dict[int, list] = {}
+    described = [(k, d) for k, si in enumerate(series) for d in [describe(fig.series[si].label)]
+                 if d.get("shape") or d.get("color")]
+    left = []
+    for g in groups:
+        fits = sorted((c, k) for k, d in described for c in [_fits(d, g)] if c is not None)
+        if fits and not (len(fits) > 1 and abs(fits[0][0] - fits[1][0]) < 1e-6):
+            assigned.setdefault(fits[0][1], []).extend(g)
+        else:
+            left.append(g)
+    taken = {k for k, _ in described} | set(assigned)
+    plain = [k for k, si in enumerate(series) if k not in taken and not fig.series[si].points]
+    legend = [(describe(d), n) for _b, d, n in entries_for(fig)]
+    names = {fig.series[si].label for si in series}
+
+    def name_for(g) -> str:
+        fit = [(c, n) for d, n in legend if d.get("shape") for c in [_fits(d, g)] if c is not None]
+        alike = [n for c, n in fit if fit and abs(c - min(f[0] for f in fit)) < 1e-6]
+        if len(alike) == 1 and alike[0] not in names:
+            return alike[0]
+        f = g[0]
+        colour = min((c for c in COLOURS if c not in ("gray", "violet")),
+                     key=lambda c: _colour_distance(COLOURS[c], f.color))
+        fill = "" if f.shape else ("filled " if f.filled > SOLID else "open ")
+        base = f"{fill}{colour} {shape_of(f)}s"
+        n, label = 2, base
+        while label in names:
+            label, n = f"{base} {n}", n + 1
+        return label
+
+    for g in sorted(left, key=lambda g: (-len(g), min(f.x for f in g))):
+        name = name_for(g)
+        if plain:
+            k = plain.pop(0)
+            if _PLAIN_NAME.fullmatch(fig.series[series[k]].label.strip()) and name:
+                fig.series[series[k]].label = name
+        else:
+            fig.series.append(DigitizedSeries(label=name, panel=panel))
+            series.append(len(fig.series) - 1)
+            k = len(series) - 1
+        names.add(fig.series[series[k]].label)
+        assigned[k] = g
+    return assigned, ""
 
 
 def _turned(f):
@@ -396,9 +451,11 @@ def _without_legend_symbols(found: list, text_boxes) -> Tuple[list, int]:
 
 def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
                 view_centre: Optional[Tuple[float, float]] = None, error_bars: bool = True,
-                skipped: Sequence[str] = ()) -> PointsResult:
+                skipped: Sequence[str] = (), make_series: bool = False) -> PointsResult:
     """Find bar tops / marker centres (and their error bars) in the frames of the given coordinate systems and add
-    them to the series there that have no points yet."""
+    them to the series there that have no points yet. `make_series` (asked for by hand): markers that no series'
+    name describes go to the empty series with plain names ('Series 1'), then to new series -- named from the
+    caption's legend when one entry fits them, else by their look ('open black circles')."""
     from parameter_extractor.digitizing.auto_axes import AutoAxisError, find_boxes_inside
     from parameter_extractor.digitizing.auto_detect import (assign_to_series, detect_points, find_error_bars,
                                                             group_by_appearance)
@@ -419,7 +476,7 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
                                      and _frame_key(fig, image, i) == key})
         series = [i for i, s in enumerate(fig.series) if min(s.panel, len(fig.panels) - 1) in group]
         names = ", ".join(fig.panels[i].name for i in group)
-        if not series:
+        if not series and not make_series:
             out.notes.append(f"{names}: no series to put points in")
             continue
         plot = fig.plan.plot_kind if fig.plan else ""
@@ -467,6 +524,14 @@ def find_points(fig: DigitizedFigure, image: FigureImage, panels: Sequence[int],
             back = {id(t): f for t, f in zip(turned, found)}
             assigned, note = assign_to_series(group_by_appearance(turned), texts, skipped=skipped)
             assigned = {k: [back[id(t)] for t in v] for k, v in assigned.items()}
+        elif make_series and used == "markers":
+            before = len(fig.series)
+            assigned, note = _sort_into_series(fig, group_by_appearance(found), series, group[0])
+            if len(fig.series) > before and out.new_series_from is None:
+                out.new_series_from = before
+        elif not series:
+            out.notes.append(f"{names}: no series to put the {used} in")
+            continue
         else:
             assigned, note = assign_to_series(group_by_appearance(found), texts, skipped=skipped)
         stray = len(found) - sum(len(v) for v in assigned.values())

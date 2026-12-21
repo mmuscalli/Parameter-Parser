@@ -362,7 +362,12 @@ def test_cleaves_figure_3_legend_in_the_caption():
         assert ed.strip_name.text() == "DKP" and "open circles" in ed.strip_details.text(), ed.strip_details.text()
         ed.series_marker_text.clear()
         ed.redraw()
-        assert "markers: open circles, black" in ed.strip_details.text(), ed.strip_details.text()
+        assert "open circles, black" in ed.strip_details.text(), ed.strip_details.text()
+        # a long name doesn't widen the editor: the strip cuts it
+        wide = ed.minimumSizeHint().width()
+        ed.add_series("a series name long enough to push the window off the screen " * 4)
+        assert ed.minimumSizeHint().width() == wide
+        ed._remove_series()
         # Tab / Shift+Tab move through the series wherever the focus is in the editor, not while a cell is edited
         from PySide6.QtGui import QKeyEvent
         ed.add_series("second")
@@ -387,6 +392,37 @@ def test_cleaves_figure_3_legend_in_the_caption():
         q = ed.fig.series[0].points[0]
         assert len(vectors.similar_markers(ed._image.vectors, q.px, q.py, rgb=ed._image.rgb)) == 4
         assert len(vectors.similar_markers(ed._image.vectors, q.px, q.py)) == 8
+        ed.close()
+
+
+def test_cleaves_find_all_points_makes_the_series():
+    """'Find all points' by hand in the plot digitizer, where series have no names describing their markers: each
+    kind of marker goes to an empty plainly named series (renamed), then to new ones named from the caption's legend
+    where one entry fits, else by their look -- single markers too (gly4-6 at 15 min); one undo step."""
+    if not CLEAVES.is_file():
+        print(f"SKIP: needs {CLEAVES}"); return
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from parameter_extractor.digitizing.auto_figure import figure_for
+    from parameter_extractor.gui.digitizer import DigitizerWidget
+    from parameter_extractor.ingestion.figure_finder import find_figures
+    with tempfile.TemporaryDirectory() as tmp:
+        figs = {c.tag: c for c in find_figures(str(CLEAVES), Path(tmp))}
+        ed = DigitizerWidget(figure_for(figs["2"]), [], plain=True)
+        ed.auto_calibrate(use_view=False)
+        ed.add_series()
+        ed.auto_find_points(make_series=True)
+        got = {s.label: len(s.points) for s in ed.fig.series}
+        assert got["glycine"] == 4 and got["DKP"] == 3 and "Series 1" not in got, got
+        assert "Found" in ed.mode_hint.text()
+        ed.undo()
+        assert [(s.label, len(s.points)) for s in ed.fig.series] == [("Series 1", 0)]
+        ed.close()
+        ed = DigitizerWidget(figure_for(figs["3"]), [], plain=True)
+        ed.auto_calibrate(use_view=False)
+        ed.auto_find_points(make_series=True)
+        got = {s.label: len(s.points) for s in ed.fig.series}
+        assert got.get("gly2") == 4 and sum(got.values()) >= 9 and len(got) >= 4, got
         ed.close()
 
 

@@ -170,6 +170,55 @@ class _NoteLabel(QLabel):
         self.setVisible(bool(text))
 
 
+class _ElidedLabel(QLabel):
+    """One line of text cut to the room it has ('…', the whole text in its tooltip): it never asks for more, so a
+    long series name doesn't widen the window."""
+
+    def __init__(self, text: str = "", max_width: int = 0):
+        super().__init__()
+        self._full = ""
+        self._max = max_width
+        self.setSizePolicy(QSizePolicy.Policy.Ignored if not max_width else QSizePolicy.Policy.Preferred,
+                           QSizePolicy.Policy.Fixed)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        self._full = text or ""
+        self.setToolTip(self._full)
+        super().setText(self._full)
+        self.updateGeometry()
+        self.update()
+
+    def text(self) -> str:
+        return self._full
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        if self._max:
+            hint.setWidth(min(hint.width(), self._max))
+        return hint
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        hint.setWidth(min(hint.width(), 40))
+        return hint
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.setFont(self.font())
+        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, self.width())
+        painter.drawText(self.rect(), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), shown)
+
+
+class _HintLabel(QLabel):
+    """The tools' hint line: its whole text in its tooltip too (it shows two lines at most)."""
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+
+
 def _muted(text: str) -> QLabel:
     label = QLabel(text)
     mute(label)
@@ -613,9 +662,11 @@ class DigitizerWidget(QWidget):
         self.strip_next = QToolButton(text="▶", clicked=lambda: self.select_next_series(1))
         self.strip_next.setToolTip("The next series (Tab)")
         self.strip_swatch = QLabel()
-        self.strip_name = QLabel()
+        self.strip_swatch.setFixedSize(18, 18)
+        self.strip_name = _ElidedLabel(max_width=320)
         style_own(self.strip_name, "font-weight: bold; font-size: 15px;")
-        self.strip_details = _muted("")
+        self.strip_details = _ElidedLabel()
+        mute(self.strip_details)
         self.strip_add = QToolButton(text="+ New series", clicked=lambda: self.add_series())
         self.strip_add.setToolTip("Add a series and select it.")
         h.addWidget(self.strip_prev)
@@ -684,13 +735,13 @@ class DigitizerWidget(QWidget):
         self.strip_name.setText(s.label)
         panel = self.fig.panels[min(s.panel, len(self.fig.panels) - 1)]
         look = self._marker_look(self.series_idx)
-        parts = [f"series {self.series_idx + 1} of {n}"]
+        parts = [f"{self.series_idx + 1} of {n}"]
         if look:
-            parts.append(f"markers: {look}")
+            parts.append(look)
         if len(self.fig.panels) > 1:
-            parts.append(f"read against '{panel.name}'")
-        parts.append(f"{len(s.points)} point(s)")
-        self.strip_details.setText("  ·  ".join(parts) + "   —   Tab / Shift+Tab: next / previous")
+            parts.append(f"on '{panel.name}'")
+        parts.append(f"{len(s.points)} point" + ("" if len(s.points) == 1 else "s"))
+        self.strip_details.setText("  ·  ".join(parts))
 
     def _build_modes(self) -> QWidget:
         """The tools, in one bar across the window's top, in groups (moving about, calibrating, placing by hand,
@@ -734,8 +785,14 @@ class DigitizerWidget(QWidget):
         undo.clicked.connect(self.undo)
         row.addWidget(undo)
         v.addLayout(row)
-        self.mode_hint = _muted("")
+        self.mode_hint = _HintLabel()
+        mute(self.mode_hint)
         self.mode_hint.setWordWrap(True)
+        # two lines, whatever it says: a longer hint never moves the figure or widens the window (the rest in its
+        # tooltip)
+        self.mode_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.mode_hint.setFixedHeight(2 * self.mode_hint.fontMetrics().lineSpacing() + 4)
+        self.mode_hint.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         v.addWidget(self.mode_hint)
         return box
 
@@ -1229,19 +1286,20 @@ class DigitizerWidget(QWidget):
         mgrid = QGridLayout()
         mgrid.setColumnStretch(1, 1)
         mgrid.setHorizontalSpacing(10)
-        self.auto_points_btn = QPushButton("Find all points: this plot", clicked=lambda: self.auto_find_points())
+        self.auto_points_btn = QPushButton("Find all points: this plot",
+                                           clicked=lambda: self.auto_find_points(make_series=True))
         self.auto_points_btn.setToolTip("Every bar top / marker in the current coordinate system's plot (and any "
                                         "other coordinate system drawn in the same frame, e.g. a second y axis), "
                                         "sorted into the series without points. Ctrl+Z removes them all.")
         self.auto_points_all_btn = QPushButton("Find all points: every plot", clicked=lambda: self.auto_find_points(
-            list(range(len(self.fig.panels))), use_view=False))
+            list(range(len(self.fig.panels))), use_view=False, make_series=True))
         self.auto_points_all_btn.setToolTip("The same in each coordinate system of the figure (every panel).")
         self.find_points_btn = QPushButton("Points like an example…", clicked=self._start_find_points)
         self.find_points_btn.setToolTip("Then click one marker of the selected series: the markers that look the "
                                         "same are shown; Add keeps them.")
         for r, (b, what) in enumerate((
-                (self.auto_points_btn, "every marker or bar top in the current coordinate system, sorted into the "
-                                       "series that have none yet"),
+                (self.auto_points_btn, "every marker or bar top in the current coordinate system, each kind of "
+                                       "marker into a series: one named for it, an empty one, or a new one"),
                 (self.auto_points_all_btn, "the same in every coordinate system (panels, second axes)"),
                 (self.find_points_btn, "click one marker: those that look the same are shown, for the selected "
                                        "series"))):
@@ -1751,7 +1809,7 @@ class DigitizerWidget(QWidget):
         added = 0
         for i in p["entries"]:
             series = self.add_series(every[i][2])
-            self.series_marker_text[series.label] = f"{every[i][1]}s (the caption's legend)"
+            self.series_marker_text[series.label] = f"{every[i][1]}s (caption)"
             series.points += list(p["found"].get(i, []))
             added += len(p["found"].get(i, []))
         if len(self.fig.series) > n_before:
@@ -1765,7 +1823,7 @@ class DigitizerWidget(QWidget):
         """The Legend tool on a caption entry: its series, and the markers its symbol describes shown, to add."""
         _b, desc, name = self._caption_entries()[k]
         n_before = len(self.fig.series)
-        self.series_marker_text[name] = f"{desc}s (the caption's legend)"
+        self.series_marker_text[name] = f"{desc}s (caption)"
         series = self.add_series(name)
         self._undo.append(("series", n_before))
         found, note = self._caption_points([k])
@@ -2164,6 +2222,20 @@ class DigitizerWidget(QWidget):
                 self.panel_idx = min(self.panel_idx, len(self.fig.panels) - 1)
                 self._refresh_panels()
                 self._refresh_calibration()
+                self.redraw()
+                return
+            if si == "found series":            # 'Find all points': its points, new series and names undone
+                added, n_before, labels = pi
+                for sj, idx in added:
+                    pts = self.fig.series[sj].points if sj < len(self.fig.series) else []
+                    for i in sorted(idx, reverse=True):
+                        if i < len(pts):
+                            del pts[i]
+                del self.fig.series[n_before:]
+                for series, label in zip(self.fig.series, labels):
+                    series.label = label
+                self.series_idx = min(self.series_idx, len(self.fig.series) - 1)
+                self._refresh_series_list()
                 self.redraw()
                 return
             if si == "series":                  # series added (a legend's): removed again
@@ -3264,17 +3336,35 @@ class DigitizerWidget(QWidget):
     def _frame_of(self, panel_idx: int, use_view: bool):
         return frame_of(self.fig, self._image, panel_idx, self._view_centre() if use_view else None)
 
-    def auto_find_points(self, panels: Optional[List[int]] = None, use_view: bool = True) -> str:
+    def auto_find_points(self, panels: Optional[List[int]] = None, use_view: bool = True,
+                         make_series: bool = False) -> str:
         """Find bar tops / marker centres (and their error bars) in the frames of the given coordinate systems
-        (default: the current one) and add them to the series there that have no points yet. One undo step."""
+        (default: the current one) and add them to the series there that have no points yet -- with `make_series`
+        (the Find tab's buttons), kinds of marker no series describes go to the empty plainly named series, then to
+        new ones. One undo step."""
         panels = [self.panel_idx] if panels is None else panels
+        n_before = len(self.fig.series)
+        labels = [s.label for s in self.fig.series]
         result = find_points(self.fig, self._image, panels, self._view_centre() if use_view else None,
-                             error_bars=self.auto_errors_box.isChecked())
-        if result.added:
+                             error_bars=self.auto_errors_box.isChecked(), make_series=make_series)
+        renamed = [s.label for s in self.fig.series[:n_before]] != labels
+        if len(self.fig.series) > n_before or renamed:
+            self._undo.append(("found series", (result.added, n_before, labels)))
+            self.series_idx = max(self.series_idx, 0)
+            self._refresh_series_list()
+        elif result.added:
             self._undo.append(("points", result.added))
+        made = len(self.fig.series) - n_before
+        total = sum(len(idx) for _si, idx in result.added)
+        if total:
+            summary = (f"Found {total} point(s)" + (f", in {made} new series" if made else "")
+                       + " -- check them; right-click removes one, Ctrl+Z removes them all.")
+        else:
+            summary = "No points added: " + (result.message.replace("\n", "; ") or "nothing found in this plot.")
         message = result.message + ("\nCheck every point and error bar -- right-click removes a point, Ctrl+Z "
                                     "removes all that were added." if result.added else "")
         self.points_status.setText(message)
+        self.mode_hint.setText(summary)
         self.redraw()
         return message
 
