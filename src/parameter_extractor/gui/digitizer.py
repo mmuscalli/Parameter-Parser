@@ -635,6 +635,21 @@ class DigitizerWidget(QWidget):
         self.set_mode("x")
         self.redraw()
 
+    def start_tour(self) -> None:
+        """The walkthrough of this window (gui/digitizer_tour.py), over the window the editor is in."""
+        from parameter_extractor.gui.digitizer_tour import tour_steps
+        from parameter_extractor.gui.tour import GuidedTour
+        if getattr(self, "tour", None) is not None:
+            return
+
+        def ended(_finished):
+            self.tour = None
+            self.tour_btn.setEnabled(True)
+        self.tour = GuidedTour(self.window(), tour_steps(self), persistent=False, on_end=ended,
+                               skip_label="End walkthrough")
+        self.tour_btn.setEnabled(False)
+        self.tour.start()
+
     def showEvent(self, event) -> None:
         super().showEvent(event)
         total = sum(self.split.sizes())
@@ -750,7 +765,7 @@ class DigitizerWidget(QWidget):
         """The tools, in one bar across the window's top, in groups (moving about, calibrating, placing by hand,
         finding), with the magnifier and undo at its end and a one-line hint for the current tool under it (the full
         text in each tool's tooltip)."""
-        box = QWidget()
+        box = self.toolbar = QWidget()
         v = QVBoxLayout(box)
         v.setContentsMargins(8, 6, 8, 0)
         v.setSpacing(2)
@@ -783,10 +798,14 @@ class DigitizerWidget(QWidget):
                                       "enlarged beside it.")
         self.magnifier_box.toggled.connect(self._on_magnifier)
         row.addWidget(self.magnifier_box)
-        undo = QToolButton(text="Undo")
+        undo = self.undo_btn = QToolButton(text="Undo")
         undo.setToolTip("Undo the last change (Ctrl+Z / Cmd+Z).")
         undo.clicked.connect(self.undo)
         row.addWidget(undo)
+        self.tour_btn = QToolButton(text="Walkthrough")
+        self.tour_btn.setToolTip("A guided walk through this window: the tools, the series, each tab and the keys.")
+        self.tour_btn.clicked.connect(lambda: self.start_tour())
+        row.addWidget(self.tour_btn)
         v.addLayout(row)
         self.mode_hint = _HintLabel()
         mute(self.mode_hint)
@@ -1242,7 +1261,8 @@ class DigitizerWidget(QWidget):
     def _setting_row(self, grid: QGridLayout, label: str, spin, log: bool = False) -> None:
         r = grid.rowCount()
         grid.addWidget(_muted(label), r, 0)
-        grid.addWidget(self._slider(spin, log), r, 1)
+        spin.slider = self._slider(spin, log)              # (the walkthrough points at both)
+        grid.addWidget(spin.slider, r, 1)
         grid.addWidget(spin, r, 2)
 
     def _build_find_box(self) -> QWidget:

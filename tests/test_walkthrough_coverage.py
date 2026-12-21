@@ -146,6 +146,47 @@ def test_the_flags_window():
     w.close()
 
 
+def test_the_figure_digitizer():
+    """Both kinds of digitizer (in a run, and reading figures for themselves): every control of every tab."""
+    from PIL import Image
+    from parameter_extractor.gui.digitizer import DigitizerWidget
+    from parameter_extractor.gui.digitizer_tour import tour_steps
+    from parameter_extractor.gui.tour import Step
+    from parameter_extractor.schemas.figures import DigitizedFigure
+    with tempfile.TemporaryDirectory() as tmp:
+        Image.new("RGB", (400, 300), "white").save(Path(tmp) / "page.png")
+        for plain in (True, False):
+            fig = DigitizedFigure(figure_id="Fig. 1", number="1", caption="Fig. 1. A plot.", page=1,
+                                  page_image=str(Path(tmp) / "page.png"), render_scale=3.0)
+            ed = DigitizerWidget(fig, ["a_column"], plain=plain)
+            ed.resize(1400, 900)
+            ed.show()
+            _pump(0.3)
+            steps = tour_steps(ed)
+            assert len(steps) >= 12
+            targets = []                                      # every step's, each shown as the walkthrough shows it
+            for step in steps:
+                if step.show:
+                    step.show()
+                    _pump(0.02)
+                targets += [t for t in step.targets() if t is not None]
+            covered = Step("all", "", targets=lambda: targets)
+            for i in range(ed.tabs.count()):
+                ed.tabs.setCurrentIndex(i)
+                _pump(0.05)
+                missing = uncovered(ed, [covered])
+                assert not missing, (plain, ed.tabs.tabText(i), missing)
+            ed.start_tour()                                   # it runs: every step shown in turn
+            _pump(0.2)
+            for _ in steps[1:]:
+                ed.tour.next()
+                _pump(0.05)
+            ed.tour.finish()
+            _pump(0.1)
+            assert ed.tour is None and ed.tour_btn.isEnabled()
+            ed.close()
+
+
 def test_the_settings_window():
     from parameter_extractor.gui import settings_tours
     from parameter_extractor.gui.settings_dialog import SettingsDialog
