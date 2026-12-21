@@ -203,9 +203,15 @@ def test_digitizer_bars_clear_markers_and_tab():
         assert ed.series_idx == 0                                   # wrapped around
         tab(Qt.Key.Key_Backtab)
         assert ed.series_idx == 2
-        ed.series_list.event(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier))
-        ed.eventFilter(ed.series_list, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier))
+        # anywhere in the editor: the series list (or any field) with the focus, the key goes to the series
+        from PySide6.QtWidgets import QApplication
+        ed.show()
+        ed.series_list.setFocus()
+        QApplication.processEvents()
+        QApplication.sendEvent(ed.series_list, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Tab,
+                                                         Qt.KeyboardModifier.NoModifier))
         assert ed.series_idx == 0
+        ed.close()
 
 
 def test_digitizer_markers_by_description_on_two_axes():

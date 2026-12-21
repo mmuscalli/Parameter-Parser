@@ -105,7 +105,7 @@ def test_the_window():
     d.open_figure(key)
     _pump(0.3)
     ed = d.editor
-    assert ed.plain and ed.tabs.count() == 4 and not ed.conditions_table.isVisibleTo(ed)
+    assert ed.plain and ed.tabs.count() == 3 and not ed.conditions_table.isVisibleTo(ed)
     _calibrated(ed.fig.panels[0])
     ed.fig.panels[0].y.column = "Yield (%)"
     ed.fig.series = [DigitizedSeries(label="A", points=[DigitizedPoint(px=140, py=860)])]

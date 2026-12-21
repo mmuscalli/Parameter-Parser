@@ -357,6 +357,31 @@ def test_cleaves_figure_3_legend_in_the_caption():
         assert ed.accept_preview() == 4
         ed._on_canvas_click(x0 - 200, bottom + 40, Qt.MouseButton.LeftButton)
         assert len(ed.fig.series) == 1
+        # the strip above the figure: the selected series, how its markers look -- from the legend, else read at its
+        # points in the drawing
+        assert ed.strip_name.text() == "DKP" and "open circles" in ed.strip_details.text(), ed.strip_details.text()
+        ed.series_marker_text.clear()
+        ed.redraw()
+        assert "markers: open circles, black" in ed.strip_details.text(), ed.strip_details.text()
+        # Tab / Shift+Tab move through the series wherever the focus is in the editor, not while a cell is edited
+        from PySide6.QtGui import QKeyEvent
+        ed.add_series("second")
+        ed.show()
+        ed.similarity_spin.setFocus()
+        for _ in range(5):
+            QApplication.processEvents()
+        tab = lambda: QApplication.sendEvent(QApplication.focusWidget() or ed, QKeyEvent(  # noqa: E731
+            QKeyEvent.Type.KeyPress, Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier))
+        assert QApplication.focusWidget() is not None
+        tab()
+        assert ed.series_idx == 0 and ed.strip_name.text() == "DKP"
+        tab()
+        assert ed.series_idx == 1
+        assert ed._editing_cell(ed.similarity_spin) is False
+        ed.series_list.editItem(ed.series_list.item(1))
+        assert ed._editing_cell(ed.series_list.focusWidget() or ed.series_list) is True
+        ed.series_list.closePersistentEditor(ed.series_list.item(1))
+        ed.select_next_series(-1)
         # 'Like an example' on an open circle: the open ones only (without the page image: the filled ones too)
         from parameter_extractor.digitizing import vectors
         q = ed.fig.series[0].points[0]

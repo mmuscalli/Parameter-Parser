@@ -673,7 +673,7 @@ def legend_markers(fig: DigitizedFigure, image: FigureImage, descriptions: Seque
         alike = [i for c, i in fits if abs(c - fits[0][0]) < 1e-6 and descs[i] == descs[fits[0][1]]]
         if len(alike) > 1:
             notes.append(f"{len(g)} {descriptions[fits[0][1]]} marker(s) fit {len(alike)} entries alike -- "
-                         f"not added; use 'Like an example' for each")
+                         f"not added; use 'Points like an example' for each")
             continue
         out.setdefault(fits[0][1], []).extend((f.x, f.y) for f in sorted(g, key=lambda f: (f.x, f.y)))
     if unmatched:

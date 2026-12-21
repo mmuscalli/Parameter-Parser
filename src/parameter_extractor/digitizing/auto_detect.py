@@ -5,7 +5,7 @@ scatter markers inside a plot frame, found locally in the page image (numpy only
 Meant for clean, readable plots (Riggi2023's bar charts, vector-drawn scatter plots); the user checks
 every point. What it can't do, by design:
   - markers drawn only as strokes ('+', 'x', '*'): lines are removed before markers are looked for, and
-    these markers are lines -- 'Find similar points' (auto_points.py) handles them from an example;
+    these markers are lines -- 'Points like an example' (auto_points.py) handles them from an example;
   - markers hidden under other markers or merged into thick curves;
   - stacked bars (only the top of the stack) and bars below the baseline.
 
@@ -695,7 +695,7 @@ def assign_to_series(groups: List[List[Found]], series_text: Sequence[str],
     note = ""
     if left:
         note = (f"{sum(len(g) for g in left)} marker(s) of {len(left)} kind(s) not matched to a series "
-                f"({'; '.join(_appearance(g) for g in left[:3])}) -- 'Find similar points' adds them to one")
+                f"({'; '.join(_appearance(g) for g in left[:3])}) -- 'Points like an example' (Find tab) adds them to one")
     return out, note
 
 
