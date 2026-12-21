@@ -228,12 +228,12 @@ class VariableReviewDialog(QDialog):
         self.paper_where = QLabel(where.upper(), textFormat=Qt.TextFormat.PlainText)
         style_own(self.paper_where, "font-size: 11px; font-weight: 600; letter-spacing: 1px;")
         mute(self.paper_where)
-        self.paper_where.setVisible(bool(where and title))
         self.paper_line = QLabel(title or where, textFormat=Qt.TextFormat.PlainText, wordWrap=True)
         style_own(self.paper_line, "font-size: 16px; font-weight: 600;")
-        self.paper_line.setVisible(bool(paper))
         layout.addWidget(self.paper_where)
         layout.addWidget(self.paper_line)
+        self.paper_where.setVisible(bool(where and title))
+        self.paper_line.setVisible(bool(paper))
         layout.addWidget(intro)
         if unfound_terms:
             nf = QLabel("Searched for, but <b>not stated in the paper</b>: " + "; ".join(unfound_terms),
@@ -425,7 +425,8 @@ class VariableReviewDialog(QDialog):
         buttons.addStretch(1)
         buttons.addWidget(self.none_btn)
         self.build_btn = QPushButton("Build dataset", clicked=self._finish, default=not embedded)
-        self.build_btn.setVisible(not embedded)
+        if embedded:
+            self.build_btn.hide()
         if embedded:
             self.none_btn.setText("Don't add any from this paper")
         buttons.addWidget(self.build_btn)

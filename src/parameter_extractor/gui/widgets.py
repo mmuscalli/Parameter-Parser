@@ -280,6 +280,14 @@ def install_wheel_guard(app: QApplication) -> WheelGuard:
     return guard
 
 
+def bring_to_front(window) -> None:
+    """A window the app opens without a modal loop of its own (a review, the plot digitizer): shown, in front of the
+    others and given the keyboard -- a bare show() can leave it behind the window that opened it."""
+    window.showNormal() if window.isMinimized() else window.show()
+    window.raise_()
+    window.activateWindow()
+
+
 def raise_modal_window() -> None:
     """Bring the top modal window (a message box, a review) in front of the others and give it the keyboard."""
     w = QApplication.activeModalWidget()

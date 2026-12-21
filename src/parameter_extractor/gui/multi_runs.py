@@ -408,7 +408,8 @@ class QueueRun(QObject):
             self._review.figure_saved_as.connect(self._write_figure)
             self._review.finished.connect(self._review_closed)
             self._review.add_figures(figures, names)
-            self._review.show()
+            from parameter_extractor.gui.widgets import bring_to_front
+            bring_to_front(self._review)
             self.main.notifier.notify("Figures to review", f"The figures of {papers[0].label} are ready for review.",
                                       ended=False)
         else:

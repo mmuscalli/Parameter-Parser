@@ -170,6 +170,7 @@ class _PageTabs(QTabWidget):
         font.setBold(True)
         self.title.setFont(font)
         self.about = _hint("")
+        self.about.setParent(self)         # shown / hidden per page before the editor lays it out
         self._about: Dict[int, str] = {}
         # the heading row: the page's title and, for a page that wants it, its own controls beside the title
         # (the Map's view had too little of the window)

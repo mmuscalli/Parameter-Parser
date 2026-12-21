@@ -113,10 +113,55 @@ def with_new_column(var: AxisVariable) -> AxisVariable:
     return var.model_copy(update={"column": with_average(var.new_column) if var.average else var.new_column})
 
 
+# what names a curve drawn through the points rather than measured ('fitted curve', 'model', 'theory', 'trend line')
+FIT_WORDS = re.compile(r"\b(fits?|fitted|fitting|model(?:led|ed)?|theor(?:y|etical)|simulat\w*|regression|trend\s*lines?"
+                       r"|guides?\s+(?:to|for)\s+the\s+eyes?)\b", re.I)
+
+
+def _has_marker(marker: Optional[str]) -> bool:
+    """A marker drawn at each point (a shape, or crosses / pluses / stars), not a line alone."""
+    from parameter_extractor.digitizing.auto_detect import describe
+    d = describe(marker or "")
+    return d.get("shape") not in (None, "stroke") or bool(d.get("strokes"))
+
+
+def fit_lines(plan: FigurePlan) -> list:
+    """The plan's series that are curves drawn through another series' points (a fit, a model), not data of their
+    own: no marker, in a coordinate system where another series has markers, and either a line in a scatter plot
+    ('dashed line' in a scatter plot with its fit) or named a fit / model / theory (any kind of plot). They have no
+    points to find (the figure was left unread for 'no points' on its fitted curve) and no rows to give."""
+    scatter = plan.plot_kind in ("scatter", "scatter_with_fit")
+    out = []
+    for p in plan.panels or []:
+        if not any(_has_marker(sr.marker) for sr in p.series):
+            continue
+        for sr in p.series:
+            if not _line_alone(sr.marker):
+                continue
+            if scatter and sr.marker or FIT_WORDS.search(" ".join(t for t in (sr.label, sr.notes) if t)):
+                out.append(sr)
+    return out
+
+
+# a style that names something drawn at the points, beside its line: 'solid line, points', 'ellipses with a curve'
+_AT_POINTS = re.compile(r"\b(points?|markers?|symbols?|dots|data|ellips\w*|ovals?|bars?)\b", re.I)
+
+
+def _line_alone(marker: Optional[str]) -> bool:
+    """Drawn as a line and nothing else ('dashed line', 'thick grey line'), or no style named."""
+    from parameter_extractor.digitizing.auto_detect import describe
+    if not marker:
+        return True
+    d = describe(marker)
+    return d.get("shape") == "stroke" and not d.get("strokes") and not _AT_POINTS.search(marker)
+
+
 def apply_plan(fig: DigitizedFigure, plan: FigurePlan) -> bool:
     """The plan's coordinate systems and series into the figure (points already clicked are kept, by position in
-    the list). False when the plan has no coordinate systems."""
+    the list); curves fitted through the points (`fit_lines`) are not series. False when the plan has no coordinate
+    systems."""
     old_panels, old_series = fig.panels, fig.series
+    fits = {id(sr) for sr in fit_lines(plan)}
     panels, series = [], []
     # a label used in several panels ('DKP' in A and B) gets its panel, so the series list tells them apart (
     # a panel-B 'DKP' ended up read against panel A's axes)
@@ -136,6 +181,8 @@ def apply_plan(fig: DigitizedFigure, plan: FigurePlan) -> bool:
         panels.append(DigitizedPanel(name=pp.name, x_cal=x_cal, y_cal=y_cal, x=x_var, y=y_var,
                                      horizontal_bars=sideways))
         for ps in pp.series:
+            if id(ps) in fits:
+                continue
             name = ps.label
             if counts.get(ps.label.strip().lower(), 0) > 1 and pp.name and pp.name.lower() not in ps.label.lower():
                 name = f"{ps.label} {pp.name}"
@@ -637,6 +684,14 @@ def _without_series(plan: FigurePlan, drop: list) -> FigurePlan:
     return out
 
 
+def fits_note(fits: list) -> str:
+    """What a figure's fitted curves became, in words."""
+    names = "; ".join(f"'{sr.label}'" + (f" ({sr.marker})" if sr.marker and sr.marker not in sr.label else "")
+                      for sr in fits)
+    return (f"Taken as {'a curve' if len(fits) == 1 else 'curves'} fitted through the points, not data: {names} -- "
+            f"not made a series. To read {'it' if len(fits) == 1 else 'one'} anyway: + New series, then Find > Curve.")
+
+
 def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResult:
     """Suggestions applied, axes calibrated, points (and error bars) found; `easy` says whether the result may go
     into the dataset without the user checking it in the editor (see the module docstring)."""
@@ -651,11 +706,14 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
     # when other series have such markers (kumar2012's six figures, 9-16 series of diamonds,
     # squares and triangles, were refused for one series of crosses each)
     drawn = bool(FigureImage(fig).vectors)
-    left_out = _unfindable_series(plan, drawn) if plan.plot_kind == "line" else []     # scatter plots as before
-    all_series = [sr for p in plan.panels for sr in p.series]
+    fits = fit_lines(plan)                   # curves through the points: not series (apply_plan leaves them out)
+    fit_ids = {id(sr) for sr in fits}
+    left_out = [sr for sr in (_unfindable_series(plan, drawn) if plan.plot_kind == "line" else [])  # scatter as before
+                if id(sr) not in fit_ids]
+    all_series = [sr for p in plan.panels for sr in p.series if id(sr) not in fit_ids]
     if left_out and len(left_out) < len(all_series):
         plan = _without_series(plan, left_out)
-    elif plan.plot_kind == "line" and not markers_on_every_series(plan, drawn):
+    elif plan.plot_kind == "line" and not markers_on_every_series(_without_series(plan, fits), drawn):
         reasons.append("a line plot without markers on every series (only the markers of a line plot can be "
                        "found automatically)")
     if plan.plot_kind not in ("bar", "scatter", "scatter_with_fit", "line"):
@@ -696,6 +754,8 @@ def auto_digitize(fig: DigitizedFigure, plan: Optional[FigurePlan]) -> AutoResul
     if left_out and len(left_out) < len(all_series):
         notes.append("not read automatically (no marker the detector finds -- add them by hand if wanted): "
                      + "; ".join(f"'{sr.label}' ({sr.marker or 'no marker named'})" for sr in left_out))
+    if fits:
+        notes.append(fits_note(fits))
     if not reasons:
         fig.auto_digitized, fig.auto_summary = True, "\n".join(notes)
     return AutoResult(fig, not reasons, reasons, "\n".join(notes))

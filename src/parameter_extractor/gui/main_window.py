@@ -22,7 +22,7 @@ import html
 import re
 
 from parameter_extractor.gui import widgets  # noqa: E402
-from parameter_extractor.gui.widgets import mute  # noqa: E402
+from parameter_extractor.gui.widgets import bring_to_front, mute  # noqa: E402
 from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
@@ -978,9 +978,7 @@ class MainWindow(QMainWindow):
         return window
 
     def open_settings(self) -> None:
-        self.settings_dialog.show()
-        self.settings_dialog.raise_()
-        self.settings_dialog.activateWindow()
+        bring_to_front(self.settings_dialog)
 
     def add_from_zotero(self):
         """The papers step's From Zotero…: papers chosen in the user's Zotero library added to the list."""
@@ -1802,7 +1800,7 @@ class MainWindow(QMainWindow):
         # the run's steps in the review too, smaller (the digitizer covers this window)
         self._review.attach_progress(self.run_view.mirror())
         self._review.suggestions_changed.connect(self.run_view.suggestions)
-        self._review.show()
+        bring_to_front(self._review)
         self._update_run_enabled()
 
     def _read_figures_unattended(self, extraction: Extraction) -> None:
@@ -1937,8 +1935,7 @@ class MainWindow(QMainWindow):
             d.setModal(False)
             d.show()
         d.add_papers(paths)
-        d.raise_()
-        d.activateWindow()
+        bring_to_front(d)
 
     def resume_run(self, folder=None, rebuild: bool = False, added_figures: str = "") -> None:
         """File > Resume a stopped run… / Rebuild a run's dataset… (W1, resume.py): a run folder or a paper queue's
@@ -2206,7 +2203,7 @@ class MainWindow(QMainWindow):
         w.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         w.setWindowModality(Qt.WindowModality.ApplicationModal)
         self._packs_window = w
-        w.show()
+        bring_to_front(w)
 
     def check_pack(self) -> None:
         self.edit_pack(tab="Check")

@@ -74,6 +74,9 @@ class SkipAllFigures(QObject):
     def set_paper(self, text): pass
     def attach_progress(self, widget): SkipAllFigures.mirror = widget
     def isVisible(self): return self._visible
+    def isMinimized(self): return False
+    def raise_(self): pass
+    def activateWindow(self): pass
     def show(self):
         self._visible = True
         SkipAllFigures.opened_while_extracting = self.window._running
@@ -1021,6 +1024,9 @@ class SkipReview(QObject):
     def set_background_status(self, text): pass
     def attach_progress(self, widget): pass
     def show(self): QTimer.singleShot(50, lambda: self.finished.emit(0))
+    def isMinimized(self): return False
+    def raise_(self): pass
+    def activateWindow(self): pass
 
 
 def test_several_papers_from_the_main_page():

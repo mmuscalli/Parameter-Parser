@@ -67,7 +67,8 @@ from PySide6.QtWidgets import (
 from parameter_extractor.digitizing import vectors
 from parameter_extractor.digitizing.annotate import CALIBRATION_COLOR, SERIES_COLORS
 from parameter_extractor.digitizing.auto_figure import (FigureImage, apply_plan as apply_plan_to, calibrate_panel,
-                                                        fill_concentrations, find_points, frame_of, panel_sides,
+                                                        fill_concentrations, find_points, fit_lines, fits_note,
+                                                        frame_of, panel_sides,
                                                         with_new_column as _with_new_column,
                                                         with_shared as _with_shared)
 from parameter_extractor.gui.widgets import ExpandingLineEdit
@@ -1106,7 +1107,10 @@ class DigitizerWidget(QWidget):
         mult.setMaximumWidth(60)
         mult.setToolTip("Value read × multiplier = value stored in the column")
         mult.editingFinished.connect(lambda a=axis: self._on_variable(a))
-        mult.setVisible(not self.plain)
+        # only ever hidden here: showing a widget that has no parent yet opens it as a window of its own for a
+        # moment, which takes the focus from the review window (it fell behind the main window)
+        if self.plain:
+            mult.hide()
         return combo, mult
 
     def _build_series_box(self) -> QWidget:
@@ -3715,6 +3719,9 @@ class DigitizerWidget(QWidget):
             self.apply_plan(plan)
             notes.insert(0, "Suggestions applied (axes columns, series, conditions) -- check and edit as needed.")
             notes += [f"Concentration: {n}" for n in self.fig.plan_notes]
+            fits = fit_lines(plan)
+            if fits:
+                notes.insert(1, fits_note(fits))
         else:
             self._pending_plan = plan
             self.apply_plan_btn.setVisible(True)

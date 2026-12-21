@@ -155,6 +155,11 @@ class _FigureCard(QFrame):
         self.grid.setVerticalSpacing(8)
         self.holder = QWidget()
         self._wide = None
+        # every part the card's child from the start: set_state shows or hides them before `fit` lays them out,
+        # and a widget shown without a parent opens as a window of its own (it took the focus from the review)
+        for w in (self.picture, self.title, self.chip, self.detail, self.caption, self.button, self.skip_button,
+                  self.holder):
+            w.setParent(self)
 
     def set_state(self, state: str, detail: str) -> None:
         from PySide6.QtGui import QPalette

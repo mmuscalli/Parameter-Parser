@@ -204,6 +204,60 @@ def test_crosses_are_findable_only_with_the_drawing():
     assert [s.label for s in _unfindable_series(plan, drawn=True)] == ["c"]
 
 
+def test_a_curve_fitted_through_the_points_is_not_a_series():
+    """A scatter plot with its fit: the curve, drawn as a line alone beside series with markers, is not data of its
+    own -- no series is made for it (one with no points left the figure unread), and the figure reads."""
+    from parameter_extractor.digitizing.auto_figure import auto_digitize, figure_for, fit_lines
+    from parameter_extractor.schemas.figures import AxisVariable, FigurePlan, PlannedPanel, PlannedSeries
+
+    def plan(kind, *series, more_panels=()):
+        return FigurePlan(figure_id="Fig. 1", is_data_plot=True, plot_kind=kind, duplicates_tabulated_data=False,
+                          panels=[PlannedPanel(name="main", x=AxisVariable(label="x", column=None),
+                                               y=AxisVariable(label="y", column=None),
+                                               series=[PlannedSeries(label=l, marker=m, notes=n) for l, m, n in s])
+                                  for s in (series, *more_panels)])
+
+    def fits(p):
+        return [s.label for s in fit_lines(p)]
+    circles = ("data", "open circles", None)
+    assert fits(plan("scatter_with_fit", circles, ("Dashed curve", "dashed line", None))) == ["Dashed curve"]
+    assert fits(plan("scatter", circles, ("eq. 3", "thick grey line", "calculated"))) == ["eq. 3"]
+    # named a fit / model: in any kind of plot, also with no style named
+    assert fits(plan("line", circles, ("model", "solid line", None), ("b", "", "fitted curve"))) == ["model", "b"]
+    # in a line plot a line alone may be data: only when it's named a fit
+    assert fits(plan("line", circles, ("run 2", "dashed line", None))) == []
+    # something drawn at the points as well (a shape the detector doesn't know): data
+    assert fits(plan("scatter_with_fit", circles, ("curve 1", "solid line, points", None),
+                     ("2N", "filled ellipses with fitted curve", "curve 2, fitted"))) == []
+    # no series with markers in its coordinate system: the lines are the data
+    assert fits(plan("scatter_with_fit", ("a", "dashed line", None), ("b", "solid line", None))) == []
+    assert fits(plan("scatter_with_fit", circles, more_panels=[(("fit", "dashed line", None),)])) == []
+    # read automatically: the figure's markers, the fitted curve named and left out
+    with tempfile.TemporaryDirectory() as tmp:
+        p = FigurePlan(figure_id="Fig. 1", is_data_plot=True, plot_kind="scatter_with_fit",
+                       duplicates_tabulated_data=False, panels=[PlannedPanel(
+                           name="main", x=AxisVariable(label="t/h", column=None, tick_labels=[0, 2, 4, 6, 8, 10]),
+                           y=AxisVariable(label="yield / %", column=None, tick_labels=[0, 20, 40, 60, 80, 100]),
+                           series=[PlannedSeries(label="A", marker="filled black circles"),
+                                   PlannedSeries(label="Fit to A", marker="solid line"),
+                                   PlannedSeries(label="B", marker="open red squares"),
+                                   PlannedSeries(label="C", marker="blue plus signs")])])
+        r = auto_digitize(figure_for(_figures(tmp)["1"]), p)
+        assert r.easy, r.reasons
+        assert [s.label.split(" [")[0] for s in r.figure.series] == ["A", "B", "C"]
+        assert [len(s.points) for s in r.figure.series] == [len(CIRCLES), len(SQUARES), len(PLUSES)]
+        assert "fitted through the points, not data: 'Fit to A'" in r.summary, r.summary
+        # in the editor: no series for it, and the suggestions' note says what became of it
+        from PySide6.QtWidgets import QApplication
+        from parameter_extractor.gui.digitizer import DigitizerWidget
+        app = QApplication.instance() or QApplication([])  # noqa: F841
+        ed = DigitizerWidget(figure_for(_figures(tmp)["1"]), ["a_column"])
+        ed.offer_plan(p)
+        assert [s.label.split(" [")[0] for s in ed.fig.series] == ["A", "B", "C"]
+        assert "Taken as a curve fitted through the points" in ed.suggestion_label.text()
+        ed.deleteLater()
+
+
 def _pump(app, seconds=0.2):
     end = time.time() + seconds
     while time.time() < end:
