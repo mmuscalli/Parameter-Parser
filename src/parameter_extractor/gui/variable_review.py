@@ -10,7 +10,7 @@ found). Nothing here goes into the dataset unless the user adds it:
                             name is treated as a synonym of it from now on)
 
 "Data type" restricts what the column holds (value_types.py: number, whole number, text, yes / no):
-values are converted to it ('triplicate' -> 3) and one that can't be blocks "Build dataset" until it's
+values are converted to it ('triplicate' -> 3) and one that can't be blocks building the dataset until it's
 edited or the type changed. Built-in columns show their own type; a new column's type is remembered.
 
 With "Remember" ticked, the choice is saved to the local registry and the
@@ -432,6 +432,7 @@ class VariableReviewDialog(QDialog):
         buttons.addWidget(self.build_btn)
         layout.addLayout(buttons)
         self._sync_remember_all()
+        self._label_build()
         if groups:
             self.table.selectRow(self._table_row[0])
             self._show_values(0)
@@ -581,6 +582,24 @@ class VariableReviewDialog(QDialog):
         self.column_boxes[row].setEnabled(action != "ignore")
         self.remember_boxes[row].setEnabled(action != "ignore" and self.groups[row].kind != "assumed_value")
         self._on_column(row)
+        self._label_build()
+
+    def left_out(self) -> int:
+        """How many lines are set to "Don't add"."""
+        return sum(ACTIONS[b.currentIndex()][0] == "ignore" for b in self.action_boxes)
+
+    def _label_build(self) -> None:
+        """The build button says what building now does with the lines: every line starts as "Don't add"."""
+        if not hasattr(self, "build_btn"):
+            return
+        n, total = self.left_out(), len(self.groups)
+        self.build_btn.setText("Build dataset" if n == 0 else
+                               f"Build without {'this one' if total == 1 else f'these {n}'}" if n == total else
+                               f"Build, leaving out {n}")
+        self.build_btn.setToolTip(
+            "Builds the dataset with the choices above." + (
+                f" {n} line(s) set to 'Don't add' are left out of it (their values stay in new_variables.json); "
+                f"'Add all as suggested' sets every line to its suggested column." if n else ""))
 
     def _fixed_type(self, column: str) -> bool:
         """A built-in column (template or the pack's stages): its data type is shown, not changed here."""
@@ -592,6 +611,10 @@ class VariableReviewDialog(QDialog):
         box = self.type_boxes[row]
         action = ACTIONS[self.action_boxes[row].currentIndex()][0]
         column = self.column_boxes[row].currentText().strip()
+        edit = self.column_boxes[row].lineEdit()
+        if edit is not None and not edit.hasFocus():  # a long name shown from its start (its end was shown)
+            edit.setCursorPosition(0)
+        self.column_boxes[row].setToolTip(column)
         if column and action != "existing_column" and not self.registry.is_known_column(column) \
                 and row < len(self.new_names):
             self.new_names[row] = column                         # a new column's name as typed

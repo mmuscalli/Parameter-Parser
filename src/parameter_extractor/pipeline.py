@@ -147,7 +147,10 @@ class RunResult:
 
 
 def _new_run_dir(output_dir: Path, paper_id: str) -> Path:
-    """<output_dir>/<paper_id>_<YYYYmmdd-HHMMSS>, never reusing an existing folder."""
+    """<output_dir>/<paper_id>_<YYYYmmdd-HHMMSS>, never reusing an existing folder; a long paper name in its short
+    form (file_names.py: Windows' path limit)."""
+    from parameter_extractor.file_names import safe_component
+    paper_id = safe_component(paper_id)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = output_dir / f"{paper_id}_{stamp}"
     n = 2
@@ -156,6 +159,21 @@ def _new_run_dir(output_dir: Path, paper_id: str) -> Path:
         n += 1
     run_dir.mkdir(parents=True)
     return run_dir
+
+
+def _write_failed(run_dir: Path, e: OSError) -> str:
+    """Why the dataset couldn't be written, in words, with what to try."""
+    path = str(getattr(e, "filename", "") or run_dir)
+    rebuild = "rebuild the run from its saved answers (File > Rebuild a run's dataset from its saved answers…)"
+    hint = (f"The path is long: choose a results folder with a shorter path, then {rebuild}." if len(path) > 200
+            else f"Check that the results folder exists, has space and can be written to, then {rebuild}.")
+    return f"The dataset couldn't be written to {path} ({e.strerror or e}). {hint}"
+
+
+def _file_stem(ex) -> str:
+    """The start of a run's dataset file names: the paper's name, short (file_names.py)."""
+    from parameter_extractor.file_names import safe_component
+    return safe_component(ex.paper_id)
 
 
 def _parse_text(source, run_dir: Path) -> ParsedPaper:
@@ -1258,7 +1276,7 @@ def _write_record(ctx, ex: "Extraction", observations, order, renames: dict) -> 
     """<paper>_record.json (record_tree.py): the observations as a tree of the pack's levels, values grouped by
     facet. A failure is a note, never a failed run (the CSVs are written already)."""
     from parameter_extractor import __version__, record_tree
-    path = ctx.run_dir / f"{ex.paper_id}_record.json"
+    path = ctx.run_dir / f"{_file_stem(ex)}_record.json"
     about = {"paper": ex.paper_id, "read_from": ex.source.label if ex.source else str(ex.pdf_path),
              "data_pack": packs.current().id, "app_version": __version__}
     if renames:
@@ -1767,14 +1785,18 @@ def finish_steps(
     chosen = {a["column"]: a.get("category", "") for a in accepted}
     order = ColumnOrder(chosen=chosen, registry=registry)
     observations = rows_to_observations(rows)
-    observations_path = ctx.run_dir / f"{ex.paper_id}_observations.csv"
+    observations_path = ctx.run_dir / f"{_file_stem(ex)}_observations.csv"
     from parameter_extractor.compound_names import renames_for
-    write_observations_csv(observations, observations_path, order,
-                           renames=renames_for({o.column for o in observations}, registry))
-    csv_path = ctx.run_dir / f"{ex.paper_id}_extracted.csv"
-    write_template_csv(observations_to_records(observations), csv_path, column_categories=chosen, registry=registry)
-    # every column of the dataset with its category (the dataset CSV keeps one header row)
-    write_column_list(write_template_csv.header, order, ctx.run_dir / f"{ex.paper_id}_columns.csv")
+    csv_path = ctx.run_dir / f"{_file_stem(ex)}_extracted.csv"
+    try:
+        write_observations_csv(observations, observations_path, order,
+                               renames=renames_for({o.column for o in observations}, registry))
+        write_template_csv(observations_to_records(observations), csv_path, column_categories=chosen,
+                           registry=registry)
+        # every column of the dataset with its category (the dataset CSV keeps one header row)
+        write_column_list(write_template_csv.header, order, ctx.run_dir / f"{_file_stem(ex)}_columns.csv")
+    except OSError as e:
+        raise PipelineError(_write_failed(ctx.run_dir, e)) from e
     # the same data as a tree of levels and facets, for JSON-based data platforms (record_tree.py)
     record_path = _write_record(ctx, ex, observations, order, renames_for({o.column for o in observations}, registry))
 

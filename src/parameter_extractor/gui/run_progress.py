@@ -752,6 +752,7 @@ class RunProgress(QWidget):
         self.started = 0.0
         self.step_text = ""
         self.last_event = 0.0
+        self.local = False                        # the run's model is on a server of the user's (local_models)
         self.extra: Dict[str, Node] = {}          # requests outside the strip (repairs, figure suggestions)
         self.suggest: Optional[Node] = None       # the figure suggestions (shown in mirrors, RunMirror)
         self.asked = self.arrived = 0
@@ -1007,11 +1008,10 @@ class RunProgress(QWidget):
             parts.append(f"{clock(now - self.started)} in all")
         quiet = now - self.last_event
         line = " · ".join(parts)
-        if working and quiet > 90 and working[0].state in ("reading", "queued", RUNNING):
-            muted = themes.css("muted")
-            line += (f"<br><span style='color:{muted}'>No word from the model for {clock(quiet)}: a local model "
-                     f"reads a long paper for minutes before it writes anything. The run stops by itself if the "
-                     f"server's time limit passes.</span>")
+        note = quiet_note(working[0].state if working else "", working[0].label if working else "", quiet,
+                          self.local)
+        if note:
+            line += f"<br><span style='color:{themes.css('muted')}'>{note}</span>"
         return line
 
 
@@ -1039,6 +1039,25 @@ class RunMirror(QWidget):
         self.strip.finished = self.run.strip.finished
         self.strip.set_groups(self.run.timeline())
         self.line.setText(self.run.text())
+
+
+QUIET_SEC = 90           # nothing new for this long: the progress line says so, and what happens next
+
+
+def quiet_note(state: str, label: str, quiet: float, local: bool = False) -> str:
+    """What a progress line adds when a job has reported nothing for `quiet` seconds ('' when it's not that long):
+    how long, why it can be normal, and what ends it."""
+    if not state or quiet <= QUIET_SEC:
+        return ""
+    if local and state in ("reading", "queued", RUNNING):
+        return (f"No word from the model for {clock(quiet)}: a local model reads a long paper for minutes before it "
+                f"writes anything. The run stops by itself if the server's time limit passes.")
+    if state == RUNNING:
+        return (f"Nothing new for {clock(quiet)}: {label or 'this step'} is still working on this computer (a long "
+                f"or scanned paper can take minutes). Cancel stops it.")
+    from parameter_extractor.api_client import STREAM_SILENCE_SEC
+    return (f"No word from the model for {clock(quiet)}. A request silent for {STREAM_SILENCE_SEC // 60} minutes "
+            f"is asked again, and the step stops with a message if it stays silent; Cancel stops it now.")
 
 
 class Activity:
@@ -1092,15 +1111,17 @@ class JobStatus(QWidget):
             lay.addWidget(self.bar)
         lay.addWidget(self.live)
         self.acts = Activity()
-        self.started = 0.0
+        self.started = self.heard = 0.0           # when it began; when it last reported progress
+        self.local = False
         self._tick = QTimer(self)
         self._tick.setInterval(1000)
         self._tick.timeout.connect(self._refresh)
         self.setVisible(False)
 
-    def start(self) -> None:
+    def start(self, local: bool = False) -> None:
         self.acts = Activity()
-        self.started = time.monotonic()
+        self.started = self.heard = time.monotonic()
+        self.local = local
         self.bar.setRange(0, 0)
         self.bar.setActive(True)
         self.bar.setVisible(True)
@@ -1109,6 +1130,7 @@ class JobStatus(QWidget):
         self._refresh()
 
     def progress(self, done: int, total: int) -> None:
+        self.heard = time.monotonic()
         self.bar.setRange(0, max(total, 1))
         self.bar.setValue(done)
 
@@ -1125,8 +1147,12 @@ class JobStatus(QWidget):
     def _refresh(self) -> None:
         if not self.started:
             return
-        parts = [x for x in (self.acts.text(), f"{clock(time.monotonic() - self.started)}") if x]
-        self.live.setText(" · ".join(parts))
+        now = time.monotonic()
+        parts = [x for x in (self.acts.text(), f"{clock(now - self.started)}") if x]
+        live = [n for n in self.acts.requests.values() if n.state in WORKING]
+        quiet = now - max(self.acts.last_event, self.heard)
+        note = quiet_note(live[0].state if live else RUNNING, live[0].label if live else "", quiet, self.local)
+        self.live.setText(" · ".join(parts) + (f"\n{note}" if note else ""))
 
 
 # ---- a run of several papers -------------------------------------------------------------------------------------

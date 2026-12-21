@@ -17,6 +17,7 @@ dependencies = [
     "pypdfium2>=4.0",       # page rendering (BSD/Apache)
     "Pillow>=10.0",
     "requests>=2.31",       # CrossRef DOI lookup
+    "certifi",              # root certificates for the app's web requests (net.py; also requests')
     "numpy>=1.26",          # digitizer automation: axis and marker detection in the page image
     # macOS text recognition (Vision framework) for table images without a text layer -- Flagged values window
     # (ingestion/table_ocr.py); 12.2.2 was > 2 weeks old when pinned (13.0: 2026-10-30)

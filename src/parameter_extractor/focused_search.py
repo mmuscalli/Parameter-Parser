@@ -658,16 +658,17 @@ def run_focused_search(items: Sequence[PaperItem], columns: Sequence[str], confi
     # 2. one client for all papers; in batch mode their requests share batches, and many papers can
     #    wait in the queue at once (the arXiv downloads stay one at a time: arxiv_source's rate limit)
     from parameter_extractor.api_client import BatchCollector
+    from parameter_extractor.file_names import safe_component
     client = collector = None
     if not config.is_local:                       # a local server needs no client (local_models.py)
-        import anthropic
-        client = anthropic.Anthropic(api_key=config.api_key, max_retries=5)
+        from parameter_extractor.api_client import anthropic_client
+        client = anthropic_client(config.api_key)
         collector = BatchCollector(client) if config.batch_mode else None
     workers = max_workers if max_workers else (BATCH_WORKERS if config.batch_mode else DIRECT_WORKERS)
     names: Dict[str, int] = {}
     jobs = []
     for item in items:
-        name = run_name(item)
+        name = safe_component(run_name(item))      # short: Windows' path limit (file_names.py)
         names[name] = names.get(name, 0) + 1
         jobs.append((item, out_dir / "papers" / (name if names[name] == 1 else f"{name}_{names[name]}")))
     outcomes: List[PaperOutcome] = []

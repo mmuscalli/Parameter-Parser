@@ -158,7 +158,11 @@ def run_checks(pdf: Optional[Path] = None, api_key: Optional[str] = None) -> Lis
         if passages("a\nEXOFASTv2 fit\nb", ["exofast"])[1] != 1:
             raise RuntimeError("focused-search screening failed")
         ssl.create_default_context()
-        return "arXiv text conversion, identifiers, focused-search screening OK"
+        from parameter_extractor import net
+        if net.ca_count() < 100:
+            raise RuntimeError(f"only {net.ca_count()} root certificates trusted (certifi's bundle missing?)")
+        return (f"arXiv text conversion, identifiers, focused-search screening OK; "
+                f"{net.ca_count()} root certificates for web requests")
     checks.append(_run("arXiv text & focused search", arxiv_and_focused))
 
     if pdf is not None:

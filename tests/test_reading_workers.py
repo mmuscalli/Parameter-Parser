@@ -22,7 +22,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from parameter_extractor import api_client, pipeline
 from parameter_extractor.config.run_config import RunConfig
 from parameter_extractor.paper_queue import PaperQueue
-from parameter_extractor.reading_workers import CRASHED, Readers, ping_worker, worker_count
+from parameter_extractor.reading_workers import (CRASHED, READ_SILENCE_SEC, STALLED, Readers, ping_worker,
+                                                 worker_count)
 from test_paper_queue import EDER, TRUMAN, routed_send
 
 
@@ -134,6 +135,29 @@ def test_a_worker_that_dies_mid_paper_is_replaced_and_its_papers_read_again():
             for w in readers.processes():
                 w.kill()
             assert readers.outcome(2) == ("failed", CRASHED)
+        finally:
+            readers.close(stop=True)
+
+
+def test_a_paper_whose_reading_makes_no_progress_is_stopped():
+    """A worker that has sent nothing for READ_SILENCE_SEC (a PDF library looping) is stopped: its paper fails with
+    a message saying so, the other papers are read again and come back."""
+    if not _have_papers():
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = RunConfig.from_settings(api_key="x", output_dir=Path(tmp))
+        readers = Readers(2)
+        try:
+            readers.submit(0, EDER, cfg)
+            readers.submit(1, TRUMAN, cfg)
+            deadline = time.time() + 60
+            while time.time() < deadline and 0 not in readers._heard:
+                time.sleep(0.02)
+            assert 0 in readers._heard, "no progress from the worker"
+            readers._heard[0] -= READ_SILENCE_SEC + 1          # as if it had gone silent that long ago
+            assert readers.outcome(0) == ("failed", STALLED.format(minutes=round(READ_SILENCE_SEC / 60)))
+            second = readers.outcome(1)
+            assert second[0] == "read", second
         finally:
             readers.close(stop=True)
 

@@ -369,9 +369,10 @@ def test_models_window_sets_up_a_local_run():
             m.save()
             w._refresh_profiles()
             index = w.profile_combo.findData("local-1")
-            assert index >= 0 and "Local server" in w.profile_combo.itemText(index)
+            assert index >= 0
             w.batch_box.setChecked(True)                          # chosen on Claude...
             w.profile_combo.setCurrentIndex(index)
+            assert "Local server" in w.profile_models.text(), w.profile_models.text()     # the line under it
             assert not w.batch_box.isEnabled() and not w.batch_box.isChecked()   # ...greyed out, unticked on a server
             w._set_inputs_enabled(False)
             w._set_inputs_enabled(True)                           # after a run: still greyed out

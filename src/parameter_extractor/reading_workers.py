@@ -62,6 +62,13 @@ def _ping() -> dict:
             "pdfplumber": pdfplumber.__version__}
 
 
+# A paper's reading that has sent no progress for this long is stuck (a PDF library looping on a damaged file, or
+# so): its worker is stopped and the paper fails with STALLED; the other papers are read again. Reading reports
+# each part it reads, and the slowest part seen (text recognition of a long scanned paper) takes a few minutes.
+READ_SILENCE_SEC = 20 * 60
+STALLED = ("The paper's reading made no progress for {minutes} minutes and was stopped: the PDF may be damaged or "
+           "unusually large. Try it alone, or run it again later.")
+
 CRASHED = ("The paper's reading stopped unexpectedly twice (its worker process ended): the PDF may be damaged, "
            "or the computer ran short of memory.")
 
@@ -86,6 +93,8 @@ class Readers:
         self._jobs: dict = {}                  # index -> (item, config)
         self._futures: dict = {}               # index -> Future
         self._tries: dict = {}
+        self._heard: dict = {}                 # index -> when its worker last reported
+        self._stuck: set = set()               # papers stopped for making no progress
         self._closed = self._stopped = False
         self.working = False                   # a worker has returned a paper's outcome: workers run here
         self._pool = self._new_pool()
@@ -104,6 +113,7 @@ class Readers:
                 return
             if message is None:
                 return
+            self._heard[message[0]] = time.monotonic()
             try:
                 self._on_event(*message)
             except Exception:                   # a display problem never stops the reading
@@ -129,14 +139,32 @@ class Readers:
                 self.working = True
                 return result
             except TimeoutError:
+                self._watch(index, future)
                 continue
             except BrokenProcessPool:
                 if self._stopped or (cancel_event is not None and cancel_event.is_set()):
                     return "cancelled", ""
+                if index in self._stuck:
+                    return "failed", STALLED.format(minutes=round(READ_SILENCE_SEC / 60))
                 if not self._restart(index):
                     return ("failed", CRASHED) if self.working else ("unavailable", "")
             except Exception as e:              # the paper's parts couldn't be sent back
                 return "failed", f"{type(e).__name__}: {e}"
+
+    def _watch(self, index: int, future) -> None:
+        """A paper being read that has sent nothing for READ_SILENCE_SEC: its worker is stopped (the pool breaks;
+        _restart reads the other papers again, not this one)."""
+        heard = self._heard.get(index)        # from its first event: a paper waiting for a worker isn't counted
+        if heard is None or future.done() or index in self._stuck or time.monotonic() - heard <= READ_SILENCE_SEC:
+            return
+        with self._lock:
+            self._stuck.add(index)
+            self._tries[index] = self.TRIES
+            for process in list((getattr(self._pool, "_processes", None) or {}).values()):
+                try:
+                    process.terminate()
+                except Exception:
+                    pass
 
     def _restart(self, index: int) -> bool:
         """A new pool for the broken one, every paper it hadn't finished submitted again (`index` only if it has a
@@ -152,12 +180,15 @@ class Readers:
             for j, future in sorted(self._futures.items()):
                 if future.done() and not isinstance(future.exception(), BrokenProcessPool):
                     continue                    # read (or failed on its own): kept
+                if j in self._stuck:
+                    continue                    # stopped for making no progress: not read again
                 if j == index:
                     if self._tries[j] >= self.TRIES:
                         again = False
                         continue
                     self._tries[j] += 1
                 item, config = self._jobs[j]
+                self._heard.pop(j, None)        # its clock starts again with the new worker's first event
                 self._futures[j] = self._pool.submit(_read, j, item, config)
             return again
 

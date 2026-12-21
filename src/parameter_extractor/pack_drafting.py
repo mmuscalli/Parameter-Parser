@@ -305,23 +305,58 @@ def _handoff_folder(ctx, name: str) -> None:
         ctx.handoff_paper_dir = paper_dir(ctx.config.handoff_dir, name)
 
 
+# One paper's survey on Claude takes well under a minute a pass. One that hasn't ended this long after it started is
+# given up (said so, the others go on): a stalled request ends by itself (api_client.STREAM_SILENCE_SEC), but only
+# after its tries. Local servers have their own time limit per request (local_models).
+SURVEY_LIMIT_SEC = 300            # a pass
+
+
 def _survey_all(items, config, work_dir, area, description, cancel_event, passes, workers, report, total,
                 cache_dir: Optional[Path] = None):
-    """Every paper's survey; in handoff mode every paper's request is written before the run stops."""
+    """Every paper's survey; in handoff mode every paper's request is written before the run stops. A paper whose
+    survey runs past its time limit is reported as not surveyed (its thread is left to end by itself)."""
+    import time
+    from concurrent.futures import FIRST_COMPLETED, wait
     papers: List[SurveyedPaper] = []
     waiting = None
-    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items))), thread_name_prefix="survey") as pool:
-        futures = [pool.submit(survey_paper, item, config, work_dir, area, description, cancel_event, passes,
-                               cache_dir) for item in items]
-        for f in as_completed(futures):
-            try:
-                p = f.result()
-            except AnswersNeededError as e:
-                waiting = e if waiting is None else waiting.merge(e)
+    limit = None if config.is_local else SURVEY_LIMIT_SEC * max(1, passes)
+    started: dict = {}
+
+    def one(item):
+        started[str(item)] = time.monotonic()
+        return survey_paper(item, config, work_dir, area, description, cancel_event, passes, cache_dir)
+
+    def add(p: SurveyedPaper) -> None:
+        papers.append(p)
+        report(len(papers), total, f"{p.name}: " + (f"{len(p.survey.variables)} variables" if p.survey
+                                                    else f"not surveyed ({p.error})"))
+
+    pool = ThreadPoolExecutor(max_workers=max(1, min(workers, len(items))), thread_name_prefix="survey")
+    try:
+        pending = {pool.submit(one, item): item for item in items}
+        while pending:
+            done, _ = wait(list(pending), timeout=1.0, return_when=FIRST_COMPLETED)
+            for f in done:
+                pending.pop(f)
+                try:
+                    add(f.result())
+                except AnswersNeededError as e:
+                    waiting = e if waiting is None else waiting.merge(e)
+            if cancel_event is not None and cancel_event.is_set():
+                raise RunCancelledError()
+            if limit is None:
                 continue
-            papers.append(p)
-            report(len(papers), total, f"{p.name}: " + (f"{len(p.survey.variables)} variables" if p.survey
-                                                        else f"not surveyed ({p.error})"))
+            now = time.monotonic()
+            for f, item in list(pending.items()):
+                since = started.get(str(item))
+                if since is not None and now - since > limit:
+                    pending.pop(f)
+                    from parameter_extractor.paper_source import run_name
+                    add(SurveyedPaper(item=str(item), name=run_name(item), error=(
+                        f"no answer after {limit // 60} minutes -- the connection or the service may have stalled; "
+                        f"try this paper again later")))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     if waiting is not None:
         raise waiting
     return papers

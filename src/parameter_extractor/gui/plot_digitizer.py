@@ -110,8 +110,9 @@ class PlotDigitizer(FigureReviewDialog):
 
     def _paper_folder(self, path: str) -> Path:
         """The paper's output folder: its file name; a different PDF of the same name gets a number."""
-        stem = Path(path).stem
-        others = [p for p in self._added if Path(p).stem == stem]
+        from parameter_extractor.file_names import safe_component
+        stem = safe_component(Path(path).stem)            # short: Windows' path limit (file_names.py)
+        others = [p for p in self._added if safe_component(Path(p).stem) == stem]
         n = others.index(path) if path in others else 0
         return self.out_root / (stem if n == 0 else f"{stem} ({n + 1})")
 

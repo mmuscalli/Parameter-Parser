@@ -328,7 +328,11 @@ class NewPackAssistant(QDialog):
 
     def _busy(self, on: bool, message: str = "") -> None:
         if on:
-            self.job.start()
+            try:
+                local = bool(self._config and getattr(self._config(), "is_local", False))
+            except Exception:                    # noqa: BLE001 -- only the wording of a waiting note
+                local = False
+            self.job.start(local=local)
         else:
             self.job.stop()
         self.status.setText(message)

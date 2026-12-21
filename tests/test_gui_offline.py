@@ -662,7 +662,7 @@ def test_conditions_table_and_additional_options():
         assert not w.more_btn.isChecked() and w.more_options.isHidden()       # closed by default
         w.more_btn.click()
         assert not w.more_options.isHidden()
-        assert not w.auto_axes_box.isChecked() or main_window.QSettings().contains("digitizer/auto_axes")
+        assert w.auto_axes_box.isChecked() and w.auto_points_box.isChecked()     # on unless turned off
         w.close()
 
 
@@ -928,7 +928,7 @@ def test_a_paper_by_arxiv_id_from_the_window():
             assert w.run_btn.isEnabled()
             w.run_btn.click()
             _wait_until_idle(w)
-            assert "Done: 1 rows" in w.status.text(), w.status.text()
+            assert "Done: 1 row " in w.status.text(), w.status.text()
             groups = [w.flags_tree.topLevelItem(i).text(0) for i in range(w.flags_tree.topLevelItemCount())]
             assert any(g.startswith("Where the text came from") for g in groups), groups
             w.close()
@@ -1282,6 +1282,94 @@ def test_review_finds_the_same_quantity_in_another_unit():
         assert dlg.values_table.item(0, 3).text().startswith("80"), dlg.values_table.item(0, 3).text()
         assert not dlg.problems()
         dlg.close()
+
+
+def test_the_build_button_says_what_is_left_out():
+    """Every line starts as "Don't add": the build button says so ('Build without these 2'), follows the choices,
+    and 'Add all as suggested' sets every line to be added."""
+    from parameter_extractor.gui.variable_review import VariableReviewDialog
+    from parameter_extractor.registry import VariableRegistry
+    with tempfile.TemporaryDirectory() as tmp:
+        registry = VariableRegistry(Path(tmp) / "r.json")
+        known = next(c for c in registry.known_columns() if c.startswith("initial_") and c.endswith("_aq_mM"))
+        dlg = VariableReviewDialog(_review_groups(known), [], registry)
+        assert dlg.left_out() == 2 and dlg.build_btn.text() == "Build without these 2", dlg.build_btn.text()
+        dlg.set_action(0, "existing_column", known)
+        assert dlg.build_btn.text() == "Build, leaving out 1"
+        dlg.suggest_btn.click()
+        assert dlg.left_out() == 0 and dlg.build_btn.text() == "Build dataset"
+        dlg.none_btn.click()
+        assert dlg.build_btn.text() == "Build without these 2"
+        dlg.done(0)
+
+
+def test_quitting_during_the_review_decides_nothing():
+    """The app quitting while the new-variable review is open closes it without recording 'Don't add' for every
+    line: the build stops (a cancellation), so Resume asks again."""
+    from PySide6.QtCore import QTimer
+    from parameter_extractor.errors import RunCancelledError
+    from parameter_extractor.registry import VariableRegistry
+    with tempfile.TemporaryDirectory() as tmp:
+        w = _window(FakeKeyStore(), Path(tmp))
+        registry = VariableRegistry(Path(tmp) / "r.json")
+        known = next(c for c in registry.known_columns() if c.startswith("initial_") and c.endswith("_aq_mM"))
+        seen = []
+        def quit_now():
+            if w._variable_review is None:
+                QTimer.singleShot(50, quit_now)
+                return
+            seen.append(w._variable_review)
+            with patch.object(type(w), "_busy", True), patch.object(main_window.QMessageBox, "question", lambda *a, **k: main_window.QMessageBox.StandardButton.Yes):
+                w.close()                         # Stop it and quit? Yes
+        QTimer.singleShot(50, quit_now)
+        try:
+            w._review_new_variables(_review_groups(known), [], registry)
+        except RunCancelledError:
+            pass
+        else:
+            raise AssertionError("the review returned decisions after the app quit")
+        assert seen and w._variable_review is None and w._quitting
+        w._close_when_done = False
+        w.deleteLater()
+
+
+def test_queue_review_window_deleted_before_the_build():
+    """The queue's review window is deleted by Qt as soon as it closes, before the build thread starts: left to
+    Python's garbage collector (it sits in reference cycles), it was deleted at whatever moment a collection ran
+    during the build, and the app crashed."""
+    import gc
+    import threading
+    from types import SimpleNamespace
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent, QTimer
+    from PySide6.QtWidgets import QLabel, QWidget
+    from parameter_extractor.gui.multi_runs import QueueRun
+    from parameter_extractor.registry import VariableRegistry
+    with tempfile.TemporaryDirectory() as tmp:
+        registry = VariableRegistry(Path(tmp) / "r.json")
+        known = next(c for c in registry.known_columns() if c.startswith("initial_") and c.endswith("_aq_mM"))
+        main = QWidget()
+        main.status, main.notifier, main.tour = QLabel(main), SimpleNamespace(notify=lambda *a, **k: None), None
+        papers = [SimpleNamespace(label=f"p{n}") for n in (1, 2)]
+        built = threading.Event()
+        seen = []
+        run = SimpleNamespace(main=main, queue=SimpleNamespace(papers=papers, cancel_event=threading.Event()),
+                              paper_line=lambda p: f"A title · {p.label}", _build_thread=None,
+                              _build_all=lambda reviewed: (gc.collect(), built.set()))
+        def close():
+            m = APP.activeModalWidget()
+            if m is None:
+                QTimer.singleShot(50, close)
+                return
+            seen.append(m)
+            m.done(0)                   # closed (reject() would ask first)
+        QTimer.singleShot(50, close)
+        QueueRun._review_all(run, [(p, (_review_groups(known), [], registry)) for p in papers])
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        assert seen and not shiboken6.isValid(seen[0]), "the review window outlived its review"
+        assert built.wait(10)
+        gc.collect()
+        main.deleteLater()
 
 
 def test_one_review_window_for_every_paper():

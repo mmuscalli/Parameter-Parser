@@ -60,7 +60,8 @@ class PaperListPanel(QWidget):
         self.table.itemSelectionChanged.connect(
             lambda: self.selected.emit(self.table.currentRow()) if self.table.currentRow() >= 0 else None)
         layout.addWidget(self.table, 1)
-        row = QHBoxLayout()
+        from parameter_extractor.gui.widgets import FlowLayout
+        row = FlowLayout()                       # wraps in a narrow column instead of widening it
         self.buttons = []
         for text, slot in (("Add PDFs…", self.add_pdfs), ("Add list (CSV)…", self.add_list),
                            ("From Zotero…", lambda: self.zotero_requested.emit()),
@@ -71,7 +72,6 @@ class PaperListPanel(QWidget):
         self.zotero_btn = self.buttons[2]
         self.zotero_btn.setToolTip("Choose papers from your Zotero library: their PDFs are added, and a paper "
                                    "without one by its arXiv ID or DOI. Set up in Settings › Zotero.")
-        row.addStretch(1)
         layout.addLayout(row)
 
     def items(self) -> list:

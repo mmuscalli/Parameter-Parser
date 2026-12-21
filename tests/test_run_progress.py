@@ -238,7 +238,29 @@ def test_a_quiet_local_step_says_so():
     view.event_in(E(2, 6, "structure_planner", "Planning"))
     view.event_in(E(2, 6, "structure_planner", "", kind="activity", state="reading"))
     view.last_event -= 200                          # nothing for over three minutes
-    assert "No word from the model for 3:" in view.text()
+    assert "No word from the model for 3:" in view.text() and "asked again" in view.text()       # Claude
+    view.local = True
+    assert "a local model reads a long paper" in view.text()
+    view.last_event += 150                          # under the limit: no note
+    assert "No word" not in view.text()
+
+
+def test_drafting_windows_say_when_nothing_has_moved():
+    """The drafting windows' line (JobStatus) adds how long nothing has moved, and what ends it."""
+    from parameter_extractor.gui.run_progress import JobStatus, quiet_note
+    job = JobStatus()
+    job.start()
+    job.activity(E(0, 1, "pack_survey", "", kind="activity", state="reading"))
+    job.acts.last_event -= 200
+    job.heard -= 200
+    job._refresh()
+    assert "No word from the model for 3:" in job.live.text(), job.live.text()
+    job.progress(1, 4)                              # a paper done: news
+    job._refresh()
+    assert "No word" not in job.live.text()
+    assert "still working on this computer" in quiet_note("running", "Reading", 120)
+    assert quiet_note("writing", "x", 30) == ""
+    job.stop()
 
 
 def test_the_bar():

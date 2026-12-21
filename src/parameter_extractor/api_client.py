@@ -510,6 +510,20 @@ def _finished_steps(ctx: RunContext) -> list:
 STREAM_RETRY_WAITS = (3, 10)                  # seconds before the 2nd and 3rd try
 
 
+# A connection that stays open but sends nothing (the server or the network stalled) is treated as dropped once
+# nothing has arrived for this long: asked again as above, then the step stops with a message. A streamed answer
+# sends something every few seconds while the model works (pings included), so this is far beyond a quiet moment;
+# the SDK's own limit is 10 minutes, retried up to five times.
+STREAM_SILENCE_SEC = 180
+
+
+def anthropic_client(api_key: str, max_retries: int = 5):
+    """The Anthropic client every run uses: the SDK's limits, but a shorter silence between streamed parts."""
+    import anthropic
+    return anthropic.Anthropic(api_key=api_key, max_retries=max_retries,
+                               timeout=anthropic.Timeout(600, connect=10, read=STREAM_SILENCE_SEC))
+
+
 def _dropped_connection(e: BaseException) -> bool:
     """An SDK connection error, or a transport error of the HTTP stack (httpx / httpcore / h11, any fork name)."""
     import anthropic

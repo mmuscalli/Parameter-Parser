@@ -39,7 +39,7 @@ from parameter_extractor import __version__
 from parameter_extractor.config.run_config import RunConfig
 from parameter_extractor.gui import key_store
 from parameter_extractor.digitizing.annotate import save_digitized
-from parameter_extractor.errors import PipelineError
+from parameter_extractor.errors import PipelineError, RunCancelledError
 from parameter_extractor.gui.figure_dialog import FigureReviewDialog, PlanBridge
 from parameter_extractor.gui.variable_review import VariableReviewDialog
 from parameter_extractor.gui.worker import PipelineWorker
@@ -50,6 +50,8 @@ from parameter_extractor.pipeline import Extraction, finish, plan_figure, stage_
 DEFAULT_OUTPUT_DIR = widgets.documents_dir() / "Parameter Extractor"   # kept as RUMMAGED: earlier runs are there
 # highlight colours: shared with gui/themes.py, which changes them in place for a theme
 from parameter_extractor.gui import themes  # noqa: E402
+from parameter_extractor.wording import counted  # noqa: E402
+
 FLAGGED_ROW_COLOR = themes.MARKS["flagged_row"]   # soft amber, readable in light and dark themes
 ARCHIVE_ROW_COLOR = themes.MARKS["archive_row"]   # soft green: the row (fit) the Exoplanet Archive took
 ARCHIVE_DIFF_COLOR = themes.MARKS["archive_diff"]  # orange: a value that differs from the archive's
@@ -107,6 +109,10 @@ STEP_LABELS = {"structure_planner": "Experiment structure", "metadata": "Bibliog
 
 # (RunConfig.model_profile, label, tooltip) -- costs and accuracy measured 2026-11-03
 # (prebiotic, accuracy = share of Standard's reference values)
+BUILTIN_MODELS = {"standard": "Claude Sonnet 5.5 (paper details: Haiku 5.5)",
+                  "balanced": "Sonnet 5.5 plans, Haiku 5.5 extracts",
+                  "economy": "Claude Haiku 5.5 (figures and equations: Sonnet 5.5)"}
+
 MODEL_PROFILE_CHOICES = [
     ("standard", "Standard (Claude Sonnet 5.5) -- most accurate",
      "<b>Standard</b> (recommended): Sonnet 5.5 for every step.<br>"
@@ -137,6 +143,7 @@ class MainWindow(QMainWindow):
         self._worker: Optional[PipelineWorker] = None
         self._close_when_done = False
         self._quitting = False
+        self._variable_review = None    # the review of new variables while it is open (closed on quitting)
         self._resume_old = None         # the run folder a running resume / rebuild reuses (resume.py)
         self._resumed_figures = None    # its digitized figures (digitized, skipped)
         self._auto_figures = None       # "Don't stop for figures": "pending" while read, then (digitized, skipped)
@@ -168,20 +175,20 @@ class MainWindow(QMainWindow):
         lower_layout.setContentsMargins(0, 0, 0, 0)
         lower_layout.addLayout(self._build_run_controls())
         self.tabs = self._build_results()
+        self.tabs.setMinimumHeight(90)                   # its pages' own minimums would keep the inputs short
         lower_layout.addWidget(self.tabs, stretch=1)
         self.main_split = QSplitter(Qt.Orientation.Vertical)
         self.main_split.addWidget(inputs)
         self.main_split.addWidget(lower)
         self.main_split.setChildrenCollapsible(False)
         self.main_split.setHandleWidth(10)
-        self.main_split.setStretchFactor(1, 1)             # a taller window grows the results
-        self.main_split.setSizes([470, 430])
-        # a new key: the one-paper layout's saved position (inputs ~210 px) would squeeze the three panes
-        saved = self._settings.value("main_split_v2")
-        if saved is not None:
-            self.main_split.restoreState(saved)
-        self.main_split.splitterMoved.connect(
-            lambda *_: self._settings.setValue("main_split_v2", self.main_split.saveState()))
+        # until there are results the inputs take the height (the results area stays small); the first results
+        # glide up to the height the user last gave them, else most of it (_reveal_results)
+        self._results_shown = False
+        self.main_split.setStretchFactor(0, 1)
+        self.main_split.setStretchFactor(1, 0)
+        self.main_split.setSizes([760, 140])
+        self.main_split.splitterMoved.connect(lambda *_: self._split_moved())
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.addWidget(self.main_split)
@@ -491,8 +498,12 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setWidget(self._build_options())
+        options = self._build_options()
+        scroll.setWidget(options)
         ol.addWidget(scroll)
+        # never narrower than its content (no sideways scrolling here: a narrower column cut off its right edge)
+        options_box.setMinimumWidth(options.minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width()
+                                    + 2 * 4 + 6)
         self.top_split.addWidget(options_box)
         self.top_split.setStretchFactor(0, 3)
         self.top_split.setStretchFactor(1, 4)
@@ -659,6 +670,9 @@ class MainWindow(QMainWindow):
         model_row.addWidget(self.profile_combo, 1)
         model_row.addWidget(self.models_btn)
         form.addRow("Model:", model_row)
+        self.profile_models = QLabel(wordWrap=True)       # which models the chosen profile uses
+        mute(self.profile_models)
+        form.addRow("", self.profile_models)
         self.passes_combo = QComboBox()
         for n, label in ((1, "Once"), (2, "Twice, keep the majority"), (3, "Three times, keep the majority")):
             self.passes_combo.addItem(label, n)
@@ -860,14 +874,8 @@ class MainWindow(QMainWindow):
             if last is not None and p.connection != last:
                 self.profile_combo.insertSeparator(self.profile_combo.count())
             last = p.connection
-            conn = store.connection(p.connection)
-            label = p.label + (" (changed)" if store.is_changed(p.id) else "")
-            if conn is not None and not conn.is_anthropic:
-                label += f"  —  {conn.name}"
-            elif p.builtin:
-                label += {"standard": " (Claude Sonnet 5.5)", "balanced": " (Sonnet plans, Haiku extracts)",
-                          "economy": " (Claude Haiku 5.5)"}.get(p.id, "")
-            self.profile_combo.addItem(label, p.id)
+            label = p.label + (" (changed)" if store.is_changed(p.id) else "")   # short: the column is narrow;
+            self.profile_combo.addItem(label, p.id)                               # its models on the line below
             tip = dict((k, t) for k, _l, t in MODEL_PROFILE_CHOICES).get(p.id, "") if p.builtin else ""
             self.profile_combo.setItemData(self.profile_combo.count() - 1,
                                            (tip + "<br><br>" if tip else "") + mp.summary(store, p),
@@ -887,8 +895,27 @@ class MainWindow(QMainWindow):
         return "anthropic" if conn is None or conn.is_anthropic else "local"
 
     def _profile_chosen(self) -> None:
+        self._show_profile_models()
         self._batch_available()
         self._update_run_enabled()
+
+    def _show_profile_models(self) -> None:
+        """The line under the Model dropdown: the chosen profile's models, or the server it runs on."""
+        store = self._model_store()
+        p = store.profile(self.profile_combo.currentData() or "standard")
+        if p is None:
+            self.profile_models.setText("")
+            return
+        conn = store.connection(p.connection)
+        if conn is not None and not conn.is_anthropic:
+            text = f"On {conn.name}"
+        else:
+            text = BUILTIN_MODELS.get(p.id, "") if p.builtin and not store.is_changed(p.id) else ""
+            if not text:
+                models = list(dict.fromkeys(m for m in (p.roles or {}).values() if m))
+                text = ", ".join(models)
+        self.profile_models.setText(text)
+        self.profile_models.setHidden(not text)
 
     def _batch_available(self) -> None:
         """Batch mode is the Anthropic API's; a run on a model server never uses it. With a server the box is greyed
@@ -1042,6 +1069,7 @@ class MainWindow(QMainWindow):
         # a run of several papers: the papers as chips, and the steps of the one under way
         self.queue_view = QueueProgress(self.progress)
         self.status = QLabel(START_TEXT, wordWrap=True)
+        self._start_texts = {START_TEXT}                  # the starting lines shown so far (_start_line)
         buttons = QHBoxLayout()
         buttons.addWidget(_step("5", "Run", "Press the button: the papers are read and the values extracted. You "
                                             "may be asked to check figures and new variables along the way."))
@@ -1462,6 +1490,27 @@ class MainWindow(QMainWindow):
         self.settings_hint.setText(text)
         self.settings_hint.setVisible(bool(text))
         self._update_mode()
+        starting = getattr(self, "_start_texts", ())        # (none before the run controls are built)
+        if starting and not self._busy and self.status.text() in starting:   # still the starting line: move on
+            self.status_message(self._start_line(items, missing, problems))
+
+    def _start_line(self, items, missing, problems) -> str:
+        """The starting line names the next thing to do: add papers, add the key, tick a value, then run."""
+        help_link = " New to the app? <a href='help'>Getting started</a>"
+        if not items:
+            text = START_TEXT
+        elif missing or problems:
+            text = (f"{counted(len(items), 'paper')} added. Next: "
+                    + (f"add {' and '.join(missing)} in <a href='settings'>Settings…</a>" if missing else
+                       "fix the model profile in <a href='models'>Models…</a>")
+                    + ", then press Extract data (5)." + help_link)
+        elif self.params.focused and not self.params.checked_columns():
+            text = "Next: tick at least one value to search for (3), then press Extract data (5)." + help_link
+        else:
+            text = (f"Ready: press Extract data (5) to read {counted(len(items), 'paper')}. Results appear below."
+                    + help_link)
+        self._start_texts.add(text)
+        return text
 
     # ---- running ---------------------------------------------------------------
     #
@@ -1666,6 +1715,7 @@ class MainWindow(QMainWindow):
         from parameter_extractor import packs
         self.queue_view.stop()
         self.run_view.start(packs.current())
+        self.run_view.local = bool(getattr(config, "is_local", False))
         self.status.setText(f"Starting on {pdf.name if isinstance(pdf, Path) else pdf}…")
         self._thread.start()
 
@@ -1747,7 +1797,7 @@ class MainWindow(QMainWindow):
         result = self.queue_run.result_of(row)
         if result is not None:
             self.show_result(result)
-            self.status.setText(f"Showing {self.papers.table.item(row, 0).text()}: {len(result.rows)} rows. "
+            self.status.setText(f"Showing {self.papers.table.item(row, 0).text()}: {counted(len(result.rows), 'row')}. "
                                 f"All papers: {self.queue_run.queue.out_dir}")
 
     def show_search_results(self, run) -> None:
@@ -1884,6 +1934,10 @@ class MainWindow(QMainWindow):
             self.review_unread_figures(self._unread_folder)
         elif link == "grow" and self._grow_folder is not None:
             self.grow_pack(self._grow_folder)
+        elif link == "settings":
+            self.open_settings()
+        elif link == "models":
+            self.open_models()
 
     def grow_pack(self, folder=None) -> None:
         """Data Packs > Grow a data pack from a run… (and the link after a queue): what a finished run or queue found
@@ -1974,7 +2028,11 @@ class MainWindow(QMainWindow):
         except PipelineError as e:
             QMessageBox.warning(self, what, str(e))
             return
-        self._start_single(Path(item) if str(item).lower().endswith(".pdf") else item, config, resume_from=folder)
+        paper = Path(item) if str(item).lower().endswith(".pdf") else item
+        self.papers.clear()                              # the paper being run, as for a queue
+        self.papers.add_items([paper])
+        self.papers.clear_statuses()
+        self._start_single(paper, config, resume_from=folder)
         from parameter_extractor.gui.multi_runs import again_words
         self.mode_label.setText(f"{'Rebuilding' if rebuild else 'Resuming'} {folder.name} -- "
                                 + ("nothing sent, no cost" if rebuild else "saved answers reused"))
@@ -2056,8 +2114,16 @@ class MainWindow(QMainWindow):
             from parameter_extractor.gui.tour import review_steps
             QTimer.singleShot(150, lambda: dialog.isVisible() and tour.active
                               and tour.start_branch(dialog, review_steps(dialog)))
-        dialog.exec()
-        return dialog.decisions()
+        self._variable_review = dialog
+        try:
+            dialog.exec()
+        finally:
+            self._variable_review = None
+        decisions = dialog.decisions()
+        dialog.deleteLater()                     # by Qt, now: not by the garbage collector during the build
+        if self._quitting:      # closed because the app is quitting: nothing decided, nothing built (Resume asks again)
+            raise RunCancelledError()
+        return decisions
 
     def _finish(self, extraction: Extraction, digitized, skipped) -> None:
         # the worker that reported progress so far is gone; report the last step here
@@ -2079,6 +2145,9 @@ class MainWindow(QMainWindow):
             # usable again (_maybe_finish goes on after this returns)
             QApplication.restoreOverrideCursor()
             saved = self._keep_figures(extraction, digitized)
+            if isinstance(e, RunCancelledError):          # quitting during the review: no message box
+                self._on_cancelled()
+                return
             if isinstance(e, PipelineError):
                 message = str(e)
             else:
@@ -2097,22 +2166,28 @@ class MainWindow(QMainWindow):
         self.run_view.finish(True, took=wall_seconds(result.run_dir))
         n_flags = len(result.paper_flags) + sum(len(f) for f in result.row_flags.values())
         n_fig_rows = sum(f["points"] for f in result.figures)
-        self.status.setText(f"Done: {len(result.rows)} rows extracted"
+        self.status.setText(f"Done: {counted(len(result.rows), 'row')} extracted"
                             + (f" ({n_fig_rows} digitized from figures)" if n_fig_rows else "")
                             + f", {n_flags} item(s) flagged for review. Saved to {result.run_dir}")
         self.show_result(result)
-        if self._unattended_dir is not None:              # read without stopping: the rest offered afterwards
+        # a resumed run that had stopped before its dataset: its figures nobody decided on were not offered
+        stopped_early = (self._resume_old is not None and not extraction.ctx.config.rebuild
+                         and not any(Path(self._resume_old).glob("*_extracted.csv")))
+        if self._unattended_dir is not None or stopped_early:   # the figures not read, offered afterwards
             from parameter_extractor import unread_figures
             n = unread_figures.counts(result.run_dir)["plots"]
             if n:
                 self._unread_folder = result.run_dir
-                self.status.setText(self.status.text() + f" <a href='unread'>Review the {n} figure(s) automatic "
-                                                         f"reading couldn't read</a>")
+                self.status.setText(self.status.text() + (
+                    f" <a href='unread'>Review the {n} figure(s) automatic reading couldn't read</a>"
+                    if self._unattended_dir is not None else
+                    f" The run had stopped before its figures were read: <a href='unread'>review its {n} "
+                    f"figure(s)</a> to add their values."))
             self._unattended_dir = None
         if self._single_item is not None:
             self.tag_in_zotero([(self._single_item, True)], {self._single_item: (result.csv_path, False)})
         self.notifier.notify(f"{result.run_dir.name.rsplit('_', 1)[0]}: run finished",
-                             f"{len(result.rows)} rows, {n_flags} item(s) to check.")
+                             f"{counted(len(result.rows), 'row')}, {n_flags} item(s) to check.")
 
     @staticmethod
     def _keep_figures(extraction, digitized) -> int:
@@ -2340,7 +2415,7 @@ class MainWindow(QMainWindow):
             return
         self.show_result(result)
         note = f" ({len(result.opened_notes)} part(s) missing: see Summary)" if result.opened_notes else ""
-        self.status.setText(f"Showing an earlier run, {chosen.name}: {len(result.rows)} rows{note}.")
+        self.status.setText(f"Showing an earlier run, {chosen.name}: {counted(len(result.rows), 'row')}{note}.")
 
     def _open_queue(self, folder: Path, pick: Optional[str] = None) -> None:
         """An earlier queue opened whole: its papers in the Papers list with how each ended, the Whole run tab, and
@@ -2392,17 +2467,48 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(1 if n_flags else 0)
 
     RESULTS_SHARE = 0.75          # results loaded: the inputs take about a quarter of the height
+    RESULTS_BEFORE = 140          # the results area before there are any: the tabs and a little of the table
+    RESULTS_MIN = 300             # what the results keep when the inputs are given their whole height
+
+    def _split_moved(self) -> None:
+        """The handle dragged: with results shown, the inputs' height is kept for the next first results."""
+        self._settings.setValue("main_split_v2", self.main_split.saveState())    # (the guided tour: used before)
+        if self._results_shown:
+            self._settings.setValue("main_split_inputs", self.main_split.sizes()[0])
+
+    def _inputs_take_space(self) -> None:
+        """No results yet: the inputs take all but a small results area."""
+        total = sum(self.main_split.sizes())
+        lower = max(self.RESULTS_BEFORE, self.main_split.widget(1).minimumSizeHint().height())
+        if total > lower:
+            self.main_split.setSizes([total - lower, lower])
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self._results_shown:
+            QTimer.singleShot(0, self._inputs_take_space)
 
     def _reveal_results(self) -> None:
         """Results just shown (a run finished, an earlier run opened, a queue's paper selected): the results area
-        glides up until the inputs take about a quarter of the height -- only when they take more (a layout made
-        smaller by hand is left alone)."""
+        glides up until the inputs take the height the user last gave them with results shown, else about a
+        quarter -- only when they take more (a layout made smaller by hand is left alone)."""
         from PySide6.QtCore import QEasingCurve, QVariantAnimation
+        if not self._results_shown:
+            self._results_shown = True
+            self.main_split.setStretchFactor(0, 0)
+            self.main_split.setStretchFactor(1, 1)         # from now on a taller window grows the results
         sizes = self.main_split.sizes()
         total = sum(sizes)
         if total <= 0:
             return
-        target = max(self.main_split.widget(0).minimumHeight(), int(total * (1 - self.RESULTS_SHARE)))
+        kept = self._settings.value("main_split_inputs", 0, type=int)
+        share = int(total * (1 - self.RESULTS_SHARE))
+        # on a short screen a quarter hid the panels' buttons: at least the inputs' whole height, while the
+        # results keep RESULTS_MIN
+        whole = self.main_split.widget(0).widget().minimumSizeHint().height()
+        share = max(share, min(whole, total - self.RESULTS_MIN))
+        target = max(self.main_split.widget(0).minimumHeight(),
+                     kept if 0 < kept < total - self.RESULTS_BEFORE else share)
         if sizes[0] <= target + 4:
             return
         anim = getattr(self, "_split_anim", None)
@@ -2910,4 +3016,6 @@ class MainWindow(QMainWindow):
             self._cancel_run()
             if self._review is not None and self._review.isVisible():
                 self._review.reject()       # -> _maybe_finish(), which closes once all has stopped
+            if self._variable_review is not None and self._variable_review.isVisible():
+                self._variable_review.done(0)   # no decisions recorded (_review_new_variables)
         event.ignore()

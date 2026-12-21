@@ -34,7 +34,7 @@ ANALYSIS = dict(
     datas=datas,
     # imported lazily inside functions, so make sure they're bundled
     hiddenimports=["parameter_extractor.diagnostics", "pdfplumber", "pypdfium2", "anthropic",
-                   "requests", "keyring", "parameter_extractor.ingestion.table_ocr"]
+                   "requests", "certifi", "keyring", "parameter_extractor.ingestion.table_ocr"]
                   # macOS text recognition on table images (ingestion/table_ocr.py)
                   + (["objc", "Foundation", "Quartz", "Vision"] if sys.platform == "darwin" else [])
                   # the Windows Credential Manager backend of keyring; Windows text recognition (windows_ocr.py)

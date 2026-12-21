@@ -25,6 +25,7 @@ folder under --out (default: runs/).
 """
 import argparse
 import sys
+import time
 from pathlib import Path
 
 from parameter_extractor.config.run_config import RunConfig
@@ -32,12 +33,34 @@ from parameter_extractor.errors import PipelineError
 from parameter_extractor.pipeline import run_pipeline, run_triage_only
 from parameter_extractor.pricing import format_usd
 from parameter_extractor.run_context import ProgressEvent
+from parameter_extractor.wording import counted
+
+
+_shown_total = {"n": 0}
 
 
 def print_progress(event: ProgressEvent) -> None:
     if event.kind == "activity":               # a request's own progress, once a second: for windows, not the log
         return
+    # steps a paper triggers are known once its rows are planned: the total grows then, and says why
+    last, _shown_total["n"] = _shown_total["n"], event.total_steps
+    if last and event.total_steps > last and event.step > 1:
+        added = event.total_steps - last
+        print(f"      (this paper calls for {counted(added, 'more step')}: {event.total_steps} in all)", flush=True)
     print(f"[{event.step}/{event.total_steps}] {event.message}...", flush=True)
+
+
+def _unexpected(e: Exception, run_dir) -> int:
+    """An error that is a bug, not the user's: one plain message, the traceback saved for a report."""
+    import traceback
+    from parameter_extractor.gui.error_log import record
+    path = record(traceback.format_exc(), run_dir)
+    print(f"\nUnexpected error ({type(e).__name__}): {e}\nThis is a bug in the app; the details were saved to "
+          f"{path}.", file=sys.stderr)
+    if run_dir:
+        print(f"The answers received so far are in {run_dir}: --resume \"{run_dir}\" continues from them.",
+              file=sys.stderr)
+    return 1
 
 
 def main() -> int:
@@ -394,6 +417,7 @@ def main() -> int:
                 print(f"Excluded-experiment note: {triage.excluded_experiment_note}")
             return 0
 
+        started = time.time()
         result = run_pipeline(args.paper or args.pdf, config, on_progress=print_progress)
     except PipelineError as e:
         print(f"\nError: {e}", file=sys.stderr)
@@ -405,6 +429,9 @@ def main() -> int:
     except KeyboardInterrupt:
         print("\nCancelled.", file=sys.stderr)
         return 130
+    except Exception as e:                            # noqa: BLE001 -- a bug: say so plainly, keep the details
+        from parameter_extractor.gui.error_log import latest_run_dir
+        return _unexpected(e, latest_run_dir(config.output_dir, Path(args.paper or args.pdf), started))
 
     _report(result)
     return 0
@@ -431,7 +458,7 @@ def _exchange(args, config) -> int:
 
 
 def _report(result) -> None:
-    print(f"\nWrote {len(result.rows)} rows -> {result.csv_path}")
+    print(f"\nWrote {counted(len(result.rows), 'row')} -> {result.csv_path}")
     if result.flags_path:
         print(f"{len(result.paper_flags)} paper-level flag(s), {len(result.row_flags)} row(s) "
               f"flagged -> {result.flags_path}")
@@ -518,6 +545,8 @@ def _resume(args, config) -> int:
     except KeyboardInterrupt:
         print("\nCancelled.", file=sys.stderr)
         return 130
+    except Exception as e:                            # noqa: BLE001
+        return _unexpected(e, None)
     _report(result)
     return 0
 
@@ -538,7 +567,7 @@ def _queue(args, config) -> int:
         print("\nCancelled.", file=sys.stderr)
         return 130
     finished = [p for p in queue.papers if p.result is not None]
-    print(f"\n{len(finished)} of {len(queue.papers)} paper(s) assembled, {sum(len(p.result.rows) for p in finished)} rows "
+    print(f"\n{len(finished)} of {len(queue.papers)} paper(s) assembled, {counted(sum(len(p.result.rows) for p in finished), 'row')} "
           f"-> {queue.out_dir}")
     print(f"Combined CSV: {queue.out_dir / 'combined_extracted.csv'}\nPapers: {queue.out_dir / 'papers.csv'}")
     print(_queue_cost(queue))

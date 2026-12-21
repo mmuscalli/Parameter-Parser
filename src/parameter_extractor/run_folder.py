@@ -102,6 +102,13 @@ def _dataset_csv(run_dir: Path) -> Optional[Path]:
     return found[0] if found else None
 
 
+def _full_paper_id(stem: str, summary: dict) -> str:
+    """The paper's whole name: files are named from a shortened form of it, the run summary keeps the PDF's path."""
+    from parameter_extractor.file_names import safe_component
+    source = Path(str(summary.get("source_pdf") or "")).stem
+    return source if source and source != stem and safe_component(source) == stem else stem
+
+
 def load_result(run_dir: Path):
     """A RunResult for a finished run folder. Raises PipelineError when it isn't one (no run_summary.json, or no
     dataset CSV -- e.g. a run that failed before writing it)."""
@@ -119,7 +126,8 @@ def load_result(run_dir: Path):
         error = run_dir / "error.txt"
         why = (" The run stopped with an error: " + error.read_text().strip().splitlines()[0]) if error.is_file() else ""
         raise PipelineError(f"{run_dir.name} has no dataset (no *_extracted.csv): the run didn't finish.{why}")
-    paper_id = csv_path.name[: -len("_extracted.csv")]
+    stem = csv_path.name[: -len("_extracted.csv")]          # the paper's name, maybe shortened (file_names.py)
+    paper_id = _full_paper_id(stem, summary)
 
     rows: Dict[str, SavedRow] = {}
     with open(csv_path, newline="") as f:
@@ -127,7 +135,7 @@ def load_result(run_dir: Path):
             fid = r.get("full_id", "")
             rows[fid] = SavedRow(fid, r.get("set_id", ""), r.get("sample_id", ""), dict(r),
                                  original_data_reference=r.get("original_data_reference") or None)
-    observations = run_dir / f"{paper_id}_observations.csv"
+    observations = run_dir / f"{stem}_observations.csv"
     if observations.is_file():
         with open(observations, newline="") as f:
             for o in csv.DictReader(f):

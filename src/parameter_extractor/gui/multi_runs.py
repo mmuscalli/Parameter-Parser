@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QTableWidgetItem
 
 from parameter_extractor.errors import PipelineError, RunCancelledError
 from parameter_extractor.pricing import format_usd
+from parameter_extractor.wording import counted
 
 FOCUSED_STATUS = {"found": "Found", "not found": "Not reported", "not mentioned": "Not mentioned (no API call)",
                   "error": "Couldn't search"}
@@ -285,7 +286,7 @@ class QueueRun(QObject):
         fig_text = ("" if not figures else f", {len(paper.digitized)}/{len(figures)} figures digitized"
                     if paper.figures_reviewed else f", reading {len(figures)} figures automatically"
                     if id(paper) in self._reading_figures else f", {len(figures)} figures to review")
-        rows = f", {len(paper.result.rows)} rows" if paper.result is not None else ""
+        rows = f", {counted(len(paper.result.rows), 'row')}" if paper.result is not None else ""
         status = QUEUE_STATUS.get(paper.status, paper.status) + rows + fig_text
         self.main.papers.set_status(self._row_of(paper), status, paper.error or paper.step or status)
         done = sum(p.status in ("finished", "failed", "cancelled", "extracted") for p in self.queue.papers)
@@ -505,6 +506,11 @@ class QueueRun(QObject):
                                                          f"finish the queue.", ended=False)
             dialog.exec()
             reviewed = {id(p): (r.groups, r.decisions) for p, r in zip(papers, reviews)}
+            # deleted now, by Qt, on this thread: left to Python's garbage collector (the window is in reference
+            # cycles through its connections), it was deleted with its embedded reviews at whatever moment a
+            # collection ran -- during the build -- and that crashed the app
+            dialog.deleteLater()
+            del dialog
         m.status.setText("Building the datasets…")
         self._build_thread = threading.Thread(target=self._build_all, args=(reviewed,), daemon=True,
                                               name="queue-build")
@@ -556,7 +562,7 @@ class QueueRun(QObject):
         m.queue_view.finish()
         s = self.summary
         failed = sum(p.status == "failed" for p in self.queue.papers)
-        m.status.setText(f"Done: {s['finished']} of {s['papers']} paper(s) assembled, {s['rows']} rows"
+        m.status.setText(f"Done: {s['finished']} of {s['papers']} paper(s) assembled, {counted(s['rows'], 'row')}"
                          + (f", {failed} failed (see the Papers list)" if failed else "")
                          + f". Estimated cost ${s['cost_usd']:.2f}"
                          + (f" (${s['cost_total_usd']:.2f} with the answers reused from the earlier run)"

@@ -1487,7 +1487,8 @@ class DigitizerWidget(QWidget):
                     w.hide()
 
         # error bars, and what runs by itself
-        v.addWidget(_section("Error bars and automatic steps", "Remembered for the next figures."))
+        v.addWidget(_section("Error bars and automatic steps", "Remembered for the next figures. What is read "
+                                                               "automatically can be wrong: check it."))
         self.auto_errors_box = QCheckBox("Find error bars whenever points are found")
         self.auto_errors_box.setChecked(settings.value("digitizer/auto_errors", True, type=bool))
         self.auto_errors_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_errors", on))
@@ -1497,10 +1498,10 @@ class DigitizerWidget(QWidget):
         self.auto_axes_box = QCheckBox("Calibrate the axes when suggestions arrive")
         self.auto_axes_box.setToolTip("Places the axis markers on the outermost numbered ticks, as 'Calibrate this "
                                       "one' above. Check them afterwards.")
-        self.auto_axes_box.setChecked(settings.value("digitizer/auto_axes", False, type=bool))   # off by default
+        self.auto_axes_box.setChecked(settings.value("digitizer/auto_axes", True, type=bool))
         self.auto_axes_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_axes", on))
         self.auto_points_box = QCheckBox("Find the points when suggestions arrive")
-        self.auto_points_box.setChecked(settings.value("digitizer/auto_points", False, type=bool))  # off
+        self.auto_points_box.setChecked(settings.value("digitizer/auto_points", True, type=bool))
         self.auto_points_box.toggled.connect(lambda on: QSettings().setValue("digitizer/auto_points", on))
         self.auto_points_box.setToolTip("After the suggestions are applied (and the axes calibrated, if that's "
                                         "on): every coordinate system's points, as 'Find all points: every plot'.")
@@ -3747,8 +3748,19 @@ class DigitizerWidget(QWidget):
         self._undo.clear()
         self._refresh_panels()
         self._refresh_series_list()
+        read = []
         if self.auto_axes_box.isChecked():
             self.auto_calibrate_all()
+            if any(p.x_cal.p1 or p.y_cal.p1 for p in self.fig.panels):
+                read.append("the axes calibrated")
         if self.auto_points_box.isChecked():
+            before = sum(len(s.points) for s in self.fig.series)
             self.auto_find_points(list(range(len(self.fig.panels))), use_view=False)
+            found = sum(len(s.points) for s in self.fig.series) - before
+            if found:
+                read.append(f"{found} point(s) found")
+        if read:                        # read without the user: say so, and that it needs checking
+            self.mode_hint.setText(f"Read automatically: {' and '.join(read)}. Check them against the figure "
+                                   f"before moving on -- automatic reading can misplace an axis marker or a point "
+                                   f"(Ctrl+Z undoes it).")
         self.redraw()

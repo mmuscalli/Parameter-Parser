@@ -811,7 +811,8 @@ def review_steps(d, queue=None) -> List[Step]:
                                                              "into it, its values converted to that column's unit."),
                       ("Don't add any", "Leaves them all out."),
                       ("Remember for later papers", "Ticks or unticks Remember on every line.")]
-                  + ([] if queue is not None else [("Build dataset", "Builds it with your choices.")]),
+                  + ([] if queue is not None else [("Build", "Builds it with your choices; its label says how "
+                                                             "many lines are left out.")]),
                   "<i>Data Packs › Grow a data pack from a run…</i> can add left-out values to your pack later."),
              targets=lambda: [page().suggest_btn, page().merge_btn, page().none_btn, page().remember_all,
                               page().build_btn],

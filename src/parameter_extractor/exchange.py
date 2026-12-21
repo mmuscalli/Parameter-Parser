@@ -72,7 +72,8 @@ class AnswersMissingError(AnswersNeededError):
 
 
 def _safe(name: str) -> str:
-    return re.sub(r"[^\w.\-]+", "_", name).strip("_") or "paper"
+    from parameter_extractor.file_names import short_name
+    return short_name(re.sub(r"[^\w.\-]+", "_", name).strip("_") or "paper")
 
 
 # ---- the requests, as a run makes them ---------------------------------------------------------------------------

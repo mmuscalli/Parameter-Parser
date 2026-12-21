@@ -82,6 +82,30 @@ def _fake_call(fail=()):
     return call, calls
 
 
+def test_a_stalled_survey_ends_with_a_message():
+    """A paper whose survey gets no answer is given up after the time limit and reported as not surveyed; the other
+    papers' surveys are kept."""
+    import threading
+    release = threading.Event()
+
+    def fake(item, config, work_dir, *args, **kwargs):
+        if "stuck" in str(item):
+            release.wait(30)                  # a request that never answers
+        return pack_drafting.SurveyedPaper(item=str(item), name=Path(str(item)).stem,
+                                           survey=PaperSurvey(field="f", row_unit="r", set_unit="s", variables=[], compounds=[], notes=""))
+    with tempfile.TemporaryDirectory() as tmp, patch.object(pack_drafting, "survey_paper", fake), \
+            patch.object(pack_drafting, "SURVEY_LIMIT_SEC", 1):
+        cfg = RunConfig.from_settings(api_key="test-not-a-key", output_dir=Path(tmp))
+        began = time.monotonic()
+        papers, _ = pack_drafting.survey_papers([Path(tmp) / "a.pdf", Path(tmp) / "stuck.pdf"], cfg, "Area",
+                                                passes=1)
+        assert time.monotonic() - began < 10
+        release.set()
+    by = {p.name: p for p in papers}
+    assert by["a"].survey is not None and not by["a"].error
+    assert by["stuck"].survey is None and "no answer after" in by["stuck"].error, by["stuck"].error
+
+
 def test_column_names():
     assert column_for("reaction_temperature", "K") == ("reaction_temperature_C", "°C")
     assert column_for("ph", "") == ("pH", "")

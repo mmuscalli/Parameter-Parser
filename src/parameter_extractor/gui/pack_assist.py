@@ -235,7 +235,7 @@ class AdditionsDialog(QDialog):
         self._signals.activity.connect(self.job.activity)
         self.run_btn.setEnabled(False)
         self.papers.set_locked(True)
-        self.job.start()
+        self.job.start(local=bool(getattr(config, "is_local", False)))
 
         passes, tidy = self.passes_combo.currentData(), self.tidy_box.isChecked()
         QSettings().setValue("draft/survey_passes", passes)
@@ -385,7 +385,7 @@ class ModuleDraftDialog(QDialog):
         self._signals.activity.connect(self.job.activity)
         self.run_btn.setEnabled(False)
         self.papers.set_locked(True)
-        self.job.start()
+        self.job.start(local=bool(getattr(config, "is_local", False)))
         passes = self.passes_combo.currentData()
         QSettings().setValue("draft/survey_passes", passes)
         cache = default_registry_path().parent / "survey_cache"

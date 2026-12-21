@@ -447,9 +447,12 @@ def test_axis_titles_read_from_the_figure():
         fig3 = figure_for(figs["3"])
         frame = min(FigureImage(fig3).frames, key=lambda f: f.left)
         assert axis_titles.find_titles(fig3, frame) == {"x": "Time (mins)", "y": "log (% yield / recovery)"}
+        # Windows' text recognition doesn't read Fig. 2's short x title 'T (°C)' at any enlargement (the axis is
+        # then left unnamed, for the user to fill in); the system's reader on macOS does
+        x2 = None if sys.platform == "win32" else "T (°C)"
         ed = DigitizerWidget(figure_for(figs["2"]), [], plain=True)
         assert "Axis titles read" in ed.auto_calibrate(use_view=False)
-        assert (ed.panel.x.column, ed.panel.y.column) == ("T (°C)", "log (% yield / recovery)")
+        assert (ed.panel.x.column, ed.panel.y.column) == (x2, "log (% yield / recovery)")
         assert ed.var_widgets["y"][0].currentText() == "log (% yield / recovery)"
         ed.undo()
         assert (ed.panel.x.column, ed.panel.y.column) == (None, None)
@@ -461,7 +464,11 @@ def test_axis_titles_read_from_the_figure():
         ed.start_click_titles()
         assert ed.canvas.mode == "title_x"
         ed._on_canvas_click(354, 1592, left)
-        assert ed.panel.x.column == "T (°C)" and ed.canvas.mode == "title_y", ed.mode_hint.text()
+        if x2 is not None:
+            assert ed.panel.x.column == x2 and ed.canvas.mode == "title_y", ed.mode_hint.text()
+        else:                                          # nothing read there: said so, still waiting for the x title
+            assert ed.canvas.mode == "title_x" and "No words read" in ed.mode_hint.text(), ed.mode_hint.text()
+            ed.set_mode("title_y")
         ed._on_canvas_click(163, 1400, left)
         assert ed.panel.y.column == "log (% yield / recovery)" and not ed.canvas.mode.startswith("title_")
         ed.start_click_titles()

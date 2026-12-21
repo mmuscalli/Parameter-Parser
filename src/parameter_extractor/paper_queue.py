@@ -32,6 +32,7 @@ from typing import Callable, List, Optional, Sequence
 from parameter_extractor.config.run_config import RunConfig
 from parameter_extractor.errors import PipelineError, RunCancelledError
 from parameter_extractor.paper_source import PaperItem, run_name
+from parameter_extractor.wording import counted
 
 # papers extracted at once (direct calls / batch mode). In batch mode each request is its own one-request batch: pooling
 # the papers' requests into shared batches (E4) was measured 2026-11-29 and NOT kept -- 12 papers on Economy took 16.3
@@ -377,7 +378,7 @@ class PaperQueue:
             review = review_with_saved(paper.resume_from, review)
         try:
             paper.result = finish(paper.extraction, paper.digitized, paper.skipped, review=review)
-            self._set(paper, "finished", f"{len(paper.result.rows)} rows")
+            self._set(paper, "finished", counted(len(paper.result.rows), "row"))
         except PipelineError as e:
             self._set(paper, "failed", error=str(e))
         except Exception as e:                           # noqa: BLE001 -- one paper never stops the others' finishing
