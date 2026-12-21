@@ -635,6 +635,11 @@ class DigitizerWidget(QWidget):
         self.set_mode("x")
         self.redraw()
 
+    @property
+    def panel_name(self):
+        """The coordinate system's name field: the combo box's own line edit, asked for each time (not kept)."""
+        return self.panel_combo.lineEdit()
+
     def start_tour(self) -> None:
         """The walkthrough of this window (gui/digitizer_tour.py), over the window the editor is in."""
         from parameter_extractor.gui.digitizer_tour import tour_steps
@@ -833,8 +838,7 @@ class DigitizerWidget(QWidget):
                                     "its own calibration and columns. Type in the box to rename the current one "
                                     "(e.g. the panel letter).")
         self.panel_combo.currentIndexChanged.connect(self._on_panel_selected)
-        self.panel_name = self.panel_combo.lineEdit()
-        self.panel_name.editingFinished.connect(self._on_panel_name)
+        self.panel_combo.lineEdit().editingFinished.connect(self._on_panel_name)
         add_panel = QToolButton(text="+")
         add_panel.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         add_panel.setToolTip("Add a coordinate system: another panel, a second y axis, the other part of a broken "

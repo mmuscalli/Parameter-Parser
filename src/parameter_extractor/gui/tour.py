@@ -103,11 +103,19 @@ def form_label(widget: QWidget) -> Optional[QWidget]:
 
 
 def _layout_of(parent: QWidget, w: QWidget):
-    """The layout of `parent` (or a layout inside it) that holds `w` directly."""
-    from PySide6.QtWidgets import QLayout
-    for layout in ([parent.layout()] if parent.layout() is not None else []) + parent.findChildren(QLayout):
-        if layout is not None and layout.indexOf(w) >= 0:
+    """The layout of `parent` (or a layout nested in it) that holds `w` directly. The layouts are walked from the
+    parent's own, not gathered with findChildren: that wraps every layout of every descendant, and dropping those
+    wrappers again could delete objects Qt still uses (an editable combo box's line edit)."""
+    todo = [parent.layout()] if parent.layout() is not None else []
+    while todo:
+        layout = todo.pop()
+        if layout.indexOf(w) >= 0:
             return layout
+        for i in range(layout.count()):
+            item = layout.itemAt(i)
+            inner = item.layout() if item is not None else None
+            if inner is not None:
+                todo.append(inner)
     return None
 
 

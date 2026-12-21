@@ -78,6 +78,29 @@ def uncovered(root: QWidget, steps) -> list:
     return out
 
 
+def test_finding_a_highlighted_controls_label_keeps_held_widgets():
+    """First in this file (a fresh process): a walkthrough looks up each highlighted control's label. Gathering
+    every layout under a tab's page for it (findChildren) left the wrapper of an editable combo box's line edit that
+    the digitizer held dead -- calibrating after its walkthrough failed. The layouts are walked from the parent's."""
+    import shiboken6
+    from PIL import Image
+    from parameter_extractor.gui.digitizer import DigitizerWidget
+    from parameter_extractor.gui.tour import form_label
+    from parameter_extractor.schemas.figures import DigitizedFigure
+    with tempfile.TemporaryDirectory() as tmp:
+        Image.new("RGB", (400, 300), "white").save(Path(tmp) / "page.png")
+        fig = DigitizedFigure(figure_id="Fig. 1", number="1", caption="Fig. 1. A plot.", page=1,
+                              page_image=str(Path(tmp) / "page.png"), render_scale=3.0)
+        ed = DigitizerWidget(fig, [], plain=True)
+        ed.show()
+        _pump(0.1)
+        kept = ed.panel_combo.lineEdit()
+        form_label(ed.tabs.tabBar())
+        form_label(ed.tabs.widget(0))
+        assert shiboken6.isValid(kept)
+        ed.close()
+
+
 def test_the_data_pack_editors_pages():
     from parameter_extractor.gui import editor_tours
     from parameter_extractor.gui.pack_windows import PackEditor
@@ -184,6 +207,7 @@ def test_the_figure_digitizer():
             ed.tour.finish()
             _pump(0.1)
             assert ed.tour is None and ed.tour_btn.isEnabled()
+            ed._refresh_panels()                              # the coordinate system's name field still there
             ed.close()
 
 
