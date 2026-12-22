@@ -45,6 +45,13 @@ ROW_PLAN_MARK = "[[ROW PLAN]]"
 ROW_PLAN_ANSWER_MARK = "[[ROW PLAN AS ANSWERED]]"
 FORMAT = 1
 NAMES = {"structure_planner": "row-plan", "metadata": "paper-details"}
+# the settings that shape a paper's requests (which steps, their columns, the answer formats, the paper's text): saved
+# in the package at export and used again on import, so its answers fit whatever the window is set to then
+REQUEST_SETTINGS = ("rows_from_text", "paper_prefix", "optional_stages", "scopes", "parameters_off", "focus_terms",
+                    "check_every_parameter", "check_columns", "include_supplements", "prefer_arxiv",
+                    "rasterize_table_pages", "table_raster_dpi", "table_grids", "repair_tables",
+                    "suggest_new_variables")
+LONGEST_PATH = 240              # a copied PDF's path beyond this (Windows' limit is 260): copied under a short name
 _lock = threading.Lock()
 _recorded: Dict[str, dict] = {}            # export: folder -> {stage: request}
 
@@ -223,7 +230,7 @@ def export_package(item, config, out_dir, on_progress=None) -> Path:
     work = folder / ".run"                            # the app's own run folder while recording (removed after)
     cfg = replace(config, exchange_dir=folder, exchange_mode="export", output_dir=work, passes=1, batch_mode=False,
                   prompt_caching=False, shared_instructions=False, equations_to_latex=False, handoff_dir=None,
-                  online_checks=False)
+                  online_checks=False, provider="anthropic")
     from parameter_extractor import schemas
     plan_modules = [m for name, m in list(__import__("sys").modules.items())
                     if name.startswith("parameter_extractor.") and getattr(m, "step_plan_json", None) is not None
@@ -336,13 +343,16 @@ def _write_package(folder: Path, item, config, requests: Dict[str, dict], condit
     pdf = None
     source = Path(str(item))
     if source.suffix.lower() == ".pdf" and source.is_file():
-        shutil.copy2(source, folder / source.name)    # its own name: the import's run folder is named after it
+        # its own name (the import's paper id and run folder come from it), unless the path gets too long for Windows
         pdf = source.name
+        if len(str((folder / pdf).resolve())) > LONGEST_PATH:
+            from parameter_extractor.file_names import short_name
+            pdf = short_name(source.stem) + source.suffix
+        shutil.copy2(source, folder / pdf)
     pack = packs.current()
     manifest = {"format": FORMAT, "app_version": __version__, "created": datetime.now().isoformat(timespec="seconds"),
                 "item": str(item), "pdf": pdf, "data_pack": pack.id, "data_pack_label": pack.label,
-                "settings": {"rows_from_text": bool(getattr(config, "rows_from_text", False)),
-                             "paper_prefix": getattr(config, "paper_prefix", "") or ""},
+                "settings": request_settings(config, pack),
                 "requests": entries, "shared": sorted(shared)}
     (folder / PACKAGE_FILE).write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
     (folder / INSTRUCTIONS_FILE).write_text(_instructions(entries, pack, ID_NOTE))
@@ -525,15 +535,34 @@ def read_package(folder) -> dict:
     return manifest
 
 
+def request_settings(config, pack) -> dict:
+    """The REQUEST_SETTINGS of `config` as saved in a package; the 'Must answer' columns as they were at export (the
+    data pack's, kept in the app's data, with the run's own)."""
+    from parameter_extractor.parameter_checks import marked
+    out = {}
+    for name in REQUEST_SETTINGS:
+        value = getattr(config, name, None)
+        out[name] = list(value) if isinstance(value, (list, tuple, set)) else dict(value) if isinstance(value, dict) \
+            else value
+    out["check_columns"] = sorted(set(out.get("check_columns") or []) | set(marked(pack)))
+    out["paper_prefix"] = out.get("paper_prefix") or ""
+    return out
+
+
 def import_config(folder, config):
-    """`config` set to answer from the package: its data pack and settings, no requests sent."""
-    from dataclasses import replace
+    """`config` set to answer from the package: its data pack and the settings it was made with (an older package:
+    the ones it saved, the rest as `config` has them), no requests sent, not a local server's run."""
+    from dataclasses import fields, replace
+    from parameter_extractor.config.run_config import RunConfig
     manifest = read_package(folder)
     settings = manifest.get("settings", {})
+    known = {f.name for f in fields(RunConfig)}
+    changes = {k: v for k, v in settings.items() if k in REQUEST_SETTINGS and k in known and v is not None}
+    changes["paper_prefix"] = changes.get("paper_prefix") or getattr(config, "paper_prefix", "")
+    changes.setdefault("rows_from_text", False)
     return replace(config, exchange_dir=Path(folder), exchange_mode="import", pack=manifest["data_pack"], passes=1,
                    batch_mode=False, prompt_caching=False, shared_instructions=False, equations_to_latex=False,
-                          handoff_dir=None, rows_from_text=settings.get("rows_from_text", False),
-                   paper_prefix=settings.get("paper_prefix", "") or getattr(config, "paper_prefix", ""))
+                   handoff_dir=None, provider="anthropic", **changes)
 
 
 def paper_item(folder) -> str:

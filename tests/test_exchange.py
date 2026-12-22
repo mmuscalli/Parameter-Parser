@@ -136,6 +136,60 @@ def test_import_reproduces_the_run_and_says_who_answered():
         assert json.loads((result.run_dir / "run_config.json").read_text())["config"]["exchange_dir"] == str(folder)
 
 
+def test_the_package_keeps_the_settings_it_was_made_with():
+    """The settings that shape the requests (a step switched off, 'Answer for every value', 'Must answer' columns ...)
+    are saved in the package and used on import, whatever the window is set to then; a local server's profile at the
+    time of the import doesn't make it a local model's run; an old package keeps what it saved."""
+    if not _have_inputs():
+        return
+    from dataclasses import replace
+    from parameter_extractor import packs, parameter_checks
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = replace(_no_key(Path(tmp) / "runs"), optional_stages={"analysis": "off"})
+        folder = exchange.export_package(PDF, cfg, Path(tmp) / "out")
+        m = exchange.read_package(folder)
+        assert "analysis" not in [r["stage"] for r in m["requests"]]
+        assert m["settings"]["optional_stages"] == {"analysis": "off"}
+        assert set(exchange.REQUEST_SETTINGS) <= set(m["settings"])
+        window = replace(_config(Path(tmp) / "imp"), check_every_parameter=True, provider="local",
+                         local={"base_url": "http://127.0.0.1:9", "model": "a-model"})
+        imported = exchange.import_config(folder, window)
+        assert imported.optional_stages == {"analysis": "off"} and not imported.check_every_parameter
+        assert not imported.is_local and imported.answered_elsewhere
+        _answer_like_the_reference(folder)
+        result = exchange.import_package(folder, window)                 # analysis not asked for: imported
+        assert not [f for f in result.paper_flags if f.kind == "local_model"]
+        # the data pack's 'Must answer' columns as they were at export
+        pack = packs.current()
+        column = "a_column_marked_must_answer"
+        parameter_checks.set_marked(pack.id, [column])
+        try:
+            assert column in exchange.request_settings(_no_key(Path(tmp)), pack)["check_columns"]
+        finally:
+            parameter_checks.set_marked(pack.id, [])
+        # an old package: what it saved, the rest from the window
+        m["settings"] = {"rows_from_text": False, "paper_prefix": "007"}
+        (folder / exchange.PACKAGE_FILE).write_text(json.dumps(m))
+        old = exchange.import_config(folder, window)
+        assert old.paper_prefix == "007" and old.check_every_parameter and old.optional_stages == {}
+
+
+def test_a_long_pdf_name_is_copied_short():
+    """The package's copy of the PDF keeps its name unless the path would pass Windows' limit."""
+    if not _have_inputs():
+        return
+    import shutil
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        long_pdf = Path(tmp) / ("Someone et al. - 2007 - " + "A very long title of a paper about things " * 5 + ".pdf")
+        shutil.copy2(PDF, long_pdf)
+        with patch.object(exchange, "LONGEST_PATH", 120):
+            folder = exchange.export_package(long_pdf, _no_key(Path(tmp) / "runs"), Path(tmp) / "out")
+        m = exchange.read_package(folder)
+        assert len(m["pdf"]) <= 44 and (folder / m["pdf"]).is_file() and m["item"] == str(long_pdf)
+        assert exchange.paper_item(folder) == str(folder / m["pdf"])
+
+
 def test_figures_are_optional_requests():
     """Each figure the paper has: an optional request for digitizing suggestions (after the steps), answered from the
     package on import when its assistant answered it, else 'digitize it by hand'."""
