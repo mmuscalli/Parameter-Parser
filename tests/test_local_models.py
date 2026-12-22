@@ -333,7 +333,7 @@ def test_models_window_sets_up_a_local_run():
             app.processEvents()
             assert m._conn().models and list(m._conn().models) == ["fake:12b"] and m.test_btn.isEnabled()
             assert "Connected: 1 model" in m.conn_status.text()
-            assert m._model_cell(0, 2, QCheckBox).isChecked()                        # vision from /api/show
+            assert m._model_cell(m._model_rows()[0], 2, QCheckBox).isChecked()                     # vision from /api/show
             m.new_profile(m._conn_id, label="Local 1")
             row = m.step_widgets
             assert row("*")["model"].currentText() == "fake:12b"

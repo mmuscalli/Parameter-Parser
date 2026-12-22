@@ -69,6 +69,7 @@ class FakeService:
 
     def __init__(self, strict: bool = False):
         self.strict, self.requests, self.refuse, self.cached, self.nulls = strict, [], [], 0, 0
+        self.cost = 0.0                                   # OpenRouter-style: an answer's cost in its usage
         self.models = [{"id": "fake-model"}]
         server = self
         lock = threading.Lock()
@@ -99,7 +100,8 @@ class FakeService:
                     server.nulls += answer.count("null")
                 events = [{"choices": [{"delta": {"content": answer}, "finish_reason": "stop"}]},
                           {"choices": [], "usage": {"prompt_tokens": 10000, "completion_tokens": 500,
-                                                    "prompt_tokens_details": {"cached_tokens": server.cached}}}]
+                                                    "prompt_tokens_details": {"cached_tokens": server.cached},
+                                                    **({"cost": server.cost} if server.cost else {})}}]
                 payload = b"".join(b"data: " + json.dumps(x).encode() + b"\n\n" for x in events) + b"data: [DONE]\n\n"
                 self._send(200, payload)
 
@@ -530,6 +532,126 @@ def test_the_main_tours_branch_for_a_service():
             m.close()
     finally:
         server.close()
+
+
+
+def test_models_listed_as_free_are_checked():
+    """A model priced 0 on a hosted service: Gemini's key is asked whether it has billing before anything is sent
+    (once per key); billed -> NotFreeError, nothing read. OpenRouter: an answer reporting a cost stops the run."""
+    from parameter_extractor.schemas.paper_metadata import PaperMetadata
+    from parameter_extractor.api_client import _streamed
+    _streamed.max_tokens = 4000
+    assert local_models.tier_prices("gemini", "gemini-3.8-flash", True) == (0.0, 0.0, 0.0)
+    assert local_models.tier_prices("gemini", "gemini-3.1-pro-preview", True)[0] > 0      # paid only
+    assert local_models.tier_prices("gemini", "gemini-3.8-flash", False)[0] > 0
+    assert local_models.tier_prices("nvidia", "anything", False) == (0.0, 0.0, 0.0)
+    assert [local_models.price_group(*a) for a in ((True, None, None), (False, 0, 0), (False, 0.1, 0),
+                                                   (False, None, None))] == ["free", "free", "paid", "unset"]
+    server = FakeService()
+    limit0 = (429, {}, {"error": {"message": "Quota exceeded for metric: generativelanguage.googleapis.com/"
+                                             "generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro"}})
+
+    def ask(ctx, model="gemini-3.8-flash"):
+        return local_models.send(ctx, "metadata", model, system_prompt="s", content="c", response_model=PaperMetadata)
+    try:
+        with _as("gemini"):
+            local_models._free_checks.clear()
+            local = dict(_local(server, "gemini-3.8-flash", prices=(0.0, 0.0, 0.0)), api_key="free-key")
+            ctx, notes = _ctx(local)
+            server.refuse = [limit0]
+            assert ask(ctx).parsed_output is not None
+            assert [st for _, st, _ in server.requests] == ["free-check", "metadata"]
+            assert server.requests[0][2]["model"] in local_models.GEMINI_PAID_ONLY
+            assert any("free tier" in n for n in notes)
+            assert ask(ctx).parsed_output is not None and len(server.requests) == 3       # asked once per key
+            # a key with billing: the paid-only model answers -> stopped before the step is sent
+            server.requests.clear()
+            ctx, notes = _ctx(dict(local, api_key="billed-key"))
+            try:
+                ask(ctx)
+                raise AssertionError("a billed key must stop a model listed as free")
+            except local_models.NotFreeError as e:
+                assert "billing" in str(e) and "Nothing was sent" in str(e)
+            assert [st for _, st, _ in server.requests] == ["free-check"]
+            # couldn't tell (both paid-only models gone): the run goes on, with a note
+            server.requests.clear()
+            gone = (404, {}, {"error": {"message": "models/x is not found for API version v1beta"}})
+            server.refuse = [gone, gone]
+            ctx, notes = _ctx(dict(local, api_key="other-key"))
+            assert ask(ctx).parsed_output is not None and any("couldn't confirm" in n for n in notes)
+            # a model with prices: no check
+            server.requests.clear()
+            ctx, _ = _ctx(dict(_local(server, "gemini-3.8-flash", prices=(0.75, 3.75, 0.075)), api_key="k4"))
+            assert ask(ctx).parsed_output is not None and len(server.requests) == 1
+        with _as("openrouter"):
+            server.requests.clear()
+            ctx, _ = _ctx(_local(server, "some/model:free", prices=(0.0, 0.0, 0.0)))
+            assert ask(ctx, "some/model:free").parsed_output is not None
+            assert server.requests[-1][2]["usage"] == {"include": True}
+            server.cost = 0.0021
+            try:
+                ask(ctx, "some/model:free")
+                raise AssertionError("a cost reported for a free model must stop the run")
+            except local_models.NotFreeError as e:
+                assert "$0.0021" in str(e)
+            ctx, _ = _ctx(_local(server, "paid/model", prices=(1.0, 2.0, None)))
+            assert ask(ctx, "paid/model").parsed_output is not None       # a priced model: its cost is expected
+    finally:
+        server.close()
+
+
+def test_model_selections_grouped_free_and_paid():
+    """The server page's 'Model selections': headings Free / Paid (Paid only on a free-tier key) / Price not set,
+    the rows under them; the free-tier switch prices the models again; headings are never taken for a model."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from parameter_extractor.gui.models_window import GROUP_ROLE, ModelsWindow
+
+    class Keys:
+        def load_key(self, *a):
+            return ""
+
+        def save_key(self, *a):
+            pass
+
+        def delete_key(self, *a):
+            pass
+    with tempfile.TemporaryDirectory() as tmp:
+        store = mp.ModelStore(Path(tmp) / "model_profiles.json")
+        m = ModelsWindow(store=store, keys=Keys(), tab="profiles")
+        m.show()
+        assert m.models_box.title() == "Model selections"
+        m.add_server("openai", name="Gemini", preset="gemini")
+        conn = m._conn()
+        assert conn.free and not m.free_box.isHidden() and m.free_box.isChecked()
+        for name in ("gemini-3.8-flash", "gemini-3.1-pro-preview", "someone/else"):
+            conn.models[name] = mp.ServerModel(context=1_000_000, vision=True,
+                                               price_input=local_models.tier_prices("gemini", name, True)[0],
+                                               price_output=local_models.tier_prices("gemini", name, True)[1])
+        m._loading = True
+        m._fill_models(conn)
+        m._loading = False
+        t = m.models_table
+
+        def layout():
+            return [("# " + t.item(r, 0).text().split("  ·")[0]) if t.item(r, 0).data(GROUP_ROLE) else
+                    t.item(r, 0).text() for r in range(t.rowCount())]
+        assert layout() == ["# Free", "gemini-3.8-flash", "# Paid only", "gemini-3.1-pro-preview",
+                            "# Price not set", "someone/else"], layout()
+        assert t.columnSpan(0, 0) == t.columnCount()
+        t.setCurrentCell(0, 0)                                  # a heading: no model chosen
+        m.remove_model()
+        assert len(conn.models) == 3 and set(m._models_from_table()) == set(conn.models)
+        m.free_box.setChecked(False)                           # billed: the service's prices
+        assert not m._conn().free and m._conn().models["gemini-3.8-flash"].price_input == 0.75
+        assert layout() == ["# Paid", "gemini-3.8-flash", "gemini-3.1-pro-preview", "# Price not set",
+                            "someone/else"], layout()
+        t.setCurrentCell(2, 0)
+        m.remove_model()
+        assert set(m._conn().models) == {"gemini-3.8-flash", "someone/else"}
+        m.add_server("openai", name="OpenAI", preset="openai")
+        assert m.free_box.isHidden() or not m._server_form.isRowVisible(m.free_box)
+        m.close()
 
 
 if __name__ == "__main__":

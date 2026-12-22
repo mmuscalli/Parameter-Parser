@@ -110,6 +110,15 @@ GEMINI_PRICES = {"gemini-3.8-flash": (0.75, 3.75, 0.075), "gemini-3.6-flash": (0
                  "gemini-3.1-pro-preview": (2.00, 12.00, 0.20), "gemini-2.5-flash-lite": (0.10, 0.40, 0.01)}
 
 
+# Google's free tier: the models it covers (a free-tier key pays nothing for them); the others are paid only
+GEMINI_FREE_TIER = frozenset({"gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-flash-lite-latest",
+                              "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview",
+                              "gemini-2.5-flash-lite", "gemini-helium"})
+FREE_TIER_SERVICES = frozenset({"gemini"})        # a key may or may not be on a free tier (Models: 'Free tier')
+# paid-only models asked to tell a free-tier key from one with billing (`gemini_billed`)
+GEMINI_PAID_ONLY = ("gemini-3.1-pro-preview", "gemini-pro-latest")
+
+
 def preset_of(service: str, free: bool) -> str:
     """The ready-made settings a connection to `service` follows (its note, suggested model)."""
     if service == "gemini" and not free:
@@ -446,6 +455,95 @@ def _known_model(service: str, name: str) -> dict:
     return info
 
 
+def tier_prices(service: str, name: str, free: bool) -> tuple:
+    """(input, output, cached) $ per million tokens for a model on a connection whose key is a free tier (`free`)
+    or billed; (None, None, None) when unknown. A free tier pays nothing for the models it covers."""
+    if service in FREE_SERVICES or (free and (service != "gemini" or name in GEMINI_FREE_TIER)):
+        return 0.0, 0.0, 0.0
+    info = _known_model(service, name) if service else {}
+    return info.get("price_input"), info.get("price_output"), info.get("price_cached")
+
+
+def price_group(private: bool, price_input, price_output) -> str:
+    """'free', 'paid' or 'unset' (a hosted model without prices): how the Models window groups a model."""
+    if private:
+        return "free"
+    prices = [p for p in (price_input, price_output) if p is not None]
+    if not prices:
+        return "unset"
+    return "paid" if any(p > 0 for p in prices) else "free"
+
+
+# ---- is a model we call free still free? ------------------------------------------------------------------------
+class NotFreeError(errors.PipelineError):
+    """A model listed as free would be charged for (the key has billing, or the service reported a cost)."""
+
+
+_free_checks: Dict[tuple, tuple] = {}             # (url, key digest) -> (time, billed: True / False / None)
+_free_lock = threading.Lock()
+FREE_CHECK_EVERY = 1800                          # s: a key's tier is asked again after this
+
+
+def claimed_free(local_dict: dict, model: str) -> bool:
+    """Is `model` listed as free on a hosted service (both prices 0)?"""
+    if local_dict.get("private") is not False:
+        return False
+    m = (local_dict.get("models") or {}).get(model) or {}
+    return m.get("price_input") == 0 and m.get("price_output") == 0
+
+
+def gemini_billed(local: "LocalSettings") -> Optional[bool]:
+    """Does this Gemini key have billing (the paid tier)? Asks a paid-only model for a one-word answer: a free-tier
+    key is refused (its quota for the model is 0), a billed one is answered (a fraction of a cent). None: couldn't
+    tell (the model gone, the service busy)."""
+    for model in GEMINI_PAID_ONLY:
+        body = {"model": model, "max_tokens": 16, "messages": [{"role": "user", "content": "Reply OK."}]}
+        req = urllib.request.Request(_endpoint(local, "/chat/completions"), data=json.dumps(body).encode(),
+                                     headers=_headers(local, "free-check"))
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                r.read()
+            return True
+        except urllib.error.HTTPError as e:
+            detail, text = _error_parts(e)
+            words = (detail + " " + text).lower()
+            if e.code == 429 and ("limit: 0" in words or "free_tier" in words):
+                return False
+            if e.code in (400, 404) and ("not found" in words or "not supported" in words):
+                continue
+            return None
+        except (urllib.error.URLError, OSError):
+            return None
+    return None
+
+
+def ensure_free(ctx, local: "LocalSettings", model: str) -> None:
+    """Before a hosted model listed as free is asked: is it still free? Gemini: the key's tier (`gemini_billed`, once
+    per key every half hour); billed -> NotFreeError before anything is read. Other services: their own checks
+    (OpenRouter reports each answer's cost, checked in send); NVIDIA's free models have no billing."""
+    if local.service != "gemini" or not claimed_free(ctx.config.local or {}, model):
+        return
+    digest = hashlib.sha256(local.api_key.encode()).hexdigest()[:16]
+    key = (local.url.rstrip("/"), digest)
+    with _free_lock:
+        seen = _free_checks.get(key)
+        if seen is None or time.time() - seen[0] > FREE_CHECK_EVERY:
+            seen = (time.time(), gemini_billed(local))
+            _free_checks[key] = seen
+            if hasattr(ctx, "note"):
+                ctx.note("free-check", {True: f"{_server_name(local)}: this key has billing set up",
+                                        False: f"{_server_name(local)}: checked, the key is on Google's free tier",
+                                        None: f"{_server_name(local)}: couldn't confirm the key's free tier"}[seen[1]])
+    if seen[1]:
+        price = GEMINI_PRICES.get(model)
+        raise NotFreeError(
+            f"{_server_name(local)} would charge for {model}, listed as free: this key's Google project has billing "
+            f"set up, so Google bills it" + (f" (${price[0]:g} / ${price[1]:g} per million tokens in / out)"
+                                             if price else "") +
+            f". Nothing was sent. To run with it anyway, untick 'This key is on the service's free tier' in Models > "
+            f"{_server_name(local)} (its prices are then shown); or use a key from a project without billing.")
+
+
 # requests someone is waiting for at the screen go first: figure suggestions (the digitizer waits on them) were
 # behind every queued step on a one-at-a-time server, minutes on a slow model
 URGENT_STAGES = frozenset({"figure_planner"})
@@ -672,7 +770,8 @@ def _dialect(local: "LocalSettings", model: str) -> dict:
             "temperature": not (fixed and re.match(fixed, model.lower())),
             "guided_json": False,      # NVIDIA's hosted service refuses nvext.guided_json; response_format works
             "image_limit": NIM_IMAGE_LIMIT if service == "nvidia" else 0,
-            "cache_key": service == "openai"}
+            "cache_key": service == "openai",
+            "report_cost": service == "openrouter"}
 
 
 def _shrink_image(media: str, data: str, limit: int):
@@ -887,6 +986,8 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
         path = "/chat/completions"
 
     from parameter_extractor.run_context import report_activity
+    if local.service and hasattr(ctx, "config"):
+        ensure_free(ctx, local, model)              # a model listed as free: still free? (before anything is sent)
     gate = _gate(local)
     cancel = getattr(ctx, "cancel_event", None)
     report_activity(ctx, stage, "queued")             # progress display only: waiting for the server's other requests
@@ -913,6 +1014,10 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
             pass
     parsed = response_model.model_validate_json(answer) if stop != "max_tokens" else None
     cached = min(usage[2], usage[0]) if len(usage) > 2 else 0
+    if len(usage) > 3 and usage[3] > 0 and hasattr(ctx, "config") and claimed_free(ctx.config.local or {}, model):
+        raise NotFreeError(f"{_server_name(local)} charged ${usage[3]:.4f} for the '{stage}' step on {model}, a "
+                           f"model listed as free. The run stopped. Check the model's prices in Models > "
+                           f"{_server_name(local)} (Test connection fills them in).")
     return SimpleNamespace(
         id=f"local-{int(time.time() * 1000)}", stop_reason=stop, parsed_output=parsed,
         content=[SimpleNamespace(type="text", text=raw)],
@@ -933,6 +1038,8 @@ def _apply_dialect(body: dict, dialect: dict, stage: str, schema: dict, paper: O
     if dialect["guided_json"]:                     # NVIDIA's hosted models: guided decoding (nvext)
         body.pop("response_format", None)
         body["nvext"] = {"guided_json": schema}
+    if dialect.get("report_cost"):                 # OpenRouter: each answer's cost in its usage
+        body["usage"] = {"include": True}
     if dialect["cache_key"] and paper:             # the steps of one paper share a start: routed to the same cache
         body["prompt_cache_key"] = "paper-" + hashlib.sha256(paper.encode("utf-8", "replace")).hexdigest()[:24]
 
@@ -1073,7 +1180,7 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
             pieces.put(("error", e))
 
     threading.Thread(target=worker, daemon=True, name=f"local-{stage}").start()
-    chunks, stop, usage, timing = [], "end_turn", [0, 0, 0], {}
+    chunks, stop, usage, timing = [], "end_turn", [0, 0, 0, 0.0], {}
     pieces_seen = 0
     while True:
         try:
@@ -1135,7 +1242,7 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
                 on_piece("writing" if message.get("content") else "thinking", pieces_seen)
             if data.get("done"):
                 stop = "max_tokens" if data.get("done_reason") == "length" else "end_turn"
-                usage = [data.get("prompt_eval_count") or 0, data.get("eval_count") or 0, 0]
+                usage = [data.get("prompt_eval_count") or 0, data.get("eval_count") or 0, 0, 0.0]
                 timing = {k: round((data.get(f"{k}_duration") or 0) / 1e9, 2)
                           for k in ("load", "prompt_eval", "eval", "total")}
         else:
@@ -1160,7 +1267,8 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
             if data.get("usage"):
                 details = data["usage"].get("prompt_tokens_details") or {}
                 usage = [data["usage"].get("prompt_tokens") or 0, data["usage"].get("completion_tokens") or 0,
-                         (details.get("cached_tokens") or 0) if isinstance(details, dict) else 0]
+                         (details.get("cached_tokens") or 0) if isinstance(details, dict) else 0,
+                         float(data["usage"].get("cost") or 0)]
     return "".join(chunks), stop, tuple(usage), timing
 
 

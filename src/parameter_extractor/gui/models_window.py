@@ -26,7 +26,7 @@ from typing import Callable, Dict, List, Optional
 
 from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QBrush, QDesktopServices, QFont
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
@@ -201,6 +201,19 @@ class _TaskRow(QWidget):
     @property
     def busy(self) -> bool:
         return self.task is not None
+
+
+GROUP_ROLE = Qt.ItemDataRole.UserRole + 7          # a heading row in the Model selections table: its group
+GROUPS = (("free", "free_group", "Free", "nothing is charged for these with this connection"),
+          ("paid", "paid_group", "Paid", "the service bills these at the prices shown"),
+          ("unset", "unset_group", "Price not set", "a run's cost shows as unknown; enter the prices to see it"))
+
+
+def _swatch(color: QColor) -> QIcon:
+    """A small square of `color` (a model's group in the Model selections table)."""
+    pix = QPixmap(12, 12)
+    pix.fill(color)
+    return QIcon(pix)
 
 
 def _section(title: str) -> tuple:
@@ -1272,7 +1285,7 @@ class ModelsWindow(QDialog):
             "can still be used in a profile, with prices entered there.")
         rv.addWidget(self.anthropic_info)
         self.server_box, sv = _section("Connection")
-        sf = _form(sv)
+        sf = self._server_form = _form(sv)
         self.conn_name_edit = QLineEdit()
         sf.addRow("Name:", self.conn_name_edit)
         self.kind_combo = QComboBox()
@@ -1302,13 +1315,20 @@ class ModelsWindow(QDialog):
                                         "rate limit (free tiers have one). Steps wait their turn; a refusal for the "
                                         "rate limit is waited out and asked again.")
         sf.addRow("Requests a minute:", self.per_minute_spin)
+        self.free_box = QCheckBox("This key is on the service's free tier")
+        self.free_box.setToolTip("A free-tier key pays nothing for the models its tier covers: they are listed as "
+                                 "Free and priced 0; the others as Paid only, at the service's prices. Before a run "
+                                 "with a free model the app checks that the key is still on the free tier (a key "
+                                 "whose project has billing set up would be charged) and stops if it isn't. "
+                                 "Changing this sets the models' prices again from the app's table.")
+        sf.addRow("Free tier:", self.free_box)
         self.service_note = _hint()
         sf.addRow("", self.service_note)
         self.conn_status = _hint()
         sv.addWidget(self.conn_status)
         rv.addWidget(self.server_box)
 
-        self.models_box, mv = _section("Models")
+        self.models_box, mv = _section("Model selections")
         self.models_table = QTableWidget(0, 7)
         self.models_table.setHorizontalHeaderLabels(["Model", "Context (tokens)", "Images", "Thinking",
                                                      "Input $/M", "Output $/M", "On the GPU"])
@@ -1320,7 +1340,7 @@ class ModelsWindow(QDialog):
         self.models_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.models_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         style_rows(self.models_table)
-        self.models_table.setMinimumHeight(220)
+        self.models_table.setMinimumHeight(300)
         mv.addWidget(self.models_table)
         mrow = QHBoxLayout()
         self.download_btn = QPushButton("Download a model…", clicked=lambda: self.download_model())
@@ -1349,6 +1369,7 @@ class ModelsWindow(QDialog):
         self.timeout_spin.valueChanged.connect(self._conn_edited)
         self.server_parallel_spin.valueChanged.connect(self._conn_edited)
         self.per_minute_spin.valueChanged.connect(self._conn_edited)
+        self.free_box.toggled.connect(self._free_toggled)
         return page
 
     def _conn(self) -> Optional[mp.Connection]:
@@ -1377,6 +1398,9 @@ class ModelsWindow(QDialog):
             self.timeout_spin.setValue(int(conn.timeout_sec))
             self.server_parallel_spin.setValue(int(conn.parallel))
             self.per_minute_spin.setValue(int(conn.per_minute or 0))
+        self.free_box.setChecked(bool(conn.free))
+        self._server_form.setRowVisible(self.free_box, not anthropic and
+                                        conn.service in local_models.FREE_TIER_SERVICES)
         self._show_service_note(conn)
         self._fill_models(conn)
         self._loading = False
@@ -1393,11 +1417,32 @@ class ModelsWindow(QDialog):
         anthropic = conn.is_anthropic
         for c in (3, 6):
             t.setColumnHidden(c, anthropic)
+        groups = {}
         for name, spec in conn.models.items():
+            if anthropic:
+                tiers = PRICES.get(name, [(None, None, None, None, None)])
+                group = local_models.price_group(False, tiers[0][1], tiers[0][2])
+            else:
+                group = local_models.price_group(conn.is_private and not conn.service, spec.price_input,
+                                                 spec.price_output)
+            groups.setdefault(group, []).append((name, spec))
+        rows = []
+        for group, mark, label, words in GROUPS:
+            if groups.get(group):
+                if group == "paid" and conn.free:
+                    label, words = "Paid only", "not covered by the free tier: billed at the prices shown"
+                rows.append((group, mark, label, words, None))
+                rows += [(group, mark, None, None, m) for m in groups[group]]
+        for group, mark, label, words, model in rows:
             r = t.rowCount()
             t.insertRow(r)
+            if model is None:                          # a group's heading, across the table
+                self._group_heading(r, group, mark, label, words, len(groups[group]))
+                continue
+            name, spec = model
             item = QTableWidgetItem(name)
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            item.setIcon(_swatch(themes.MARKS[mark]))         # its group's colour beside the name
             if name in missing:
                 item.setToolTip("Not found on the server the last time it was asked.")
                 item.setForeground(Qt.GlobalColor.gray)
@@ -1449,6 +1494,32 @@ class ModelsWindow(QDialog):
         if not anthropic:
             t.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Interactive)
 
+    def _group_heading(self, r: int, group: str, mark: str, label: str, words: str, count: int) -> None:
+        """A heading row in the Model selections table: the group's name and what it means, on its colour, with
+        room above it (between the groups)."""
+        t = self.models_table
+        item = QTableWidgetItem(f"{label}  ·  {count} model{'s' if count != 1 else ''}  —  {words}")
+        item.setFlags(Qt.ItemFlag.ItemIsEnabled)          # not selectable, not editable
+        item.setData(GROUP_ROLE, group)
+        font = item.font()
+        font.setBold(True)
+        item.setFont(font)
+        item.setBackground(QBrush(themes.MARKS[mark]))
+        item.setForeground(QBrush(themes.MARKS["mark_text"]))
+        item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
+        t.setItem(r, 0, item)
+        t.setSpan(r, 0, 1, t.columnCount())
+        t.setRowHeight(r, t.verticalHeader().defaultSectionSize() + (14 if r else 4))
+
+    def _model_rows(self) -> List[int]:
+        """The rows of the Model selections table that hold a model (not a group's heading)."""
+        t = self.models_table
+        return [r for r in range(t.rowCount()) if t.item(r, 0) is not None and t.item(r, 0).data(GROUP_ROLE) is None]
+
+    def _selected_model(self) -> Optional[str]:
+        r = self.models_table.currentRow()
+        return self.models_table.item(r, 0).text() if r in self._model_rows() else None
+
     def _model_cell(self, r: int, c: int, cls):
         holder = self.models_table.cellWidget(r, c)
         return holder.findChild(cls) if holder is not None else None
@@ -1457,7 +1528,7 @@ class ModelsWindow(QDialog):
         out = {}
         conn = self._conn()
         t = self.models_table
-        for r in range(t.rowCount()):
+        for r in self._model_rows():
             name = t.item(r, 0).text()
             context, vision = self._model_cell(r, 1, QSpinBox), self._model_cell(r, 2, QCheckBox)
             if context is None or vision is None:          # the Anthropic table is read-only text
@@ -1502,6 +1573,21 @@ class ModelsWindow(QDialog):
         if conn is not None and item is not None and not conn.is_anthropic:
             item.setText("   " + conn.name)
             self.title.setText(conn.name)
+
+    def _free_toggled(self, on: bool) -> None:
+        """'This key is on the service's free tier': the models priced again for the tier (or at the service's
+        prices) and grouped again."""
+        conn = self._conn()
+        if conn is None or conn.is_anthropic or self._loading:
+            return
+        self._commit_connection()
+        conn.free = bool(on)
+        for name, spec in conn.models.items():
+            spec.price_input, spec.price_output, spec.price_cached = local_models.tier_prices(conn.service, name, on)
+        self._loading = True
+        self._fill_models(conn)
+        self._loading = False
+        self._show_service_note(conn)
 
     def _key_edited(self, text: str) -> None:
         conn = self._conn()
@@ -1568,11 +1654,11 @@ class ModelsWindow(QDialog):
 
     def remove_model(self) -> None:
         conn = self._conn()
-        r = self.models_table.currentRow()
-        if conn is None or conn.is_anthropic or r < 0:
+        name = self._selected_model()
+        if conn is None or conn.is_anthropic or name is None:
             return
         self._commit_connection()
-        conn.models.pop(self.models_table.item(r, 0).text(), None)
+        conn.models.pop(name, None)
         self._loading = True
         self._fill_models(conn)
         self._loading = False
@@ -1624,12 +1710,11 @@ class ModelsWindow(QDialog):
                 else:                                # a hosted service: its model's own context
                     context = m["max_context"] or local_models.DEFAULT_CONTEXT
                 a = model_setup.advice(m["name"])
-                free = 0.0 if conn.free else None              # a free tier: nothing billed
+                prices = (local_models.tier_prices(conn.service, m["name"], True) if conn.free else
+                          (m.get("price_input"), m.get("price_output"), m.get("price_cached")))
                 conn.models[m["name"]] = mp.ServerModel(context=context, vision=bool(m["vision"]),
-                                                        price_input=free if conn.free else m.get("price_input"),
-                                                        price_output=free if conn.free else m.get("price_output"),
-                                                        price_cached=free if conn.free else m.get("price_cached"),
-                                                        thinking=a.thinking if a else "model")
+                                                        price_input=prices[0], price_output=prices[1],
+                                                        price_cached=prices[2], thinking=a.thinking if a else "model")
         made = self.store.suggested_profile(conn)
         if made is not None:
             self.chosen_profile = made.id                # the main window chooses it after Save
@@ -1669,14 +1754,14 @@ class ModelsWindow(QDialog):
 
     def check_fit(self) -> None:
         conn = self._conn()
-        r = self.models_table.currentRow()
+        name = self._selected_model()
         if conn is None or conn.kind != "ollama" or self.server_task.busy:
             return
-        if r < 0:
+        if name is None:
             self.conn_status.setText("Select a model in the list first.")
             return
         self._commit_connection()
-        name, url, cid = self.models_table.item(r, 0).text(), conn.url, conn.id
+        url, cid = conn.url, conn.id
 
         def done(fit) -> None:
             self._fits[(cid, name)] = fit.describe()

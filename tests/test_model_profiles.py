@@ -281,7 +281,7 @@ def test_the_models_window():
         m.url_edit.setText("https://llm.example.edu")
         m.conn_key_edit.setText("sk-uni")
         m.add_model("big/model")
-        assert m.models_table.rowCount() == 1
+        assert m._model_rows() and m.models_table.item(m._model_rows()[0], 0).text() == "big/model"
         m.save()
         assert m.saved and keys.other.get("model-connection:university-server") == "sk-uni"
         w._refresh_profiles()
