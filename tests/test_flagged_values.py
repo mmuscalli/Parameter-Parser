@@ -346,7 +346,7 @@ def test_opened_from_things_to_check():
             assert w.review_flagged_btn.isEnabled()
             w.review_flagged_btn.click()
         app.processEvents()
-        assert w.tabs.tabText(1) == f"Things to check ({total - 1} of {total} left)"
+        assert w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == f"Things to check ({total - 1} of {total} left)"
         w.close()
         app.processEvents()
 

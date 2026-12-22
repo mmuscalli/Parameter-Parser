@@ -637,7 +637,7 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         return conn.name if conn is not None and not conn.is_private else ""
 
     def key_note() -> str:
-        if tour.via_assistant:
+        if tour.via_assistant or w.method == "agent":
             return "Your own assistant answers the requests: no key needed (step 5 exports them)."
         if hosted():
             return (f"Your runs use '{w.profile_combo.currentText().split('  —  ')[0]}' on {hosted()}: its key is "
@@ -649,6 +649,8 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
     def run_note() -> str:
         if w.run_btn.isEnabled() or w._busy:
             return ""
+        if w.method == "agent":
+            return "Add a paper (step 2): its requests are what you export for your assistant."
         if no_model():
             return ("Extract data is off until your API key is added (Settings). No key? Export the requests for "
                     "an assistant you already use (below)." if not tour.via_assistant else
@@ -657,16 +659,19 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
 
     def use_assistant():
         tour.via_assistant = True
-        tour.show_step(PACK_STEP, message="At step 5 you export each paper's requests for your assistant instead of "
-                                          "running them here.")
+        w.set_method("agent")
+        tour.show_step(PACK_STEP, message="'Another agent' is chosen in step 4: at step 5 you export your papers' "
+                                          "requests for your assistant instead of running them here.")
 
     def export_for_assistant():
+        w.set_method("agent")
         if not (w.papers.items() or w.pdf_edit.text().strip()):
             tour.show_step(PAPERS_STEP, message="Add a paper first: its requests are what you export.")
             return
         w.export_requests()                  # a folder chooser, then the export; _export_finished tells the tour
 
     def open_settings():
+        w.set_method("api")
         w.open_settings()
         tour.start_branch(w.settings_dialog, settings_steps(w.settings_dialog),
                           on_end=lambda finished: w.settings_dialog.hide() if finished else None)
@@ -713,7 +718,8 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                   "Know your way around? Skip it: <i>Help › Guided tour</i> replays it."),
              next_label="Start the tour"),
         Step("Claude, or a model of your own",
-             rich("Papers are read by an AI model. Choose where it runs:", [
+             rich("Papers are read by an AI model. Choose how, here in step 4 (<i>AI model selection</i>) or with the "
+                  "buttons below:", [
                       ("Claude (recommended)", "Anthropic's models: the most accurate, a few cents to a dollar a "
                                                "paper. Needs your API key, in <i>Settings</i> (kept in the system "
                                                "keychain, never in files)."),
@@ -728,6 +734,7 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                                                        "its answers.")],
                   "Models other than Claude aren't tested with the app to the same degree: expect more to review. "
                   "You can go on without any of them and decide before you run."),
+             targets=lambda: [w.method_box],
              note=key_note, extra=("Open Settings…", open_settings), alt=("Set up a local model…", set_up_local),
              other=("Use another AI service…", set_up_service),
              other2=("Use my own assistant…", use_assistant)),
@@ -758,15 +765,19 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                       ("Untick single values", "Searches only for the ones left, across your papers: quicker and "
                                                "cheaper.")]),
              targets=lambda: [w.params_box]),
-        Step("4 · Options",
-             rich("How the papers are read.", [
-                      ("Model profile", "Trades cost against accuracy: Standard is the default, Economy the "
-                                        "cheapest."),
-                      ("Batch mode", "Half the price, for a slower answer.")],
-                  "Hover over any option for what it does."),
+        Step("4 · AI model selection",
+             rich("How the papers are read. The way you choose decides which settings show under it:", [
+                      ("API models", "The model profile trades cost against accuracy (Standard is the default, "
+                                     "Economy the cheapest); batch mode halves Claude's price for a slower answer."),
+                      ("Local model", "The profile of the model you set up (Set up a local model… the first time)."),
+                      ("Another agent", "Export the requests, give your agent the prompt, import its answers."),
+                      ("Models…", "Every profile and connection, whichever way is chosen.")],
+                  "The groups below (paper text, while reading, saved with the results) apply to every way. Hover "
+                  "over any option for what it does."),
              targets=lambda: [w.options_box]),
         Step("5 · Run",
-             rich("Press <b>Extract data</b> to read your papers; the tour follows the run.", [
+             rich("Press <b>Extract data</b> to read your papers; the tour follows the run. (With <i>Another "
+                  "agent</i> chosen in step 4 the button is <b>Export requests…</b>: one package for every paper.)", [
                       ("Before you press it", "The line under the button estimates the cost and time. Nothing is "
                                               "spent until you press it.")]),
              targets=lambda: [w.run_btn, w.estimate_line, w.mode_label], note=run_note,
@@ -801,11 +812,12 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
              advance=finished, hide_next=True, note=lambda: "Waiting for the run to finish…"),
         Step("Your results",
              rich("", [
-                      ("Extracted data", "The dataset. Hover over a value for where in the paper it came from; "
-                                         "double-click to correct it."),
+                      ("Sets of data", "The values arranged by group of rows (the data pack's word for them heads "
+                                       "the page), with each group's conditions. The results open here."),
+                      ("Full data table", "The dataset. Hover over a value for where in the paper it came from; "
+                                          "double-click to correct it."),
                       ("Things to check", "What deserves a second look. <i>Review flagged values…</i> there shows "
                                           "each flagged value beside its table or figure."),
-                      ("Experiment sets", "The same values arranged by group of rows, with each group's conditions."),
                       ("Figures, Tables, Equations", "What the app found in the paper, and what became rows."),
                       ("Summary", "What the run did and cost, and where its files were saved."),
                       ("Whole run", "After several papers: every paper's outcome, rows, cost and things to check.")],

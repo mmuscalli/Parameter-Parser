@@ -94,8 +94,10 @@ def test_the_experiment_sets_tab_shows_and_corrects():
         tall = view.tree.visualItemRect(paper_item.child(0)).height()
         plain = view.tree.visualItemRect(paper_item.child(0).child(0)).height()
         assert tall > plain, (tall, plain)                                    # a set stands off more than a row
-        index = w.tabs.indexOf(view)
-        assert w.tabs.tabText(index) == "Experiment sets" and w.tabs.isTabEnabled(index)
+        index = w.tabs.indexOf(w._sets_page)
+        assert w.tabs.tabText(index) == "Sets of data" and w.tabs.isTabEnabled(index)
+        assert w.sets_heading.text() == "Experiment sets"                     # the pack's word, as the heading
+        assert index == 0 and w.tabs.currentIndex() == index                  # the leftmost tab, opened first
         paper = view.tree.topLevelItem(0)
         record = json.loads(result.record_path.read_text())
         assert paper.childCount() == len(record["paper"]["children"])
@@ -250,7 +252,7 @@ def test_an_opened_older_run_gets_its_record():
         w = MainWindow()
         w.show_result(opened)
         _pump()
-        assert w.tabs.isTabEnabled(w.tabs.indexOf(w.record_view))
+        assert w.tabs.isTabEnabled(w.tabs.indexOf(w._sets_page))
         made = json.loads(result.record_path.read_text())
         assert len(made["paper"]["children"]) == len(expected["paper"]["children"])
         assert made["made_from"] and made["paper"]["children"][0].get("label")      # labels from its row plan

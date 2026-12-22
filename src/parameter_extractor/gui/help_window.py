@@ -22,12 +22,16 @@ STEPS = [
     ("3", "What to extract",
      "Everything ticked gives the full dataset. Untick whole steps you don't need; untick single values to search "
      "only for those across your papers – quicker and cheaper."),
-    ("4", "Options",
-     "The model profile (Standard is the default; Economy is cheapest) and how many times values are read. The "
-     "groups below it open with a click: <i>Paper text</i>, <i>While reading</i> and <i>Saved with the results</i>. "
-     "Hover over any option for what it does."),
+    ("4", "AI model selection",
+     "How the papers are read: <i>API models</i> (Claude by default, or another service's models; Standard is the "
+     "default profile, Economy the cheapest), <i>Local model</i> on your own computer or network, or <i>Another agent</i> "
+     "(the requests exported as one package for an AI agent you use yourself; its answers imported back). Only the "
+     "settings that matter for the choice are shown; <i>Models…</i> opens the full Models window. The groups below "
+     "open with a click: <i>Paper text</i>, <i>While reading</i> and <i>Saved with the results</i>. Hover over any "
+     "option for what it does."),
     ("5", "Run",
-     "Press <i>Extract data</i>. Several papers run one after another; you can cancel at any time and resume later."),
+     "Press <i>Extract data</i> (with another agent: <i>Export requests…</i>). Several papers run one after "
+     "another; you can cancel at any time and resume later."),
 ]
 
 # (title, paragraphs)
@@ -40,12 +44,13 @@ SECTIONS = [
         "accept is remembered for later papers.",
     ]),
     ("Checking the results", [
-        "<b>Extracted data</b> – hover a value to see where in the paper it came from; double-click to correct it.",
+        "<b>Sets of data</b> – the values by group of rows, with each group's conditions (results open here).",
+        "<b>Full data table</b> – hover a value to see where in the paper it came from; double-click to correct it.",
         "<b>Things to check</b> – every flag, grouped by kind. <i>Review flagged values…</i> opens them beside the "
         "paper's table or figure: tick each once you've looked. Minor notes are there on request.",
         "<b>Figures, Tables, Equations</b> – what was read, as images; <b>Summary</b> – the steps and the cost.",
         "Rows come from the paper's tables and the figures you digitize. To also make rows from results stated in "
-        "the text, tick that under <i>Options › While reading</i>.",
+        "the text, tick that under <i>AI model selection › While reading</i>.",
     ]),
     ("Later", [
         "Everything is saved as CSV files in the run's folder. <i>File › Open a results folder…</i> shows an earlier "

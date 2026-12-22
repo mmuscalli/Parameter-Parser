@@ -183,9 +183,9 @@ def test_the_results_window():
         assert "Corrected initial_temperature_C" in w.status.text()
         # Things to check: tick one, the count and the filter follow; saved with the run
         entries = [child for _g, child in w._flag_entries()]
-        assert entries and w.tabs.tabText(1) == f"Things to check ({len(entries)})"
+        assert entries and w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == f"Things to check ({len(entries)})"
         entries[0].setCheckState(0, Qt.CheckState.Checked)
-        assert w.tabs.tabText(1) == f"Things to check ({len(entries) - 1} of {len(entries)} left)"
+        assert w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == f"Things to check ({len(entries) - 1} of {len(entries)} left)"
         w.unchecked_only_box.setChecked(True)
         assert entries[0].isHidden() and (len(entries) == 1 or not entries[-1].isHidden())
         assert len(corr.load_checked(result.run_dir)) == 1
@@ -196,7 +196,7 @@ def test_the_results_window():
         w2.show_result(run_folder.load_result(result.run_dir))
         t2 = w2.rows_table
         assert t2.item(0, col).text() == "91.0" and t2.item(0, col).background().color() == main_window.CORRECTED_COLOR
-        assert w2.tabs.tabText(1) == f"Things to check ({len(entries) - 1} of {len(entries)} left)"
+        assert w2.tabs.tabText(w2.tabs.indexOf(w2._flags_page)) == f"Things to check ({len(entries) - 1} of {len(entries)} left)"
         w.close()
         w2.close()
         app.processEvents()

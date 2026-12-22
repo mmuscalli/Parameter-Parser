@@ -346,13 +346,14 @@ def recognized_words(img, figure_bbox, render_scale: float) -> list:
 
 @pdfium_locked
 def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCALE, supplement: bool = False,
-                 page_offset: int = 0) -> List[FigureCandidate]:
+                 page_offset: int = 0, keep_vectors: bool = True) -> List[FigureCandidate]:
     """Detect figures and render their pages (and a figure+caption crop each)
     into out_dir. One candidate per figure number: if a number matches more
     than one line (a caption, plus body text that happens to start a line
     with "Fig. N"), the line in the smaller font -- the caption -- wins.
     `supplement`: the paper's supplementary information -- figures 'Fig. S<n>' (files fig-S<n>.png,
-    page-S<p>.png), pages numbered on from the paper's (`page_offset`), page_label 'S<p>'."""
+    page-S<p>.png), pages numbered on from the paper's (`page_offset`), page_label 'S<p>'. `keep_vectors` False: the
+    shapes the figures are drawn with aren't read or saved (no digitizer will open them, e.g. an export of requests)."""
     import pypdfium2 as pdfium
     from parameter_extractor.ingestion.pdf_parser import open_plumber, render_offset, to_render_box
 
@@ -370,7 +371,8 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
         if not best:
             return []
         # the shapes each figure is drawn with (a vector plot's markers, bars, ticks and lines)
-        shapes = {key: vectors.read_page(doc.pages[c["page_no"] - 1], c["figure_bbox"]) for key, c in best.items()}
+        shapes = {key: vectors.read_page(doc.pages[c["page_no"] - 1], c["figure_bbox"]) for key, c in best.items()} \
+            if keep_vectors else {}
 
     out_dir.mkdir(parents=True, exist_ok=True)
     sp = "S" if supplement else ""          # a supplement's page names
@@ -395,7 +397,7 @@ def find_figures(pdf_path: str, out_dir: Path, render_scale: float = RENDER_SCAL
             crop_path = out_dir / f"fig-{s}{number}.png"
             img.crop(crop_box).save(crop_path)
             vector_file = vectors.save(shapes[(s, number)], offset, render_scale,
-                                       out_dir / f"fig-{s}{number}.vectors.json.gz")
+                                       out_dir / f"fig-{s}{number}.vectors.json.gz") if keep_vectors else ""
             ticks = [((x0 + x1) / 2 * render_scale, (t + b) / 2 * render_scale, v)
                      for (x0, t, x1, b), v in _numbers_in(_not_prose(c.get("numbers", []), c.get("words", [])),
                                                           figure_bbox, offset)]

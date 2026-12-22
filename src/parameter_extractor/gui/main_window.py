@@ -16,13 +16,13 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import html
 import re
 
 from parameter_extractor.gui import widgets  # noqa: E402
-from parameter_extractor.gui.widgets import bring_to_front, mute  # noqa: E402
+from parameter_extractor.gui.widgets import bring_to_front, mute, style_own  # noqa: E402
 from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
@@ -126,6 +126,30 @@ MODEL_PROFILE_CHOICES = [
      "~1-4 cents per paper; ~96% of Standard's values reading once, ~99% reading three times. "
      "Can miss values stated only in the text. Good for screening many papers."),
 ]
+
+# how the papers are read (step 4): (key, label, what it is and how it goes -- the choice's tooltip)
+METHODS = [
+    ("api", "API models (Claude by default)",
+     "<b>API models</b>: the papers are read by an AI model through its provider's API, paid per paper. Claude "
+     "(Anthropic) is the default and the models the app is validated with -- your Anthropic API key goes in "
+     "Settings. OpenAI, Google Gemini and NVIDIA can be added in Models… with their own keys (some have free "
+     "tiers); they aren't tested with the app to the same degree.<br><br>Press Extract data: the run happens here, "
+     "with an estimate of its cost first."),
+    ("local", "Local model",
+     "<b>Local model</b>: a model on this computer, or on one on your network (Ollama, LM Studio, ...). Free and "
+     "private -- the papers never leave your network -- but slower and less accurate than Claude, so expect more "
+     "to review.<br><br>The first time, <i>Set up a local model…</i> checks what the computer can run, downloads a "
+     "model that fits and makes a profile; then press Extract data as usual."),
+    ("agent", "Another agent (export the requests)",
+     "<b>Another agent</b>: an AI assistant or agent you already use answers the requests -- no API key or local "
+     "model needed here.<br><br>The app writes every paper's requests into one folder, with a prompt for your agent "
+     "on the clipboard. Your agent answers them into the folder; then <i>Import answers…</i> reads the papers with "
+     "those answers, like a run here. Not validated like Claude: review the values."),
+]
+METHOD_HEADERS = {"api": "API models", "local": "Local model", "agent": "Another agent"}
+METHOD_NOTES = {"api": "Read here through the model's API; the estimate under the Run button says what it costs.",
+                "local": "Read here by a model on your own computer or network: free, private, slower.",
+                "agent": "Nothing is sent from here: your agent answers the requests, the app reads its answers."}
 
 
 class MainWindow(QMainWindow):
@@ -490,9 +514,10 @@ class MainWindow(QMainWindow):
         ql.addWidget(self.params)
         self.top_split.addWidget(params_box)
 
-        options_box = self.options_box = QGroupBox("4   Options")
-        options_box.setToolTip("How the papers are read: which AI model (cost vs. accuracy), and what else is done "
-                               "and saved.")
+        options_box = self.options_box = QGroupBox("4   AI model selection")
+        options_box.setToolTip("How the papers are read: an AI model through its API (Claude by default), a local "
+                               "model, or another agent you give the requests to -- then that way's settings, and what "
+                               "else is done and saved.")
         ol = QVBoxLayout(options_box)
         ol.setContentsMargins(4, 4, 4, 4)
         scroll = QScrollArea()
@@ -659,18 +684,40 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(6, 0, 6, 6)
         v.setSpacing(4)
 
-        v.addWidget(self._section("AI model and cost"))
+        # how the papers are read: the choice decides which of the settings below apply (only those show)
+        self.method_box = QWidget()
+        mb = QVBoxLayout(self.method_box)
+        mb.setContentsMargins(0, 4, 0, 0)
+        mb.setSpacing(2)
+        from PySide6.QtWidgets import QButtonGroup, QRadioButton
+        self.method_group = QButtonGroup(self)
+        self.method_buttons: Dict[str, QRadioButton] = {}
+        for key, label, tip in METHODS:
+            button = QRadioButton(label)
+            button.setToolTip(tip)
+            self.method_group.addButton(button)
+            self.method_buttons[key] = button
+            mb.addWidget(button)
+            button.toggled.connect(lambda on, key=key: on and self._method_chosen(key))
+        v.addWidget(self.method_box)
+        head = QHBoxLayout()
+        head.setContentsMargins(0, 8, 0, 0)
+        self.method_header = QLabel()                 # the chosen way, over its settings
+        self.method_header.setStyleSheet("QLabel { font-weight: 700; font-size: 14px; }")
+        head.addWidget(self.method_header, 1)
+        self.models_btn = QPushButton("Models…", clicked=lambda: self.open_models())
+        self.models_btn.setToolTip("Model profiles and connections: which models read a paper, where they run, and "
+                                   "their settings (Models menu).")
+        head.addWidget(self.models_btn)
+        v.addLayout(head)
+        self.method_note = QLabel(wordWrap=True)      # one line on the chosen way
+        mute(self.method_note)
+        v.addWidget(self.method_note)
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.profile_combo = QComboBox()
         self.profile_combo.currentIndexChanged.connect(lambda _i: self._profile_chosen())
-        self.models_btn = QPushButton("Models…", clicked=lambda: self.open_models())
-        self.models_btn.setToolTip("Model profiles and connections: which models read a paper, where they run, and "
-                                   "their settings (Models menu).")
-        model_row = QHBoxLayout()
-        model_row.addWidget(self.profile_combo, 1)
-        model_row.addWidget(self.models_btn)
-        form.addRow("Model:", model_row)
+        form.addRow("Model:", self.profile_combo)
         self.profile_models = QLabel(wordWrap=True)       # which models the chosen profile uses
         mute(self.profile_models)
         form.addRow("", self.profile_models)
@@ -684,6 +731,48 @@ class MainWindow(QMainWindow):
         form.addRow("Read values:", self.passes_combo)
         self._models_form = form
         v.addLayout(form)
+        # a local model: none set up yet -> the setup, right here
+        self.local_setup = QWidget()
+        ls = QVBoxLayout(self.local_setup)
+        ls.setContentsMargins(0, 0, 0, 0)
+        self.local_setup_note = QLabel("No local model is set up yet. The app checks what this computer (or one on "
+                                       "your network) can run, downloads a model that fits and makes a profile.",
+                                       wordWrap=True)
+        mute(self.local_setup_note)
+        ls.addWidget(self.local_setup_note)
+        self.local_setup_btn = QPushButton("Set up a local model…", clicked=lambda: self.open_models("setup"))
+        self.local_setup_btn.setToolTip("Models > Set up a local model: Ollama on this computer or another one on "
+                                        "your network, a model that fits its graphics memory, and a profile for it.")
+        ls.addWidget(self.local_setup_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        v.addWidget(self.local_setup)
+        # another agent: the requests exported as one package, its answers imported
+        self.agent_widget = QWidget()
+        av = QVBoxLayout(self.agent_widget)
+        av.setContentsMargins(0, 0, 0, 0)
+        av.setSpacing(4)
+        self.agent_steps = QLabel(
+            "<ol style='margin-left:-24px'><li><b>Export the requests</b> (step 5): every paper's, in one folder, "
+            "with a prompt for your agent on the clipboard.</li><li><b>Give your agent the prompt.</b> It answers "
+            "the requests into the folder (an agent that can read and write files works best).</li><li><b>Import "
+            "the answers</b>: the papers are read with them, like a run here.</li></ol>",
+            wordWrap=True, textFormat=Qt.TextFormat.RichText)
+        av.addWidget(self.agent_steps)
+        arow = QHBoxLayout()
+        self.agent_export_btn = QPushButton("Export requests…", clicked=lambda: self.export_requests())
+        self.agent_export_btn.setToolTip("Write the chosen papers' requests as one package for your agent (nothing "
+                                         "is sent); the same as step 5's button.")
+        self.agent_import_btn = QPushButton("Import answers…", clicked=lambda: self.import_answers())
+        self.agent_import_btn.setToolTip("Choose a package your agent has answered: its papers are read with those "
+                                         "answers (no requests sent).")
+        arow.addWidget(self.agent_export_btn)
+        arow.addWidget(self.agent_import_btn)
+        arow.addStretch(1)
+        av.addLayout(arow)
+        self.agent_note = QLabel("Not validated like Claude: the app checks only that each answer fits its format. "
+                                 "Review the values against the papers.", wordWrap=True)
+        mute(self.agent_note)
+        av.addWidget(self.agent_note)
+        v.addWidget(self.agent_widget)
         self.batch_box = QCheckBox("Half price, slower (batch mode)")
         self.batch_box.setToolTip("Anthropic answers these requests at half the price, but each step waits in a queue "
                                   "-- usually a few minutes, at most 24 hours -- so a paper takes much longer. The "
@@ -785,7 +874,8 @@ class MainWindow(QMainWindow):
                                              "turn (your choices carry over). Unticked, they stay out of the dataset "
                                              "(listed in each paper's new_variables.json).")
         mv.addWidget(self.review_variables_box)
-        v.insertWidget(0, self.multi_widget)          # the groups that apply to this run come first
+        self._first_group = v.indexOf(self.paper_text_section)   # the groups that apply to this run: first of them
+        v.insertWidget(self._first_group, self.multi_widget)
 
         # only for a focused search (single parameters unticked)
         self.focused_widget = QWidget()
@@ -813,7 +903,7 @@ class MainWindow(QMainWindow):
                                         "parameter_checks.csv. For controlled tests of what a search finds.")
         for x in (self.words_edit, self.tables_box, self.plan_box, self.whole_box, self.check_every_box):
             fv.addWidget(x)
-        v.insertWidget(0, self.focused_widget)
+        v.insertWidget(self._first_group, self.focused_widget)
         v.addStretch(1)
         return w
 
@@ -838,11 +928,22 @@ class MainWindow(QMainWindow):
         """The mode line, the Run button's text, and which option groups show: several papers -> a queue
         (multi_widget), single parameters unticked -> a focused search (focused_widget)."""
         n = len(self.run_items())
-        focused = self.params.focused
+        agent = self.method == "agent"
+        focused = self.params.focused and not agent      # another agent answers a full extraction's requests
         self.multi_widget.setVisible(n > 1 and not focused)
         self.focused_widget.setVisible(focused)
         self.review_widget.setVisible(not focused)     # figures, new variables, saved images: full extraction only
-        self._models_form.setRowVisible(self.passes_combo, not focused)   # a focused search: one call per paper
+        # a focused search: one call per paper; another agent: each request answered once
+        self._models_form.setRowVisible(self.passes_combo, not focused and not agent)
+        if agent:
+            off = self.params.stages_off()
+            self.mode_label.setText(f"Export the requests of {counted(n, 'paper')} for your agent -- one package, "
+                                    f"nothing sent" + (f" -- without {', '.join(off)}" if off else "") if n else
+                                    "Export the requests for your agent")
+            self.run_btn.setText("Export requests…")
+            if hasattr(self, "estimate_line"):
+                self.estimate_line.refresh(shown=False)
+            return
         if focused:
             k = len(self.params.checked_columns())
             self.mode_label.setText(f"Search for {k} value{'s' if k != 1 else ''} only"
@@ -867,11 +968,15 @@ class MainWindow(QMainWindow):
         by connection; the chosen one decides where requests go."""
         from parameter_extractor import model_profiles as mp
         store = self._model_store()
-        wanted = self.profile_combo.currentData() or self._settings.value("model_profile", "standard") or "standard"
+        method = self.method if self.method != "agent" else "api"     # the agent's runs (imports) take no model
+        wanted = self.profile_combo.currentData() or self._settings.value(f"model_profile/{method}", "") or \
+            self._settings.value("model_profile", "standard") or "standard"
         self.profile_combo.blockSignals(True)
         self.profile_combo.clear()
         last = None
         for p in store.profiles():
+            if self._profile_kind(store, p) != method:              # only the chosen way's models
+                continue
             if last is not None and p.connection != last:
                 self.profile_combo.insertSeparator(self.profile_combo.count())
             last = p.connection
@@ -886,6 +991,77 @@ class MainWindow(QMainWindow):
         self.profile_combo.setCurrentIndex(max(0, self.profile_combo.findData(wanted)))
         self.profile_combo.blockSignals(False)
         self._profile_chosen()
+        self._show_method()
+
+    @staticmethod
+    def _profile_kind(store, profile) -> str:
+        """'local' for a profile on a server of the user's own (this computer or their network), else 'api' (Claude,
+        or a hosted service: OpenAI, Gemini, NVIDIA, ...)."""
+        conn = store.connection(profile.connection) if profile else None
+        return "local" if conn is not None and not conn.is_anthropic and conn.is_private and not conn.service \
+            else "api"
+
+    @property
+    def method(self) -> str:
+        """How the papers are read (step 4): 'api', 'local' or 'agent'."""
+        return getattr(self, "_method", "api")
+
+    def set_method(self, key: str) -> None:
+        """Choose how the papers are read (the step's radio buttons do the same)."""
+        button = self.method_buttons.get(key)
+        if button is not None and not button.isChecked():
+            button.setChecked(True)                  # -> _method_chosen
+        elif button is not None:
+            self._method_chosen(key)
+
+    def _method_chosen(self, key: str) -> None:
+        if key == self.method and getattr(self, "_method_shown", False):
+            return
+        if self.profile_combo.currentData() and self.method != "agent":   # each way keeps its own model
+            self._settings.setValue(f"model_profile/{self.method}", self.profile_combo.currentData())
+        self._method = key
+        self._settings.setValue("model_method", key)
+        if self.profile_combo.count() or key != "agent":
+            self._refresh_profiles()                 # -> _show_method
+        else:
+            self._show_method()
+
+    def choose_profile(self, profile_id: str) -> None:
+        """A profile chosen from outside the list (the Models window, the tour): its way first, then it."""
+        store = self._model_store()
+        p = store.profile(profile_id)
+        if p is None:
+            return
+        self._settings.setValue(f"model_profile/{self._profile_kind(store, p)}", profile_id)
+        self.set_method(self._profile_kind(store, p))
+        i = self.profile_combo.findData(profile_id)
+        if i >= 0:
+            self.profile_combo.setCurrentIndex(i)
+
+    def _show_method(self) -> None:
+        """Only the chosen way's settings show: its model (API, local), how often values are read, batch mode (Claude),
+        the local setup (none set up yet), the agent's steps; the other option groups as they apply."""
+        if not hasattr(self, "method_header"):
+            return
+        self._method_shown = True
+        method = self.method
+        button = self.method_buttons[method]
+        if not button.isChecked():
+            button.blockSignals(True)
+            button.setChecked(True)
+            button.blockSignals(False)
+        self.method_header.setText(METHOD_HEADERS[method])
+        self.method_note.setText(METHOD_NOTES[method])
+        agent = method == "agent"
+        no_local = method == "local" and self.profile_combo.count() == 0
+        self._models_form.setRowVisible(self.profile_combo, not agent and not no_local)
+        self._models_form.setRowVisible(self.profile_models, not agent and not no_local and
+                                        bool(self.profile_models.text()))
+        self.local_setup.setVisible(no_local)
+        self.agent_widget.setVisible(agent)
+        self.batch_box.setVisible(method == "api")
+        self.equations_box.setVisible(not agent)     # equations as LaTeX: not asked of another agent
+        self._update_run_enabled()
 
     def _profile_provider(self) -> str:
         """'anthropic' or 'local' (a model server) for the chosen profile."""
@@ -917,6 +1093,8 @@ class MainWindow(QMainWindow):
                 text = ", ".join(models)
         self.profile_models.setText(text)
         self.profile_models.setHidden(not text)
+        if hasattr(self, "method_header"):
+            self._models_form.setRowVisible(self.profile_models, bool(text) and self.method != "agent")
 
     def _batch_available(self) -> None:
         """Batch mode is the Anthropic API's; a run on a model server never uses it. With a server the box is greyed
@@ -958,9 +1136,7 @@ class MainWindow(QMainWindow):
         if window.saved:
             self._refresh_profiles()
             if window.chosen_profile:
-                i = self.profile_combo.findData(window.chosen_profile)
-                if i >= 0:
-                    self.profile_combo.setCurrentIndex(i)
+                self.choose_profile(window.chosen_profile)
         return window
 
     def _fill_flags_menu(self) -> None:
@@ -1109,7 +1285,9 @@ class MainWindow(QMainWindow):
         self.status.setText(text)
 
     def _build_results(self) -> QTabWidget:
+        from parameter_extractor.gui.widgets import GroupedTabBar
         tabs = QTabWidget()
+        tabs.setTabBar(GroupedTabBar())              # a colour per group of tabs (themes.MARKS 'tab_*')
 
         self.rows_table = QTableWidget()
         from parameter_extractor.gui.widgets import ColumnGroupBand
@@ -1133,10 +1311,6 @@ class MainWindow(QMainWindow):
         rows_layout.addWidget(self.rows_table, stretch=1)
         rows_layout.addWidget(self.rows_legend)
         self._rows_page = rows_page
-        tabs.addTab(rows_page, "Extracted data")
-        tabs.setTabToolTip(0, "The dataset: one row per sample, one column per value. Hover over a value to see where "
-                              "in the paper it came from. Double-click a value to correct it (saved with the run and "
-                              "in its files; right-click to revert it or add a note).")
 
         self.flags_tree = QTreeWidget()
         self.flags_tree.setHeaderLabels(["Issue", "Quote from the paper", "Where"])
@@ -1172,45 +1346,67 @@ class MainWindow(QMainWindow):
         flags_split.addWidget(self.flag_details)
         flags_split.setSizes([400, 160])
         self._flags_page = flags_split
-        tabs.addTab(flags_split, "Things to check")
-        tabs.setTabToolTip(1, "Values worth a second look (uncertain, calculated, assumed, or disagreeing), and notes "
-                              "about the paper -- grouped by kind. Select one for the details and the quote; tick it "
-                              "once you've dealt with it (saved with the run).")
 
         # the same data by experiment: the paper, its sets, their rows (record_view.py; branch levels-and-facets)
         from parameter_extractor.gui.record_view import RecordView
         self.record_view = RecordView()
         self.record_view.corrected.connect(lambda: self._fill_rows(self._shown_result, from_record=True))
-        tabs.addTab(self.record_view, "Experiment sets")
-        tabs.setTabToolTip(2, "The same data arranged the way the work was done: the paper, its sets and their "
-                              "samples. Select one to see everything recorded for it, and where each value came from; "
-                              "double-click a value to correct it.")
+        sets_page = self._sets_page = QWidget()       # the pack's word for a set as the page's heading
+        sl = QVBoxLayout(sets_page)
+        sl.setContentsMargins(0, 6, 0, 0)
+        sl.setSpacing(4)
+        self.sets_heading = QLabel("Experiment sets")
+        style_own(self.sets_heading, "font-size: 17px; font-weight: 700; padding: 2px 6px;")
+        sl.addWidget(self.sets_heading)
+        sl.addWidget(self.record_view, 1)
+
+        # left to right: the data (by set, then the full table), what to check, what the paper holds, the run
+        for page, title, group, tip in (
+                (sets_page, "Sets of data", "tab_data",
+                 "The data arranged the way the work was done: the paper, its sets and their samples. Select one to "
+                 "see everything recorded for it, and where each value came from; double-click a value to correct "
+                 "it."),
+                (rows_page, "Full data table", "tab_data",
+                 "The dataset: one row per sample, one column per value. Hover over a value to see where in the paper "
+                 "it came from. Double-click a value to correct it (saved with the run and in its files; right-click "
+                 "to revert it or add a note)."),
+                (flags_split, "Things to check", "tab_check",
+                 "Values worth a second look (uncertain, calculated, assumed, or disagreeing), and notes about the "
+                 "paper -- grouped by kind. Select one for the details and the quote; tick it once you've dealt with "
+                 "it (saved with the run).")):
+            index = tabs.addTab(page, title)
+            tabs.setTabToolTip(index, tip)
+            tabs.tabBar().setTabData(index, group)
 
         # figures, tables and labelled equations as cards (gui/result_pages.py)
         from parameter_extractor.gui.result_pages import CardList, SummaryView
         self.figures_view = CardList("Figures found in the paper appear here.")
-        tabs.addTab(self.figures_view, "Figures")
-        tabs.setTabToolTip(3, "The paper's figures, and the ones you digitized (values read off the plot).")
         self.tables_view = CardList("Tables found in the paper appear here.")
-        tabs.addTab(self.tables_view, "Tables")
-        tabs.setTabToolTip(4, "The paper's tables as images, to compare the extracted values with.")
         self.equations_view = CardList("Equations the authors label, e.g. '(1)' or 'Eq. 2', appear here.")
-        tabs.addTab(self.equations_view, "Equations")
-        tabs.setTabToolTip(5, "Equations the authors number or name.")
+        for page, title, tip in (
+                (self.figures_view, "Figures", "The paper's figures, and the ones you digitized (values read off the "
+                                               "plot)."),
+                (self.tables_view, "Tables", "The paper's tables as images, to compare the extracted values with."),
+                (self.equations_view, "Equations", "Equations the authors number or name.")):
+            index = tabs.addTab(page, title)
+            tabs.setTabToolTip(index, tip)
+            tabs.tabBar().setTabData(index, "tab_paper")
 
         self.open_folder_btn = QPushButton("Open results folder", enabled=False,
                                            clicked=lambda: self._open(self._last_run_dir))
         self.open_csv_btn = QPushButton("Open CSV", enabled=False,
                                         clicked=lambda: self._open(self._last_csv))
         self.summary_text = SummaryView([self.open_folder_btn, self.open_csv_btn])
-        tabs.addTab(self.summary_text, "Summary")
-        tabs.setTabToolTip(6, "What the run did and cost, and where the files were saved.")
+        index = tabs.addTab(self.summary_text, "Summary")
+        tabs.setTabToolTip(index, "What the run did and cost, and where the files were saved.")
+        tabs.tabBar().setTabData(index, "tab_run")
 
         # a focused search's results: one row per paper and object, a column per parameter (focused_results.csv)
         self.search_table = QTableWidget(0, 4)
         self.search_table.setHorizontalHeaderLabels(["Paper", "Set", "Object", "Result"])
         self.search_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.search_index = tabs.addTab(self.search_table, "Search results")
+        tabs.tabBar().setTabData(self.search_index, "tab_data")
         tabs.setTabVisible(self.search_index, False)
         # a run of several papers as a whole (paper_queue.overview): shown after a queue
         from parameter_extractor.gui.result_pages import QueueSummaryView
@@ -1218,6 +1414,7 @@ class MainWindow(QMainWindow):
         self.queue_index = tabs.addTab(self.queue_summary, "Whole run")
         tabs.setTabToolTip(self.queue_index, "Every paper of the run: totals, a line per paper, the kinds of flag raised "
                                              "and the new columns added.")
+        tabs.tabBar().setTabData(self.queue_index, "tab_run")
         tabs.setTabVisible(self.queue_index, False)
 
         tabs.setEnabled(False)
@@ -1250,6 +1447,12 @@ class MainWindow(QMainWindow):
             from parameter_extractor.model_profiles import _slug
             self._settings.setValue("model_profile", _slug(self._settings.value("local_model_profile", "") or ""))
             self._settings.setValue("provider", "")
+        method = self._settings.value("model_method", "") or ""
+        if method not in METHOD_HEADERS:               # before the choice: the way of the profile last used
+            store = self._model_store()
+            method = self._profile_kind(store, store.profile(self._settings.value("model_profile", "standard") or
+                                                             "standard"))
+        self._method = method
         self._refresh_profiles()
         self._batch_wanted = None
         self.batch_box.setChecked(self._settings.value("batch_mode", False, type=bool))
@@ -1341,6 +1544,9 @@ class MainWindow(QMainWindow):
         self._settings.setValue("equations_to_latex", self.equations_box.isChecked())
         if self.profile_combo.currentData():
             self._settings.setValue("model_profile", self.profile_combo.currentData())
+            if self.method != "agent":
+                self._settings.setValue(f"model_profile/{self.method}", self.profile_combo.currentData())
+        self._settings.setValue("model_method", self.method)
         self._settings.setValue("batch_mode", self.batch_mode_wanted())
         self._settings.setValue("prefer_arxiv", self.arxiv_box.isChecked())
         self._settings.setValue("suggest_new_variables", self.suggest_box.isChecked())
@@ -1474,15 +1680,21 @@ class MainWindow(QMainWindow):
 
     def _update_run_enabled(self, *_args) -> None:
         handoff = self.settings_dialog.handoff_dir() is not None      # developer mode: no key needed
-        local = self._profile_provider() == "local"                   # a model server: no Anthropic key either
+        agent = self.method == "agent"                                # another agent: nothing sent, no key
+        local = self._profile_provider() == "local" or agent          # a model server: no Anthropic key either
         items = self.run_items()
         ready = bool(items and (handoff or local or self.key_edit.text().strip()) and self.out_edit.text().strip())
-        problems = self._profile_problems()
+        if self.method == "local" and self.profile_combo.count() == 0:   # no local model set up yet
+            ready = False
+        problems = "" if agent else self._profile_problems()
         if problems:
             ready = False
-        if self.params.focused and not self.params.checked_columns():
+        if self.params.focused and not self.params.checked_columns() and not agent:
             ready = False
         self.run_btn.setEnabled(ready and not self._busy)
+        if hasattr(self, "agent_export_btn"):
+            self.agent_export_btn.setEnabled(bool(items) and not self._busy)
+            self.agent_import_btn.setEnabled(not self._busy)
         missing = [what for what, edit in (("your Anthropic API key", self.key_edit),
                                            ("a folder for the results", self.out_edit))
                    if not edit.text().strip() and not ((handoff or local) and edit is self.key_edit)]
@@ -1502,6 +1714,12 @@ class MainWindow(QMainWindow):
         help_link = " New to the app? <a href='help'>Getting started</a>"
         if not items:
             text = START_TEXT
+        elif self.method == "agent":
+            text = (f"Ready: press Export requests (5) to write the requests of {counted(len(items), 'paper')} for "
+                    f"your agent. Then give it the prompt, and import its answers (step 4)." + help_link)
+        elif self.method == "local" and self.profile_combo.count() == 0:
+            text = (f"{counted(len(items), 'paper')} added. Next: set up a local model (step 4), then press "
+                    f"Extract data (5)." + help_link)
         elif missing or problems:
             no_key = any("API key" in m for m in missing)
             text = (f"{counted(len(items), 'paper')} added. Next: "
@@ -1594,7 +1812,11 @@ class MainWindow(QMainWindow):
 
     def _start_run(self) -> None:
         """One paper, all parameters: the full extraction with its figure review (below). Several papers: a queue
-        (gui/multi_runs.QueueRun). Single parameters unticked: a focused search (gui/multi_runs.FocusedRun)."""
+        (gui/multi_runs.QueueRun). Single parameters unticked: a focused search (gui/multi_runs.FocusedRun). Another
+        agent (step 4): the papers' requests exported for it instead."""
+        if self.method == "agent":
+            self.export_requests()
+            return
         items = self.run_items()
         if not items:
             QMessageBox.warning(self, "Paper not found",
@@ -1652,22 +1874,45 @@ class MainWindow(QMainWindow):
             folder = Path(chosen)
         self._save_preferences()
         self.export_task = ExportTask(items, self.current_config(), folder, self)
-        self.export_task.finished.connect(lambda folders, problems: self._export_finished(folder, folders, problems))
-        self.export_task.progress.connect(self.status.setText)
+        self.export_task.finished.connect(self._export_finished)
+        self.export_task.progress.connect(self._export_progress)
         self._exporting = True
         self._set_inputs_enabled(False)
         self._update_run_enabled()
+        self.run_view.stop()
+        self.queue_view.stop()
+        self.progress.setRange(0, 2 * len(items))
+        self.progress.setValue(0)
+        self.progress.setActive(True)
+        n = len(items)
+        self.mode_label.setText(f"Exporting the requests for {n} paper{'s' if n != 1 else ''} -- one package, "
+                                f"nothing sent")
+        self.cancel_btn.setEnabled(True)
         self.export_task.start()
 
-    def _export_finished(self, folder: Path, folders, problems) -> None:
+    def _export_progress(self, done: int, total: int, line: str) -> None:
+        self.progress.setRange(0, max(total, 1))
+        self.progress.setValue(done)
+        self.status.setText(line)
+
+    def _export_finished(self, folder, problems, cancelled: bool) -> None:
         from parameter_extractor.gui.exchange_dialogs import explain_export
         self._exporting = False
+        self.progress.setActive(False)
+        self.cancel_btn.setEnabled(False)
         self._set_inputs_enabled(True)
         self._update_run_enabled()
+        self._update_mode()
+        if cancelled:
+            self.status.setText("Export cancelled: nothing was written.")
+            return
+        self.progress.setValue(self.progress.maximum())
+        self.status.setText(f"Requests for your assistant written to {folder}." if folder is not None else
+                            "No requests were written.")
         tour = getattr(self, "tour", None)
-        if folders and tour is not None and tour.active:      # the guided tour goes on to the assistant's turn
+        if folder is not None and tour is not None and tour.active:  # the guided tour goes on to the assistant's turn
             tour.exported = True
-        explain_export(self, folder, folders, problems)
+        explain_export(self, folder, problems)
 
     def import_answers(self, folder: Optional[Path] = None) -> None:
         """A package another assistant answered: its paper run with those answers (no requests sent)."""
@@ -1683,22 +1928,37 @@ class MainWindow(QMainWindow):
             folder = Path(chosen)
         try:
             missing = exchange.missing_answers(folder)
-            item = exchange.paper_item(folder)
+            items = exchange.paper_items(folder)
         except PipelineError as e:
             QMessageBox.warning(self, "Not a package", str(e))
             return
         if missing:
+            shown = ", ".join(missing[:12]) + (f" and {len(missing) - 12} more" if len(missing) > 12 else "")
             QMessageBox.warning(self, "Answers missing", f"The package still lacks {len(missing)} answer(s): "
-                                f"{', '.join(missing)}.\n\nAnswer them (INSTRUCTIONS.md in the package), then import "
-                                f"again.")
+                                f"{shown}.\n\nAnswer them (INSTRUCTIONS.md in the package), then import again.")
             return
         out = self.out_edit.text().strip()
         if not out:
             QMessageBox.information(self, "Import answers", "Choose a folder for the results first.")
             return
         config = exchange.import_config(folder, self.current_config())
-        pdf = Path(item) if item.lower().endswith(".pdf") else item
-        self._start_single(pdf, config)
+        papers = [Path(i) if i.lower().endswith(".pdf") else i for i in items]
+        if len(papers) == 1 and not exchange.is_batch(folder):
+            self._start_single(papers[0], config)
+            return
+        # a package of several papers: one run of several papers, as a queue (the Papers list shows them)
+        self.papers.clear()
+        self.papers.add_items(papers)
+        self.papers.clear_statuses()
+        self.retry_btn.setHidden(True)
+        self.skip_figures_btn.setHidden(self.dont_stop_box.isChecked())
+        self.skip_figures_btn.setEnabled(True)
+        self.notifier.start()
+        self.tabs.setTabVisible(self.queue_index, False)
+        self.queue_run.start(papers, config, not self.dont_stop_box.isChecked(), self.review_variables_box.isChecked())
+        self.mode_label.setText(f"Importing your assistant's answers for {len(papers)} papers -- nothing sent")
+        self._set_inputs_enabled(False)
+        self.cancel_btn.setEnabled(True)
 
     def _start_single(self, pdf, config, resume_from=None) -> None:
         """One paper on the background worker (a new run, or a resumed / rebuilt one)."""
@@ -1794,7 +2054,7 @@ class MainWindow(QMainWindow):
         def open_paper(index: int) -> None:
             if 0 <= index < len(queue.papers):
                 self.papers.table.selectRow(self.queue_run._row_of(queue.papers[index]))
-                self.tabs.setCurrentIndex(0)
+                self.tabs.setCurrentWidget(self._sets_page)
         self.queue_summary.show_queue(overview(queue.papers), str(queue.out_dir), format_usd, open_paper)
         self.tabs.setEnabled(True)
         self.tabs.setTabVisible(self.queue_index, True)
@@ -1823,7 +2083,10 @@ class MainWindow(QMainWindow):
         QMessageBox.critical(self, title, message)
 
     def _cancel_run(self) -> None:
-        if self.focused_run.running:
+        if getattr(self, "_exporting", False):
+            self.export_task.cancel()
+            self.status.setText("Cancelling the export…")
+        elif self.focused_run.running:
             self.focused_run.cancel()
         elif self.queue_run.running:
             self.queue_run.cancel()
@@ -1948,6 +2211,7 @@ class MainWindow(QMainWindow):
         elif link == "models":
             self.open_models()
         elif link == "export":
+            self.set_method("agent")
             self.export_requests()
 
     def grow_pack(self, folder=None) -> None:
@@ -2366,7 +2630,8 @@ class MainWindow(QMainWindow):
                   self.edit_pack_action, self.copy_pack_action, self.remove_pack_action, self.import_pack_action,
                   self.grow_pack_action,
                   self.unread_figures_action, self.params,
-                  self.profile_combo, self.models_btn, self.model_profiles_action,
+                  self.profile_combo, self.models_btn, self.model_profiles_action, *self.method_buttons.values(),
+                  self.local_setup_btn,
                   self.model_connections_action, self.passes_combo, self.words_edit, self.add_pdfs_action, self.add_list_action,
                   self.open_results_action, self.resume_action, self.rebuild_action,
                   self.export_requests_action, self.import_answers_action,
@@ -2473,9 +2738,8 @@ class MainWindow(QMainWindow):
         self.open_csv_btn.setEnabled(True)
         self.tabs.setEnabled(True)
         self._reveal_results()
-        n_flags = len(result.paper_flags) + sum(len(f) for f in result.row_flags.values())
         self._update_flags_title()
-        self.tabs.setCurrentIndex(1 if n_flags else 0)
+        self.tabs.setCurrentWidget(self._sets_page)             # the leftmost tab: the data by set
 
     RESULTS_SHARE = 0.75          # results loaded: the inputs take about a quarter of the height
     RESULTS_BEFORE = 140          # the results area before there are any: the tabs and a little of the table
@@ -2531,7 +2795,7 @@ class MainWindow(QMainWindow):
         anim.start()
 
     def _fill_rows(self, result, from_record: bool = False) -> None:
-        """Shows the CSV exactly as saved, minus columns that are empty in every row. The Experiment sets tab follows
+        """Shows the CSV exactly as saved, minus columns that are empty in every row. The Sets of data tab follows
         a correction made here (and this table one made there: `from_record`)."""
         self._filling_rows = True
         try:
@@ -2545,13 +2809,13 @@ class MainWindow(QMainWindow):
                 pass
 
     def _fill_record(self, result) -> None:
-        """The Experiment sets tab (record_view.py): titled with the pack's word for a set."""
+        """The Sets of data tab (record_view.py): headed with the pack's word for a set."""
         from parameter_extractor import packs
         from parameter_extractor.gui.record_view import RecordView
         pack = packs.available().get(getattr(result, "pack", "") or self.pack_combo.currentData() or "")
-        index = self.tabs.indexOf(self.record_view)
+        index = self.tabs.indexOf(self._sets_page)
         try:
-            self.tabs.setTabText(index, RecordView.title_for(pack) if pack else "Experiment sets")
+            self.sets_heading.setText(RecordView.title_for(pack) if pack else "Experiment sets")
             self.record_view.show_result(result, self.registry_path)
             self.tabs.setTabEnabled(index, True)
         except Exception as e:                  # an older or damaged folder: the table still shows everything
@@ -2811,9 +3075,9 @@ class MainWindow(QMainWindow):
         entries = [child for _g, child in self._flag_entries()]
         left = sum(child.checkState(0) != Qt.CheckState.Checked for child in entries)
         if entries and left < len(entries):
-            self.tabs.setTabText(1, f"Things to check ({left} of {len(entries)} left)")
+            self.tabs.setTabText(self.tabs.indexOf(self._flags_page), f"Things to check ({left} of {len(entries)} left)")
         else:
-            self.tabs.setTabText(1, f"Things to check ({len(entries)})")
+            self.tabs.setTabText(self.tabs.indexOf(self._flags_page), f"Things to check ({len(entries)})")
 
     def _apply_flag_filter(self) -> None:
         only = self.unchecked_only_box.isChecked()
@@ -2837,7 +3101,7 @@ class MainWindow(QMainWindow):
         self._apply_flag_filter()
 
     def _cell_column(self, item) -> tuple:
-        """(full_id, column) of a cell of the Extracted data table."""
+        """(full_id, column) of a cell of the Full data table."""
         t = self.rows_table
         header = [t.horizontalHeaderItem(c).data(Qt.ItemDataRole.UserRole) for c in range(t.columnCount())]
         id_col = header.index("full_id") if "full_id" in header else -1
@@ -2845,7 +3109,7 @@ class MainWindow(QMainWindow):
         return full_id, header[item.column()]
 
     def _cell_edited(self, item) -> None:
-        """A value typed into Extracted data: checked against its column, saved as a correction, files updated."""
+        """A value typed into the Full data table: checked against its column, saved as a correction, files updated."""
         if self._filling_rows or self._shown_result is None or not self._shown_result.run_dir:
             return
         from parameter_extractor import corrections as corr

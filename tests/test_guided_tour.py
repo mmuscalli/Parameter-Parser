@@ -233,14 +233,14 @@ def test_an_assistant_of_ones_own_instead_of_a_key():
     assert t.bubble.title.text().endswith("Add papers")
     w.pdf_edit.setText("2301.00001")
     _pump()
-    assert "Export the requests" in w.status.text() and "href='export'" in w.status.text()
+    assert "press Export requests" in w.status.text() and w.run_btn.text().startswith("Export requests")
     asked = []
     with patch.object(type(w), "export_requests", lambda self, folder=None: asked.append(1)), \
             patch.object(exchange_dialogs, "explain_export", lambda *a: None):
         t.show_step(run)
         t.bubble.other.click()
         assert asked == [1]
-        w._export_finished(Path("/tmp/out"), [Path("/tmp/out/paper")], [])   # the export has written a package
+        w._export_finished(Path("/tmp/out"), [], False)                      # the export has written a package
         _pump()
     assert t.bubble.title.text() == "Your assistant's turn" and "Import the answers" in t.bubble.extra.text()
     imported = []

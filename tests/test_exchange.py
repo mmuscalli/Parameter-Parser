@@ -223,6 +223,74 @@ def test_figures_are_optional_requests():
             assert "digitize it by hand" in str(e)
 
 
+def test_several_papers_make_one_package():
+    """Several papers: one batch folder -- one INSTRUCTIONS.md and SHARED.md for all, each paper's package under
+    papers/ -- read in worker processes; each paper's requests exactly as its own package's; imported as one run of
+    several papers, each paper answered from its own folder (two papers of the same name kept apart)."""
+    if not _have_inputs():
+        return
+    import shutil
+    from parameter_extractor.reading_workers import Readers  # noqa: F401 -- the workers' module loads here
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        (tmp / "a").mkdir(), (tmp / "b").mkdir()
+        papers = [tmp / "a" / PDF.name, tmp / "b" / PDF.name]          # the same name, two papers
+        for p in papers:
+            shutil.copy2(PDF, p)
+        cfg = _no_key(tmp / "runs")
+        seen = set()
+        done = exchange.export_requests(papers, cfg, tmp / "out", workers=2, on_progress=lambda i, e: seen.add(i))
+        assert not done.problems and seen == {0, 1} and exchange.is_batch(done.folder)
+        assert [f.name for f in done.papers] == [PDF.stem, f"{PDF.stem}_2"]
+        assert not list(done.folder.rglob(".run"))
+        batch = exchange.read_package(done.folder)
+        assert [p["folder"] for p in batch["papers"]] == [f"papers/{PDF.stem}", f"papers/{PDF.stem}_2"]
+        assert batch["data_pack"] == "prebiotic_chemistry" and set(exchange.REQUEST_SETTINGS) <= set(batch["settings"])
+        guide = (done.folder / exchange.INSTRUCTIONS_FILE).read_text()
+        assert "2 papers" in guide and "one at a time" in guide and f"papers/{PDF.stem}_2/" in guide
+        assert "**of the same paper**" in guide and not BRANDS.search(guide)
+        assert not (done.papers[0] / exchange.INSTRUCTIONS_FILE).exists()
+        single = exchange.export_package(PDF, cfg, tmp / "single")
+        alone = exchange.read_package(single)
+        shared_alone = {f: (single / f).read_text() for f in alone["shared"]}
+        for folder in done.papers:                   # each paper: the same requests as on its own
+            m = exchange.read_package(folder)
+            assert m["shared"] == ["../../" + f for f in batch["shared"]]
+            shared = {f: (folder / f).read_text() for f in m["shared"]}
+            assert [r["request"] for r in m["requests"]] == [r["request"] for r in alone["requests"]]
+            for r in m["requests"]:
+                assert exchange.expand_shared((folder / r["request"]).read_text(), shared) == \
+                    exchange.expand_shared((single / r["request"]).read_text(), shared_alone), r["request"]
+        # import: everything missing named per paper; then every paper answered from its own folder
+        missing = exchange.missing_answers(done.folder)
+        assert missing and all("/" in k for k in missing) and any(k.startswith(f"{PDF.stem}_2/") for k in missing)
+        try:
+            exchange.import_package(done.folder, _config(tmp / "imp"))
+            raise AssertionError("imported without answers")
+        except AnswersNeededError:
+            pass
+        for folder in done.papers:
+            _answer_like_the_reference(folder)
+            (folder / "answers" / exchange.ABOUT_FILE).unlink()          # one about.json, at the batch's top
+        (done.folder / "answers" / exchange.ABOUT_FILE).write_text(json.dumps({"model": "batch-model 1",
+                                                                               "assistant": "a test"}))
+        (done.papers[1] / "answers" / "01-row-plan.json").write_text("{}")   # the second paper's row plan broken
+        try:
+            exchange.import_package(done.folder, _config(tmp / "imp"))
+            raise AssertionError("the second paper's broken answer was taken")
+        except AnswersNeededError as e:
+            assert Path(e.folder) == done.papers[1]
+        _answer_like_the_reference(done.papers[1])
+        (done.papers[1] / "answers" / exchange.ABOUT_FILE).unlink()
+        assert exchange.paper_folder(done.folder, exchange.paper_items(done.folder)[1]) == done.papers[1]
+        results = exchange.import_package(done.folder, _config(tmp / "imp"))
+        assert len(results) == 2
+        for result in results:
+            assert result.csv_path.read_text() == (REPLAY_DIR / "eder1994_auto_extracted.csv").read_text()
+            audit = json.loads((result.run_dir / "chemistry.audit.json").read_text())
+            assert audit["model"] == "batch-model 1 (a test)"
+
+
 def test_cli_and_window():
     from parameter_extractor import cli
     import inspect
@@ -237,7 +305,7 @@ def test_cli_and_window():
     from PySide6.QtWidgets import QApplication
     from parameter_extractor.gui.exchange_dialogs import ExportDone, copy_paths
     with tempfile.TemporaryDirectory() as tmp:                 # the window: a prompt with the path, on the clipboard
-        d = ExportDone(Path(tmp), [Path(tmp) / "eder1994"], [])
+        d = ExportDone(Path(tmp) / "eder1994", [])
         prompt = QApplication.clipboard().text()
         assert prompt == exchange.agent_prompt(Path(tmp) / "eder1994") == d.prompt_edits[0].toPlainText()
         assert str((Path(tmp) / "eder1994").resolve()) in prompt and exchange.INSTRUCTIONS_FILE in prompt

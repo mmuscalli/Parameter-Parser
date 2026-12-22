@@ -161,7 +161,7 @@ def test_the_window_shows_an_opened_run():
         app.processEvents()
         n_flags = len(result.paper_flags) + sum(len(f) for f in result.row_flags.values())
         assert w.rows_table.rowCount() == len(result.rows)
-        assert w.tabs.tabText(1) == f"Things to check ({n_flags})"
+        assert w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == f"Things to check ({n_flags})"
         assert "opened from its folder (data pack: Prebiotic chemistry; made by version" in w.summary_text.toPlainText()
         assert "Showing an earlier run" in w.status.text()
         # a hover shows where a value came from

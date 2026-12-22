@@ -368,9 +368,11 @@ def test_models_window_sets_up_a_local_run():
             assert m.steps_table.isColumnHidden(2) and m.steps_table.isColumnHidden(3)
             m.save()
             w._refresh_profiles()
-            index = w.profile_combo.findData("local-1")
-            assert index >= 0
+            assert w.profile_combo.findData("local-1") < 0        # API models list no private server's profiles
             w.batch_box.setChecked(True)                          # chosen on Claude...
+            w.set_method("local")
+            index = w.profile_combo.findData("local-1")
+            assert index >= 0 and w.batch_box.isHidden()          # Local model: its profiles, no batch box
             w.profile_combo.setCurrentIndex(index)
             assert "Local server" in w.profile_models.text(), w.profile_models.text()     # the line under it
             assert not w.batch_box.isEnabled() and not w.batch_box.isChecked()   # ...greyed out, unticked on a server

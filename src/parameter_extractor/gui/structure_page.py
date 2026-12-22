@@ -4,7 +4,7 @@ words and a small picture -- a paper holds its sets ('experiment sets', 'planeta
 ('samples', 'planets') -- and, for every kind of value (the variable categories), what it is recorded for: the paper,
 each set, or each row. Changing a kind's level is a dropdown; the level words are the same as on the General tab.
 
-What it changes is how the values are grouped in the nested record (record_tree.py) and the Experiment sets results
+What it changes is how the values are grouped in the nested record (record_tree.py) and the Sets of data results
 tab; the dataset CSV is the same whatever is chosen. The pack's own categories keep their level in their entry
 (`level`); a module's or a shared one's level for this pack goes into `category_levels`.
 """

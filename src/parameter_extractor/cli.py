@@ -453,7 +453,8 @@ def _exchange(args, config) -> int:
     except PipelineError as e:
         print(f"\nError: {e}", file=sys.stderr)
         return 1
-    _report(result)
+    for one in result if isinstance(result, list) else [result]:     # a batch: each of its papers
+        _report(one)
     return 0
 
 

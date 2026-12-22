@@ -20,10 +20,23 @@ assistant to put its own row-plan answer there in the steps' form (`step_plan_js
         answers/NN-<step>.json   the assistant's answer: ONE JSON object matching the request's format
         answers/about.json       which model / assistant answered (shown with the results, kept in the run)
 
+Several papers (`export_requests`) make one package -- one prompt for the assistant, like a run of several papers:
+
+    <folder>/requests_<date>_<n>_papers/
+        INSTRUCTIONS.md          every paper, in order, and how to work through them
+        batch.json               the app's record: the papers' folders, data pack, settings
+        SHARED.md                the long parts every paper's requests share, written once for all of them
+        answers/about.json       which model / assistant answered
+        papers/<paper>/          each paper's package as above (no INSTRUCTIONS.md of its own)
+
+The papers are read in worker processes when asked (`workers`, as a queue reads them: the window keeps its turns),
+then their requests recorded here one paper at a time.
+
 Import (`import_package`): the paper is run again with the package's settings; each request is answered from its
 file instead of being sent (the row plan first, then every step with the real plan). An answer that's missing or
 doesn't fit its format is listed (answers/NN-<step>.error.txt says why); fix it and import again. The results are
-flagged as answered outside the app, by the model about.json names -- like a local model's, unvalidated.
+flagged as answered outside the app, by the model about.json names -- like a local model's, unvalidated. A batch is
+imported as a run of several papers; each paper's requests are answered from its own folder (`paper_folder`).
 """
 from __future__ import annotations
 
@@ -34,11 +47,14 @@ import threading
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Dict, List, Optional
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional
 
 from parameter_extractor.errors import AnswersNeededError, PipelineError
 
 PACKAGE_FILE = "package.json"
+BATCH_FILE = "batch.json"
+PAPERS_DIR = "papers"
 INSTRUCTIONS_FILE = "INSTRUCTIONS.md"
 ABOUT_FILE = "about.json"
 ROW_PLAN_MARK = "[[ROW PLAN]]"
@@ -94,7 +110,7 @@ def answer(ctx, stage: str, system_prompt: str, content, response_model):
     name = (getattr(api_client._streamed, "request_name", "") or stage).removesuffix(".retry")
     if cfg.exchange_mode == "export":
         return _record(ctx, folder, stage, name, system_prompt, content, response_model)
-    return _answer_from_package(folder, stage, name, response_model)
+    return _answer_from_package(getattr(ctx, "exchange_paper_dir", None) or folder, stage, name, response_model)
 
 
 def _texts_and_images(folder: Path, content):
@@ -202,11 +218,18 @@ def agent_prompt(folder) -> str:
 
 
 def answered_by(folder) -> str:
-    """'<model> (<assistant or tool>)' from answers/about.json, or '' when it isn't there."""
-    path = Path(folder) / "answers" / ABOUT_FILE
-    try:
-        about = json.loads(path.read_text())
-    except (OSError, ValueError):
+    """'<model> (<assistant or tool>)' from answers/about.json, or '' when it isn't there (a paper of a batch: the
+    batch's, at its top)."""
+    folder = Path(folder)
+    places = [folder] + ([folder.parent.parent] if (folder.parent.parent / BATCH_FILE).is_file() else [])
+    about = None
+    for place in places:
+        try:
+            about = json.loads((place / "answers" / ABOUT_FILE).read_text())
+            break
+        except (OSError, ValueError):
+            continue
+    if not isinstance(about, dict):
         return ""
     model = str(about.get("model") or "").strip()
     tool = str(about.get("assistant") or about.get("tool") or "").strip()
@@ -215,63 +238,202 @@ def answered_by(folder) -> str:
 
 # ---- export --------------------------------------------------------------------------------------------------------
 
+@dataclass
+class Exported:
+    """What export_requests wrote."""
+    folder: Optional[Path] = None              # the package (one paper) or the batch's folder (several); None: nothing
+    papers: List[Path] = field(default_factory=list)          # each prepared paper's folder
+    problems: List[tuple] = field(default_factory=list)       # (paper, why it wasn't prepared)
+
+
 def export_package(item, config, out_dir, on_progress=None) -> Path:
     """Write `item`'s (a PDF, arXiv id, DOI) package under `out_dir`; returns its folder. No request is sent."""
-    from dataclasses import replace
-    from unittest.mock import patch
-    from parameter_extractor import pipeline
-    from parameter_extractor.paper_source import run_name
-    from parameter_extractor.stages import optional
-    out_dir = Path(out_dir)
-    folder = out_dir / _safe(run_name(item))
-    if folder.exists():
-        shutil.rmtree(folder)
-    folder.mkdir(parents=True)
-    work = folder / ".run"                            # the app's own run folder while recording (removed after)
-    cfg = replace(config, exchange_dir=folder, exchange_mode="export", output_dir=work, passes=1, batch_mode=False,
-                  prompt_caching=False, shared_instructions=False, equations_to_latex=False, handoff_dir=None,
-                  online_checks=False, provider="anthropic")
-    from parameter_extractor import schemas
-    plan_modules = [m for name, m in list(__import__("sys").modules.items())
-                    if name.startswith("parameter_extractor.") and getattr(m, "step_plan_json", None) is not None
-                    and m is not schemas.structure_plan]
-    conditional: Dict[str, str] = {}
+    done = export_requests([item], config, out_dir,
+                           on_progress=(lambda _i, event: on_progress(event)) if on_progress else None)
+    if done.problems:
+        raise PipelineError(done.problems[0][1])
+    return done.folder
 
-    def triggered(spec, structure, paper_text=""):
-        """Every step that could apply: a step that depends on the row plan's sets is answered only if they fit."""
-        t = spec.trigger
-        sure = t.always or (t.keywords and spec.keyword_hits(paper_text) >= max(1, t.min_hits))
-        if not sure and spec.could_trigger(paper_text):
-            conditional[spec.name] = _condition(spec)
-        return sure or spec.could_trigger(paper_text)
-    _recorded.pop(str(folder), None)
-    patches = [patch.object(m, "step_plan_json", lambda structure: ROW_PLAN_MARK) for m in plan_modules]
-    patches.append(patch.object(optional.StageSpec, "triggered", triggered))
-    for p in patches:
-        p.start()
-    figures = []
+
+def _export_config(config, folder: Path):
+    from dataclasses import replace
+    return replace(config, exchange_dir=folder, exchange_mode="export", output_dir=folder / ".run", passes=1,
+                   batch_mode=False, prompt_caching=False, shared_instructions=False, equations_to_latex=False,
+                   handoff_dir=None, online_checks=False, provider="anthropic",
+                   save_images=False)            # table crops for the Tables tab: in no request
+
+
+def _batch_folder(out_dir: Path, n: int) -> Path:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    folder, k = out_dir / f"requests_{stamp}_{n}_papers", 1
+    while folder.exists():
+        k += 1
+        folder = out_dir / f"requests_{stamp}_{n}_papers_{k}"
+    return folder
+
+
+def export_requests(items, config, out_dir, on_progress: Optional[Callable] = None, workers: int = 0,
+                    cancel_event: Optional[threading.Event] = None) -> Exported:
+    """Every item's requests in one package. One paper: its own package folder under `out_dir` (as export_package);
+    several: one batch folder holding each paper's (papers/<paper>/), with one INSTRUCTIONS.md and one SHARED.md for
+    all of them -- a single prompt for the assistant. No request is sent.
+    `workers`: the papers are read in that many worker processes at once (reading_workers; 0: here, one after
+    another); their requests are then recorded here. `on_progress(index, event)`: each paper's ProgressEvents (its
+    reading, then a note while its requests are recorded). A paper that can't be prepared is listed in `problems`;
+    the others go on. Cancelling (`cancel_event`) raises RunCancelledError and leaves nothing behind."""
+    from parameter_extractor.errors import RunCancelledError
+    from parameter_extractor.paper_source import run_name
+    from parameter_extractor.run_context import ProgressEvent
+    items = list(items)
+    out_dir = Path(out_dir)
+    single = len(items) == 1
+    root = out_dir if single else _batch_folder(out_dir, len(items))
+    names, folders = set(), []
+    for item in items:                          # each paper's folder; two papers of the same name kept apart
+        name, k = _safe(run_name(item)), 1
+        while name in names:
+            k += 1
+            name = f"{_safe(run_name(item))}_{k}"
+        names.add(name)
+        folders.append(root / name if single else root / PAPERS_DIR / name)
+    for folder in folders:
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+    report = on_progress or (lambda _i, _e: None)
+    done = Exported()
+    prepared = []                               # (index, docs, entries, manifest)
     try:
-        ex = pipeline.read_paper(item, cfg, on_progress=on_progress)
+        with _recording() as record:
+            for i, ex in _read_all(items, [_export_config(config, f) for f in folders], workers, report,
+                                   cancel_event, done.problems):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RunCancelledError()
+                report(i, ProgressEvent(0, 0, "export", "Writing its requests", kind="note"))
+                try:
+                    requests, conditional, figures = record(ex, folders[i])
+                    prepared.append((i,) + _paper_docs(folders[i], items[i], config, requests, conditional, figures))
+                except PipelineError as e:
+                    done.problems.append((_item_name(items[i]), str(e)))
+                finally:
+                    shutil.rmtree(folders[i] / ".run", ignore_errors=True)
+    except BaseException:
+        shutil.rmtree(folders[0] if single else root, ignore_errors=True)
+        raise
+    for i, folder in enumerate(folders):        # papers that weren't prepared leave nothing
+        if i not in {p[0] for p in prepared}:
+            shutil.rmtree(folder, ignore_errors=True)
+    if not prepared:
+        if not single:
+            shutil.rmtree(root, ignore_errors=True)
+        return done
+    done.papers = [folders[i] for i, *_ in prepared]
+    done.folder = folders[0] if single else root
+    _write_packages(done.folder, single, [(folders[i], docs, entries, manifest) for i, docs, entries, manifest in prepared],
+                    config)
+    return done
+
+
+def _item_name(item) -> str:
+    return item.name if isinstance(item, Path) else str(item)
+
+
+def _read_all(items, configs, workers: int, report, cancel_event, problems):
+    """(index, Extraction) of each paper read, in order; papers that fail are added to `problems`. In `workers`
+    worker processes at once when asked (a paper they can't read is read here), else here one after another."""
+    from parameter_extractor import pipeline
+    from parameter_extractor.errors import RunCancelledError
+    readers = None
+    if workers and len(items):
+        from parameter_extractor.reading_workers import Readers
+        try:
+            readers = Readers(workers, on_event=report)
+            for i, (item, cfg) in enumerate(zip(items, configs)):
+                readers.submit(i, item, cfg)
+        except Exception:                        # no workers here: read in this process
+            if readers is not None:
+                readers.close(stop=True)
+            readers = None
+    try:
+        for i, (item, cfg) in enumerate(zip(items, configs)):
+            outcome, value = readers.outcome(i, cancel_event) if readers is not None else ("unavailable", "")
+            if outcome == "cancelled":
+                raise RunCancelledError()
+            if outcome == "failed":
+                problems.append((_item_name(item), value))
+                continue
+            try:
+                if outcome == "read":
+                    ex = pipeline.from_reading_parts(value, cfg, on_progress=lambda e, i=i: report(i, e),
+                                                     cancel_event=cancel_event)
+                else:
+                    ex = pipeline.read_paper(item, cfg, on_progress=lambda e, i=i: report(i, e),
+                                             cancel_event=cancel_event)
+            except RunCancelledError:
+                raise
+            except PipelineError as e:
+                problems.append((_item_name(item), str(e)))
+                continue
+            except Exception as e:               # noqa: BLE001 -- one paper never stops the others
+                problems.append((_item_name(item), f"{type(e).__name__}: {e}"))
+                continue
+            yield i, ex
+    finally:
+        if readers is not None:
+            readers.close(stop=True)
+
+
+class _recording:
+    """While open, a run records its requests instead of sending them (exchange_mode 'export'): the steps that need
+    the row plan get ROW_PLAN_MARK, and every step that could apply is made (one that depends on the row plan's sets
+    marked conditional). `record(ex, folder)` -> (requests, conditional, figures) for a read paper."""
+
+    def __enter__(self):
+        from unittest.mock import patch
+        from parameter_extractor import pipeline, schemas  # noqa: F401 -- pipeline first: it loads every step's module
+        from parameter_extractor.stages import optional
+        self.conditional: Dict[str, str] = {}
+        plan_modules = [m for name, m in list(__import__("sys").modules.items())
+                        if name.startswith("parameter_extractor.") and getattr(m, "step_plan_json", None) is not None
+                        and m is not schemas.structure_plan]
+        conditional = self.conditional
+
+        def triggered(spec, structure, paper_text=""):
+            """Every step that could apply: one that depends on the row plan's sets is answered only if they fit."""
+            t = spec.trigger
+            sure = t.always or (t.keywords and spec.keyword_hits(paper_text) >= max(1, t.min_hits))
+            if not sure and spec.could_trigger(paper_text):
+                conditional[spec.name] = _condition(spec)
+            return sure or spec.could_trigger(paper_text)
+        self.patches = [patch.object(m, "step_plan_json", lambda structure: ROW_PLAN_MARK) for m in plan_modules]
+        self.patches.append(patch.object(optional.StageSpec, "triggered", triggered))
+        for p in self.patches:
+            p.start()
+        return self.record
+
+    def __exit__(self, *exc):
+        for p in self.patches:
+            p.stop()
+        return False
+
+    def record(self, ex, folder: Path):
+        from parameter_extractor import pipeline
+        self.conditional.clear()
+        _recorded.pop(str(folder), None)
         try:
             pipeline.extract_steps(ex)
         except RequestsRecorded:
             pass
+        figures = []
         for fig in ex.figures:                       # suggestions for digitizing each figure: optional answers
             try:
                 pipeline.plan_figure(ex, fig)
             except RequestsRecorded:
                 figures.append(fig)
-    finally:
-        for p in patches:
-            p.stop()
-    requests = _recorded.pop(str(folder), {})
-    about = {f"figure_planner.fig{f.tag}": f for f in figures}
-    if "structure_planner" not in requests:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise PipelineError("The paper couldn't be prepared for another assistant: no requests were made.")
-    _write_package(folder, item, config, requests, conditional, work, about)
-    shutil.rmtree(work, ignore_errors=True)
-    return folder
+        requests = _recorded.pop(str(folder), {})
+        if "structure_planner" not in requests:
+            raise PipelineError("The paper couldn't be prepared for another assistant: no requests were made.")
+        return requests, dict(self.conditional), {f"figure_planner.fig{f.tag}": f for f in figures}
 
 
 def _condition(spec) -> str:
@@ -280,11 +442,11 @@ def _condition(spec) -> str:
             f'{{"skipped": true}} as its answer.')
 
 
-def _write_package(folder: Path, item, config, requests: Dict[str, dict], conditional: Dict[str, str], work: Path,
-                   figures: Optional[dict] = None):
+def _paper_docs(folder: Path, item, config, requests: Dict[str, dict], conditional: Dict[str, str],
+                figures: Optional[dict] = None) -> tuple:
+    """(docs {path in the paper's folder: text}, entries, manifest) of one paper's package; its PDF copied in."""
     from parameter_extractor import __version__, packs
     from parameter_extractor.pipeline import stage_label, stage_order
-    from parameter_extractor.schemas.structure_plan import ID_NOTE
     order = stage_order()
     figures = figures or {}
     stages = sorted(requests, key=lambda s: (s in figures, order.index(requests[s]["stage"])
@@ -328,18 +490,6 @@ def _write_package(folder: Path, item, config, requests: Dict[str, dict], condit
         entries.append({"n": n, "stage": stage, "name": key, "label": label, "request": f"requests/{name}.md",
                         "answer": f"answers/{name}.json", "conditional": stage in conditional and not fig,
                         "figure": fig.figure_id if fig else "", "uses_row_plan": uses_plan})
-    shared_docs, shared = share_blocks(docs, optional={f"requests/{Path(e['request']).name}" for e in entries
-                                                       if e.get("figure")})
-    try:                                        # each request reads back exactly, or the package isn't shared
-        same = all(expand_shared(shared_docs[p], shared) == text for p, text in docs.items())
-    except KeyError:
-        same = False
-    if same:
-        docs = shared_docs
-    else:
-        shared = {}
-    for path, text in {**docs, **shared}.items():
-        (folder / path).write_text(text)
     pdf = None
     source = Path(str(item))
     if source.suffix.lower() == ".pdf" and source.is_file():
@@ -352,10 +502,47 @@ def _write_package(folder: Path, item, config, requests: Dict[str, dict], condit
     pack = packs.current()
     manifest = {"format": FORMAT, "app_version": __version__, "created": datetime.now().isoformat(timespec="seconds"),
                 "item": str(item), "pdf": pdf, "data_pack": pack.id, "data_pack_label": pack.label,
-                "settings": request_settings(config, pack),
-                "requests": entries, "shared": sorted(shared)}
-    (folder / PACKAGE_FILE).write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
-    (folder / INSTRUCTIONS_FILE).write_text(_instructions(entries, pack, ID_NOTE))
+                "settings": request_settings(config, pack), "requests": entries}
+    return docs, entries, manifest
+
+
+def _write_packages(root: Path, single: bool, papers: List[tuple], config) -> None:
+    """The packages' files: each request with the text its requests share replaced by pointers into SHARED.md (one
+    for every paper of a batch, at its top), each paper's package.json, and the instructions."""
+    from parameter_extractor import __version__, packs
+    from parameter_extractor.schemas.structure_plan import ID_NOTE
+    docs, optional = {}, set()
+    for folder, paper_docs, entries, _m in papers:
+        prefix = "" if single else f"{folder.relative_to(root).as_posix()}/"
+        docs.update({prefix + p: t for p, t in paper_docs.items()})
+        optional |= {prefix + e["request"] for e in entries if e.get("figure")}
+    shared_docs, shared = share_blocks(docs, optional=optional)
+    try:                                        # each request reads back exactly, or the package isn't shared
+        same = all(expand_shared(shared_docs[p], shared) == text for p, text in docs.items())
+    except KeyError:
+        same = False
+    if same:
+        docs = shared_docs
+    else:
+        shared = {}
+    for path, text in {**docs, **shared}.items():
+        (root / path).write_text(text)
+    pack = packs.current()
+    for folder, _d, entries, manifest in papers:
+        up = "" if single else "../" * len(folder.relative_to(root).parts)
+        manifest["shared"] = [up + f for f in sorted(shared)]
+        (folder / PACKAGE_FILE).write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+    if single:
+        (root / INSTRUCTIONS_FILE).write_text(_instructions(papers[0][2], pack, ID_NOTE))
+        return
+    (root / "answers").mkdir(exist_ok=True)
+    listed = [(folder.relative_to(root).as_posix(), m["item"], entries) for folder, _d, entries, m in papers]
+    batch = {"format": FORMAT, "app_version": __version__, "created": datetime.now().isoformat(timespec="seconds"),
+             "data_pack": pack.id, "data_pack_label": pack.label, "settings": request_settings(config, pack),
+             "papers": [{"folder": f, "item": item, "requests": len(entries)} for f, item, entries in listed],
+             "shared": sorted(shared)}
+    (root / BATCH_FILE).write_text(json.dumps(batch, indent=1, ensure_ascii=False))
+    (root / INSTRUCTIONS_FILE).write_text(_batch_instructions(listed, pack, ID_NOTE))
 
 
 SHARED_FILE, SHARED_OPTIONAL_FILE = "SHARED.md", "SHARED-OPTIONAL.md"
@@ -410,13 +597,19 @@ def share_blocks(docs: Dict[str, str], optional=()):
         return out
     run_users = users_of({p: ["\n".join(r) for ps in pp for k, r in runs(ps) if k] for p, pp in items.items()})
     shared_runs = {x for x, us in run_users.items() if len(us) > 1}
-    found = sorted(whole | shared_runs, key=lambda x: min(order.index(u) for u in (paras.get(x) or run_users[x])))
+    # numbered in reading order: the first request using it, then where it starts there (stable from run to run)
+    found = sorted(whole | shared_runs, key=lambda x: min((order.index(u), docs[u].find(x))
+                                                          for u in (paras.get(x) or run_users[x])))
+
+    def request_of(u: str) -> str:            # '03', or 'eder1994 03' in a batch (papers/<paper>/requests/03-...)
+        parts = Path(u).parts
+        return f"{parts[-3]} {Path(u).stem[:2]}" if len(parts) > 2 else Path(u).stem[:2]
     sections: Dict[str, List[str]] = {SHARED_FILE: [], SHARED_OPTIONAL_FILE: []}
     for i, x in enumerate(found, 1):
         blocks[x] = f"§{i:02d}"
         users = paras.get(x) if x in whole else run_users[x]
         file = SHARED_OPTIONAL_FILE if all(u in optional for u in users) else SHARED_FILE
-        sections[file].append(f"## §{i:02d} (in requests {', '.join(Path(u).stem[:2] for u in users)})\n\n{x}\n")
+        sections[file].append(f"## §{i:02d} (in requests {', '.join(request_of(u) for u in users)})\n\n{x}\n")
     shared = {file: (SHARED_HEAD[file] + "\n\n" + "\n".join(parts)) for file, parts in sections.items() if parts}
     pointer = lambda x: f"{SHARED_MARK_OPEN}{blocks[x]}{SHARED_MARK_CLOSE}"
     out = {}
@@ -508,6 +701,77 @@ def _instructions(entries: List[dict], pack, id_note: str) -> str:
     return "\n".join(lines)
 
 
+def _batch_instructions(papers: List[tuple], pack, id_note: str) -> str:
+    """INSTRUCTIONS.md of a batch: `papers` [(folder, item, entries)], in the order to answer them."""
+    units = pack.manifest.units or {}
+    first = papers[0][0]
+    lines = [
+        f"# Requests to answer: {pack.label}, {len(papers)} papers", "",
+        f"This folder holds the requests a research tool (RUMMAGED) needs answered to turn {len(papers)} scientific "
+        "papers into rows of one dataset. Work through them yourself -- you are the assistant answering them. Nothing "
+        "here needs a network connection or another program.", "",
+        "## Work economically", "",
+        "These requests are long; the person's usage allowance pays for every time a file is read again.", "",
+        f"- Read `{SHARED_FILE}` (in this top folder) once, at the start: the long parts every paper's requests share "
+        "(answer formats, rules, lists of columns or compounds), written once for all of them. A pointer to a section "
+        "means its text -- don't open the file again for it.",
+        "- For each paper, read its `paper.txt` once, and each image once, the first time a request lists it. Note "
+        "what you need from it instead of opening it again.",
+        "- Read each request once, in full, then write its answer in one go. Don't re-read a request or its answer "
+        "format to check an answer: the app checks every answer when it imports the folder and says exactly what to "
+        "fix.",
+        "- Don't print or list whole files when a part is enough, and skip the Optional requests unless the person "
+        "asked for them.",
+        "",
+        "## What to do", "",
+        f"1. Read `{SHARED_FILE}` once. Where a request says `{SHARED_MARK_OPEN}§NN{SHARED_MARK_CLOSE}`, that section "
+        f"belongs there. (`{SHARED_OPTIONAL_FILE}` does the same for the Optional requests.)",
+        "2. Take the papers **one at a time, in the order listed below**, and finish each before starting the next. "
+        f"Each paper has its own folder (e.g. `{first}/`): its text `paper.txt` (the PDF beside it is the original), "
+        "its images, its `requests/` and its `answers/`. Paths in a paper's requests are relative to that paper's "
+        "folder.",
+        "3. Within a paper, answer its requests **in their numbered order**. Each says where its answer goes and gives "
+        "its answer format (a JSON Schema). Write each answer as ONE JSON object to that file in the paper's "
+        "`answers/`, using the schema's own short field names (`v`, `q`, `src`, ...). Report only what that paper "
+        "states, as each request's instructions say.",
+        "4. A paper's request 01 plans that paper's rows; its later requests build on it: where a task says "
+        f"`{ROW_PLAN_MARK}`, use your answer to request 01 **of the same paper** in this form -- the sets in the order "
+        "of your answer, numbered S1, S2, ..., and each set's samples numbered S1.1, S1.2, ...:", "",
+        "   ```json",
+        '   {"sets": [{"id": "S1", "set": "<set label>", "type": "<type>", "varies": "<varies>", "src": "<src>",',
+        '              "samples": [{"id": "S1.1", "label": "<sample label>", "hr": <hours, if given>}]}]}',
+        "   ```", "",
+        f"   {id_note}", "",
+        "5. A request marked **Conditional** applies only to some papers: answer it if its condition fits that paper "
+        '(its row plan), else write `{"skipped": true}` as its answer. Requests marked **Optional** (suggestions for '
+        "digitizing a figure) come last in each paper: answer them only if the person asked for figure suggestions; "
+        "the app's import doesn't need them.",
+        "6. If your session runs short of room, stop after a paper you have finished and say which paper comes next: "
+        "a new session can carry on from there (the answers already written are kept).",
+        f"7. Last, write `answers/{ABOUT_FILE}` in this top folder, saying who answered:", "",
+        "   ```json",
+        '   {"model": "<the model\'s name and version>", "provider": "<who provides it>", '
+        '"assistant": "<the app or agent you ran in>", "date": "<today>", "notes": "<anything worth knowing>"}',
+        "   ```", "",
+        "Then import this top folder in RUMMAGED (File > Import answers from another assistant…): every paper is read "
+        "with its answers, like a run of several papers. It checks every answer against its format; an answer that "
+        "doesn't fit gets an `answers/<name>.error.txt` beside it saying why -- fix it and import again.", "",
+        "## The papers, in order", ""]
+    for k, (folder, item, entries) in enumerate(papers, 1):
+        lines += [f"### {k}. `{folder}/`" + (f" -- {Path(item).name}" if item else ""), ""]
+        for e in entries:
+            notes = [x for x, on in (("conditional", e["conditional"]), ("optional", bool(e.get("figure"))),
+                                     ("uses its row plan", e["uses_row_plan"])) if on]
+            lines.append(f"- `{e['request']}` -> `{e['answer']}`: {e['label']}"
+                         + (f" ({', '.join(notes)})" if notes else ""))
+        lines.append("")
+    lines += [f"In this research area one row of the dataset is one {units.get('sample', 'sample')}, and a set "
+              f"is one {units.get('set', 'set')}.", "",
+              "## For the person using this package", "",
+              *[f"- {c}" for c in CAVEATS], ""]
+    return "\n".join(lines)
+
+
 # what the person is told with every package (the app's export message, INSTRUCTIONS.md)
 CAVEATS = [
     "Best with an assistant that can read and write the files in this folder and look at images (an agent "
@@ -524,15 +788,46 @@ CAVEATS = [
 
 # ---- import --------------------------------------------------------------------------------------------------------
 
+def is_batch(folder) -> bool:
+    """A package of several papers (export_requests): batch.json at its top."""
+    return (Path(folder) / BATCH_FILE).is_file()
+
+
 def read_package(folder) -> dict:
+    """A paper's package.json, or a batch's batch.json."""
     folder = Path(folder)
-    path = folder / PACKAGE_FILE
+    path = folder / (BATCH_FILE if is_batch(folder) else PACKAGE_FILE)
     if not path.is_file():
         raise PipelineError(f"{folder} isn't a package of requests for another assistant (no {PACKAGE_FILE}).")
     manifest = json.loads(path.read_text())
     if manifest.get("format", 0) > FORMAT:
         raise PipelineError("This package was made by a newer version of the app: update the app to import it.")
     return manifest
+
+
+def package_folders(folder) -> List[Path]:
+    """The papers' folders of a package: a batch's, in their order; a paper's package itself."""
+    folder = Path(folder)
+    if not is_batch(folder):
+        return [folder]
+    return [folder / p["folder"] for p in read_package(folder)["papers"]]
+
+
+def paper_folder(exchange_dir, pdf_path) -> Path:
+    """The folder whose answers a paper of the import uses: a batch's paper whose item it is, else the package."""
+    exchange_dir = Path(exchange_dir)
+    if not is_batch(exchange_dir):
+        return exchange_dir
+    from parameter_extractor.paper_source import run_name
+    wanted = str(pdf_path)
+    folders = package_folders(exchange_dir)
+    for folder in folders:                    # the paper's own path (a read paper's), else its run name (a run's)
+        if paper_item(folder) == wanted:
+            return folder
+    for folder in folders:
+        if run_name(paper_item(folder)) in (Path(wanted).name, Path(wanted).stem):
+            return folder
+    raise PipelineError(f"{pdf_path} isn't one of the papers of the package in {exchange_dir}.")
 
 
 def request_settings(config, pack) -> dict:
@@ -550,8 +845,9 @@ def request_settings(config, pack) -> dict:
 
 
 def import_config(folder, config):
-    """`config` set to answer from the package: its data pack and the settings it was made with (an older package:
-    the ones it saved, the rest as `config` has them), no requests sent, not a local server's run."""
+    """`config` set to answer from the package (a paper's or a batch's): its data pack and the settings it was made
+    with (an older package: the ones it saved, the rest as `config` has them), no requests sent, not a local server's
+    run."""
     from dataclasses import fields, replace
     from parameter_extractor.config.run_config import RunConfig
     manifest = read_package(folder)
@@ -571,19 +867,32 @@ def paper_item(folder) -> str:
     return str(Path(folder) / manifest["pdf"]) if manifest.get("pdf") else manifest["item"]
 
 
+def paper_items(folder) -> List[str]:
+    """What to read for each paper of a package (a batch: every paper, in order)."""
+    return [paper_item(f) for f in package_folders(folder)]
+
+
 def missing_answers(folder) -> List[str]:
     """The answers a package still lacks that every paper needs (conditional steps are checked during the import,
-    against the row plan's sets)."""
+    against the row plan's sets). A batch's: '<paper>/<answer>' for each of its papers."""
     folder = Path(folder)
-    return [Path(r["answer"]).stem for r in read_package(folder)["requests"]
-            if not r.get("conditional") and not r.get("figure") and not (folder / r["answer"]).is_file()]
+    batch = is_batch(folder)
+    out = []
+    for paper in package_folders(folder):
+        out += [(f"{paper.name}/" if batch else "") + Path(r["answer"]).stem for r in read_package(paper)["requests"]
+                if not r.get("conditional") and not r.get("figure") and not (paper / r["answer"]).is_file()]
+    return out
 
 
 def import_package(folder, config, on_progress=None, cancel_event=None):
-    """Run the package's paper with its answers (pipeline.run_pipeline); AnswersMissingError lists what's missing."""
+    """Run the package's paper with its answers (pipeline.run_pipeline); AnswersMissingError lists what's missing. A
+    batch: each paper in turn, a list of their results (the window imports a batch as a run of several papers)."""
     from parameter_extractor import pipeline
     missing = missing_answers(folder)
     if missing:                                     # all of them at once, before the paper is read
         raise AnswersMissingError(Path(folder), missing)
-    return pipeline.run_pipeline(paper_item(folder), import_config(folder, config), on_progress=on_progress,
-                                 cancel_event=cancel_event)
+    cfg = import_config(folder, config)
+    if not is_batch(folder):
+        return pipeline.run_pipeline(paper_item(folder), cfg, on_progress=on_progress, cancel_event=cancel_event)
+    return [pipeline.run_pipeline(item, cfg, on_progress=on_progress, cancel_event=cancel_event)
+            for item in paper_items(folder)]

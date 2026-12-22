@@ -141,6 +141,7 @@ class RunContext:
     # api_client.BatchCollector shared by many papers' contexts (focused search in batch mode)
     batch_collector: object = None
     handoff_paper_dir: Optional[Path] = None   # developer handoff mode (handoff.py): this paper's folder
+    exchange_paper_dir: Optional[Path] = None  # an import of a batch (exchange.py): this paper's package
     vote_notes: list = field(default_factory=list)   # voting.Disagreement, with several passes
     # the row plan's ids ('S1', 'S1.2') -> labels: later steps may answer with ids (structure_plan.expand_ids)
     plan_ids: dict = field(default_factory=dict)

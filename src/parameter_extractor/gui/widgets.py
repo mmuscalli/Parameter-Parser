@@ -7,7 +7,7 @@ from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSpinBox, QApplication, QComboBox, QDialog, QDialogButtonBox,
                                QLabel, QLayout, QLineEdit, QPlainTextEdit, QStyle,
-                               QStyledItemDelegate, QTableWidget, QToolButton,
+                               QStyledItemDelegate, QTabBar, QTableWidget, QToolButton,
                                QToolTip, QVBoxLayout, QWidget)
 
 
@@ -319,6 +319,34 @@ class _RefitOnShow(QObject):
             obj._refit_pending = False
             obj._refit_timer.start()
         return False
+
+
+class GroupedTabBar(QTabBar):
+    """A tab bar whose tabs carry a group (`setTabData(index, name)`, a themes.MARKS name): each tab gets a faint
+    tint of its group's colour and a thin line of it along its lower edge, so related tabs read as one block."""
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        from parameter_extractor.gui.themes import MARKS
+        painter = QPainter(self)
+        try:
+            for index in range(self.count()):
+                colour = MARKS.get(self.tabData(index) or "")
+                if colour is None or not self.isTabVisible(index):
+                    continue
+                rect = self.tabRect(index).adjusted(1, 1, -1, 0)
+                if not rect.intersects(event.rect()):
+                    continue
+                tint = QColor(colour)
+                selected = index == self.currentIndex()
+                tint.setAlpha(46 if selected else 26)
+                painter.fillRect(rect, tint)
+                line = QColor(colour)
+                line.setAlpha(255 if selected else 170)
+                painter.fillRect(QRect(rect.left(), rect.bottom() - (3 if selected else 1), rect.width(),
+                                       4 if selected else 2), line)
+        finally:
+            painter.end()
 
 
 def style_own(widget, rules: str) -> None:

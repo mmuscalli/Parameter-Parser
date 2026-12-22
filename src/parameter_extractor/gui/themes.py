@@ -36,6 +36,10 @@ _DEFAULT_MARKS = {
     "free_group": (206, 236, 214),       # Models window: the free models' heading (green)
     "paid_group": (255, 224, 190),       #   the paid ones' (apricot)
     "unset_group": (226, 226, 230),      #   models without prices (grey)
+    "tab_data": (64, 120, 214),          # the results' tabs, by group (a faint tint + a line under each):
+    "tab_check": (222, 140, 20),         #   the data, what to check, the paper's figures / tables / equations,
+    "tab_paper": (40, 160, 110),         #   and the run
+    "tab_run": (140, 100, 200),
     "must_answer": (228, 216, 255),      # a column runs must answer for (data pack Columns tab; soft violet)
     "flag": (255, 150, 70),              # a flagged value (Flagged values window)
     "flag_checked": (230, 230, 230),     # a flagged value whose flags are all checked

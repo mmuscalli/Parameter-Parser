@@ -235,6 +235,9 @@ def _context(pdf_path: Path, config: RunConfig, run_dir: Path, total_steps: int,
         from parameter_extractor.handoff import paper_dir
         ctx.handoff_paper_dir = paper_dir(config.handoff_dir,
                                           pdf_path.stem if pdf_path.suffix.lower() == ".pdf" else pdf_path.name)
+    if getattr(config, "exchange_mode", "") == "import" and config.exchange_dir:   # a batch: this paper's answers
+        from parameter_extractor.exchange import paper_folder
+        ctx.exchange_paper_dir = paper_folder(config.exchange_dir, pdf_path)
     packs.activate(config.pack)           # template, vocabulary, prompts and stages of this domain
     from parameter_extractor import variable_categories   # the user's category edits (none without a registry)
     variable_categories.use_local(VariableRegistry(config.registry_path).local_categories
@@ -387,6 +390,9 @@ def _read_paper(pdf_path, config: RunConfig, on_progress, cancel_event) -> Extra
     terms = [t.strip() for t in config.focus_terms if t.strip()]
     item = pdf_path                             # a PDF, or an arXiv ID / DOI / ADS bibcode (paper_source)
     pdf_path, ctx = _start(Path(run_name(item)), config, 0, on_progress, cancel_event)
+    if getattr(config, "exchange_mode", "") == "import" and config.exchange_dir:   # by its whole path: exact
+        from parameter_extractor.exchange import paper_folder
+        ctx.exchange_paper_dir = paper_folder(config.exchange_dir, item)
     # the paper and settings, written first: a run that stops part-way can be resumed from them (resume.py, W1)
     from parameter_extractor import __version__
     from parameter_extractor.resume import CONFIG_FILE
@@ -428,7 +434,9 @@ def _read_paper(pdf_path, config: RunConfig, on_progress, cancel_event) -> Extra
             images_by_page = rasterize_table_pages(parsed, ctx.run_dir / "page_images",
                                                    dpi=config.table_raster_dpi)
             table_images = [path for p in sorted(images_by_page) for path in images_by_page[p]]
-        figures = find_figures(str(pdf_path), ctx.run_dir / "figures")
+        # an export of the requests (exchange.py) opens no digitizer: the figures' drawn shapes aren't needed
+        keep_vectors = getattr(config, "exchange_mode", "") != "export"
+        figures = find_figures(str(pdf_path), ctx.run_dir / "figures", keep_vectors=keep_vectors)
         own = parsed.supplements[0]["offset"] if parsed.supplements else parsed.page_count
         if config.save_images:
             tables += _find_tables(ctx, str(pdf_path), [p for p in sorted(parsed.table_pages) if p <= own],
@@ -436,7 +444,8 @@ def _read_paper(pdf_path, config: RunConfig, on_progress, cancel_event) -> Extra
         equations = find_equations(str(pdf_path), ctx.run_dir / "equations")     # local, no API call
         for s in parsed.supplements:          # the supplement's figures (Fig. S1, ...) and tables too
             offset, end = s["offset"], s["offset"] + s["pages"]
-            figures += find_figures(s["file"], ctx.run_dir / "figures", supplement=True, page_offset=offset)
+            figures += find_figures(s["file"], ctx.run_dir / "figures", supplement=True, page_offset=offset,
+                                    keep_vectors=keep_vectors)
             if config.save_images:
                 tables += _find_tables(ctx, s["file"], [p - offset for p in sorted(parsed.table_pages)
                                                         if offset < p <= end],

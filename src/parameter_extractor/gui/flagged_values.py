@@ -2,13 +2,13 @@
 Flagged values: the review of a run's flagged values in one place. Opened from "Things to check"
 (Review flagged values…).
 
-- A table in the format of "Extracted data", with only the rows that have a flagged value: the flagged cells in a
+- A table in the format of "Full data table", with only the rows that have a flagged value: the flagged cells in a
   strong colour (corrected ones in the corrections' blue, outlined in the flag colour while their flags are open).
   By default the row ids and the columns with a flag; "Show all columns" for the rest.
 - Selecting a cell lists its flags -- issue, quote, where -- each with a checkbox (the same checked marks as the
   Things to check tab, flags_checked.json), and shows the saved table or figure the flag's location names (else the
   rendered page it is on), for direct comparison.
-- Double-click a value to correct it, as in Extracted data (corrections.py); several values at once: select them
+- Double-click a value to correct it, as in the Full data table (corrections.py); several values at once: select them
   (Shift / Cmd-click, or a column's header) and "Change selected values…" (also on right-click). The main window is
   refreshed after.
 - Flags about a column on every row, or about ONE value stated for several rows (one column, one value: a method

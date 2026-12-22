@@ -140,7 +140,7 @@ def _text(value) -> str:
 
 
 class RecordView(QWidget):
-    """The Experiment sets tab (its title follows the data pack: see title_for)."""
+    """The Sets of data tab (its heading follows the data pack: see title_for)."""
     corrected = Signal()                       # a value was corrected or a correction undone: refresh the table
 
     def __init__(self, parent=None):
@@ -199,7 +199,7 @@ class RecordView(QWidget):
 
     @staticmethod
     def title_for(pack) -> str:
-        """The tab's title: the pack's word for a set, plural ('Experiment sets', 'Planetary systems')."""
+        """The tab's heading: the pack's word for a set, plural ('Experiment sets', 'Planetary systems')."""
         from parameter_extractor import record_tree
         try:
             word = record_tree.levels(pack)[1].label if len(record_tree.levels(pack)) > 2 else "experiment"
@@ -708,7 +708,7 @@ class RecordView(QWidget):
         self.corrected.emit()
 
     def refresh(self) -> None:
-        """After a correction made elsewhere (the Extracted data table)."""
+        """After a correction made elsewhere (the Full data table)."""
         if self.result is not None:
             self._after_change_quiet()
 
