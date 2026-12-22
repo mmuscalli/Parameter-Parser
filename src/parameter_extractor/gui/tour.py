@@ -47,6 +47,8 @@ class Step:
     hide_next: bool = False
     drops: bool = False                                      # files may be dropped on the window in this step
     show: Optional[Callable[[], None]] = None                # run when the step is shown (e.g. select a row)
+    other: Optional[tuple] = None                            # (label, action): a third way, on a row of its own
+    when: Optional[Callable[[], bool]] = None                # shown only when it holds (else passed over)
 
 
 def reveal(widget: QWidget) -> None:
@@ -262,6 +264,11 @@ class _Bubble(QFrame):
         extra_row.addWidget(self.alt)
         extra_row.addStretch(1)
         v.addLayout(extra_row)
+        self.other = QPushButton()
+        other_row = QHBoxLayout()
+        other_row.addWidget(self.other)
+        other_row.addStretch(1)
+        v.addLayout(other_row)
         row = QHBoxLayout()
         self.skip = QPushButton(skip_label)          # a button of its own (bare text was lost)
         self.back = QPushButton("Back")
@@ -297,6 +304,8 @@ class GuidedTour(QObject):
         self._message = ""                    # a line said once on the next step shown (after a branch)
         self.branch: Optional["GuidedTour"] = None
         self._placed = None                   # what the bubble's place was worked out for
+        self.via_assistant = False            # main tour: the papers go to an assistant of the user's (exchange.py)
+        self.exported = False                 # ... and their requests have been exported
 
     # ---- running it ----------------------------------------------------------------------------------------------------
     def start(self, at: int = 0) -> None:
@@ -310,6 +319,7 @@ class GuidedTour(QObject):
         self.bubble.skip.clicked.connect(self.skip)
         self.bubble.extra.clicked.connect(self._extra)
         self.bubble.alt.clicked.connect(self._alt)
+        self.bubble.other.clicked.connect(self._other)
         menu_bar = getattr(self.w, "menuBar", None)
         if self.persistent and callable(menu_bar):
             self._menus = [(a, a.isEnabled()) for a in menu_bar().actions()]
@@ -322,8 +332,14 @@ class GuidedTour(QObject):
         self.show_step(at)
         self._timer.start()
 
-    def show_step(self, i: int, message: str = "") -> None:
-        self.index = max(0, min(i, len(self.steps) - 1))
+    def show_step(self, i: int, message: str = "", direction: int = 1) -> None:
+        i = max(0, min(i, len(self.steps) - 1))
+        while self.steps[i].when is not None and not self.steps[i].when():     # passed over, the way the tour goes
+            nxt = i + (1 if direction >= 0 else -1)
+            if not 0 <= nxt < len(self.steps):
+                break
+            i = nxt
+        self.index = i
         self._message = message
         s = self.steps[self.index]
         b = self.bubble
@@ -339,6 +355,9 @@ class GuidedTour(QObject):
         b.alt.setVisible(s.alt is not None)
         if s.alt:
             b.alt.setText(s.alt[0])
+        b.other.setVisible(s.other is not None)
+        if s.other:
+            b.other.setText(s.other[0])
         if s.show is not None:
             s.show()
         for t in self._targets()[:1]:
@@ -375,7 +394,8 @@ class GuidedTour(QObject):
         if self.bubble.waiting.text() != text:
             self.bubble.waiting.setText(text)
         self.bubble.waiting.setVisible(bool(text))
-        if self.persistent and s.advance and getattr(self.w, "_busy", False):
+        if self.persistent and s.advance and getattr(self.w, "_busy", False) and \
+                not getattr(self.w, "_exporting", False):
             self._run_seen = True
         if s.advance and s.advance():
             self.show_step(self.index + 1)
@@ -391,6 +411,11 @@ class GuidedTour(QObject):
         list) or the bubble's size change."""
         b, area = self.bubble, self.w.rect()
         b.adjustSize()
+        # the size hint measures the wrapped text at its natural width, wider than the bubble's: the height at the
+        # bubble's own width, or the last lines of a long step are cut off
+        lay = b.layout()
+        if lay is not None and lay.hasHeightForWidth():
+            b.resize(b.width(), max(b.height(), lay.heightForWidth(b.width())))
         controls = self._usable_controls() if holes else []
         key = tuple((r.x(), r.y(), r.width(), r.height()) for r in holes + [QRect(QPoint(), area.size())] + controls) \
             + (b.width(), b.height())
@@ -484,7 +509,7 @@ class GuidedTour(QObject):
             self.show_step(self.index + 1)
 
     def back(self) -> None:
-        self.show_step(self.index - 1)
+        self.show_step(self.index - 1, direction=-1)
 
     def skip(self) -> None:
         self.close(finished=False)
@@ -501,6 +526,11 @@ class GuidedTour(QObject):
         s = self.steps[self.index]
         if s.alt:
             s.alt[1]()
+
+    def _other(self) -> None:
+        s = self.steps[self.index]
+        if s.other:
+            s.other[1]()
 
     def close(self, finished: bool = True) -> None:
         if not self.active:
@@ -572,8 +602,11 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
     def has_papers() -> bool:
         return bool(w.papers.items() or w.pdf_edit.text().strip())
 
-    def running() -> bool:
-        return bool(w._busy)
+    def running() -> bool:                      # a run, not an export of the requests
+        return bool(w._busy) and not getattr(w, "_exporting", False)
+
+    def no_model() -> bool:
+        return not w.key_edit.text().strip() and not local()
 
     def finished() -> bool:
         last = getattr(w, "_last_run_dir", None)
@@ -583,6 +616,8 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         return w._profile_provider() == "local"
 
     def key_note() -> str:
+        if tour.via_assistant:
+            return "Your own assistant answers the requests: no key needed (step 5 exports them)."
         if local():
             return f"Your runs use '{w.profile_combo.currentText().split('  —  ')[0]}', a local model: no key needed."
         return "Key added." if w.key_edit.text().strip() else "No key yet: add it now, or later before running."
@@ -590,9 +625,22 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
     def run_note() -> str:
         if w.run_btn.isEnabled() or w._busy:
             return ""
-        return ("Extract data is off until your API key is added (Settings)." if not w.key_edit.text().strip()
-                and not local() else "Extract data is off: add a paper (step 2), or check the status line below the "
-                                     "button.")
+        if no_model():
+            return ("Extract data is off until your API key is added (Settings). No key? Export the requests for "
+                    "an assistant you already use (below)." if not tour.via_assistant else
+                    "Export the requests for your assistant (below).")
+        return "Extract data is off: add a paper (step 2), or check the status line below the button."
+
+    def use_assistant():
+        tour.via_assistant = True
+        tour.show_step(PACK_STEP, message="At step 5 you export each paper's requests for your assistant instead of "
+                                          "running them here.")
+
+    def export_for_assistant():
+        if not (w.papers.items() or w.pdf_edit.text().strip()):
+            tour.show_step(PAPERS_STEP, message="Add a paper first: its requests are what you export.")
+            return
+        w.export_requests()                  # a folder chooser, then the export; _export_finished tells the tour
 
     def open_settings():
         w.open_settings()
@@ -631,9 +679,13 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                                                "keychain, never in files)."),
                       ("A local model", "Free and private, on your own computer or one on your network; less "
                                         "accurate, so expect more review. The app picks models that fit and sets "
-                                        "one up.")],
-                  "You can go on without either and decide before you run."),
-             note=key_note, extra=("Open Settings…", open_settings), alt=("Set up a local model…", set_up_local)),
+                                        "one up."),
+                      ("An assistant you already use", "An AI assistant or agent that can work with files answers "
+                                                       "the requests: the app writes them to a folder and imports "
+                                                       "its answers.")],
+                  "You can go on without any of them and decide before you run."),
+             note=key_note, extra=("Open Settings…", open_settings), alt=("Set up a local model…", set_up_local),
+             other=("Use an assistant I already have…", use_assistant)),
         Step("1 · Choose a data pack",
              rich("A <b>data pack</b> decides what is extracted: the dataset's columns, the compounds and methods it "
                   "knows, and the steps that read each paper.", [
@@ -673,7 +725,21 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                       ("Before you press it", "The line under the button estimates the cost and time. Nothing is "
                                               "spent until you press it.")]),
              targets=lambda: [w.run_btn, w.estimate_line, w.mode_label], note=run_note,
-             advance=running, hide_next=True, extra=("Finish the tour without running", tour.finish)),
+             advance=lambda: running() or tour.exported, hide_next=True,
+             extra=("Finish the tour without running", tour.finish),
+             other=("Export the requests for my assistant…", export_for_assistant)),
+        Step("Your assistant's turn",
+             rich("The requests are in a folder for your assistant, and a prompt for it is on the clipboard.", [
+                      ("Give it the prompt", "Paste it into your assistant (one that can open the folder). It "
+                                             "answers each request into the folder's <code>answers</code>."),
+                      ("Then import", "<b>Import the answers…</b> below (or later: <i>File › Import answers from "
+                                      "another assistant…</i>). The paper is then read with them, like a run here; "
+                                      "an answer that doesn't fit is named, to fix and import again."),
+                      ("Review", "The app hasn't been tried with your assistant: check the values against the "
+                                 "paper.")]),
+             when=lambda: tour.exported, advance=running, hide_next=True,
+             extra=("Import the answers…", lambda: w.import_answers()),
+             alt=("Finish the tour for now", tour.finish)),
         Step("The run",
              rich("Each paper is read step by step: a plan of its rows first, then the values, then the app's own "
                   "checks.", [

@@ -203,6 +203,58 @@ def test_a_step_that_waits_for_a_paper():
     w.close()
 
 
+def test_an_assistant_of_ones_own_instead_of_a_key():
+    """No key and no local model: the model step offers an assistant the user already has; the Run step exports the
+    requests for it; then the assistant's turn, whose Import the answers… starts the run the tour follows. Without an
+    export that step is passed over."""
+    from unittest.mock import patch
+    from parameter_extractor.gui import exchange_dialogs
+    w = _window()
+    w.key_edit.setText("")
+    w.start_tour()
+    t = w.tour
+    t.show_step(1)
+    _pump()
+    assert t.bubble.other.isVisible() and "assistant" in t.bubble.other.text()
+    t.bubble.other.click()                                                # an assistant of my own
+    _pump()
+    assert t.via_assistant and t.bubble.title.text().endswith("Choose a data pack")
+    assert "step 5" in t.bubble.waiting.text()
+    titles = [s.title for s in t.steps]
+    run, turn = titles.index("5 · Run"), titles.index("Your assistant's turn")
+    assert turn == run + 1
+    t.show_step(run)
+    _pump()
+    assert t.bubble.other.isVisible() and "Export" in t.bubble.other.text() and "assistant" in t.bubble.waiting.text()
+    t.bubble.other.click()                                                # no paper yet: back to the papers
+    _pump()
+    assert t.bubble.title.text().endswith("Add papers")
+    w.pdf_edit.setText("2301.00001")
+    _pump()
+    assert "Export the requests" in w.status.text() and "href='export'" in w.status.text()
+    asked = []
+    with patch.object(type(w), "export_requests", lambda self, folder=None: asked.append(1)), \
+            patch.object(exchange_dialogs, "explain_export", lambda *a: None):
+        t.show_step(run)
+        t.bubble.other.click()
+        assert asked == [1]
+        w._export_finished(Path("/tmp/out"), [Path("/tmp/out/paper")], [])   # the export has written a package
+        _pump()
+    assert t.bubble.title.text() == "Your assistant's turn" and "Import the answers" in t.bubble.extra.text()
+    imported = []
+    with patch.object(type(w), "import_answers", lambda self, folder=None: imported.append(1)):
+        t.bubble.extra.click()
+    assert imported == [1]
+    t.exported = False                                                    # no export: the step is passed over
+    t.show_step(run)
+    t.next()
+    assert t.bubble.title.text() == "The run"
+    t.back()
+    assert t.bubble.title.text() == "5 · Run"
+    t.finish()
+    w.close()
+
+
 def _new_variables():
     from parameter_extractor.ingestion.new_variables import _categorised, group_new_variables
     from parameter_extractor.registry import concise_column_name

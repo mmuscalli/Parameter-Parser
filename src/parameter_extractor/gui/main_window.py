@@ -1503,10 +1503,13 @@ class MainWindow(QMainWindow):
         if not items:
             text = START_TEXT
         elif missing or problems:
+            no_key = any("API key" in m for m in missing)
             text = (f"{counted(len(items), 'paper')} added. Next: "
                     + (f"add {' and '.join(missing)} in <a href='settings'>Settings…</a>" if missing else
                        "fix the model profile in <a href='models'>Models…</a>")
-                    + ", then press Extract data (5)." + help_link)
+                    + ", then press Extract data (5)."
+                    + (" No key? <a href='export'>Export the requests</a> for an AI assistant you already use."
+                       if no_key else "") + help_link)
         elif self.params.focused and not self.params.checked_columns():
             text = "Next: tick at least one value to search for (3), then press Extract data (5)." + help_link
         else:
@@ -1661,6 +1664,9 @@ class MainWindow(QMainWindow):
         self._exporting = False
         self._set_inputs_enabled(True)
         self._update_run_enabled()
+        tour = getattr(self, "tour", None)
+        if folders and tour is not None and tour.active:      # the guided tour goes on to the assistant's turn
+            tour.exported = True
         explain_export(self, folder, folders, problems)
 
     def import_answers(self, folder: Optional[Path] = None) -> None:
@@ -1941,6 +1947,8 @@ class MainWindow(QMainWindow):
             self.open_settings()
         elif link == "models":
             self.open_models()
+        elif link == "export":
+            self.export_requests()
 
     def grow_pack(self, folder=None) -> None:
         """Data Packs > Grow a data pack from a run… (and the link after a queue): what a finished run or queue found

@@ -57,7 +57,9 @@ SECTIONS = [
 ]
 
 FIRST_TIME = ("Before your first run: add your Anthropic API key in <i>Settings…</i> (it is kept in the system "
-              "keychain) and choose where results are saved.")
+              "keychain) and choose where results are saved. No key? Set up a model of your own in <i>Models</i>, "
+              "or let an AI assistant you already use answer the requests: <i>File › Export requests for another "
+              "assistant…</i>, then <i>Import answers from another assistant…</i>.")
 
 
 def html(palette: QPalette) -> str:
