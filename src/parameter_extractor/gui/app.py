@@ -44,6 +44,8 @@ def main() -> int:
     install_wheel_guard(app)    # scrolling past a dropdown doesn't change it
     from parameter_extractor.gui.widgets import install_modal_raiser
     install_modal_raiser(app)   # a message box never comes back hidden under the window it blocks
+    from parameter_extractor.gui.widgets import install_screen_keeper
+    install_screen_keeper(app)  # a window never opens with its bottom under the Dock
     from PySide6.QtCore import QSettings
     from parameter_extractor.gui import themes
     themes.apply(app, str(QSettings().value(themes.THEME_KEY, themes.DEFAULT)))   # Settings > Theme

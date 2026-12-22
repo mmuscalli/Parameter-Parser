@@ -2,7 +2,6 @@
 
 - `page_steps(d, page)`: the button under the sidebar walks through the page shown; leaving the page or closing the
   window ends it.
-- `branch_steps(d)`: the main tour's branch (its Open Settings… button): where results go, the other pages.
 """
 from __future__ import annotations
 
@@ -93,14 +92,3 @@ def page_steps(d, page: str) -> List[Step]:
     for step in steps:
         step.show = None                   # the page is already shown
     return [_sidebar(d)] + steps
-
-
-def branch_steps(d) -> List[Step]:
-    return [
-        _results(d),
-        Step("That's it here",
-             rich("The other pages (NASA ADS, Zotero, lookups, notifications) can wait.", [],
-                  "AI model keys -- Claude's and other services' -- are in the Models window. Close Settings to go "
-                  "on with the tour."),
-             next_label="Close Settings", show=lambda: d.show_page("ads")),
-    ]

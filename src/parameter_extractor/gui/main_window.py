@@ -26,7 +26,7 @@ from parameter_extractor.gui.widgets import bring_to_front, mute, style_own  # n
 from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
     QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
     QFrame, QMenu, QScrollArea, QSplitter, QToolButton, QWidgetAction,
     QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem,
@@ -165,7 +165,10 @@ METHODS = [
 METHOD_HEADERS = {"api": "API models", "local": "Local model", "agent": "Another agent"}
 METHOD_NOTES = {"api": "Read here through the model's API; the estimate under the Run button says what it costs.",
                 "local": "Read here by a model on your own computer or network: free, private, slower.",
-                "agent": "Nothing is sent from here: your agent answers the requests, the app reads its answers."}
+                "agent": "Nothing is sent from here: an agent you use answers the requests."}
+AGENT_STEPS = [("Export the requests", "Every paper's, in one folder; the prompt goes on the clipboard."),
+               ("Give your agent the prompt", "It writes its answers into that folder."),
+               ("Import the answers", "The papers are read with them, like a run here.")]
 
 
 class MainWindow(QMainWindow):
@@ -768,13 +771,19 @@ class MainWindow(QMainWindow):
         self.agent_widget = QWidget()
         av = QVBoxLayout(self.agent_widget)
         av.setContentsMargins(0, 0, 0, 0)
-        av.setSpacing(4)
-        self.agent_steps = QLabel(
-            "<ol style='margin-left:-24px'><li><b>Export the requests</b> (step 5): every paper's, in one folder, "
-            "with a prompt for your agent on the clipboard.</li><li><b>Give your agent the prompt.</b> It answers "
-            "the requests into the folder (an agent that can read and write files works best).</li><li><b>Import "
-            "the answers</b>: the papers are read with them, like a run here.</li></ol>",
-            wordWrap=True, textFormat=Qt.TextFormat.RichText)
+        av.setSpacing(10)
+        self.agent_steps = QWidget()                 # three short steps: a number, a title, one muted line
+        grid = QGridLayout(self.agent_steps)
+        grid.setContentsMargins(0, 2, 0, 2)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(8)
+        for row, (title, detail) in enumerate(AGENT_STEPS):
+            number = QLabel(f"<span style='color: palette(link); font-weight: 700;'>{row + 1}</span>")
+            grid.addWidget(number, row, 0, Qt.AlignmentFlag.AlignTop)
+            words = QLabel(f"<b>{title}</b><br><span style='color: palette(placeholder-text);'>{detail}</span>",
+                           wordWrap=True, textFormat=Qt.TextFormat.RichText)
+            grid.addWidget(words, row, 1)
+        grid.setColumnStretch(1, 1)
         av.addWidget(self.agent_steps)
         arow = QHBoxLayout()
         self.agent_export_btn = QPushButton("Export requests…", clicked=lambda: self.export_requests())
@@ -787,8 +796,9 @@ class MainWindow(QMainWindow):
         arow.addWidget(self.agent_import_btn)
         arow.addStretch(1)
         av.addLayout(arow)
-        self.agent_note = QLabel("Not validated like Claude: the app checks only that each answer fits its format. "
-                                 "Review the values against the papers.", wordWrap=True)
+        self.agent_note = QLabel("Not validated like Claude: review the values.", wordWrap=True)
+        self.agent_note.setToolTip("The app checks only that each answer fits its format, not that the values are "
+                                   "right: compare them with the papers.")
         mute(self.agent_note)
         av.addWidget(self.agent_note)
         v.addWidget(self.agent_widget)

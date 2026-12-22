@@ -226,12 +226,6 @@ def test_the_settings_window():
             assert d.page() == page
             missing = uncovered(d, settings_tours.page_steps(d, page))
             assert not missing, (page, missing)
-        # the main tour's branch: each step's controls are on the page it shows
-        for step in settings_tours.branch_steps(d):
-            if step.show:
-                step.show()
-                _pump(0.05)
-            assert all(t.isVisible() for t in step.targets()), step.title
         d.hide()
 
 

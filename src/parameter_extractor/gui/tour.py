@@ -5,7 +5,7 @@ it at any step.
 
 A tour runs on one window (GuidedTour(window, steps)); the main window's (main_steps) branches into the windows its
 highlighted controls open, each with a tour of its own in the same form -- the guided New data pack window
-(assistant_steps) and Settings (settings_steps) -- and picks up again when that window closes.
+(assistant_steps) and the Models window (gui/models_tours.py) -- and picks up again when that window closes.
 
 How input is restricted: an overlay over the window paints the dimming, leaving the highlighted controls unpainted, and
 lets every event through (it is transparent for the mouse); an application event filter drops mouse presses, wheel
@@ -732,11 +732,6 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
             return
         w.export_requests()                  # a folder chooser, then the export; _export_finished tells the tour
 
-    def open_settings():
-        w.open_settings()
-        tour.start_branch(w.settings_dialog, settings_steps(w.settings_dialog),
-                          on_end=lambda finished: w.settings_dialog.hide() if finished else None)
-
     def set_up_local():
         """The Models window's setup page, with its branch; back here when it closes (a profile made: on to step 5)."""
         from parameter_extractor.gui import models_tours
@@ -792,7 +787,7 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
     def model_buttons() -> List[tuple]:
         first = {"api": ("Use Claude or another API…", set_up_service), "local": ("Set up a local model…", set_up_local),
                  "agent": ("Use my own assistant…", use_assistant)}.get(tour.picked)
-        return [first, ("Open Settings…", open_settings)] if first else []
+        return [first] if first else []
 
     return [
         Step("Welcome to RUMMAGED",
@@ -908,11 +903,6 @@ def after_new_pack(tour: GuidedTour, created_label: str, chosen: bool) -> None:
 
 
 # ---- branches: the windows the main tour's controls open -------------------------------------------------------------------
-
-def settings_steps(d) -> List[Step]:
-    from parameter_extractor.gui import settings_tours
-    return settings_tours.branch_steps(d)
-
 
 def assistant_steps(a) -> List[Step]:
     """The guided New data pack window (gui/pack_assistant.py), page by page; its own Next / Back / Cancel stay lit."""

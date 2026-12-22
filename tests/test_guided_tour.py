@@ -93,29 +93,6 @@ def test_touching_highlights_merge():
     assert len(merge([QRect(0, 0, 100, 30), QRect(300, 0, 60, 30)])) == 2
 
 
-def test_the_settings_branch():
-    w = _window()
-    w.start_tour()
-    t = w.tour
-    t.show_step(4)                                                         # AI model selection
-    _pump()
-    w.method_buttons["api"].click()                                        # a way chosen: its buttons show
-    _pump()
-    assert t.bubble.alt.text() == "Open Settings…"
-    t.bubble.alt.click()                                                   # Open Settings…
-    _pump()
-    branch = t.branch
-    assert branch is not None and branch.active and branch.w is w.settings_dialog
-    assert branch.bubble.skip.text() == "Skip this part" and branch.allowed(w.settings_dialog.out_edit)
-    branch.show_step(len(branch.steps) - 1)
-    branch.bubble.next.click()                                             # Close Settings
-    _pump()
-    assert not branch.active and not w.settings_dialog.isVisible() and t.branch is None
-    assert t.active and t.index == 4                                       # the main tour where it was
-    t.close()
-    w.close()
-
-
 def test_the_new_data_pack_branch_hands_back():
     """New… during the tour: the guided window opens with its own tour; cancelled, the main tour is back at the
     data pack step and says so."""
@@ -225,7 +202,7 @@ def test_an_assistant_of_ones_own_instead_of_a_key():
     assert b.caution.isVisible() and "aren't tested" in b.caution.toolTip()   # the disclaimer: on hover
     w.method_buttons["local"].click()
     _pump()
-    assert [x.text() for x in (b.extra, b.alt) if x.isVisible()] == ["Set up a local model…", "Open Settings…"]
+    assert [x.text() for x in (b.extra, b.alt) if x.isVisible()] == ["Set up a local model…"]
     assert b.extra.property("choice") and b.next.isEnabled()
     w.method_buttons["api"].click()
     _pump()

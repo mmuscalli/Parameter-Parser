@@ -311,6 +311,56 @@ def install_modal_raiser(app: QApplication) -> None:
     app._modal_raiser = True
 
 
+class _KeepOnScreen(QObject):
+    """Every window the app opens stays inside the usable part of its screen (above the Dock, under the menu bar): a
+    window opened from one that fills the screen came out lower, its bottom under the Dock. On a window's first show
+    (and each later one) it is moved up / left into the screen's available area, and made shorter or narrower only
+    when it is larger than that area."""
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Show and isinstance(obj, QWidget) and obj.isWindow() and \
+                obj.windowType() in (Qt.WindowType.Window, Qt.WindowType.Dialog):   # not menus, tooltips, sheets
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, lambda w=obj: keep_on_screen(w))   # after the window system has placed it
+        return False
+
+
+def keep_on_screen(window: QWidget) -> None:
+    """Moves (and if need be shrinks) `window` so that its frame lies inside its screen's available area."""
+    try:
+        if not window.isVisible() or window.isFullScreen() or window.isMaximized():
+            return
+        screen = window.screen()
+    except RuntimeError:                       # deleted meanwhile
+        return
+    if screen is None:
+        return
+    area = screen.availableGeometry()
+    frame = window.frameGeometry()
+    extra_w, extra_h = frame.width() - window.width(), frame.height() - window.height()   # title bar, borders
+    w, h = window.width(), window.height()
+    if frame.width() > area.width():
+        w = max(window.minimumWidth(), area.width() - extra_w)
+    if frame.height() > area.height():
+        h = max(window.minimumHeight(), area.height() - extra_h)
+    if (w, h) != (window.width(), window.height()):
+        window.resize(w, h)
+        frame = window.frameGeometry()
+    x = min(max(frame.left(), area.left()), area.right() + 1 - frame.width())
+    y = min(max(frame.top(), area.top()), area.bottom() + 1 - frame.height())
+    x, y = max(x, area.left()), max(y, area.top())          # a window larger than the area: its top-left shows
+    if (x, y) != (frame.left(), frame.top()):
+        window.move(x, y)
+
+
+def install_screen_keeper(app: QApplication) -> None:
+    """Keeps every window the app opens inside the usable screen area (_KeepOnScreen). Once per app."""
+    if getattr(app, "_screen_keeper", None) is not None:
+        return
+    app._screen_keeper = _KeepOnScreen(app)
+    app.installEventFilter(app._screen_keeper)
+
+
 class _RefitOnShow(QObject):
     """Refits a styled table's rows when it becomes visible, if changes arrived while it was hidden."""
 
