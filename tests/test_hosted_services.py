@@ -579,6 +579,24 @@ def test_models_listed_as_free_are_checked():
             server.refuse = [gone, gone]
             ctx, notes = _ctx(dict(local, api_key="other-key"))
             assert ask(ctx).parsed_output is not None and any("couldn't confirm" in n for n in notes)
+            # nothing between requests: no timer, however long the app stays open after the last check
+            server.requests.clear()
+            threads = threading.active_count()
+            with patch.object(local_models, "FREE_CHECK_EVERY", 0.2):
+                end = time.time() + 1.0
+                while time.time() < end:
+                    time.sleep(0.05)
+                assert server.requests == [] and threading.active_count() <= threads   # the fake's finished handlers may end
+                # a run told to stop: a step still starting asks nothing, not even the check that has run out
+                ctx, notes = _ctx(dict(local, api_key="free-key"))
+                ctx.cancel_event = threading.Event()
+                ctx.cancel_event.set()
+                try:
+                    ask(ctx)
+                    raise AssertionError("a cancelled run sends nothing")
+                except errors.RunCancelledError:
+                    pass
+                assert server.requests == []
             # a model with prices: no check
             server.requests.clear()
             ctx, _ = _ctx(dict(_local(server, "gemini-3.8-flash", prices=(0.75, 3.75, 0.075)), api_key="k4"))

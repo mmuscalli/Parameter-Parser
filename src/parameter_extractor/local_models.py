@@ -520,9 +520,14 @@ def gemini_billed(local: "LocalSettings") -> Optional[bool]:
 def ensure_free(ctx, local: "LocalSettings", model: str) -> None:
     """Before a hosted model listed as free is asked: is it still free? Gemini: the key's tier (`gemini_billed`, once
     per key every half hour); billed -> NotFreeError before anything is read. Other services: their own checks
-    (OpenRouter reports each answer's cost, checked in send); NVIDIA's free models have no billing."""
+    (OpenRouter reports each answer's cost, checked in send); NVIDIA's free models have no billing.
+    Only ever called from `send`, as a step's request is about to go out: no timer, nothing between runs; a run told to
+    stop asks nothing (a step still starting in a cancelled run ends here)."""
     if local.service != "gemini" or not claimed_free(ctx.config.local or {}, model):
         return
+    cancel = getattr(ctx, "cancel_event", None)
+    if cancel is not None and cancel.is_set():
+        raise errors.RunCancelledError()
     digest = hashlib.sha256(local.api_key.encode()).hexdigest()[:16]
     key = (local.url.rstrip("/"), digest)
     with _free_lock:
