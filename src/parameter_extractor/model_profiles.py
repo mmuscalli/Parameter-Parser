@@ -335,6 +335,20 @@ class ModelStore:
         self.user_profiles[pid] = p
         return p
 
+    def suggested_profile(self, conn: Connection) -> Optional[Profile]:
+        """A first profile on a ready-made service (local_models.PRESETS 'suggest'): its suggested model for every
+        role, when the service lists it and no profile uses the connection yet; else None."""
+        from parameter_extractor.local_models import PRESETS
+        suggest = (PRESETS.get(conn.service) or {}).get("suggest")
+        if not suggest or suggest["model"] not in conn.models or \
+                any(p.connection == conn.id for p in self.user_profiles.values()):
+            return None
+        p = self.add_profile(conn.name, connection=conn.id)
+        p.roles = {role: suggest["model"] for role, _ in ROLES}
+        if suggest.get("reasoning"):
+            p.reasoning = {"*": suggest["reasoning"], "structure_planner": suggest["reasoning"]}
+        return p
+
     def remove_profile(self, pid: str) -> None:
         self.user_profiles.pop(pid, None)
 

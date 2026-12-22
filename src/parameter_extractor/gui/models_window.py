@@ -1627,6 +1627,11 @@ class ModelsWindow(QDialog):
                                                         price_output=m.get("price_output"),
                                                         price_cached=m.get("price_cached"),
                                                         thinking=a.thinking if a else "model")
+        made = self.store.suggested_profile(conn)
+        if made is not None:
+            note = (f"Connected: {len(found)} model(s). A profile '{made.label}' was made with "
+                    f"{made.roles['*']} for every step: choose it as the Model in the main window's 'AI model and "
+                    f"cost'.")
         if not shown:
             return
         names = {m["name"] for m in found}
@@ -1634,6 +1639,8 @@ class ModelsWindow(QDialog):
         self._fill_models(conn, maxima={m["name"]: m["max_context"] for m in found},
                           missing={n for n in conn.models if n not in names})
         self._loading = False
+        if made is not None:                           # the sidebar lists the new profile; this page stays
+            self._fill_nav()
         self.conn_status.setText(note or (f"Connected: {len(found)} model(s) on the server." if found else
                                           "Connected, but the server has no models yet: Download a model… below."))
 

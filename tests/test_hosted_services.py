@@ -1,7 +1,7 @@
 """
 Hosted services on the model-server path (local_models.py): OpenAI's strict answer formats (every field required,
 the optional ones nullable, the nulls removed again), max_completion_tokens and no temperature for its reasoning
-models, cached-token prices; NVIDIA's guided decoding and image size limit; rate limits (429 waited out and asked
+models, cached-token prices; NVIDIA's image size limit; rate limits (429 waited out and asked
 again, a quota for the day stops the run plainly) and requests a minute; listing a service's models; the ready-made
 connections. A fake service on 127.0.0.1 answers with eder1994's recorded answers (the address is mapped to a
 service for the test), and the run must reproduce the reference CSV byte for byte. No network, no API.
@@ -182,7 +182,7 @@ def test_strict_formats_and_their_nulls():
         "c": {"type": "integer"}}, "required": ["c"], "additionalProperties": False,
         "$defs": {"B": {"type": "object", "properties": {"z": {"type": "string"}}, "required": [],
                         "additionalProperties": False}}})
-    assert s["properties"]["a"] == {"type": ["string", "null"], "enum": ["x", "y", None]}
+    assert s["properties"]["a"] == {"anyOf": [{"type": "string", "enum": ["x", "y"]}, {"type": "null"}]}
     assert s["properties"]["b"] == {"description": "d", "anyOf": [{"$ref": "#/$defs/B"}, {"type": "null"}]}
     assert s["properties"]["c"] == {"type": "integer"} and s["required"] == ["a", "b", "c"]
     assert s["$defs"]["B"]["required"] == ["z"]
@@ -238,7 +238,7 @@ def test_nvidia_guided_decoding_and_image_size():
             result = _run(server, "meta/llama-4-maverick-17b-128e-instruct", Path(tmp))
             assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text(), pf.why_replay_differs()
             for _, _, r in server.requests:
-                assert "response_format" not in r and r["nvext"]["guided_json"]["type"] == "object"
+                assert "nvext" not in r and r["response_format"]["json_schema"]["schema"]["type"] == "object"
                 assert "max_tokens" in r and "temperature" in r
                 for msg in r["messages"]:
                     for part in msg["content"] if isinstance(msg["content"], list) else []:
@@ -295,6 +295,25 @@ def test_rate_limits_waited_out_and_quotas_plain():
                 raise AssertionError("a day's quota must stop the run")
             except local_models.ServerQuotaError as e:
                 assert "used up" in str(e) and "Fake service" in str(e)
+            # Google's per-minute limit, worded like a quota: waited out
+            server.refuse = [(429, {}, [{"error": {"message": "You exceeded your current quota, please check your "
+                                                              "plan and billing details.", "details": [
+                {"violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]},
+                {"retryDelay": "1s"}]}}])]
+            assert local_models.send(ctx, "metadata", "gemini-flash-latest", system_prompt="s", content="c",
+                                     response_model=PaperMetadata).parsed_output is not None
+            # a request with images refused by the service's image screening: asked again without them
+            server.requests.clear()
+            screening = (503, {"Retry-After": "0"}, {"error": {"message": "content safety screening is "
+                                                                        "temporarily unavailable"}})
+            server.refuse = [screening, screening]
+            image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}
+            assert local_models.send(ctx, "metadata", "gemini-flash-latest", system_prompt="s",
+                                     content=[image, {"type": "text", "text": "c"}],
+                                     response_model=PaperMetadata).parsed_output is not None
+            sent = [[p["type"] for p in r["messages"][-1]["content"]] for _, _, r in server.requests]
+            assert sent == [["image_url", "text"], ["image_url", "text"], ["text"]], sent
+            assert any("without the 1 table/figure image" in n for n in notes)
             # a service asking for a long wait: out of quota for now, said at once
             server.refuse = [(429, {"Retry-After": "3600"}, {"error": {"message": "rate limit"}})]
             try:
@@ -436,6 +455,13 @@ def test_the_models_window_adds_a_ready_made_service():
             assert spec.context == 400_000 and spec.vision and spec.price_input == 0.75 and spec.price_cached == 0.075
             m._commit_connection()                         # the table keeps the cached price it doesn't show
             assert m._conn().models["gpt-5.4-mini"].price_cached == 0.075 and m._conn().per_minute == 50
+            # the suggested model listed: a first profile made with it, once
+            made = [q for q in store.user_profiles.values() if q.connection == m._conn().id]
+            assert len(made) == 1 and made[0].roles["*"] == "gpt-5.4-mini" == made[0].roles["structure_planner"]
+            assert made[0].reasoning == {"*": "medium", "structure_planner": "medium"}
+            assert "A profile 'OpenAI' was made" in m.conn_status.text() and m._page == "server"
+            assert not store.problems(made[0])
+            assert store.suggested_profile(m._conn()) is None          # once
             m.close()
     finally:
         server.close()

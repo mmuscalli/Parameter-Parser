@@ -21,7 +21,7 @@ come from the server's reply. Every local run gets a `local_model` flag: results
 Hosted services (`service_of`, by address; `PRESETS` are the Models window's ready-made connections): OpenAI gets
 strict answer formats (`strict_schema`: every field required, optional ones nullable; `prune_nulls` removes those nulls
 before the answer is read), max_completion_tokens, no temperature for its reasoning models and a prompt_cache_key per
-paper; NVIDIA's hosted models get guided decoding (nvext.guided_json) and images under its size limit; Gemini's own
+paper; NVIDIA's hosted models get images under its size limit; Gemini's own
 models keep their temperature. A rate limit or brief outage (429 / 5xx) is waited out and asked again, a quota for the
 day stops the run with a plain message (`_send_with_retries`), and `per_minute` paces requests to a service's limit.
 Cached input tokens are priced at the model's cached price. Any other address is a plain OpenAI-compatible server,
@@ -75,14 +75,15 @@ def service_of(url: str) -> str:
 # The models come from the service (Test connection).
 PRESETS = {
     "openai": {"name": "OpenAI", "url": "https://api.openai.com/v1", "parallel": 4, "per_minute": 0,
+               "suggest": {"model": "gpt-5.4-mini", "reasoning": "medium"},
                "note": "A key from platform.openai.com (API keys). Billed by OpenAI per token; prices of the models "
                        "the app knows are filled in."},
     "nvidia": {"name": "NVIDIA (free)", "url": "https://integrate.api.nvidia.com/v1", "parallel": 2,
-               "per_minute": 35,
+               "per_minute": 35, "suggest": {"model": "qwen/qwen4-35b-a3b"},
                "note": "A free key from build.nvidia.com (sign in, then Get API Key). Free for trying models, about "
                        "40 requests a minute; NVIDIA's terms allow prototyping, not production use."},
     "gemini": {"name": "Google Gemini (free tier)", "url": "https://generativelanguage.googleapis.com/v1beta/openai",
-               "parallel": 1, "per_minute": 5,
+               "parallel": 1, "per_minute": 5, "suggest": {"model": "gemini-flash-latest"},
                "note": "A free key from aistudio.google.com (Get API key). The free tier allows a few requests a "
                        "minute and a small number a day: enough for a paper or two a day. Google may use free-tier "
                        "requests to improve its products, and in the EU, the UK and Switzerland only the paid tier "
@@ -92,6 +93,8 @@ PRESETS = {
                            "minute, 50 a day; more after buying credits); the others are billed at the listed "
                            "prices."},
 }
+# "suggest": the model a first profile on the service uses (model_profiles.ModelStore.suggested_profile), chosen
+# from live runs of the reference papers: the one that read them best for the least.
 # prices the app knows for OpenAI's models ($ per million tokens: input, output, cached input), matched by name or a
 # dated snapshot of it ('gpt-5.4-mini-2026-03-17'); others are entered in the Models table
 OPENAI_PRICES = {"gpt-5.4": (2.50, 15.00, 0.25), "gpt-5.4-mini": (0.75, 4.50, 0.075)}
@@ -99,7 +102,11 @@ SERVICE_CONTEXT = (("openai", r"gpt-5", 400_000), ("gemini", r"gemini", 1_048_57
 SERVICE_VISION = (("openai", r"gpt-5|gpt-4\.1|gpt-4o"), ("gemini", r"gemini"))
 # models a hosted service lists that don't answer chat requests
 _NOT_CHAT = re.compile(r"embed|rerank|tts|whisper|transcri|dall-e|image|audio|realtime|moderation|speech|guard|"
-                       r"reward|safety|retriev|clip|parse|ocr|sora|search|computer-use|babbage|davinci|aqa", re.I)
+                       r"reward|safety|retriev|clip|parse|ocr|sora|search|computer-use|babbage|davinci|aqa|"
+                       r"lyria|genie|banana|robotics|live|translat|detector|pii|gliner|starcoder|calibration|"
+                       r"codex|healthcare|customtools", re.I)
+# OpenAI's pro models answer only through its Responses API, not chat completions
+_NOT_CHAT_SERVICE = {"openai": re.compile(r"-pro(-\d{4}-\d\d-\d\d)?$")}
 # profile keys: which model does what (RunConfig.model_for)
 PROFILE_ROLES = [("structure_planner", "Plans the rows"), ("*", "Extraction steps"),
                  ("figure_planner", "Figure suggestions")]
@@ -301,8 +308,19 @@ def _headers(local: LocalSettings, stage: str = "") -> dict:
     return h
 
 
+def _server_name(local: LocalSettings) -> str:
+    if local.kind == "ollama":
+        return "Ollama"
+    if local.service:
+        return local.name or SERVICE_NAMES.get(local.service, local.service)
+    return "the local model server"
+
+
 def _unreachable(local: LocalSettings, e) -> errors.PipelineError:
-    name = "Ollama" if local.kind == "ollama" else "the local model server"
+    name = _server_name(local)
+    if local.service:
+        return errors.PipelineError(f"Couldn't reach {name} at {local.url} ({getattr(e, 'reason', e)}). Check the "
+                                    f"internet connection.")
     return errors.PipelineError(f"Couldn't reach {name} at {local.url} ({getattr(e, 'reason', e)}). Is it running? "
                                 f"(Ollama: open the app, or run 'ollama serve'.) The address is in Models > "
                                 f"Connections.")
@@ -315,7 +333,8 @@ def _get_json(local: LocalSettings, path: str, body: Optional[dict] = None, time
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        raise errors.ApiRequestError(f"The local model server answered {e.code}: {_error_text(e)}") from None
+        name = _server_name(local) if local.service else "The local model server"
+        raise errors.ApiRequestError(f"{name} answered {e.code}: {_error_text(e)}") from None
     except (urllib.error.URLError, OSError) as e:
         raise _unreachable(local, e) from None
 
@@ -365,7 +384,8 @@ def list_models(local: LocalSettings) -> List[dict]:
         name = m.get("id") or ""
         if service == "gemini" and name.startswith("models/"):
             name = name[len("models/"):]
-        if not name or (service and _NOT_CHAT.search(name)):
+        if not name or (service and (_NOT_CHAT.search(name) or (service in _NOT_CHAT_SERVICE and
+                                                                 _NOT_CHAT_SERVICE[service].search(name)))):
             continue
         info = {"name": name, "vision": None, "max_context": None}
         if service:
@@ -544,23 +564,30 @@ def answer_schema(response_model) -> dict:
 # (`prune_nulls`, guided by the original format) before the answer is read, so it reads as if they were left out.
 
 def _nullable(prop: dict) -> dict:
-    t = prop.get("type")
-    if isinstance(t, str):
-        if t == "null":
-            return prop
-        out = dict(prop, type=[t, "null"])
-        if isinstance(out.get("enum"), list) and None not in out["enum"]:
-            out["enum"] = out["enum"] + [None]
-        return out
-    if isinstance(t, list):
-        return prop if "null" in t else dict(prop, type=t + ["null"])
+    """`prop` or null, written as anyOf (OpenAI refused large formats with many type lists: ["string", "null"])."""
     if "anyOf" in prop:
         if any(b.get("type") == "null" for b in prop["anyOf"] if isinstance(b, dict)):
             return prop
         return dict(prop, anyOf=prop["anyOf"] + [{"type": "null"}])
-    wrapped = {k: v for k, v in prop.items() if k == "description"}
-    wrapped["anyOf"] = [{k: v for k, v in prop.items() if k != "description"}, {"type": "null"}]
-    return wrapped
+    if prop.get("type") == "null":
+        return prop
+    inner = {k: v for k, v in prop.items() if k != "description"}
+    t = inner.get("type")
+    if isinstance(t, list):                    # already a type list: one branch per type
+        rest = {k: v for k, v in inner.items() if k != "type"}
+        branches = [dict(rest, type=x) for x in t if x != "null"] + [{"type": "null"}]
+    else:
+        branches = [inner, {"type": "null"}]
+    out = {"anyOf": branches}
+    if "description" in prop:
+        out["description"] = prop["description"]
+    return out
+
+
+def _no_type_list(prop: dict) -> dict:
+    """A required field typed ["string", "null"] written as anyOf too."""
+    t = prop.get("type") if isinstance(prop, dict) else None
+    return _nullable(prop) if isinstance(t, list) and "null" in t else prop
 
 
 def strict_schema(schema: dict) -> dict:
@@ -571,7 +598,8 @@ def strict_schema(schema: dict) -> dict:
             props = node.get("properties")
             if isinstance(props, dict):
                 required = set(node.get("required") or [])
-                node["properties"] = {k: (v if k in required else _nullable(v)) for k, v in props.items()}
+                node["properties"] = {k: (_no_type_list(v) if k in required else _nullable(v))
+                                      for k, v in props.items()}
                 node["required"] = list(props)
             return node
         if isinstance(node, list):
@@ -623,7 +651,7 @@ def _dialect(local: "LocalSettings", model: str) -> dict:
     return {"strict": service == "openai" or (service == "openrouter" and model.startswith("openai/")),
             "completion_tokens": service == "openai",
             "temperature": not (fixed and re.match(fixed, model.lower())),
-            "guided_json": service == "nvidia",
+            "guided_json": False,      # NVIDIA's hosted service refuses nvext.guided_json; response_format works
             "image_limit": NIM_IMAGE_LIMIT if service == "nvidia" else 0,
             "cache_key": service == "openai"}
 
@@ -905,12 +933,44 @@ class ServerQuotaError(errors.PipelineError):
 BUSY_CODES = frozenset({429, 500, 502, 503, 504})
 BUSY_TRIES = {429: 6}                  # attempts in all; 5xx: 3
 BUSY_LONGEST_WAIT = 120                # s; a service asking for longer is out of quota for now
-_DAILY = re.compile(r"per.?day|daily|PerDay|free-models-per-day|insufficient_quota|exceeded your current quota|"
-                    r"credits?\b.*(?:insufficient|exhausted)", re.I)
+# a quota that won't come back within minutes: named per day, or out of credit. Google words its per-minute limits
+# the same way ("You exceeded your current quota") and names the limit in the error (quotaId ...PerMinute...)
+_DAILY = re.compile(r"per.?day|daily|free-models-per-day|insufficient_quota|credits?\b.*(?:insufficient|exhausted)",
+                    re.I)
+_QUOTA = re.compile(r"exceeded your current quota", re.I)
+_PER_MINUTE = re.compile(r"per.?minute", re.I)
 
 
-def _wait_for(e: "_Busy", attempt: int) -> float:
-    return e.wait if e.wait is not None else min(60.0, 4.0 * 2 ** (attempt - 1))
+def _out_for_the_day(detail: str) -> bool:
+    if _DAILY.search(detail):
+        return True
+    return bool(_QUOTA.search(detail)) and not _PER_MINUTE.search(detail)
+
+
+# a hosted service's 5xx ("high demand", a screening service down) usually passes within minutes: waited out longer
+HOSTED_BUSY_TRIES, HOSTED_BUSY_FIRST_WAIT = 6, 10.0
+
+
+# NVIDIA's hosted models screen images before answering; when that screening is down the request fails with a 503
+# for many minutes, while the same request without images is answered (2026-12: nemotron-3.5-super-vl)
+_SCREENING = re.compile(r"content safety|safety screening", re.I)
+
+
+def _without_images(body: dict) -> int:
+    """Removes the images from an OpenAI-style request body; returns how many there were."""
+    n = 0
+    for message in body.get("messages") or []:
+        content = message.get("content")
+        if isinstance(content, list):
+            kept = [part for part in content if part.get("type") != "image_url"]
+            n += len(content) - len(kept)
+            message["content"] = kept
+    return n
+
+
+def _wait_for(e: "_Busy", attempt: int, hosted: bool = False) -> float:
+    first = HOSTED_BUSY_FIRST_WAIT if hosted and e.code != 429 else 4.0
+    return e.wait if e.wait is not None else min(60.0, first * 2 ** (attempt - 1))
 
 
 def _send_with_retries(ctx, local: "LocalSettings", gate: "_Gate", path: str, body: dict, stage: str, model: str,
@@ -927,13 +987,22 @@ def _send_with_retries(ctx, local: "LocalSettings", gate: "_Gate", path: str, bo
         try:
             return _stream(local, path, body, stage, model, cancel, on_piece=on_piece)
         except _Busy as e:
-            if e.code == 429 and _DAILY.search(e.detail):
+            if e.code == 429 and _out_for_the_day(e.detail):
                 raise ServerQuotaError(
                     f"{server} says the quota for {model} is used up ({e.detail[:200]}). Free tiers start again the "
                     f"next day (Google's at midnight Pacific time): run the rest then, or choose another model or "
                     f"connection in Models.") from None
-            wait = _wait_for(e, attempt)
-            if attempt >= BUSY_TRIES.get(e.code, 3) or wait > BUSY_LONGEST_WAIT:
+            if e.code == 503 and _SCREENING.search(e.detail) and attempt >= 2:
+                dropped = _without_images(body)
+                if dropped:
+                    if hasattr(ctx, "note"):
+                        ctx.note(stage, f"{server}'s image screening is unavailable: asking without the "
+                                        f"{dropped} table/figure image(s)")
+                    attempt = 0
+                    continue
+            wait = _wait_for(e, attempt, hosted=bool(local.service))
+            tries = BUSY_TRIES.get(e.code, HOSTED_BUSY_TRIES if local.service else 3)
+            if attempt >= tries or wait > BUSY_LONGEST_WAIT:
                 if e.code == 429:
                     raise ServerQuotaError(
                         f"{server} kept refusing the '{stage}' step for its rate limit ({e.detail[:200]}). Wait a "
@@ -1009,12 +1078,22 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
                 if e.code in BUSY_CODES:
                     raise _Busy(f"The model server answered {e.code} during the '{stage}' step: {detail}", e.code,
                                 _retry_after(e, text), detail + " " + text[:2000]) from None
+                if local.service and (e.code == 404 or "not found" in detail.lower()):
+                    raise errors.PipelineError(f"{_server_name(local)} has no model '{model}' ({detail}). Choose "
+                                               f"another in the profile (Test connection in Models > Connections "
+                                               f"lists them).") from None
+                if local.service:
+                    raise errors.ApiRequestError(f"{_server_name(local)} returned an error during the '{stage}' "
+                                                 f"step ({e.code}): {detail}") from None
                 if e.code == 404 or "not found" in detail.lower():
                     raise errors.PipelineError(f"The local model '{model}' isn't installed on the server ({detail}). "
                                                f"Ollama: 'ollama pull {model}'; or choose another model in "
                                                f"Models > Connections.") from None
                 raise errors.ApiRequestError(f"The local model server returned an error during the '{stage}' step "
                                              f"({e.code}): {detail}") from None
+            if (isinstance(e, TimeoutError) or "timed out" in str(e).lower()) and local.service:
+                raise errors.ServerTimeoutError(f"{_server_name(local)} sent nothing for the '{stage}' step for "
+                                                f"{local.timeout_sec} s.") from None
             if isinstance(e, (TimeoutError, )) or "timed out" in str(e).lower():
                 raise errors.ServerTimeoutError(f"The local model didn't answer the '{stage}' step within "
                                              f"{local.timeout_sec} s. A long paper can take minutes to read on a "
@@ -1048,8 +1127,8 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
                 break
             data = json.loads(payload)
             if data.get("error"):
-                raise errors.ApiRequestError(f"The local model server returned an error during the '{stage}' "
-                                             f"step: {data['error']}")
+                raise errors.ApiRequestError(f"{_server_name(local) if local.service else 'The local model server'} "
+                                             f"returned an error during the '{stage}' step: {data['error']}")
             for choice in data.get("choices") or []:
                 delta = choice.get("delta") or {}
                 chunks.append(delta.get("content") or "")
