@@ -14,6 +14,7 @@ from typing import List
 
 from PySide6.QtWidgets import QDialogButtonBox
 
+from parameter_extractor import model_profiles as mp
 from parameter_extractor.gui.tour import Step, rich
 
 
@@ -21,7 +22,8 @@ def _sidebar(m) -> Step:
     return Step("The sidebar", rich("Everything this window sets up, one page each:", [
         ("Set up a local model", "Finds a model that runs well on your computer and sets it up."),
         ("Profiles", "How papers are read: which model answers each step."),
-        ("Servers", "Where the models run: the Anthropic API and your own servers.")],
+        ("Servers", "Where the models run, with their keys: the Anthropic API (Claude), other services and your own "
+                    "servers.")],
         "The button under the list walks through the page shown."), lambda: [m.nav])
 
 
@@ -103,9 +105,14 @@ def _profile(m) -> List[Step]:
 def _server(m) -> List[Step]:
     conn = m._conn()
     if conn is None or conn.is_anthropic:
-        return [Step("The Anthropic API", rich("Where the Claude profiles run, with the API key from Settings.", [
-            ("Its models", "The Claude models the app has prices for. Others can be typed into a profile, with "
-                           "their prices there.")]), lambda: [m.anthropic_info, m.models_table])]
+        return [
+            Step("The Anthropic API", rich("Where the Claude profiles run: the models the app is validated with.", [
+                ("API key", "Paste your Anthropic key (it starts <code>sk-ant-</code>). Save keeps it in the system "
+                            "keychain, never in a file; it is sent only to Anthropic."),
+                ("Test connection", "Asks Anthropic whether the key works (free).")]),
+                lambda: [m.anthropic_info, m.server_box, m.test_btn]),
+            Step("Its models", rich("The Claude models the app has prices for.", [], "Others can be typed into a "
+                                    "profile, with their prices there."), lambda: [m.models_table])]
     steps = [
         Step("The connection", rich("Where the server is and how to talk to it.", [
             ("Address", "Ollama on this computer: http://localhost:11434. <b>Test connection</b> (top right) lists "
@@ -138,22 +145,37 @@ def page_steps(m, page: str) -> List[Step]:
 
 
 def service_branch_steps(m) -> List[Step]:
-    """The main tour's branch for a hosted service (OpenAI, Gemini, NVIDIA): add it, its key, Test connection (which
-    makes a first profile with the service's suggested model), Save."""
+    """The main tour's branch for an API model: Claude (Use Claude: the Anthropic API's page; its key; Save chooses
+    Standard) or a hosted service (OpenAI, Gemini, NVIDIA: add it, its key, Test connection -- which makes a first
+    profile with the service's suggested model --, Save)."""
     def save_button():
         box = m.findChild(QDialogButtonBox)
         return [box.button(QDialogButtonBox.StandardButton.Save)] if box is not None else []
 
     def service_page() -> bool:
         conn = m._conn()
-        return m._page == "server" and conn is not None and bool(conn.service)
+        return m._page == "server" and conn is not None and (bool(conn.service) or conn.is_anthropic)
+
+    def claude() -> bool:
+        conn = m._conn()
+        return conn is not None and conn.is_anthropic
+
+    def use_claude() -> None:
+        m.select_server(mp.ANTHROPIC)
+        m.chosen_profile = "standard"                  # the main window chooses it after Save
 
     def made() -> str:
+        if claude():
+            return ("Key added: Save to read with Claude (the Standard profile)." if m.conn_key_edit.text().strip()
+                    else "Paste the key first, or Skip this part.")
         p = m.store.profile(m.chosen_profile) if m.chosen_profile else None
         return (f"'{p.label}' is ready: Save to use it." if p is not None else
                 "Test connection first (with the key), or Skip this part.")
     return [
-        Step("Choose a service", rich("<b>Add a server</b> lists services ready to use:", [
+        Step("Choose Claude or a service", rich("Claude is the recommended choice; <b>Add a server</b> lists other "
+                                                "services ready to use:", [
+            ("Claude (recommended)", "Anthropic's models, the ones the app is validated with: a few cents to a "
+                                     "dollar a paper. <b>Use Claude</b> opens its page for your API key."),
             ("NVIDIA: free models", "A free key from build.nvidia.com; about 40 requests a minute, for trying the app "
                                     "(NVIDIA's terms: not for production)."),
             ("Google Gemini: free tier", "A free key from aistudio.google.com; a paper or two a day. Google may use "
@@ -161,17 +183,19 @@ def service_branch_steps(m) -> List[Step]:
             ("Google Gemini (paid), OpenAI", "Billed by the service per token, often less than Claude, less "
                                              "accurate."),
             ("Not validated", "Only Claude's models are tested with the app's steps to the degree that it relies "
-                              "on: check these values against the paper.")]),
+                              "on: check other services' values against the paper.")]),
             lambda: [m.add_server_btn], advance=service_page, hide_next=True,
-            note=lambda: "Choose one from the menu."),
-        Step("Its key", rich("Paste the service's API key. It's kept in the system keychain, never in files.", [
-            ("Where to get it", "The note under the settings says where; it's free for NVIDIA and Gemini's free "
-                                "tier."),
-            ("The rest", "Address and limits are already set for the service.")]),
+            note=lambda: "Press Use Claude, or choose a service from the Add a server menu.",
+            extra=("Use Claude", use_claude)),
+        Step("Its key", rich("Paste the API key. It's kept in the system keychain, never in files.", [
+            ("Where to get it", "The note under it says where; it's free for NVIDIA and Gemini's free tier."),
+            ("The rest", "A service's address and limits are already set.")]),
             lambda: [m.conn_key_edit, m.service_note], ready=lambda: bool(m.conn_key_edit.text().strip()),
             waiting="Paste the key to continue."),
         Step("Test connection", rich("Asks the service for its models. A first profile is made with the model that "
-                                     "read the app's test papers best, for every step.", []),
+                                     "read the app's test papers best, for every step.", [],
+                                     "For Claude it only checks that the key works (free; you can go on without "
+                                     "it)."),
             lambda: [m.test_btn, m.conn_status], ready=lambda: bool(m.chosen_profile),
             waiting="Press Test connection.", note=made),
         Step("Save", rich("Save keeps the service and its profile; the main window chooses it for your runs.", [],

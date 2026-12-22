@@ -64,7 +64,7 @@ def test_input_only_in_the_highlighted_controls():
     w = _window()
     w.start_tour()
     t = w.tour
-    t.show_step(2)                                                        # the data pack
+    t.show_step(1)                                                        # the data pack
     _pump()
     assert t.bubble.title.text().endswith("Choose a data pack")
     assert t.overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)   # no mask: it only paints
@@ -97,18 +97,21 @@ def test_the_settings_branch():
     w = _window()
     w.start_tour()
     t = w.tour
-    t.show_step(1)
+    t.show_step(4)                                                         # AI model selection
     _pump()
-    t.bubble.extra.click()                                                 # Open Settings…
+    w.method_buttons["api"].click()                                        # a way chosen: its buttons show
+    _pump()
+    assert t.bubble.alt.text() == "Open Settings…"
+    t.bubble.alt.click()                                                   # Open Settings…
     _pump()
     branch = t.branch
     assert branch is not None and branch.active and branch.w is w.settings_dialog
-    assert branch.bubble.skip.text() == "Skip this part" and branch.allowed(w.settings_dialog.key_edit)
+    assert branch.bubble.skip.text() == "Skip this part" and branch.allowed(w.settings_dialog.out_edit)
     branch.show_step(len(branch.steps) - 1)
     branch.bubble.next.click()                                             # Close Settings
     _pump()
     assert not branch.active and not w.settings_dialog.isVisible() and t.branch is None
-    assert t.active and t.index == 1                                       # the main tour where it was
+    assert t.active and t.index == 4                                       # the main tour where it was
     t.close()
     w.close()
 
@@ -120,7 +123,7 @@ def test_the_new_data_pack_branch_hands_back():
     w = _window()
     w.start_tour()
     t = w.tour
-    t.show_step(2)
+    t.show_step(1)
     _pump()
     seen = []
 
@@ -133,7 +136,7 @@ def test_the_new_data_pack_branch_hands_back():
     w.new_pack_btn.click()
     _pump()
     assert seen == [("NewPackAssistant", True, "Name your data pack")], seen
-    assert t.active and t.index == 2 and "No new data pack" in t.bubble.waiting.text()
+    assert t.active and t.index == 1 and "No new data pack" in t.bubble.waiting.text()
     t.close()
     w.close()
 
@@ -147,7 +150,7 @@ def test_the_bubble_keeps_off_the_usable_buttons():
     w = _window()
     w.start_tour()
     t = w.tour
-    t.show_step(2)
+    t.show_step(1)
     _pump()
     seen = {}
 
@@ -184,7 +187,7 @@ def test_a_step_that_waits_for_a_paper():
     w = _window()
     w.start_tour()
     t = w.tour
-    t.show_step(3)                                                        # add papers
+    t.show_step(2)                                                        # add papers
     _pump()
     assert not t.bubble.next.isEnabled() and "Add a paper" in t.bubble.waiting.text()
     w.pdf_edit.setText("2301.00001")
@@ -194,7 +197,7 @@ def test_a_step_that_waits_for_a_paper():
     assert t.bubble.title.text().endswith("What to extract")
     t.back()
     assert t.bubble.title.text().endswith("Add papers")
-    t.show_step(6)                                                        # run: no key -> says why
+    t.show_step(5)                                                        # run: no key -> says why
     _pump()
     assert not t.bubble.next.isVisible() and "API key" in t.bubble.waiting.text()
     t.bubble.extra.click()                                                # Finish the tour without running
@@ -213,15 +216,27 @@ def test_an_assistant_of_ones_own_instead_of_a_key():
     w.key_edit.setText("")
     w.start_tour()
     t = w.tour
-    t.show_step(1)
+    t.show_step(4)                                                        # AI model selection
     _pump()
-    assert t.bubble.other2.isVisible() and "assistant" in t.bubble.other2.text()
-    assert t.bubble.other.isVisible() and "AI service" in t.bubble.other.text()   # a hosted service
-    assert "Not validated like Claude" in t.bubble.text.text()
-    t.bubble.other2.click()                                               # an assistant of my own
+    b = t.bubble
+    assert not any(x.isVisible() for x in (b.extra, b.alt, b.other, b.other2))    # nothing until a way is chosen
+    assert "Choose one of the three ways" in b.prompt.text() and not b.next.isEnabled()
+    assert "Claude (recommended), other API keys" in b.text.text()
+    assert b.caution.isVisible() and "aren't tested" in b.caution.toolTip()   # the disclaimer: on hover
+    w.method_buttons["local"].click()
     _pump()
-    assert t.via_assistant and t.bubble.title.text().endswith("Choose a data pack")
-    assert "step 5" in t.bubble.waiting.text()
+    assert [x.text() for x in (b.extra, b.alt) if x.isVisible()] == ["Set up a local model…", "Open Settings…"]
+    assert b.extra.property("choice") and b.next.isEnabled()
+    w.method_buttons["api"].click()
+    _pump()
+    assert b.extra.text() == "Use Claude or another API…" and not b.other.isVisible()
+    w.method_buttons["agent"].click()
+    _pump()
+    assert b.extra.text() == "Use my own assistant…" and "step 5" in b.prompt.text()
+    b.extra.click()                                                       # an assistant of my own
+    _pump()
+    assert t.via_assistant and t.bubble.title.text() == "5 · Run"
+    assert "export" in t.bubble.waiting.text()
     titles = [s.title for s in t.steps]
     run, turn = titles.index("5 · Run"), titles.index("Your assistant's turn")
     assert turn == run + 1

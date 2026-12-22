@@ -96,6 +96,22 @@ def _step(number: str, title: str, tip: str) -> QLabel:
     return label
 
 
+def _step_box(number: str, title: str, tip: str):
+    """A numbered step as a framed box (2 Papers, 3 What to extract, 4 AI model selection): its number and title above
+    the frame, coloured like the other steps' ('1 Data pack', '5 Run'). Returns (the whole, the frame to fill)."""
+    outer = QWidget()
+    v = QVBoxLayout(outer)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(3)
+    head = _step(number, title, tip)
+    head.setContentsMargins(4, 0, 0, 0)
+    v.addWidget(head)
+    frame = QGroupBox()
+    frame.setToolTip(tip)
+    v.addWidget(frame, 1)
+    return outer, frame
+
+
 PRIVACY_NOTE = ("Privacy and cost: each paper's text and table images go to Anthropic (or your own model server) to "
                 "read the values, billed to your API key.")
 
@@ -414,8 +430,9 @@ class MainWindow(QMainWindow):
 
     def _build_inputs(self) -> QWidget:
         """The data pack, then three panes -- Papers, Parameters, Run options -- and the notes below them.
-        Set-once things (API key, ADS token, results folder, online lookups) are in Settings
-        (gui/settings_dialog.py, the Settings menu); their widgets keep their names here."""
+        Set-once things (ADS token, results folder, online lookups) are in Settings (gui/settings_dialog.py, the
+        Settings menu); their widgets keep their names here. The Anthropic API key is set in the Models window, like
+        every other service's: `key_edit` holds it here (never shown)."""
         from parameter_extractor.gui.paper_list import PaperListPanel
         from parameter_extractor.gui.parameter_panel import ParameterPanel
         from parameter_extractor.gui.settings_dialog import SettingsDialog
@@ -425,7 +442,8 @@ class MainWindow(QMainWindow):
         from parameter_extractor.gui.notify import Notifier
         self.notifier = Notifier(self, enabled=lambda: self.settings_dialog.notify_box.isChecked())
         d = self.settings_dialog
-        self.key_edit, self.show_key_box, self.remember_key_box = d.key_edit, d.show_key_box, d.remember_key_box
+        self.key_edit = QLineEdit(self, echoMode=QLineEdit.EchoMode.Password)   # the Anthropic key in use (Models >
+        self.key_edit.hide()                                                    # Anthropic API sets it; never shown)
         self.ads_edit, self.remember_ads_box = d.ads_edit, d.remember_ads_box
         self.zotero_key_edit, self.remember_zotero_box = d.zotero_key_edit, d.remember_zotero_box
         # papers added from Zotero (as listed -> (library, item key)), tagged there when their run ends
@@ -491,10 +509,10 @@ class MainWindow(QMainWindow):
                                    "those values (a 'focused search').")
 
         self.top_split = QSplitter(Qt.Orientation.Horizontal)
-        papers_box = self.papers_box = QGroupBox("2   Papers")       # (the guided tour highlights the boxes)
-        papers_box.setToolTip("The papers to read: add PDFs (or drop them on the window), type an arXiv ID or DOI, "
-                              "or add a list.")
-        pl = QVBoxLayout(papers_box)
+        papers_box, frame = _step_box("2", "Papers", "The papers to read: add PDFs (or drop them on the window), "
+                                                     "type an arXiv ID or DOI, or add a list.")
+        self.papers_box = papers_box                     # (the guided tour highlights the boxes)
+        pl = QVBoxLayout(frame)
         self.papers = PaperListPanel()
         self.papers.changed.connect(self._update_run_enabled)
         self.papers.message.connect(self.status_message)
@@ -505,20 +523,21 @@ class MainWindow(QMainWindow):
         pl.addWidget(self.papers)
         self.top_split.addWidget(papers_box)
 
-        params_box = self.params_box = QGroupBox("3   What to extract")
-        params_box.setToolTip("The data pack's steps and the values each one reads. Everything ticked = the full "
-                              "dataset. Untick what you don't need.")
-        ql = QVBoxLayout(params_box)
+        params_box, frame = _step_box("3", "What to extract", "The data pack's steps and the values each one reads. "
+                                                              "Everything ticked = the full dataset. Untick what you "
+                                                              "don't need.")
+        self.params_box = params_box
+        ql = QVBoxLayout(frame)
         self.params = ParameterPanel()
         self.params.changed.connect(self._update_run_enabled)
         ql.addWidget(self.params)
         self.top_split.addWidget(params_box)
 
-        options_box = self.options_box = QGroupBox("4   AI model selection")
-        options_box.setToolTip("How the papers are read: an AI model through its API (Claude by default), a local "
-                               "model, or another agent you give the requests to -- then that way's settings, and what "
-                               "else is done and saved.")
-        ol = QVBoxLayout(options_box)
+        options_box, frame = _step_box("4", "AI model selection", "How the papers are read: an AI model through its "
+                                       "API (Claude by default), a local model, or another agent you give the "
+                                       "requests to -- then that way's settings, and what else is done and saved.")
+        self.options_box = options_box
+        ol = QVBoxLayout(frame)
         ol.setContentsMargins(4, 4, 4, 4)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -1123,17 +1142,24 @@ class MainWindow(QMainWindow):
         wanted = getattr(self, "_batch_wanted", None)
         return self.batch_box.isChecked() if wanted is None else wanted
 
-    def open_models(self, tab: str = "profiles", on_open=None):
+    def open_anthropic(self) -> None:
+        """The Anthropic API's page of the Models window, where its key goes."""
+        from parameter_extractor import model_profiles
+        self.open_models("connections", select=model_profiles.ANTHROPIC)
+
+    def open_models(self, tab: str = "profiles", on_open=None, select: Optional[str] = None):
         """Models > Model profiles… / Connections… / Set up a local model… (gui/models_window.py). `on_open(window)`
         runs once the window shows (the main tour's branch); a profile the setup made is chosen after Save. Returns
         the window, closed."""
         from PySide6.QtCore import QTimer
         from parameter_extractor.gui.models_window import ModelsWindow
-        window = ModelsWindow(self, store=self._model_store(), keys=key_store, tab=tab)
+        window = ModelsWindow(self, store=self._model_store(), keys=key_store, tab=tab, select=select,
+                              anthropic_key=self.key_edit.text().strip())
         if on_open is not None:
             QTimer.singleShot(0, lambda: on_open(window))
         window.exec()
         if window.saved:
+            self.key_edit.setText(window.anthropic_key())     # saved in the keychain by the window
             self._refresh_profiles()
             if window.chosen_profile:
                 self.choose_profile(window.chosen_profile)
@@ -1262,8 +1288,7 @@ class MainWindow(QMainWindow):
         # what's missing before a run (API key, results folder): right under the Run button, where it's seen
         self.settings_hint = QLabel(wordWrap=True)
         self.settings_hint.setStyleSheet("QLabel { color: palette(link); font-weight: 600; }")
-        self.settings_hint.linkActivated.connect(lambda link: self.open_models() if link == "models"
-                                                 else self.open_settings())
+        self.settings_hint.linkActivated.connect(self._status_link)
         self.status.setTextFormat(Qt.TextFormat.RichText)
         self.status.linkActivated.connect(self._status_link)
         self.privacy_note = QLabel(PRIVACY_NOTE, wordWrap=True)
@@ -1495,10 +1520,8 @@ class MainWindow(QMainWindow):
             self.remember_ads_box.setChecked(True)
         self._update_options_summary()
         stored_key = key_store.load_key()
-        self._key_was_stored = bool(stored_key)
         if stored_key:
             self.key_edit.setText(stored_key)
-            self.remember_key_box.setChecked(True)
 
     def _on_pack_changed(self, _index: int) -> None:
         """The chosen area's stages and parameters (and its pack active for the windows opened before a run)."""
@@ -1582,14 +1605,6 @@ class MainWindow(QMainWindow):
         elif self._zotero_was_stored:
             key_store.delete_key(key_store.ZOTERO_ACCOUNT)
             self._zotero_was_stored = False
-        key = self.key_edit.text().strip()
-        if self.remember_key_box.isChecked() and key:
-            if not key_store.save_key(key):
-                self.status.setText("Note: couldn't save the key to the system keychain.")
-            self._key_was_stored = True
-        elif self._key_was_stored:
-            key_store.delete_key()
-            self._key_was_stored = False
 
     # ---- input handling -------------------------------------------------------
 
@@ -1698,7 +1713,8 @@ class MainWindow(QMainWindow):
         missing = [what for what, edit in (("your Anthropic API key", self.key_edit),
                                            ("a folder for the results", self.out_edit))
                    if not edit.text().strip() and not ((handoff or local) and edit is self.key_edit)]
-        text = f"Add {' and '.join(missing)} in <a href='settings'>Settings…</a>" if missing else ""
+        text = " ".join(f"Add {what} in <a href='{where}'>{name}</a>." for what, where, name in
+                        self._missing_places(missing))
         if problems:
             text = (text + "<br>" if text else "") + f"The model profile can't run: {problems}. Fix it in " \
                 f"<a href='models'>Models…</a>"
@@ -1708,6 +1724,12 @@ class MainWindow(QMainWindow):
         starting = getattr(self, "_start_texts", ())        # (none before the run controls are built)
         if starting and not self._busy and self.status.text() in starting:   # still the starting line: move on
             self.status_message(self._start_line(items, missing, problems))
+
+    @staticmethod
+    def _missing_places(missing) -> list:
+        """(what, link, where) for each missing thing: the API key in Models' Anthropic page, a folder in Settings."""
+        return [(what, "anthropic", "Models › Anthropic API…") if "API key" in what else (what, "settings", "Settings…")
+                for what in missing]
 
     def _start_line(self, items, missing, problems) -> str:
         """The starting line names the next thing to do: add papers, add the key, tick a value, then run."""
@@ -1723,7 +1745,8 @@ class MainWindow(QMainWindow):
         elif missing or problems:
             no_key = any("API key" in m for m in missing)
             text = (f"{counted(len(items), 'paper')} added. Next: "
-                    + (f"add {' and '.join(missing)} in <a href='settings'>Settings…</a>" if missing else
+                    + (" and ".join(f"add {what} in <a href='{where}'>{name}</a>" for what, where, name in
+                                    self._missing_places(missing)) if missing else
                        "fix the model profile in <a href='models'>Models…</a>")
                     + ", then press Extract data (5)."
                     + (" No key? <a href='export'>Export the requests</a> for an AI assistant you already use."
@@ -2210,6 +2233,8 @@ class MainWindow(QMainWindow):
             self.open_settings()
         elif link == "models":
             self.open_models()
+        elif link == "anthropic":
+            self.open_anthropic()
         elif link == "export":
             self.set_method("agent")
             self.export_requests()

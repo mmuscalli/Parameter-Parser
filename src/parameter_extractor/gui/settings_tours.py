@@ -2,7 +2,7 @@
 
 - `page_steps(d, page)`: the button under the sidebar walks through the page shown; leaving the page or closing the
   window ends it.
-- `branch_steps(d)`: the main tour's branch (its API key step's Settings… button): the key, then where results go.
+- `branch_steps(d)`: the main tour's branch (its Open Settings… button): where results go, the other pages.
 """
 from __future__ import annotations
 
@@ -13,18 +13,11 @@ from parameter_extractor.gui.tour import Step, rich
 
 def _sidebar(d) -> Step:
     return Step("The sidebar", rich("One page for each account, then the app's own settings:", [
-        ("Accounts", "Each service's key or token, and what belongs to that account."),
+        ("Accounts", "NASA ADS and Zotero: each one's key or token, and what belongs to that account. AI model "
+                     "keys are in the Models window."),
         ("This app", "Where results are saved, online lookups, notifications and updates.")],
         "Everything here is saved when Settings closes. The button under the list walks through the page shown."),
         lambda: [d.nav])
-
-
-def _key(d) -> Step:
-    return Step("Your API key", rich("Paste your Anthropic API key: it starts <code>sk-ant-</code>.", [
-        ("Show", "Shows the key as you type it, to check it was pasted whole."),
-        ("Remember", "Keeps it in the system keychain for next time; never in a file.")],
-        "It is sent only to Anthropic, with your requests."),
-        lambda: [d.key_edit, d.show_key_box, d.remember_key_box], show=lambda: d.show_page("anthropic"))
 
 
 def _results(d) -> Step:
@@ -94,7 +87,7 @@ def _developer(d) -> List[Step]:
 
 
 def page_steps(d, page: str) -> List[Step]:
-    pages = {"anthropic": lambda d: [_key(d)], "ads": _ads, "zotero": _zotero, "results": lambda d: [_results(d)],
+    pages = {"ads": _ads, "zotero": _zotero, "results": lambda d: [_results(d)],
              "lookups": _lookups, "app": _app, "developer": _developer}
     steps = pages[page](d)
     for step in steps:
@@ -104,10 +97,10 @@ def page_steps(d, page: str) -> List[Step]:
 
 def branch_steps(d) -> List[Step]:
     return [
-        _key(d),
         _results(d),
         Step("That's it here",
-             rich("The other pages (NASA ADS, lookups, notifications) can wait.", [],
-                  "Close Settings to go on with the tour."),
-             next_label="Close Settings", show=lambda: d.show_page("anthropic")),
+             rich("The other pages (NASA ADS, Zotero, lookups, notifications) can wait.", [],
+                  "AI model keys -- Claude's and other services' -- are in the Models window. Close Settings to go "
+                  "on with the tour."),
+             next_label="Close Settings", show=lambda: d.show_page("ads")),
     ]

@@ -414,8 +414,8 @@ class NewPackAssistant(QDialog):
             return
         config = self._config() if self._config else None
         if config is None or (config.needs_api_key and not config.api_key):
-            self.error.setText("Surveying reads the papers with the API: add your Anthropic API key in Settings "
-                               "first (or choose a local model server there).")
+            self.error.setText("Surveying reads the papers with the API: add your Anthropic API key in Models › "
+                               "Anthropic API first (or choose a model server's profile there).")
             return
         label, description, passes = self.label_edit.text().strip(), self.desc_edit.toPlainText(), \
             self.passes_combo.currentData()

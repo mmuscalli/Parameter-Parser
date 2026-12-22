@@ -10,7 +10,7 @@ Laid out like the data pack editor: a grouped sidebar --
   as changed, with Reset to default) and the user's own. A profile's page has one table of every step -- its model,
   and on a server its reasoning, temperature and output cap -- each extraction step falling back to the "Extraction
   steps" row, then the profile-wide settings.
-- SERVERS: the Anthropic API (its key is in Settings) and model servers (Ollama / OpenAI-compatible, local or hosted):
+- SERVERS: the Anthropic API (its key on its page) and model servers (Ollama / OpenAI-compatible, local or hosted):
   address, key (system keychain), time limit, requests at once, Test connection, and each model's context length,
   images, thinking and prices; on Ollama, Download a model… and Check fit.
 The button under the sidebar walks through the page shown (gui/models_tours.py).
@@ -247,7 +247,7 @@ def _form(parent_layout) -> QFormLayout:
 
 class ModelsWindow(QDialog):
     def __init__(self, parent=None, store: Optional[mp.ModelStore] = None, keys=None, tab: str = "profiles",
-                 hardware=None, select: Optional[str] = None):
+                 hardware=None, select: Optional[str] = None, anthropic_key: Optional[str] = None):
         super().__init__(parent)
         self.setWindowTitle("Models")
         fit_to_screen(self, 1180, 780)
@@ -260,6 +260,7 @@ class ModelsWindow(QDialog):
         self._hardware = hardware                     # hardware.Hardware (detected when the setup page first shows)
         self._unlocked = set()                 # built-in profiles the user confirmed changing (this window)
         self._new_keys: Dict[str, str] = {}    # connection account -> key typed here (saved on Save)
+        self._anthropic_key = anthropic_key    # the Anthropic key the app holds now (None: the keychain's)
         self._profile_id: Optional[str] = None
         self._conn_id: Optional[str] = None
         self._page = ""
@@ -448,7 +449,7 @@ class ModelsWindow(QDialog):
         else:
             conn = self._conn()
             server = conn is not None and not conn.is_anthropic
-            self.test_btn.setVisible(server)
+            self.test_btn.setVisible(conn is not None)
             self.remove_server_btn.setVisible(server)
         self.page_tour_btn.setText(f"Walkthrough: {self.page_name()}")
         self.page_tour_btn.setToolTip("A short guided walk through this page: what each part is for.")
@@ -1280,9 +1281,9 @@ class ModelsWindow(QDialog):
         self.test_btn.setToolTip("Ask the server for its models: new ones are added to the list below.")
         self.remove_server_btn = QPushButton("Remove server", clicked=self.remove_server)
         self.anthropic_info = _hint(
-            "Claude models through the Anthropic API, with the API key set in Settings. These are the models the "
-            f"app is validated with. Prices come from the app's table (checked {PRICES_CHECKED}); a model not in it "
-            "can still be used in a profile, with prices entered there.")
+            "Claude models through the Anthropic API: the models the app is validated with, and the recommended "
+            "way to read papers. Paste your API key below. Prices come from the app's table (checked "
+            f"{PRICES_CHECKED}); a model not in it can still be used in a profile, with prices entered there.")
         rv.addWidget(self.anthropic_info)
         self.server_box, sv = _section("Connection")
         sf = self._server_form = _form(sv)
@@ -1324,6 +1325,8 @@ class ModelsWindow(QDialog):
         sf.addRow("Free tier:", self.free_box)
         self.service_note = _hint()
         sf.addRow("", self.service_note)
+        self.key_note = _hint()                    # the Anthropic key's status and where to get one (its page only)
+        sv.addWidget(self.key_note)
         self.conn_status = _hint()
         sv.addWidget(self.conn_status)
         rv.addWidget(self.server_box)
@@ -1378,18 +1381,23 @@ class ModelsWindow(QDialog):
     def _load_connection(self, conn: mp.Connection) -> None:
         self._loading = True
         anthropic = conn.is_anthropic
+        for wdg in (self.conn_name_edit, self.kind_combo, self.url_edit, self.timeout_spin,
+                    self.server_parallel_spin, self.per_minute_spin):
+            self._server_form.setRowVisible(wdg, not anthropic)   # Anthropic's: only its key
         self.title.setText(conn.name)
         self.subtitle.setText("Where the Claude profiles run." if anthropic else
                               f"{local_models.SERVICE_NAMES.get(conn.service) or mp.KINDS.get(conn.kind, conn.kind)} · "
                               + ("on your computer or network (free)" if conn.is_private else "hosted"))
         self.anthropic_info.setVisible(anthropic)
-        self.server_box.setVisible(not anthropic)
         for wdg in (self.add_model_btn, self.remove_model_btn, self.models_note):
             wdg.setVisible(not anthropic)
         for wdg in (self.download_btn, self.fit_btn):
             wdg.setVisible(conn.kind == "ollama")
         self.conn_status.setText("")
-        if not anthropic:
+        if anthropic:
+            self.conn_key_edit.setText(self.anthropic_key())
+            self.conn_key_edit.setEnabled(True)
+        else:
             self.conn_name_edit.setText(conn.name)
             self.kind_combo.setCurrentIndex(max(0, self.kind_combo.findData(conn.kind)))
             self.url_edit.setText(conn.url)
@@ -1404,6 +1412,15 @@ class ModelsWindow(QDialog):
         self._show_service_note(conn)
         self._fill_models(conn)
         self._loading = False
+
+    def anthropic_key(self) -> str:
+        """The Anthropic API key as it stands in this window: typed here, else the one the app holds."""
+        account = mp.ANTHROPIC_KEY_ACCOUNT
+        if account in self._new_keys:
+            return self._new_keys[account]
+        if self._anthropic_key is not None:
+            return self._anthropic_key
+        return self._stored_key(self.store.anthropic())
 
     def _stored_key(self, conn: mp.Connection) -> str:
         try:
@@ -1555,8 +1572,20 @@ class ModelsWindow(QDialog):
 
     def _show_service_note(self, conn: mp.Connection) -> None:
         """A hosted service's own note (where its key comes from, its limits and terms) under its settings."""
-        preset = (local_models.PRESETS.get(local_models.preset_of(conn.service, conn.free))
-                  if not conn.is_anthropic else None)
+        if conn.is_anthropic:
+            key = self.conn_key_edit.text().strip()
+            status = ("No key yet." if not key else "Anthropic keys start with <code>sk-ant-</code>: check it was "
+                      "pasted whole." if not key.startswith("sk-ant-") else "Key added: Save keeps it.")
+            self.key_note.setText(f"{status} Get a key at <a href='https://console.anthropic.com/settings/keys'>"
+                                  "console.anthropic.com</a> → API keys. It is sent only to Anthropic, with your "
+                                  "requests.")
+            self.key_note.setVisible(True)
+            self._server_form.setRowVisible(self.service_note, False)
+            self.conn_key_edit.setPlaceholderText("sk-ant-… (kept in the system keychain)")
+            return
+        self.key_note.setVisible(False)
+        self._server_form.setRowVisible(self.service_note, True)
+        preset = local_models.PRESETS.get(local_models.preset_of(conn.service, conn.free))
         self.service_note.setText(preset["note"] if preset else "")
         self.service_note.setVisible(bool(preset))
         self.conn_key_edit.setPlaceholderText("the service's API key (kept in the system keychain)" if preset else
@@ -1591,8 +1620,10 @@ class ModelsWindow(QDialog):
 
     def _key_edited(self, text: str) -> None:
         conn = self._conn()
-        if conn is not None and not self._loading and not conn.is_anthropic:
+        if conn is not None and not self._loading:
             self._new_keys[conn.account] = text.strip()
+        if conn is not None and conn.is_anthropic:
+            self._show_service_note(conn)
 
     def _kind_changed(self, _i) -> None:
         if self._loading:
@@ -1673,8 +1704,10 @@ class ModelsWindow(QDialog):
         listed and adds the new ones. `note`: shown instead of the count when it answers. False: nothing to ask (Claude's
         page)."""
         conn = self._conn()
-        if conn is None or conn.is_anthropic:
+        if conn is None:
             return False
+        if conn.is_anthropic:
+            return self._test_anthropic()
         self._commit_connection()
         settings, cid = self._server_settings(conn), conn.id
         self._conn_gen += 1
@@ -1689,6 +1722,42 @@ class ModelsWindow(QDialog):
                 return gen, cid, None, str(e), note
         self._background(job, self._connection_tested)
         return True
+
+    def _test_anthropic(self) -> bool:
+        """Asks Anthropic for its model list with the key (free): accepted or not, off the window's thread."""
+        key = self.conn_key_edit.text().strip()
+        if not key:
+            self.conn_status.setText("Paste the API key first.")
+            return False
+        self._conn_gen += 1
+        gen = self._conn_gen
+        self.conn_status.setText("Asking Anthropic whether the key works…")
+        self.test_btn.setEnabled(False)
+
+        def job(_progress, _cancel):
+            from parameter_extractor.api_client import anthropic_client
+            try:
+                found = [m.id for m in anthropic_client(key, max_retries=1).models.list(limit=100)]
+                return gen, found, ""
+            except Exception as e:                     # shown, never raised
+                return gen, None, str(e) or type(e).__name__
+        self._background(job, self._anthropic_tested)
+        return True
+
+    def _anthropic_tested(self, result) -> None:
+        gen, found, error = result
+        if gen != self._conn_gen:
+            return
+        self.test_btn.setEnabled(True)
+        conn = self._conn()
+        if self._page != "server" or conn is None or not conn.is_anthropic:
+            return
+        if found is None:
+            words = ("The key was refused: check it was pasted whole." if "401" in error or "authentication" in
+                     error.lower() else f"Couldn't reach Anthropic: {error}")
+            self.conn_status.setText(words)
+            return
+        self.conn_status.setText(f"Key accepted: {len(found)} Claude model(s) available. Save keeps it.")
 
     def _connection_tested(self, result) -> None:
         gen, cid, found, error, note = result
@@ -1719,8 +1788,8 @@ class ModelsWindow(QDialog):
         if made is not None:
             self.chosen_profile = made.id                # the main window chooses it after Save
             note = (f"Connected: {len(found)} model(s). A profile '{made.label}' was made with "
-                    f"{made.roles['*']} for every step: choose it as the Model in the main window's 'AI model and "
-                    f"cost'.")
+                    f"{made.roles['*']} for every step: choose it as the Model in the main window's 'AI model "
+                    f"selection'.")
         if not shown:
             return
         names = {m["name"] for m in found}

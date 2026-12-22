@@ -1,12 +1,12 @@
 """
-Settings: what is set once, one page each in a sidebar, as the Models window does it. Accounts (the Anthropic API
-key, the NASA ADS token, Zotero: each its own page, with what belongs to that account) and the app's own settings (where
-results are saved, online lookups, notifications and updates; the developer handoff in developer builds). Which
-models answer is the Models window's (gui/models_window.py). Opened from the menu (Settings…, Cmd+,) or the main
+Settings: what is set once, one page each in a sidebar, as the Models window does it. Accounts (the NASA ADS token,
+Zotero: each its own page, with what belongs to that account) and the app's own settings (where results are saved,
+online lookups, notifications and updates; the developer handoff in developer builds). Which models answer, and every
+model service's key (the Anthropic API's too), is the Models window's (gui/models_window.py). Opened from the menu (Settings…, Cmd+,) or the main
 window's Settings button. Walkthroughs: gui/settings_tours.py.
 
 The widgets live as long as the main window (which reads them at run time and keeps its old attribute names:
-key_edit, out_edit, pubchem_box ...); closing the dialog only hides it.
+out_edit, pubchem_box ...); closing the dialog only hides it.
 """
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ PAGE_ROLE = Qt.ItemDataRole.UserRole + 1
 
 # page id -> (sidebar name, title, one line under the title)
 PAGES: Dict[str, Tuple[str, str, str]] = {
-    "anthropic": ("Anthropic", "Anthropic", "The API key Claude's requests are sent with."),
     "ads": ("NASA ADS", "NASA ADS", "Looks papers up by their ADS bibcode. Optional."),
     "zotero": ("Zotero", "Zotero", "Papers from your Zotero library, and tags there after a run. Optional."),
     "results": ("Results", "Results", "Where runs are saved."),
@@ -35,7 +34,7 @@ PAGES: Dict[str, Tuple[str, str, str]] = {
     "app": ("Notifications and updates", "Notifications and updates", "What the app tells you, and when."),
     "developer": ("Developer", "Developer", "Developer builds only."),
 }
-GROUPS: List[Tuple[str, List[str]]] = [("Accounts", ["anthropic", "ads", "zotero"]),
+GROUPS: List[Tuple[str, List[str]]] = [("Accounts", ["ads", "zotero"]),
                                        ("This app", ["results", "lookups", "app", "developer"])]
 
 
@@ -130,7 +129,7 @@ class SettingsDialog(QDialog):
         body.addLayout(right, 1)
 
         self.handoff_box, self.handoff_edit, self.handoff_btn = None, None, None
-        builders = {"anthropic": self._anthropic_page, "ads": self._ads_page, "zotero": self._zotero_page,
+        builders = {"ads": self._ads_page, "zotero": self._zotero_page,
                     "results": self._results_page,
                     "lookups": self._lookups_page, "app": self._app_page, "developer": self._developer_page}
         for heading, ids in GROUPS:
@@ -149,7 +148,7 @@ class SettingsDialog(QDialog):
         outer.addWidget(buttons)
         for b in self.findChildren(QPushButton):
             b.setAutoDefault(False)
-        self.show_page("anthropic")
+        self.show_page("ads")
 
     # ---- the sidebar ---------------------------------------------------------------------------------------------
     def _sidebar(self) -> QVBoxLayout:
@@ -231,32 +230,6 @@ class SettingsDialog(QDialog):
         self.page_tour.start()
 
     # ---- the pages -------------------------------------------------------------------------------------------------
-    def _anthropic_page(self) -> QWidget:
-        page, v = _page()
-        form = _form(v)
-        self.key_edit, self.show_key_box = _secret("sk-ant-…")
-        form.addRow("API key", _row(self.key_edit, self.show_key_box))
-        self.remember_key_box = QCheckBox("Remember on this computer (system keychain)")
-        form.addRow("", self.remember_key_box)
-        self.key_status = _hint()
-        form.addRow("", self.key_status)
-        self.key_edit.textChanged.connect(self._key_status)
-        self._key_status()
-        v.addWidget(_hint("Get a key at <a href='https://console.anthropic.com/settings/keys'>console.anthropic.com"
-                          "</a> → API keys. It is sent only to Anthropic, with your requests."))
-        v.addWidget(_hint("Which Claude model answers each step: <b>Models</b> menu. A local model needs no key."))
-        v.addStretch(1)
-        return page
-
-    def _key_status(self) -> None:
-        key = self.key_edit.text().strip()
-        if not key:
-            self.key_status.setText("No key yet.")
-        elif not key.startswith("sk-ant-"):
-            self.key_status.setText("Anthropic keys start with <code>sk-ant-</code>: check it was pasted whole.")
-        else:
-            self.key_status.setText("Key added.")
-
     def _ads_page(self) -> QWidget:
         page, v = _page()
         form = _form(v)
@@ -466,7 +439,7 @@ class SettingsDialog(QDialog):
 
     def lock(self, locked: bool) -> None:
         """Read-only while a run uses these settings."""
-        for w in (self.key_edit, self.remember_key_box, self.ads_edit, self.remember_ads_box, self.out_edit,
+        for w in (self.ads_edit, self.remember_ads_box, self.out_edit,
                   self.zotero_mode_box, self.zotero_web_box, self.zotero_tags_box,
                   self.out_btn, self.pubchem_box, self.handoff_box, self.handoff_edit, self.handoff_btn):
             if w is None:

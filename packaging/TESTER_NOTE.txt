@@ -42,7 +42,7 @@ Installing
 
 First run
 ---------
-1. With Claude: Settings > API keys, results folder and lookups…: paste your
+1. With Claude: Models > Anthropic API (or the guided tour's step 4): paste your
    Anthropic API key. It's kept in your Mac's keychain, never in a file. macOS
    may ask whether RUMMAGED may use the keychain; choose "Always Allow".
 2. The guided tour starts on the first launch (Help > Guided tour… shows it

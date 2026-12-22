@@ -498,8 +498,8 @@ class NewPackDialog(QDialog):
             return
         config = self._config()
         if config.needs_api_key and not config.api_key:
-            self.error.setText("Drafting reads the papers with the API: add your Anthropic API key in Settings first "
-                               "(or choose a local model server there).")
+            self.error.setText("Drafting reads the papers with the API: add your Anthropic API key in Models › "
+                               "Anthropic API first (or choose a model server's profile there).")
             return
         self.error.setText("")
         self._cancel = threading.Event()

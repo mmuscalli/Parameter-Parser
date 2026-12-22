@@ -531,7 +531,8 @@ def test_the_main_tours_branch_for_a_service():
             tour = GuidedTour(m, models_tours.service_branch_steps(m), persistent=False)
             tour.start()
             app.processEvents()
-            assert tour.bubble.title.text() == "Choose a service" and "Not validated" in tour.bubble.text.text()
+            assert tour.bubble.title.text() == "Choose Claude or a service" and "Not validated" in tour.bubble.text.text()
+            assert tour.bubble.extra.text() == "Use Claude"
             m.add_server("openai", name="NVIDIA", preset="nvidia")
             m.url_edit.setText(server.url)
             end = time.time() + 3
@@ -561,6 +562,59 @@ def test_the_main_tours_branch_for_a_service():
     finally:
         server.close()
 
+
+
+def test_claude_in_the_models_window():
+    """The Anthropic API is a connection like the others: its page takes the API key (kept under the keychain entry
+    it always had), the main tour's branch offers Use Claude (Standard chosen after Save), and the main window
+    gets the key back from the window; Settings no longer has a page for it."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from parameter_extractor.gui import models_tours
+    from parameter_extractor.gui.models_window import ModelsWindow
+    from parameter_extractor.gui.settings_dialog import PAGES
+    from parameter_extractor.gui.tour import GuidedTour
+    assert "anthropic" not in PAGES
+
+    class Keys:
+        def __init__(self):
+            self.saved = {}
+
+        def load_key(self, account="anthropic-api-key"):
+            return self.saved.get(account, "")
+
+        def save_key(self, key, account="anthropic-api-key"):
+            self.saved[account] = key
+            return True
+
+        def delete_key(self, account="anthropic-api-key"):
+            self.saved.pop(account, None)
+    with tempfile.TemporaryDirectory() as tmp:
+        store = mp.ModelStore(Path(tmp) / "model_profiles.json")
+        assert store.anthropic().account == "anthropic-api-key"
+        keys = Keys()
+        m = ModelsWindow(store=store, keys=keys, tab="profiles", anthropic_key="")
+        m.show()
+        tour = GuidedTour(m, models_tours.service_branch_steps(m), persistent=False)
+        tour.start()
+        app.processEvents()
+        tour.bubble.extra.click()                                         # Use Claude
+        end = time.time() + 3
+        while tour.index == 0 and time.time() < end:
+            app.processEvents()
+            time.sleep(0.05)
+        assert tour.bubble.title.text() == "Its key" and m._conn().is_anthropic and m.chosen_profile == "standard"
+        assert m.server_box.isVisible() and m.conn_key_edit.isVisible() and not m.url_edit.isVisible()
+        assert m.test_btn.isVisible() and not m.remove_server_btn.isVisible()
+        m.conn_key_edit.setText("sk-ant-test")
+        assert "Key added" in m.key_note.text()
+        assert m.anthropic_key() == "sk-ant-test"
+        tour.close(finished=False)
+        m.save()
+        assert keys.saved == {"anthropic-api-key": "sk-ant-test"}
+        m2 = ModelsWindow(store=store, keys=keys, tab="connections", select=mp.ANTHROPIC, anthropic_key="sk-ant-held")
+        assert m2.conn_key_edit.text() == "sk-ant-held"                   # the key the app holds now
+        m2.close()
 
 
 def test_models_listed_as_free_are_checked():

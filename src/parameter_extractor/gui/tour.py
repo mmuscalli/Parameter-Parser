@@ -50,6 +50,10 @@ class Step:
     other: Optional[tuple] = None                            # (label, action): a third way, on a row of its own
     other2: Optional[tuple] = None                           # (label, action): a fourth way, beside the third
     when: Optional[Callable[[], bool]] = None                # shown only when it holds (else passed over)
+    prompt: Optional[Callable[[], str]] = None               # what to do now, in a box that stands out, kept up to date
+    buttons: Optional[Callable[[], List[tuple]]] = None      # the step's buttons, changing with the user's choices:
+                                                             # (label, action) each, tinted; in place of extra ... other2
+    caution: Optional[tuple] = None                          # (words, explanation): a coloured chip, explained on hover
 
 
 def reveal(widget: QWidget) -> None:
@@ -74,11 +78,12 @@ def shown_rect(widget: QWidget, window: QWidget) -> QRect:
 
 def rich(lead: str = "", items=(), note: str = "") -> str:
     """A bubble's text laid out for reading (long ones were 'chunky'): a lead sentence, then each
-    (term, what it is) with the term on a line of its own, then a muted note."""
+    (term, what it is) with the term on a line of its own (bold and underlined: a heading, unlike bold words in the
+    text), then a muted note."""
     from parameter_extractor.gui import themes
     parts = [f"<p style='margin:0 0 10px 0; line-height:125%'>{lead}</p>"] if lead else []
     for term, text in items:
-        parts.append(f"<p style='margin:0 0 8px 0; line-height:120%'><b>{term}</b><br>{text}</p>")
+        parts.append(f"<p style='margin:0 0 8px 0; line-height:120%'><b><u>{term}</u></b><br>{text}</p>")
     if note:
         parts.append(f"<p style='margin:4px 0 0 0; line-height:120%; color:{themes.MARKS['tour_muted'].name()}'>"
                      f"{note}</p>")
@@ -210,6 +215,12 @@ class _Overlay(QWidget):
             p.drawRoundedRect(h.adjusted(-1, -1, 1, 1), 9, 9)
 
 
+def _tint(colour: QColor, share: float) -> str:
+    """`colour` mixed into white (`share` of it): a light tint for the card's backgrounds."""
+    r, g, b = (round(255 + (c - 255) * share) for c in (colour.red(), colour.green(), colour.blue()))
+    return QColor(r, g, b).name()
+
+
 class _Bubble(QFrame):
     """The tour's card: one look on every theme (it took the window's colours, like the highlights,
     so the two were hard to tell apart) -- a light card with a blue border and a 'Guide' line, a shadow under it; the
@@ -231,11 +242,21 @@ class _Bubble(QFrame):
             f"QFrame#tourBubble QPushButton {{ background: white; color: {text}; border: 1px solid #c4c8cf; "
             f"border-radius: 6px; padding: 5px 14px; }}"
             f"QFrame#tourBubble QPushButton:hover {{ background: #eef1f6; }}"
+            f"QFrame#tourBubble QPushButton[choice=\"true\"] {{ background: {_tint(m['tour_accent'], 0.12)}; "
+            f"border: 1px solid {_tint(m['tour_accent'], 0.55)}; color: {m['tour_accent'].darker(130).name()}; "
+            f"font-weight: 600; }}"
+            f"QFrame#tourBubble QPushButton[choice=\"true\"]:hover {{ background: {_tint(m['tour_accent'], 0.22)}; }}"
+            f"QFrame#tourBubble QLabel#tourPrompt {{ background: {_tint(m['tour_spot'], 0.22)}; border: 1px solid "
+            f"{m['tour_spot'].name()}; border-radius: 7px; padding: 7px 9px; font-weight: 600; }}"
+            f"QFrame#tourBubble QLabel#tourCaution {{ background: {_tint(m['tour_spot'], 0.35)}; border: 1px solid "
+            f"{m['tour_spot'].darker(115).name()}; border-radius: 9px; padding: 2px 9px; font-size: 11px; }}"
             f"QFrame#tourBubble QPushButton#tourNext {{ background: {accent}; color: white; border: 1px solid "
             f"{accent}; font-weight: 600; }}"
             f"QFrame#tourBubble QPushButton#tourNext:hover {{ background: {m['tour_accent'].darker(115).name()}; }}"
             f"QFrame#tourBubble QPushButton:disabled {{ background: #f1f1f1; color: #a6a9ae; border-color: "
-            f"#dadde2; }}")
+            f"#dadde2; }}"
+            f"QFrame#tourBubble QPushButton#tourNext:disabled {{ background: {_tint(m['tour_accent'], 0.30)}; "
+            f"border-color: {_tint(m['tour_accent'], 0.30)}; color: white; }}")
         shadow = QGraphicsDropShadowEffect(self)
         shadow.setBlurRadius(28)
         shadow.setOffset(0, 6)
@@ -257,6 +278,16 @@ class _Bubble(QFrame):
         v.addWidget(self.title)
         v.addSpacing(4)                              # the text a little apart from its title
         v.addWidget(self.text)
+        self.caution = QLabel()                      # a chip: the explanation on hover (Step.caution)
+        self.caution.setObjectName("tourCaution")
+        caution_row = QHBoxLayout()
+        caution_row.addWidget(self.caution)
+        caution_row.addStretch(1)
+        v.addLayout(caution_row)
+        self.prompt = QLabel(wordWrap=True)          # what to do now (Step.prompt)
+        self.prompt.setObjectName("tourPrompt")
+        self.prompt.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(self.prompt)
         v.addWidget(self.waiting)
         self.extra = QPushButton()
         self.alt = QPushButton()
@@ -295,8 +326,10 @@ class GuidedTour(QObject):
         self.w = window
         self.persistent, self.on_end, self.skip_label = persistent, on_end, skip_label
         self.index = -1
+        self.previous_index = -1
         self.active = False
         self.steps = steps if steps is not None else main_steps(window, self)
+        self.intro = 1 if steps is None else 0   # the main tour's welcome comes before its numbered steps
         self.overlay: Optional[_Overlay] = None
         self.bubble: Optional[_Bubble] = None
         self._menus: list = []
@@ -308,6 +341,7 @@ class GuidedTour(QObject):
         self.branch: Optional["GuidedTour"] = None
         self._placed = None                   # what the bubble's place was worked out for
         self.via_assistant = False            # main tour: the papers go to an assistant of the user's (exchange.py)
+        self.picked: Optional[str] = None     # ... the way chosen in its AI model selection step (api / local / agent)
         self.exported = False                 # ... and their requests have been exported
 
     # ---- running it ----------------------------------------------------------------------------------------------------
@@ -343,28 +377,23 @@ class GuidedTour(QObject):
             if not 0 <= nxt < len(self.steps):
                 break
             i = nxt
+        self.previous_index = self.index      # where the tour came from (-1 at its start; the same on a re-show)
         self.index = i
         self._message = message
         s = self.steps[self.index]
         b = self.bubble
-        b.counter.setText(f"GUIDE  ·  STEP {self.index + 1} OF {len(self.steps)}")
+        n = self.index + 1 - self.intro
+        b.counter.setText(f"GUIDE  ·  STEP {n} OF {len(self.steps) - self.intro}" if n > 0 else "GUIDE")
         b.title.setText(s.title)
         b.text.setText(s.text)
         b.back.setVisible(self.index > 0 and not s.advance)
         b.next.setText(s.next_label)
         b.next.setVisible(not s.hide_next)
-        b.extra.setVisible(s.extra is not None)
-        if s.extra:
-            b.extra.setText(s.extra[0])
-        b.alt.setVisible(s.alt is not None)
-        if s.alt:
-            b.alt.setText(s.alt[0])
-        b.other.setVisible(s.other is not None)
-        if s.other:
-            b.other.setText(s.other[0])
-        b.other2.setVisible(s.other2 is not None)
-        if s.other2:
-            b.other2.setText(s.other2[0])
+        b.caution.setVisible(s.caution is not None)
+        if s.caution:
+            b.caution.setText(s.caution[0])
+            b.caution.setToolTip(s.caution[1])
+        self._buttons_shown = None
         if s.show is not None:
             s.show()
         for t in self._targets()[:1]:
@@ -397,6 +426,11 @@ class GuidedTour(QObject):
             lines.append(s.note())
         if not ready and s.waiting:
             lines.append(s.waiting)
+        self._show_buttons(s)
+        prompt = s.prompt() if s.prompt else ""
+        if self.bubble.prompt.text() != prompt:
+            self.bubble.prompt.setText(prompt)
+        self.bubble.prompt.setVisible(bool(prompt))
         text = "<br>".join(x for x in lines if x)
         if self.bubble.waiting.text() != text:
             self.bubble.waiting.setText(text)
@@ -524,25 +558,45 @@ class GuidedTour(QObject):
     def finish(self) -> None:
         self.close(finished=True)
 
+    def _specs(self, s: Step) -> List[Optional[tuple]]:
+        """The step's four buttons as (label, action) or None: its `buttons` now, else extra, alt, other, other2."""
+        if s.buttons is not None:
+            return (list(s.buttons()) + [None] * 4)[:4]
+        return [s.extra, s.alt, s.other, s.other2]
+
+    def _show_buttons(self, s: Step) -> None:
+        specs = self._specs(s)
+        labels = [spec[0] if spec else None for spec in specs]
+        if labels == getattr(self, "_buttons_shown", None):
+            return
+        self._buttons_shown = labels
+        b = self.bubble
+        for button, label in zip((b.extra, b.alt, b.other, b.other2), labels):
+            button.setVisible(label is not None)
+            if label is not None:
+                button.setText(label)
+            choice = s.buttons is not None
+            if button.property("choice") != choice:
+                button.setProperty("choice", choice)
+                button.style().unpolish(button)
+                button.style().polish(button)
+
+    def _press(self, i: int) -> None:
+        spec = self._specs(self.steps[self.index])[i]
+        if spec:
+            spec[1]()
+
     def _extra(self) -> None:
-        s = self.steps[self.index]
-        if s.extra:
-            s.extra[1]()
+        self._press(0)
 
     def _alt(self) -> None:
-        s = self.steps[self.index]
-        if s.alt:
-            s.alt[1]()
+        self._press(1)
 
     def _other(self) -> None:
-        s = self.steps[self.index]
-        if s.other:
-            s.other[1]()
+        self._press(2)
 
     def _other2(self) -> None:
-        s = self.steps[self.index]
-        if s.other2:
-            s.other2[1]()
+        self._press(3)
 
     def close(self, finished: bool = True) -> None:
         if not self.active:
@@ -607,7 +661,12 @@ def should_start() -> bool:
 
 # ---- the main window's tour ----------------------------------------------------------------------------------------------
 
-PACK_STEP, PAPERS_STEP = 2, 3                 # the main tour's data pack and papers steps
+PACK_STEP, PAPERS_STEP, MODEL_STEP, RUN_STEP = 1, 2, 4, 5    # the main tour's steps, numbered as in the window
+
+
+CAUTION = ("\u26a0\u00a0Models other than Claude: less tested",
+           "Models other than Claude aren't tested with the app to the same degree: expect more to review. You can "
+           "go on without choosing and decide before you run.")
 
 
 def main_steps(w, tour: GuidedTour) -> List[Step]:
@@ -639,6 +698,8 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
     def key_note() -> str:
         if tour.via_assistant or w.method == "agent":
             return "Your own assistant answers the requests: no key needed (step 5 exports them)."
+        if tour.picked == "local" and not local():
+            return "No local model set up yet."
         if hosted():
             return (f"Your runs use '{w.profile_combo.currentText().split('  —  ')[0]}' on {hosted()}: its key is "
                     f"in Models, no Anthropic key needed.")
@@ -652,7 +713,8 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         if w.method == "agent":
             return "Add a paper (step 2): its requests are what you export for your assistant."
         if no_model():
-            return ("Extract data is off until your API key is added (Settings). No key? Export the requests for "
+            return ("Extract data is off until your API key is added (Models › Anthropic API). No key? Export the "
+                    "requests for "
                     "an assistant you already use (below)." if not tour.via_assistant else
                     "Export the requests for your assistant (below).")
         return "Extract data is off: add a paper (step 2), or check the status line below the button."
@@ -660,8 +722,8 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
     def use_assistant():
         tour.via_assistant = True
         w.set_method("agent")
-        tour.show_step(PACK_STEP, message="'Another agent' is chosen in step 4: at step 5 you export your papers' "
-                                          "requests for your assistant instead of running them here.")
+        tour.show_step(RUN_STEP, message="'Another agent' is chosen: here you export your papers' requests for your "
+                                         "assistant instead of running them.")
 
     def export_for_assistant():
         w.set_method("agent")
@@ -671,13 +733,12 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         w.export_requests()                  # a folder chooser, then the export; _export_finished tells the tour
 
     def open_settings():
-        w.set_method("api")
         w.open_settings()
         tour.start_branch(w.settings_dialog, settings_steps(w.settings_dialog),
                           on_end=lambda finished: w.settings_dialog.hide() if finished else None)
 
     def set_up_local():
-        """The Models window's setup page, with its branch; back here when it closes (a profile made: on to step 1)."""
+        """The Models window's setup page, with its branch; back here when it closes (a profile made: on to step 5)."""
         from parameter_extractor.gui import models_tours
 
         def branch(window):
@@ -687,13 +748,14 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         if not tour.active:
             return
         if window.saved and window.chosen_profile and local():
-            tour.show_step(PACK_STEP, message=f"Your runs now use '{window.store.profile(window.chosen_profile).label}'"
-                                              f": no API key needed.")
+            tour.show_step(RUN_STEP, message=f"Your runs now use '{window.store.profile(window.chosen_profile).label}'"
+                                             f": no API key needed.")
         else:
             tour.show_step(tour.index, message="No local model set up: add your API key, or try again.")
 
     def set_up_service():
-        """The Models window with the hosted-service branch; back here when it closes (a profile made: on to step 1)."""
+        """The Models window with the API branch (Claude or a hosted service); back here when it closes (a key or a
+        profile made: on to step 5)."""
         from parameter_extractor.gui import models_tours
 
         def branch(window):
@@ -703,10 +765,34 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         if not tour.active:
             return
         if window.saved and window.chosen_profile and hosted():
-            tour.show_step(PACK_STEP, message=f"Your runs now use '{window.store.profile(window.chosen_profile).label}'"
-                                              f" on {hosted()}.")
+            tour.show_step(RUN_STEP, message=f"Your runs now use '{window.store.profile(window.chosen_profile).label}'"
+                                             f" on {hosted()}.")
+        elif window.saved and w.key_edit.text().strip() and not local():
+            tour.show_step(RUN_STEP, message=f"Your runs now use Claude ('{w.profile_combo.currentText().split('  —  ')[0]}"
+                                             f"'): your API key is in Models › Anthropic API.")
         else:
-            tour.show_step(tour.index, message="No service set up: choose another way, or try again.")
+            tour.show_step(tour.index, message="No API model set up: choose another way, or try again.")
+
+    for key, button in getattr(w, "method_buttons", {}).items():    # which way the user picks in step 4
+        button.clicked.connect(lambda _on=False, k=key: setattr(tour, "picked", k))
+
+    def model_prompt() -> str:
+        picked = tour.picked
+        if picked is None:
+            return "&#9758;&nbsp; Choose one of the three ways in <i>AI model selection</i> (highlighted) to continue."
+        if picked == "api":
+            return ("<b>Use Claude or another API…</b> adds your key in the Models window: Claude's (recommended) or "
+                    "another service's. Next goes on without it, to add later.")
+        if picked == "local":
+            return ("<b>Set up a local model…</b> finds a model that runs well on this computer (or one on your "
+                    "network) and sets it up.")
+        return ("<b>Use my own assistant…</b>: at step 5 you export the requests for it instead of running them "
+                "here.")
+
+    def model_buttons() -> List[tuple]:
+        first = {"api": ("Use Claude or another API…", set_up_service), "local": ("Set up a local model…", set_up_local),
+                 "agent": ("Use my own assistant…", use_assistant)}.get(tour.picked)
+        return [first, ("Open Settings…", open_settings)] if first else []
 
     return [
         Step("Welcome to RUMMAGED",
@@ -717,27 +803,6 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                       ("Run them", "And look at the results.")],
                   "Know your way around? Skip it: <i>Help › Guided tour</i> replays it."),
              next_label="Start the tour"),
-        Step("Claude, or a model of your own",
-             rich("Papers are read by an AI model. Choose how, here in step 4 (<i>AI model selection</i>) or with the "
-                  "buttons below:", [
-                      ("Claude (recommended)", "Anthropic's models: the most accurate, a few cents to a dollar a "
-                                               "paper. Needs your API key, in <i>Settings</i> (kept in the system "
-                                               "keychain, never in files)."),
-                      ("A local model", "Free and private, on your own computer or one on your network; less "
-                                        "accurate, so expect more review. The app picks models that fit and sets "
-                                        "one up."),
-                      ("Another AI service", "OpenAI, Google Gemini or NVIDIA through their own keys; NVIDIA's "
-                                             "models and Gemini's free tier cost nothing, for a paper or two a "
-                                             "day. Not validated like Claude: check the values."),
-                      ("An assistant you already use", "An AI assistant or agent that can work with files answers "
-                                                       "the requests: the app writes them to a folder and imports "
-                                                       "its answers.")],
-                  "Models other than Claude aren't tested with the app to the same degree: expect more to review. "
-                  "You can go on without any of them and decide before you run."),
-             targets=lambda: [w.method_box],
-             note=key_note, extra=("Open Settings…", open_settings), alt=("Set up a local model…", set_up_local),
-             other=("Use another AI service…", set_up_service),
-             other2=("Use my own assistant…", use_assistant)),
         Step("1 · Choose a data pack",
              rich("A <b>data pack</b> decides what is extracted: the dataset's columns, the compounds and methods it "
                   "knows, and the steps that read each paper.", [
@@ -766,15 +831,19 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                                                "cheaper.")]),
              targets=lambda: [w.params_box]),
         Step("4 · AI model selection",
-             rich("How the papers are read. The way you choose decides which settings show under it:", [
-                      ("API models", "The model profile trades cost against accuracy (Standard is the default, "
-                                     "Economy the cheapest); batch mode halves Claude's price for a slower answer."),
-                      ("Local model", "The profile of the model you set up (Set up a local model… the first time)."),
-                      ("Another agent", "Export the requests, give your agent the prompt, import its answers."),
-                      ("Models…", "Every profile and connection, whichever way is chosen.")],
-                  "The groups below (paper text, while reading, saved with the results) apply to every way. Hover "
-                  "over any option for what it does."),
-             targets=lambda: [w.options_box]),
+             rich("Papers are read by an AI model. Choose how in <i>AI model selection</i>; only that way's settings "
+                  "show under it.", [
+                      ("Claude (recommended), other API keys", "Claude, Anthropic's models, is the default and the "
+                       "most accurate: a few cents to a dollar a paper. Models from OpenAI, Google Gemini or NVIDIA "
+                       "work through their own keys too (some free)."),
+                      ("Local model", "Free and private, on your own computer or one on your network; less accurate, "
+                                      "so expect more review. The app picks a model that fits and sets it up."),
+                      ("Another agent", "An AI assistant or agent you already use answers the requests: the app "
+                                        "writes them to a folder and imports its answers.")]),
+             targets=lambda: [w.options_box],
+             show=lambda: tour.previous_index != MODEL_STEP and setattr(tour, "picked", None),   # back from a window: kept
+             caution=CAUTION, prompt=model_prompt, buttons=model_buttons, ready=lambda: tour.picked is not None,
+             note=lambda: key_note() if tour.picked else ""),
         Step("5 · Run",
              rich("Press <b>Extract data</b> to read your papers; the tour follows the run. (With <i>Another "
                   "agent</i> chosen in step 4 the button is <b>Export requests…</b>: one package for every paper.)", [

@@ -251,16 +251,34 @@ def test_errors_are_shown_to_the_user():
         w.close()
 
 
-def test_remember_key_uses_keychain_and_unticking_forgets_it():
+def test_the_anthropic_key_is_set_in_the_models_window():
+    """The key kept in the keychain is used at start; the Models window's Anthropic API page changes it (kept in the
+    keychain on Save, emptied: forgotten) and the main window takes it back."""
+    from PySide6.QtCore import QTimer
+    from parameter_extractor import model_profiles as mp
     keys = FakeKeyStore(stored="sk-ant-stored")
     with tempfile.TemporaryDirectory() as tmp, patch.object(main_window, "key_store", keys):
         w = _window(keys, Path(tmp))
-        assert w.key_edit.text() == "sk-ant-stored" and w.remember_key_box.isChecked()
+        w.models_path = Path(tmp) / "model_profiles.json"
+        assert w.key_edit.text() == "sk-ant-stored" and not w.key_edit.isVisible()
         w._save_preferences()
-        assert keys.saved == ["sk-ant-stored"]
-        w.remember_key_box.setChecked(False)
-        w._save_preferences()
-        assert keys.deleted == 1
+        assert keys.saved == [] and keys.deleted == 0                      # the main window never stores it
+
+        def type_key(key):
+            def inside():
+                m = QApplication.activeModalWidget()
+                assert m._conn().is_anthropic and m.conn_key_edit.text() == w.key_edit.text()
+                m.conn_key_edit.setText(key)
+                m.save()
+            QTimer.singleShot(300, inside)
+        type_key("sk-ant-new")
+        w.open_anthropic()
+        assert w.key_edit.text() == "sk-ant-new" and keys.saved == ["sk-ant-new"]
+        type_key("")
+        w.open_anthropic()
+        assert w.key_edit.text() == "" and keys.deleted == 1
+        assert "Models › Anthropic API" in w.settings_hint.text() and "href='anthropic'" in w.settings_hint.text()
+        assert mp.ModelStore().anthropic().account == keys.ACCOUNT
         w.close()
 
 
@@ -845,7 +863,7 @@ def test_settings_and_run_options():
         w = _window(keys, Path(tmp))
         w.show()
         _pump()
-        assert w.key_edit.window() is w.settings_dialog and w.out_edit.window() is w.settings_dialog
+        assert w.out_edit.window() is w.settings_dialog and not w.key_edit.isVisible()   # the key: Models' page
         assert w.ads_edit.text() == "ads-stored" and w.remember_ads_box.isChecked()   # from the keychain
         titles = [a.text() for a in w.menuBar().actions()]
         assert titles[:4] == ["File", "Settings", "Models", "Data Packs"], titles
@@ -904,9 +922,8 @@ def test_tokens_are_remembered_without_a_run():
         w.settings_dialog.hide(); _pump()                                 # closing Settings saves it
         assert keys.other == {keys.ADS_ACCOUNT: "ads-new"}
         w.ads_edit.setText("ads-changed")
-        w.key_edit.setText("sk-typed"); w.remember_key_box.setChecked(True)
         w.close(); _pump()                                                # quitting saves too
-        assert keys.other[keys.ADS_ACCOUNT] == "ads-changed" and keys.saved[-1] == "sk-typed"
+        assert keys.other[keys.ADS_ACCOUNT] == "ads-changed"
         w2 = _window(keys, Path(tmp))                                     # "reopening the app"
         assert w2.ads_edit.text() == "ads-changed" and w2.remember_ads_box.isChecked()
         w2.ads_edit.setText("")                                           # emptied: forgotten

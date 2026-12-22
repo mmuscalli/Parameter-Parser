@@ -33,7 +33,7 @@ To check an installation without running an extraction (free): `parameter-extrac
 
 ## Before the first run
 
-- **An Anthropic API key** (Settings… in the app). It is kept in the system keychain, never in a file. For the
+- **An Anthropic API key** (Models › Anthropic API in the app). It is kept in the system keychain, never in a file. For the
   command line, set `ANTHROPIC_API_KEY`, or copy `config/.env.example` to `config/.env` and fill it in (that file is
   ignored by git).
 - **Or a model server** (Models › Connections): a local one (Ollama, LM Studio, llama.cpp, vLLM on your own

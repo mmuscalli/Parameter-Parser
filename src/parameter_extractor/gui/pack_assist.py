@@ -225,8 +225,8 @@ class AdditionsDialog(QDialog):
             return
         config = self._config()
         if config.needs_api_key and not config.api_key:
-            self.status.setText("This reads the papers with the API: add your Anthropic API key in Settings first (or "
-                                "choose a local model server there).")
+            self.status.setText("This reads the papers with the API: add your Anthropic API key in Models › Anthropic "
+                                "API first (or choose a model server's profile there).")
             return
         self._cancel = threading.Event()
         self._signals = _Signals()
@@ -376,7 +376,8 @@ class ModuleDraftDialog(QDialog):
             return
         config = self._config()
         if config.needs_api_key and not config.api_key:
-            self.status.setText("This reads the papers with the API: add your Anthropic API key in Settings first.")
+            self.status.setText("This reads the papers with the API: add your Anthropic API key in Models › Anthropic "
+                                "API first.")
             return
         self._cancel = threading.Event()
         self._signals = _Signals()

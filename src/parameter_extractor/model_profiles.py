@@ -2,7 +2,7 @@
 Model profiles and connections: which models read a paper, where they run, and the settings of
 those requests that data packs and modules don't decide.
 
-- A **connection** is where requests go: the Anthropic API (built in; its key is the one in Settings), or a model
+- A **connection** is where requests go: the Anthropic API (built in; its key set on its page in the Models window), or a model
   server -- local (Ollama, LM Studio, llama.cpp, vLLM) or hosted (any OpenAI-compatible service: OpenAI, OpenRouter,
   a university server, ...). A server has an address, an optional key (system keychain), a time limit, how many
   requests it takes at once, and its models (context length, reads images, prices).
@@ -53,6 +53,7 @@ REASONING = [("", "The model's setting"), ("model", "As the model decides"), ("o
 KINDS = {ANTHROPIC: "Anthropic API (Claude)", "ollama": "Ollama", "openai": "OpenAI-compatible server"}
 BUILTIN_LABELS = {"standard": "Standard", "balanced": "Balanced", "economy": "Economy"}
 KEY_ACCOUNT_PREFIX = "model-connection:"
+ANTHROPIC_KEY_ACCOUNT = "anthropic-api-key"    # the Anthropic connection's key: the keychain entry it always had
 DEFAULTS = {"max_tokens": settings.MAX_TOKENS, "temperature": None, "prompt_caching": True,
             "parallel_steps": settings.MAX_PARALLEL_STAGES, "retries": 5}
 SETTING_FIELDS = list(DEFAULTS)
@@ -247,7 +248,7 @@ class ModelStore:
     # ---- connections ---------------------------------------------------------------------------------------------
     def anthropic(self) -> Connection:
         return Connection(id=ANTHROPIC, name="Anthropic API (Claude)", kind=ANTHROPIC,
-                          models={m: ServerModel(context=200000, vision=True) for m in claude_models()})
+                          key_account=ANTHROPIC_KEY_ACCOUNT, models={m: ServerModel(context=200000, vision=True) for m in claude_models()})
 
     def all_connections(self) -> List[Connection]:
         return [self.anthropic()] + list(self.connections.values())

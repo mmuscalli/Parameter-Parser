@@ -375,9 +375,11 @@ def test_the_main_tour_offers_a_local_model():
             _pump(app)
             w.start_tour()
             t = w.tour
-            t.show_step(1)
+            t.show_step(4)                                     # AI model selection
             _pump(app)
-            assert t.bubble.alt.isVisible() and "local model" in t.bubble.alt.text()
+            w.method_buttons["local"].click()
+            _pump(app)
+            assert t.bubble.extra.isVisible() and "local model" in t.bubble.extra.text()
             seen = []
 
             def inside(make: bool):
@@ -392,15 +394,15 @@ def test_the_main_tour_offers_a_local_model():
                 else:
                     dlg.reject()
             QTimer.singleShot(600, lambda: inside(False))
-            t.bubble.alt.click()
+            t.bubble.extra.click()
             _pump(app)
             assert seen[-1][:3] == ("ModelsWindow", "setup", True), seen
-            assert t.active and t.index == 1 and "No local model" in t.bubble.waiting.text()
+            assert t.active and t.index == 4 and "No local model" in t.bubble.waiting.text()
             QTimer.singleShot(600, lambda: inside(True))
-            t.bubble.alt.click()
+            t.bubble.extra.click()
             _pump(app)
             assert w._profile_provider() == "local" and "gemma3:12b" in w.profile_combo.currentText()
-            assert t.active and t.index == 2 and "no API key needed" in t.bubble.waiting.text()
+            assert t.active and t.index == 5 and "no API key needed" in t.bubble.waiting.text()
             t.close()
             w.close()
             _pump(app)
