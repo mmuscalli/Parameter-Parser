@@ -336,6 +336,7 @@ class ModelsWindow(QDialog):
         menu.addSeparator()
         for preset, label in (("nvidia", "NVIDIA: free models (rate-limited)…"),
                               ("gemini", "Google Gemini: free tier…"),
+                              ("gemini_paid", "Google Gemini (paid)…"),
                               ("openrouter", "OpenRouter: free and paid models…"),
                               ("openai", "OpenAI (paid)…")):
             menu.addAction(label, lambda p=preset: self.add_server("openai", preset=p))
@@ -1483,7 +1484,8 @@ class ModelsWindow(QDialog):
 
     def _show_service_note(self, conn: mp.Connection) -> None:
         """A hosted service's own note (where its key comes from, its limits and terms) under its settings."""
-        preset = local_models.PRESETS.get(conn.service) if not conn.is_anthropic else None
+        preset = (local_models.PRESETS.get(local_models.preset_of(conn.service, conn.free))
+                  if not conn.is_anthropic else None)
         self.service_note.setText(preset["note"] if preset else "")
         self.service_note.setVisible(bool(preset))
         self.conn_key_edit.setPlaceholderText("the service's API key (kept in the system keychain)" if preset else
@@ -1622,13 +1624,15 @@ class ModelsWindow(QDialog):
                 else:                                # a hosted service: its model's own context
                     context = m["max_context"] or local_models.DEFAULT_CONTEXT
                 a = model_setup.advice(m["name"])
+                free = 0.0 if conn.free else None              # a free tier: nothing billed
                 conn.models[m["name"]] = mp.ServerModel(context=context, vision=bool(m["vision"]),
-                                                        price_input=m.get("price_input"),
-                                                        price_output=m.get("price_output"),
-                                                        price_cached=m.get("price_cached"),
+                                                        price_input=free if conn.free else m.get("price_input"),
+                                                        price_output=free if conn.free else m.get("price_output"),
+                                                        price_cached=free if conn.free else m.get("price_cached"),
                                                         thinking=a.thinking if a else "model")
         made = self.store.suggested_profile(conn)
         if made is not None:
+            self.chosen_profile = made.id                # the main window chooses it after Save
             note = (f"Connected: {len(found)} model(s). A profile '{made.label}' was made with "
                     f"{made.roles['*']} for every step: choose it as the Model in the main window's 'AI model and "
                     f"cost'.")

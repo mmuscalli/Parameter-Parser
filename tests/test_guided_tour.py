@@ -215,8 +215,10 @@ def test_an_assistant_of_ones_own_instead_of_a_key():
     t = w.tour
     t.show_step(1)
     _pump()
-    assert t.bubble.other.isVisible() and "assistant" in t.bubble.other.text()
-    t.bubble.other.click()                                                # an assistant of my own
+    assert t.bubble.other2.isVisible() and "assistant" in t.bubble.other2.text()
+    assert t.bubble.other.isVisible() and "AI service" in t.bubble.other.text()   # a hosted service
+    assert "Not validated like Claude" in t.bubble.text.text()
+    t.bubble.other2.click()                                               # an assistant of my own
     _pump()
     assert t.via_assistant and t.bubble.title.text().endswith("Choose a data pack")
     assert "step 5" in t.bubble.waiting.text()

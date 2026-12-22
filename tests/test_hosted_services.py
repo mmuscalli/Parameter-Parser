@@ -391,8 +391,13 @@ def test_ready_made_connections():
             conn = store.add_connection("", preset=preset)
             assert conn.kind == "openai" and conn.service == service and not conn.is_private, preset
             assert conn.name == local_models.PRESETS[preset]["name"]
+        paid = store.add_connection("", preset="gemini_paid")
+        assert paid.service == "gemini" and not paid.free and paid.per_minute == 150
+        assert local_models.preset_of(paid.service, paid.free) == "gemini_paid"
+        assert local_models._known_model("gemini", "gemini-3.8-flash")["price_input"] == 0.75
+        store.remove_connection(paid.id)
         gem = next(c for c in store.connections.values() if c.service == "gemini")
-        assert gem.per_minute == 5
+        assert gem.per_minute == 5 and gem.free and local_models.preset_of("gemini", True) == "gemini"
         gem.models["gemini-flash-latest"] = mp.ServerModel(context=1_048_576, vision=True, price_input=0,
                                                            price_output=0)
         p = store.add_profile("Free", connection=gem.id)
@@ -434,12 +439,13 @@ def test_the_models_window_adds_a_ready_made_service():
             store = mp.ModelStore(Path(tmp) / "model_profiles.json")
             m = ModelsWindow(store=store, keys=Keys(), tab="profiles")
             m.show()
-            m.add_server("openai", name="OpenAI", preset="nvidia")
+            m.add_server("openai", name="NVIDIA", preset="nvidia")      # a free service: its own limits and note
             conn = m._conn()
-            assert conn.url == local_models.PRESETS["nvidia"]["url"] and conn.service == "nvidia"
+            assert conn.url == local_models.PRESETS["nvidia"]["url"] and conn.service == "nvidia" and conn.free
             assert m.per_minute_spin.value() == 35 and m.server_parallel_spin.value() == 2
             assert "build.nvidia.com" in m.service_note.text() and not m.service_note.isHidden()
             assert "API key" in m.conn_status.text()
+            m.add_server("openai", name="OpenAI", preset="openai")
             m.url_edit.setText(server.url)                 # the fake, taken as OpenAI's address
             assert "platform.openai.com" in m.service_note.text()
             m.per_minute_spin.setValue(50)
@@ -462,6 +468,65 @@ def test_the_models_window_adds_a_ready_made_service():
             assert "A profile 'OpenAI' was made" in m.conn_status.text() and m._page == "server"
             assert not store.problems(made[0])
             assert store.suggested_profile(m._conn()) is None          # once
+            m.close()
+    finally:
+        server.close()
+
+
+def test_the_main_tours_branch_for_a_service():
+    """The main tour's 'Use another AI service…' branch in the Models window: Add a server (a ready-made service),
+    its key, Test connection (a first profile, chosen for the main window), Save."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from parameter_extractor.gui import models_tours
+    from parameter_extractor.gui.models_window import ModelsWindow
+    from parameter_extractor.gui.tour import GuidedTour
+
+    class Keys:
+        def load_key(self, *a):
+            return ""
+
+        def save_key(self, *a):
+            pass
+
+        def delete_key(self, *a):
+            pass
+    server = FakeService()
+    server.models = [{"id": "qwen/qwen4-35b-a3b"}]
+    try:
+        with tempfile.TemporaryDirectory() as tmp, _as("nvidia"):
+            store = mp.ModelStore(Path(tmp) / "model_profiles.json")
+            m = ModelsWindow(store=store, keys=Keys(), tab="profiles")
+            m.show()
+            tour = GuidedTour(m, models_tours.service_branch_steps(m), persistent=False)
+            tour.start()
+            app.processEvents()
+            assert tour.bubble.title.text() == "Choose a service" and "Not validated" in tour.bubble.text.text()
+            m.add_server("openai", name="NVIDIA", preset="nvidia")
+            m.url_edit.setText(server.url)
+            end = time.time() + 3
+            while tour.index == 0 and time.time() < end:
+                app.processEvents()
+                time.sleep(0.05)
+            assert tour.bubble.title.text() == "Its key", tour.bubble.title.text()
+            assert not tour.bubble.next.isEnabled()
+            m.conn_key_edit.setText("k")
+            app.processEvents()
+            time.sleep(0.6)
+            app.processEvents()
+            assert tour.bubble.next.isEnabled()
+            tour.next()
+            assert tour.bubble.title.text() == "Test connection" and not tour.bubble.next.isEnabled()
+            assert m.test_connection()
+            end = time.time() + 10
+            while (m.checking() or not tour.bubble.next.isEnabled()) and time.time() < end:
+                app.processEvents()
+                time.sleep(0.05)
+            assert m.chosen_profile and store.profile(m.chosen_profile).roles["*"] == "qwen/qwen4-35b-a3b"
+            tour.next()
+            assert tour.bubble.title.text() == "Save" and "is ready" in tour.bubble.waiting.text() + \
+                tour.bubble.text.text() + "".join(lbl.text() for lbl in tour.bubble.findChildren(type(tour.bubble.title)))
+            tour.close(finished=False)
             m.close()
     finally:
         server.close()

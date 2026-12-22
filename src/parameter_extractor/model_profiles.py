@@ -84,6 +84,7 @@ class Connection:
     timeout_sec: int = 900
     parallel: int = 1
     per_minute: int = 0                        # requests a minute a hosted service allows (0: no limit of the app's)
+    free: bool = False                         # a free tier: its models cost nothing (prices 0)
     models: Dict[str, ServerModel] = field(default_factory=dict)
     key_account: str = ""                      # the keychain account holding its key ('' = KEY_ACCOUNT_PREFIX + id)
 
@@ -265,7 +266,7 @@ class ModelStore:
             cid, n = f"{_slug(name)}-{n}", n + 1
         if ready:
             conn = Connection(id=cid, name=name, kind="openai", url=url or ready["url"], parallel=ready["parallel"],
-                              per_minute=ready["per_minute"], timeout_sec=600)
+                              per_minute=ready["per_minute"], timeout_sec=600, free=bool(ready.get("free")))
         else:
             conn = Connection(id=cid, name=name, kind=kind, url=url or DEFAULT_URLS.get(kind, ""))
         self.connections[cid] = conn
@@ -338,8 +339,8 @@ class ModelStore:
     def suggested_profile(self, conn: Connection) -> Optional[Profile]:
         """A first profile on a ready-made service (local_models.PRESETS 'suggest'): its suggested model for every
         role, when the service lists it and no profile uses the connection yet; else None."""
-        from parameter_extractor.local_models import PRESETS
-        suggest = (PRESETS.get(conn.service) or {}).get("suggest")
+        from parameter_extractor.local_models import PRESETS, preset_of
+        suggest = (PRESETS.get(preset_of(conn.service, conn.free)) or {}).get("suggest")
         if not suggest or suggest["model"] not in conn.models or \
                 any(p.connection == conn.id for p in self.user_profiles.values()):
             return None

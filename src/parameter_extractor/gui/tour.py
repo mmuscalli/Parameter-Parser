@@ -48,6 +48,7 @@ class Step:
     drops: bool = False                                      # files may be dropped on the window in this step
     show: Optional[Callable[[], None]] = None                # run when the step is shown (e.g. select a row)
     other: Optional[tuple] = None                            # (label, action): a third way, on a row of its own
+    other2: Optional[tuple] = None                           # (label, action): a fourth way, beside the third
     when: Optional[Callable[[], bool]] = None                # shown only when it holds (else passed over)
 
 
@@ -265,8 +266,10 @@ class _Bubble(QFrame):
         extra_row.addStretch(1)
         v.addLayout(extra_row)
         self.other = QPushButton()
+        self.other2 = QPushButton()
         other_row = QHBoxLayout()
         other_row.addWidget(self.other)
+        other_row.addWidget(self.other2)
         other_row.addStretch(1)
         v.addLayout(other_row)
         row = QHBoxLayout()
@@ -320,6 +323,7 @@ class GuidedTour(QObject):
         self.bubble.extra.clicked.connect(self._extra)
         self.bubble.alt.clicked.connect(self._alt)
         self.bubble.other.clicked.connect(self._other)
+        self.bubble.other2.clicked.connect(self._other2)
         menu_bar = getattr(self.w, "menuBar", None)
         if self.persistent and callable(menu_bar):
             self._menus = [(a, a.isEnabled()) for a in menu_bar().actions()]
@@ -358,6 +362,9 @@ class GuidedTour(QObject):
         b.other.setVisible(s.other is not None)
         if s.other:
             b.other.setText(s.other[0])
+        b.other2.setVisible(s.other2 is not None)
+        if s.other2:
+            b.other2.setText(s.other2[0])
         if s.show is not None:
             s.show()
         for t in self._targets()[:1]:
@@ -532,6 +539,11 @@ class GuidedTour(QObject):
         if s.other:
             s.other[1]()
 
+    def _other2(self) -> None:
+        s = self.steps[self.index]
+        if s.other2:
+            s.other2[1]()
+
     def close(self, finished: bool = True) -> None:
         if not self.active:
             return
@@ -615,9 +627,21 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
     def local() -> bool:
         return w._profile_provider() == "local"
 
+    def hosted() -> str:
+        """The chosen profile's service when it runs on a hosted one (OpenAI, Gemini, ...), else ''."""
+        if not local():
+            return ""
+        store = w._model_store()
+        p = store.profile(w.profile_combo.currentData() or "")
+        conn = store.connection(p.connection) if p else None
+        return conn.name if conn is not None and not conn.is_private else ""
+
     def key_note() -> str:
         if tour.via_assistant:
             return "Your own assistant answers the requests: no key needed (step 5 exports them)."
+        if hosted():
+            return (f"Your runs use '{w.profile_combo.currentText().split('  —  ')[0]}' on {hosted()}: its key is "
+                    f"in Models, no Anthropic key needed.")
         if local():
             return f"Your runs use '{w.profile_combo.currentText().split('  —  ')[0]}', a local model: no key needed."
         return "Key added." if w.key_edit.text().strip() else "No key yet: add it now, or later before running."
@@ -663,6 +687,22 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         else:
             tour.show_step(tour.index, message="No local model set up: add your API key, or try again.")
 
+    def set_up_service():
+        """The Models window with the hosted-service branch; back here when it closes (a profile made: on to step 1)."""
+        from parameter_extractor.gui import models_tours
+
+        def branch(window):
+            tour.start_branch(window, models_tours.service_branch_steps(window),
+                              on_end=lambda finished: window.save() if finished and window.isVisible() else None)
+        window = w.open_models("profiles", on_open=branch)
+        if not tour.active:
+            return
+        if window.saved and window.chosen_profile and hosted():
+            tour.show_step(PACK_STEP, message=f"Your runs now use '{window.store.profile(window.chosen_profile).label}'"
+                                              f" on {hosted()}.")
+        else:
+            tour.show_step(tour.index, message="No service set up: choose another way, or try again.")
+
     return [
         Step("Welcome to RUMMAGED",
              rich("RUMMAGED reads the scientific papers you choose and fills a dataset with the experimental values "
@@ -680,12 +720,17 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                       ("A local model", "Free and private, on your own computer or one on your network; less "
                                         "accurate, so expect more review. The app picks models that fit and sets "
                                         "one up."),
+                      ("Another AI service", "OpenAI, Google Gemini or NVIDIA through their own keys; NVIDIA's "
+                                             "models and Gemini's free tier cost nothing, for a paper or two a "
+                                             "day. Not validated like Claude: check the values."),
                       ("An assistant you already use", "An AI assistant or agent that can work with files answers "
                                                        "the requests: the app writes them to a folder and imports "
                                                        "its answers.")],
+                  "Models other than Claude aren't tested with the app to the same degree: expect more to review. "
                   "You can go on without any of them and decide before you run."),
              note=key_note, extra=("Open Settings…", open_settings), alt=("Set up a local model…", set_up_local),
-             other=("Use an assistant I already have…", use_assistant)),
+             other=("Use another AI service…", set_up_service),
+             other2=("Use my own assistant…", use_assistant)),
         Step("1 · Choose a data pack",
              rich("A <b>data pack</b> decides what is extracted: the dataset's columns, the compounds and methods it "
                   "knows, and the steps that read each paper.", [

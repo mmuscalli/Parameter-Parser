@@ -137,6 +137,49 @@ def page_steps(m, page: str) -> List[Step]:
     return {"setup": _setup, "profile": _profile, "server": _server}[page](m)
 
 
+def service_branch_steps(m) -> List[Step]:
+    """The main tour's branch for a hosted service (OpenAI, Gemini, NVIDIA): add it, its key, Test connection (which
+    makes a first profile with the service's suggested model), Save."""
+    def save_button():
+        box = m.findChild(QDialogButtonBox)
+        return [box.button(QDialogButtonBox.StandardButton.Save)] if box is not None else []
+
+    def service_page() -> bool:
+        conn = m._conn()
+        return m._page == "server" and conn is not None and bool(conn.service)
+
+    def made() -> str:
+        p = m.store.profile(m.chosen_profile) if m.chosen_profile else None
+        return (f"'{p.label}' is ready: Save to use it." if p is not None else
+                "Test connection first (with the key), or Skip this part.")
+    return [
+        Step("Choose a service", rich("<b>Add a server</b> lists services ready to use:", [
+            ("NVIDIA: free models", "A free key from build.nvidia.com; about 40 requests a minute, for trying the app "
+                                    "(NVIDIA's terms: not for production)."),
+            ("Google Gemini: free tier", "A free key from aistudio.google.com; a paper or two a day. Google may use "
+                                         "free-tier requests; not allowed in the EU, UK and Switzerland."),
+            ("Google Gemini (paid), OpenAI", "Billed by the service per token, often less than Claude, less "
+                                             "accurate."),
+            ("Not validated", "Only Claude's models are tested with the app's steps to the degree that it relies "
+                              "on: check these values against the paper.")]),
+            lambda: [m.add_server_btn], advance=service_page, hide_next=True,
+            note=lambda: "Choose one from the menu."),
+        Step("Its key", rich("Paste the service's API key. It's kept in the system keychain, never in files.", [
+            ("Where to get it", "The note under the settings says where; it's free for NVIDIA and Gemini's free "
+                                "tier."),
+            ("The rest", "Address and limits are already set for the service.")]),
+            lambda: [m.conn_key_edit, m.service_note], ready=lambda: bool(m.conn_key_edit.text().strip()),
+            waiting="Paste the key to continue."),
+        Step("Test connection", rich("Asks the service for its models. A first profile is made with the model that "
+                                     "read the app's test papers best, for every step.", []),
+            lambda: [m.test_btn, m.conn_status], ready=lambda: bool(m.chosen_profile),
+            waiting="Press Test connection.", note=made),
+        Step("Save", rich("Save keeps the service and its profile; the main window chooses it for your runs.", [],
+                          "The profile's page in the sidebar changes its models, reasoning or limits."),
+             save_button, note=made, next_label="Save and go on"),
+    ]
+
+
 def setup_branch_steps(m) -> List[Step]:
     """The main tour's branch: the setup page, then Save (the main tour goes on when the window closes)."""
     def save_button():

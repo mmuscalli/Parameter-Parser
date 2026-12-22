@@ -79,15 +79,20 @@ PRESETS = {
                "note": "A key from platform.openai.com (API keys). Billed by OpenAI per token; prices of the models "
                        "the app knows are filled in."},
     "nvidia": {"name": "NVIDIA (free)", "url": "https://integrate.api.nvidia.com/v1", "parallel": 2,
-               "per_minute": 35, "suggest": {"model": "qwen/qwen4-35b-a3b"},
+               "per_minute": 35, "free": True, "suggest": {"model": "qwen/qwen4-35b-a3b"},
                "note": "A free key from build.nvidia.com (sign in, then Get API Key). Free for trying models, about "
                        "40 requests a minute; NVIDIA's terms allow prototyping, not production use."},
     "gemini": {"name": "Google Gemini (free tier)", "url": "https://generativelanguage.googleapis.com/v1beta/openai",
-               "parallel": 1, "per_minute": 5, "suggest": {"model": "gemini-flash-latest"},
+               "parallel": 1, "per_minute": 5, "free": True, "suggest": {"model": "gemini-flash-latest"},
                "note": "A free key from aistudio.google.com (Get API key). The free tier allows a few requests a "
                        "minute and a small number a day: enough for a paper or two a day. Google may use free-tier "
                        "requests to improve its products, and in the EU, the UK and Switzerland only the paid tier "
                        "may be used."},
+    "gemini_paid": {"name": "Google Gemini (paid)", "url": "https://generativelanguage.googleapis.com/v1beta/openai",
+                    "parallel": 4, "per_minute": 150, "suggest": {"model": "gemini-3.8-flash"},
+                    "note": "A key from aistudio.google.com on a project with billing set up. Billed by Google per "
+                            "token; prices of the models the app knows are filled in. Paid-tier requests aren't used "
+                            "to improve Google's products."},
     "openrouter": {"name": "OpenRouter", "url": "https://openrouter.ai/api/v1", "parallel": 2, "per_minute": 18,
                    "note": "A key from openrouter.ai (Keys). Models ending in ':free' cost nothing (20 requests a "
                            "minute, 50 a day; more after buying credits); the others are billed at the listed "
@@ -98,6 +103,18 @@ PRESETS = {
 # prices the app knows for OpenAI's models ($ per million tokens: input, output, cached input), matched by name or a
 # dated snapshot of it ('gpt-5.4-mini-2026-03-17'); others are entered in the Models table
 OPENAI_PRICES = {"gpt-5.4": (2.50, 15.00, 0.25), "gpt-5.4-mini": (0.75, 4.50, 0.075)}
+# Google's paid tier (a free-tier connection's models are priced 0: Connection.free); prompts up to 200K tokens
+GEMINI_PRICES = {"gemini-3.8-flash": (0.75, 3.75, 0.075), "gemini-3.6-flash": (0.75, 3.75, 0.075),
+                 "gemini-flash-latest": (0.75, 3.75, 0.075), "gemini-3.5-flash-lite": (0.30, 2.50, 0.03),
+                 "gemini-3.1-flash-lite": (0.25, 1.50, 0.025), "gemini-3-flash-preview": (0.50, 3.00, 0.05),
+                 "gemini-3.1-pro-preview": (2.00, 12.00, 0.20), "gemini-2.5-flash-lite": (0.10, 0.40, 0.01)}
+
+
+def preset_of(service: str, free: bool) -> str:
+    """The ready-made settings a connection to `service` follows (its note, suggested model)."""
+    if service == "gemini" and not free:
+        return "gemini_paid"
+    return service
 SERVICE_CONTEXT = (("openai", r"gpt-5", 400_000), ("gemini", r"gemini", 1_048_576), ("nvidia", r"", 128_000))
 SERVICE_VISION = (("openai", r"gpt-5|gpt-4\.1|gpt-4o"), ("gemini", r"gemini"))
 # models a hosted service lists that don't answer chat requests
@@ -422,6 +439,8 @@ def _known_model(service: str, name: str) -> dict:
                    key=len, default=None)
         if base:
             info["price_input"], info["price_output"], info["price_cached"] = OPENAI_PRICES[base]
+    if service == "gemini" and name in GEMINI_PRICES:
+        info["price_input"], info["price_output"], info["price_cached"] = GEMINI_PRICES[name]
     if service in FREE_SERVICES:
         info["price_input"] = info["price_output"] = 0.0
     return info
