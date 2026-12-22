@@ -62,6 +62,31 @@ def _fill_nulls(value, schema, defs):
     return value
 
 
+def _smallest(node, root, defs):
+    """The smallest value a JSON Schema node accepts: required fields only (a null where allowed), empty lists."""
+    if "$ref" in node:
+        node = defs.get(node["$ref"].rsplit("/", 1)[-1]) or root
+    for key in ("anyOf", "oneOf"):
+        if key in node:
+            branches = node[key]
+            if any(b.get("type") == "null" for b in branches):
+                return None
+            return _smallest(branches[0], root, defs)
+    kind = node.get("type")
+    if isinstance(kind, list):
+        if "null" in kind:
+            return None
+        kind = kind[0]
+    if "enum" in node:
+        return node["enum"][0]
+    if "const" in node:
+        return node["const"]
+    if kind == "object" or "properties" in node:
+        props = node.get("properties") or {}
+        return {k: _smallest(props[k], root, defs) for k in node.get("required", []) if k in props}
+    return {"array": [], "string": "", "integer": 0, "number": 0, "boolean": False, "null": None}.get(kind, None)
+
+
 class FakeService:
     """An OpenAI-style service answering each step with the reference run's output. `strict`: the answer as a
     strict model writes it (nulls for every optional field the reference left out). `refuse`: answers to give
@@ -92,7 +117,10 @@ class FakeService:
                     self._send(status, json.dumps(body).encode(), headers)
                     return
                 out = REF / f"{stage}.output.json"
-                answer = out.read_text() if out.is_file() else "{}"
+                sent = req.get("response_format", {}).get("json_schema", {}).get("schema") or \
+                    (req.get("nvext") or {}).get("guided_json") or {}
+                # without the recorded run (a fresh clone): the smallest answer the request's format accepts
+                answer = out.read_text() if out.is_file() else json.dumps(_smallest(sent, sent, sent.get("$defs") or {}))
                 if server.strict:
                     sent = req.get("response_format", {}).get("json_schema", {}).get("schema") or \
                         (req.get("nvext") or {}).get("guided_json")
@@ -196,7 +224,7 @@ def test_strict_formats_and_their_nulls():
 
 
 def test_openai_run_reproduces_the_reference():
-    if not PDF.is_file():
+    if not PDF.is_file() or not REF.is_dir():
         print(f"SKIP: needs {PDF}")
         return
     server = FakeService(strict=True)
@@ -231,7 +259,7 @@ def test_openai_run_reproduces_the_reference():
 
 
 def test_nvidia_guided_decoding_and_image_size():
-    if not PDF.is_file():
+    if not PDF.is_file() or not REF.is_dir():
         print(f"SKIP: needs {PDF}")
         return
     server = FakeService(strict=False)
