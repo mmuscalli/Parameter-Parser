@@ -18,6 +18,15 @@ as reading images. Requests to one server wait for each other (`parallel`, defau
 request at a time), so parallel steps, passes, queues and focused searches all work unchanged. Cost is $0; tokens
 come from the server's reply. Every local run gets a `local_model` flag: results from an unvalidated local model.
 
+Hosted services (`service_of`, by address; `PRESETS` are the Models window's ready-made connections): OpenAI gets
+strict answer formats (`strict_schema`: every field required, optional ones nullable; `prune_nulls` removes those nulls
+before the answer is read), max_completion_tokens, no temperature for its reasoning models and a prompt_cache_key per
+paper; NVIDIA's hosted models get guided decoding (nvext.guided_json) and images under its size limit; Gemini's own
+models keep their temperature. A rate limit or brief outage (429 / 5xx) is waited out and asked again, a quota for the
+day stops the run with a plain message (`_send_with_retries`), and `per_minute` paces requests to a service's limit.
+Cached input tokens are priced at the model's cached price. Any other address is a plain OpenAI-compatible server,
+asked exactly as before.
+
 Settings live in <app data>/local_models.json (`LocalSettings`): the server, each model's context length and whether it
 reads images, and the user's model PROFILES (like Standard / Balanced / Economy: which model plans the rows, which
 does the extraction steps, which suggests figure settings). A run carries them in RunConfig.local (a plain dict).
@@ -25,8 +34,12 @@ Plain HTTP via urllib -- no extra dependency. Nothing here is used unless RunCon
 """
 from __future__ import annotations
 import base64
+import copy
+import hashlib
+import io
 import json
 import queue
+import re
 import threading
 import time
 import urllib.error
@@ -35,12 +48,58 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Dict, List, Optional
+from urllib.parse import urlparse
 
 from parameter_extractor import errors
 
 KINDS = {"ollama": "Ollama", "openai": "OpenAI-compatible server (LM Studio, llama.cpp, vLLM, ...)"}
 DEFAULT_URLS = {"ollama": "http://localhost:11434", "openai": "http://localhost:1234"}
 DEFAULT_CONTEXT = 32768
+
+# ---- hosted services --------------------------------------------------------------------------------------------
+# Services that speak the OpenAI API with differences of their own, known by their address (`service_of`); any other
+# address is a plain OpenAI-compatible server and its requests are as they always were.
+SERVICE_HOSTS = {"api.openai.com": "openai", "integrate.api.nvidia.com": "nvidia",
+                 "generativelanguage.googleapis.com": "gemini", "openrouter.ai": "openrouter"}
+SERVICE_NAMES = {"openai": "OpenAI", "nvidia": "NVIDIA", "gemini": "Google Gemini", "openrouter": "OpenRouter"}
+# services whose listed models are free to use (rate-limited instead); their models get a price of 0
+FREE_SERVICES = frozenset({"nvidia"})
+
+
+def service_of(url: str) -> str:
+    """'openai' / 'nvidia' / 'gemini' / 'openrouter' for those services' addresses, else ''."""
+    return SERVICE_HOSTS.get((urlparse(url or "").hostname or "").lower(), "")
+
+
+# ready-made connections (Models > Add a server): the address, how many requests at once and a minute, and a note.
+# The models come from the service (Test connection).
+PRESETS = {
+    "openai": {"name": "OpenAI", "url": "https://api.openai.com/v1", "parallel": 4, "per_minute": 0,
+               "note": "A key from platform.openai.com (API keys). Billed by OpenAI per token; prices of the models "
+                       "the app knows are filled in."},
+    "nvidia": {"name": "NVIDIA (free)", "url": "https://integrate.api.nvidia.com/v1", "parallel": 2,
+               "per_minute": 35,
+               "note": "A free key from build.nvidia.com (sign in, then Get API Key). Free for trying models, about "
+                       "40 requests a minute; NVIDIA's terms allow prototyping, not production use."},
+    "gemini": {"name": "Google Gemini (free tier)", "url": "https://generativelanguage.googleapis.com/v1beta/openai",
+               "parallel": 1, "per_minute": 5,
+               "note": "A free key from aistudio.google.com (Get API key). The free tier allows a few requests a "
+                       "minute and a small number a day: enough for a paper or two a day. Google may use free-tier "
+                       "requests to improve its products, and in the EU, the UK and Switzerland only the paid tier "
+                       "may be used."},
+    "openrouter": {"name": "OpenRouter", "url": "https://openrouter.ai/api/v1", "parallel": 2, "per_minute": 18,
+                   "note": "A key from openrouter.ai (Keys). Models ending in ':free' cost nothing (20 requests a "
+                           "minute, 50 a day; more after buying credits); the others are billed at the listed "
+                           "prices."},
+}
+# prices the app knows for OpenAI's models ($ per million tokens: input, output, cached input), matched by name or a
+# dated snapshot of it ('gpt-5.4-mini-2026-03-17'); others are entered in the Models table
+OPENAI_PRICES = {"gpt-5.4": (2.50, 15.00, 0.25), "gpt-5.4-mini": (0.75, 4.50, 0.075)}
+SERVICE_CONTEXT = (("openai", r"gpt-5", 400_000), ("gemini", r"gemini", 1_048_576), ("nvidia", r"", 128_000))
+SERVICE_VISION = (("openai", r"gpt-5|gpt-4\.1|gpt-4o"), ("gemini", r"gemini"))
+# models a hosted service lists that don't answer chat requests
+_NOT_CHAT = re.compile(r"embed|rerank|tts|whisper|transcri|dall-e|image|audio|realtime|moderation|speech|guard|"
+                       r"reward|safety|retriev|clip|parse|ocr|sora|search|computer-use|babbage|davinci|aqa", re.I)
 # profile keys: which model does what (RunConfig.model_for)
 PROFILE_ROLES = [("structure_planner", "Plans the rows"), ("*", "Extraction steps"),
                  ("figure_planner", "Figure suggestions")]
@@ -84,14 +143,17 @@ def _temperature(ctx, stage: str = "") -> float:
     return RETRY_TEMPERATURE if t == 0 and getattr(_streamed, "attempt", 1) > 1 else t
 
 
-def server_cost(config, model: str, input_tokens: int, output_tokens: int):
+def server_cost(config, model: str, input_tokens: int, output_tokens: int, cached_tokens: int = 0):
     """$ for one request to a model server: the model's prices when set (Models > Connections); free on a private
-    server; unknown (None) on a hosted one without prices."""
+    server; unknown (None) on a hosted one without prices. `input_tokens` excludes the `cached_tokens` the service
+    read from its cache (charged at the cached price, else the input price)."""
     local = config.local or {}
     m = (local.get("models") or {}).get(model) or {}
     if m.get("price_input") is not None or m.get("price_output") is not None:
-        return (input_tokens * float(m.get("price_input") or 0) + output_tokens * float(m.get("price_output") or 0)) \
-            / 1_000_000
+        cached_price = m.get("price_cached")
+        cached_price = float(m.get("price_input") or 0) if cached_price is None else float(cached_price)
+        return (input_tokens * float(m.get("price_input") or 0) + cached_tokens * cached_price
+                + output_tokens * float(m.get("price_output") or 0)) / 1_000_000
     return None if local.get("private") is False else 0.0
 
 
@@ -118,6 +180,12 @@ class LocalSettings:
     output_caps: Dict[str, int] = field(default_factory=dict)  # the run's profile: role / step -> output cap (output_cap_for)
     temperatures: Dict[str, float] = field(default_factory=dict)  # the run's profile: role / step -> temperature
     api_key: str = ""                        # OpenAI-compatible servers that want one (never saved to the file)
+    per_minute: int = 0                      # requests a minute the service allows (0: no limit of the app's own)
+    name: str = ""                           # the connection's name (messages)
+
+    @property
+    def service(self) -> str:
+        return service_of(self.url) if self.kind == "openai" else ""
 
     @classmethod
     def from_dict(cls, d: Optional[dict]) -> "LocalSettings":
@@ -219,7 +287,7 @@ def model_for(local: dict, profile: str, stage: str) -> str:
 
 def _endpoint(local: LocalSettings, path: str) -> str:
     base = local.url.rstrip("/")
-    if local.kind == "openai" and not base.endswith("/v1"):
+    if local.kind == "openai" and not re.search(r"/(v\d+[a-z0-9]*|openai)$", base):
         base += "/v1"
     return base + path
 
@@ -253,12 +321,24 @@ def _get_json(local: LocalSettings, path: str, body: Optional[dict] = None, time
 
 
 def _error_text(e: urllib.error.HTTPError) -> str:
+    return _error_parts(e)[0]
+
+
+def _error_parts(e: urllib.error.HTTPError) -> tuple:
+    """(the error's message, the response body as text)."""
     try:
-        body = json.loads(e.read() or b"{}")
-        err = body.get("error")
-        return (err.get("message") if isinstance(err, dict) else err) or json.dumps(body)[:300]
+        raw = e.read() or b"{}"
     except Exception:
-        return str(e.reason)
+        raw = b""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+    try:
+        body = json.loads(raw or b"{}")
+        if isinstance(body, list) and body:            # Google's errors can come as a list
+            body = body[0]
+        err = body.get("error")
+        return (err.get("message") if isinstance(err, dict) else err) or json.dumps(body)[:300], text
+    except Exception:
+        return str(e.reason), text
 
 
 def list_models(local: LocalSettings) -> List[dict]:
@@ -279,8 +359,52 @@ def list_models(local: LocalSettings) -> List[dict]:
                 pass
             out.append(info)
         return out
-    return [{"name": m.get("id"), "vision": None, "max_context": None}
-            for m in _get_json(local, "/models").get("data", [])]
+    service = local.service
+    out = []
+    for m in _get_json(local, "/models").get("data", []):
+        name = m.get("id") or ""
+        if service == "gemini" and name.startswith("models/"):
+            name = name[len("models/"):]
+        if not name or (service and _NOT_CHAT.search(name)):
+            continue
+        info = {"name": name, "vision": None, "max_context": None}
+        if service:
+            info.update(_known_model(service, name))
+        if service == "openrouter":
+            modalities = (m.get("architecture") or {}).get("input_modalities")
+            if isinstance(modalities, list):
+                info["vision"] = "image" in modalities
+            info["max_context"] = m.get("context_length") or None
+            pricing = m.get("pricing") or {}
+            try:
+                info["price_input"] = round(float(pricing["prompt"]) * 1e6, 4)
+                info["price_output"] = round(float(pricing["completion"]) * 1e6, 4)
+            except (KeyError, TypeError, ValueError):
+                pass
+        out.append(info)
+    if service:                                        # free models first on OpenRouter, then by name
+        out.sort(key=lambda i: (not i["name"].endswith(":free"), i["name"]))
+    return out
+
+
+def _known_model(service: str, name: str) -> dict:
+    """What the app knows about a hosted service's model: context, images, prices (when known)."""
+    info = {}
+    for svc, pattern, context in SERVICE_CONTEXT:
+        if svc == service and re.match(pattern, name):
+            info["max_context"] = context
+            break
+    for svc, pattern in SERVICE_VISION:
+        if svc == service and re.match(pattern, name):
+            info["vision"] = True
+    if service == "openai":
+        base = max((k for k in OPENAI_PRICES if name == k or re.match(re.escape(k) + r"-\d{4}-\d\d-\d\d$", name)),
+                   key=len, default=None)
+        if base:
+            info["price_input"], info["price_output"], info["price_cached"] = OPENAI_PRICES[base]
+    if service in FREE_SERVICES:
+        info["price_input"] = info["price_output"] = 0.0
+    return info
 
 
 # requests someone is waiting for at the screen go first: figure suggestions (the digitizer waits on them) were
@@ -292,11 +416,32 @@ class _Gate:
     """`slots` requests at a time; waiting ones go in order, urgent ones (URGENT_STAGES) before the rest. Only the
     order changes, never a request."""
 
-    def __init__(self, slots: int):
+    def __init__(self, slots: int, per_minute: int = 0):
         self.free = slots
+        self.per_minute = max(0, int(per_minute or 0))
+        self._starts: List[float] = []
         self._cond = threading.Condition()
         self._waiting: List[tuple] = []
         self._seq = 0
+
+    def pace(self, cancel=None, on_wait=None) -> None:
+        """Waits until one more request fits in the service's requests a minute (`per_minute`; 0: at once)."""
+        if not self.per_minute:
+            return
+        told = False
+        with self._cond:
+            while True:
+                now = time.monotonic()
+                self._starts = [t for t in self._starts if now - t < 60]
+                if len(self._starts) < self.per_minute:
+                    self._starts.append(now)
+                    return
+                if cancel is not None and cancel.is_set():
+                    raise errors.RunCancelledError()
+                if on_wait is not None and not told:
+                    on_wait()
+                    told = True
+                self._cond.wait(min(0.5, max(0.05, 60 - (now - self._starts[0]))))
 
     def acquire(self, urgent: bool = False, cancel=None) -> None:
         with self._cond:
@@ -325,9 +470,9 @@ _gates_lock = threading.Lock()
 
 def _gate(local: LocalSettings) -> _Gate:
     """Requests to one server wait for each other (local servers answer `parallel` at a time)."""
-    key = (local.url.rstrip("/"), max(1, int(local.parallel or 1)))
+    key = (local.url.rstrip("/"), max(1, int(local.parallel or 1)), max(0, int(local.per_minute or 0)))
     with _gates_lock:
-        return _gates.setdefault(key, _Gate(key[1]))
+        return _gates.setdefault(key, _Gate(key[1], key[2]))
 
 
 def _text_and_images(content) -> tuple:
@@ -391,6 +536,118 @@ def answer_schema(response_model) -> dict:
     from anthropic.lib._parse._transform import transform_schema
     from parameter_extractor.api_client import model_facing_schema
     return _require_local_fields(model_facing_schema(transform_schema(response_model)))
+
+
+# ---- strict answer formats (OpenAI) -----------------------------------------------------------------------------
+# OpenAI's structured outputs want every property of every object required. The fields the answer formats leave
+# optional become required and nullable in the request; the nulls the model writes for them are removed again
+# (`prune_nulls`, guided by the original format) before the answer is read, so it reads as if they were left out.
+
+def _nullable(prop: dict) -> dict:
+    t = prop.get("type")
+    if isinstance(t, str):
+        if t == "null":
+            return prop
+        out = dict(prop, type=[t, "null"])
+        if isinstance(out.get("enum"), list) and None not in out["enum"]:
+            out["enum"] = out["enum"] + [None]
+        return out
+    if isinstance(t, list):
+        return prop if "null" in t else dict(prop, type=t + ["null"])
+    if "anyOf" in prop:
+        if any(b.get("type") == "null" for b in prop["anyOf"] if isinstance(b, dict)):
+            return prop
+        return dict(prop, anyOf=prop["anyOf"] + [{"type": "null"}])
+    wrapped = {k: v for k, v in prop.items() if k == "description"}
+    wrapped["anyOf"] = [{k: v for k, v in prop.items() if k != "description"}, {"type": "null"}]
+    return wrapped
+
+
+def strict_schema(schema: dict) -> dict:
+    """`schema` with every property required; those that weren't can be null."""
+    def walk(node):
+        if isinstance(node, dict):
+            node = {k: walk(v) for k, v in node.items()}
+            props = node.get("properties")
+            if isinstance(props, dict):
+                required = set(node.get("required") or [])
+                node["properties"] = {k: (v if k in required else _nullable(v)) for k, v in props.items()}
+                node["required"] = list(props)
+            return node
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+    return walk(copy.deepcopy(schema))
+
+
+def prune_nulls(answer, schema: dict):
+    """The nulls a strict answer gave for fields the original `schema` doesn't require, removed."""
+    defs = schema.get("$defs") or {}
+
+    def resolve(node):
+        seen = 0
+        while isinstance(node, dict) and "$ref" in node and seen < 20:
+            node = defs.get(node["$ref"].rsplit("/", 1)[-1], {})
+            seen += 1
+        return node if isinstance(node, dict) else {}
+
+    def branches(node):
+        node = resolve(node)
+        return [resolve(b) for b in node["anyOf"]] if "anyOf" in node else [node]
+
+    def walk(value, node):
+        if isinstance(value, dict):
+            obj = next((b for b in branches(node) if isinstance(b.get("properties"), dict)
+                        and set(value) <= set(b["properties"])), None)
+            if obj is None:
+                return value
+            required = set(obj.get("required") or [])
+            return {k: walk(v, obj["properties"][k]) for k, v in value.items() if v is not None or k in required}
+        if isinstance(value, list):
+            items = next((b["items"] for b in branches(node) if "items" in b), None)
+            return [walk(v, items) for v in value] if items is not None else value
+        return value
+    return walk(answer, schema)
+
+
+# OpenAI's reasoning models (GPT-5, o-series) take no temperature; Gemini 3 and later are meant to keep their own
+_FIXED_TEMPERATURE = {"openai": r"(gpt-5|o\d)", "openrouter": r"openai/(gpt-5|o\d)",
+                      "gemini": r"(models/)?gemini-([3-9]|\d\d|.*latest)"}
+NIM_IMAGE_LIMIT = 180_000          # NVIDIA's hosted models take an image in the request up to about this (base64)
+
+
+def _dialect(local: "LocalSettings", model: str) -> dict:
+    """How a request to this service differs from a plain OpenAI-compatible one."""
+    service = local.service
+    fixed = _FIXED_TEMPERATURE.get(service)
+    return {"strict": service == "openai" or (service == "openrouter" and model.startswith("openai/")),
+            "completion_tokens": service == "openai",
+            "temperature": not (fixed and re.match(fixed, model.lower())),
+            "guided_json": service == "nvidia",
+            "image_limit": NIM_IMAGE_LIMIT if service == "nvidia" else 0,
+            "cache_key": service == "openai"}
+
+
+def _shrink_image(media: str, data: str, limit: int):
+    """(media, base64) under `limit` characters: a smaller JPEG; None when it can't be made small enough."""
+    if len(data) <= limit:
+        return media, data
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(base64.b64decode(data)))
+        img = img.convert("RGB")
+    except Exception:
+        return None
+    scale = 1.0
+    for _ in range(12):
+        size = (max(1, int(img.width * scale)), max(1, int(img.height * scale)))
+        buf = io.BytesIO()
+        (img if scale == 1.0 else img.resize(size, Image.LANCZOS)).save(buf, "JPEG", quality=85)
+        out = base64.b64encode(buf.getvalue()).decode()
+        if len(out) <= limit:
+            return "image/jpeg", out
+        scale *= 0.8
+    return None
 
 
 def estimate_tokens(text: str, images: int = 0) -> int:
@@ -469,7 +726,7 @@ def _check_spill(ctx, local: "LocalSettings", model: str) -> None:
 # each priming request would be paid for as a full read of the paper.
 def _primes(local: "LocalSettings") -> bool:
     from parameter_extractor.model_profiles import Connection
-    return Connection(id="x", name="x", kind=local.kind, url=local.url).is_private
+    return not local.service and Connection(id="x", name="x", kind=local.kind, url=local.url).is_private
 
 
 def _prime(local: "LocalSettings", path: str, body: dict, stage: str, model: str, cancel) -> float:
@@ -496,7 +753,9 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
     from parameter_extractor.api_client import _streamed
     local = LocalSettings.from_dict(ctx.config.local)
     spec = local.model(model)
-    schema = answer_schema(response_model)
+    original = answer_schema(response_model)
+    dialect = _dialect(local, model) if local.kind == "openai" else {}
+    schema = strict_schema(original) if dialect.get("strict") else original
     system = (_system_text(system_prompt) + "\n\nAnswer with ONE JSON object that follows this JSON Schema -- the "
               "field descriptions say what each field holds. Output the JSON only.\n" + json.dumps(schema))
     parts = _text_and_images(content)
@@ -505,6 +764,14 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
         if hasattr(ctx, "note"):
             ctx.note(stage, f"{model} isn't marked as reading images: {len(images)} table/figure image(s) left out")
         parts, images = [p for p in parts if p[0] == "text"], []
+    if images and dialect.get("image_limit"):
+        shrunk = [(kind, _shrink_image(p[0], p[1], dialect["image_limit"]) if kind == "image" else p)
+                  for kind, p in parts]
+        lost = sum(1 for kind, p in shrunk if kind == "image" and p is None)
+        if lost and hasattr(ctx, "note"):
+            ctx.note(stage, f"{lost} table/figure image(s) too large for {local.name or 'the service'} left out")
+        parts = [(kind, p) for kind, p in shrunk if p is not None]
+        images = [p for kind, p in parts if kind == "image"]
     text = "\n\n".join(p for kind, p in parts if kind == "text")
     # the estimate, scaled by what the server reported for earlier requests of this run (E3)
     prompt_tokens = int(estimate_tokens(system + text, len(images)) * _calibration(ctx, model))
@@ -568,6 +835,8 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
         thinking = reasoning_for(local.reasoning, stage, getattr(spec, "thinking", "model"))
         if thinking in REASONING_LEVELS:                                 # OpenAI's reasoning_effort
             body["reasoning_effort"] = thinking
+        if dialect:
+            _apply_dialect(body, dialect, stage, schema, paper if paper_first else None)
         path = "/chat/completions"
 
     from parameter_extractor.run_context import report_activity
@@ -578,8 +847,9 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
     try:
         report_activity(ctx, stage, "reading")        # the server reads the prompt: nothing comes back until it has
         primed = _prime(local, path, body, stage, model, cancel) if paper_first and _primes(local) else None
-        raw, stop, usage, timing = _stream(local, path, body, stage, model, cancel,
-                                           on_piece=lambda state, n: report_activity(ctx, stage, state, n))
+        raw, stop, usage, timing = _send_with_retries(
+            ctx, local, gate, path, body, stage, model, cancel,
+            on_piece=lambda state, n: report_activity(ctx, stage, state, n))
     finally:
         gate.release()
     if primed is not None and timing:
@@ -588,13 +858,109 @@ def send(ctx, stage: str, model: str, *, system_prompt, content, response_model)
     _calibrate(ctx, model, prompt_tokens, usage[0])
     if local.kind == "ollama":
         _check_spill(ctx, local, model)
-    parsed = response_model.model_validate_json(raw) if stop != "max_tokens" else None
+    answer = raw
+    if dialect.get("strict") and stop != "max_tokens":
+        try:
+            answer = json.dumps(prune_nulls(json.loads(raw), original))
+        except ValueError:                             # not JSON: the validation below says so
+            pass
+    parsed = response_model.model_validate_json(answer) if stop != "max_tokens" else None
+    cached = min(usage[2], usage[0]) if len(usage) > 2 else 0
     return SimpleNamespace(
         id=f"local-{int(time.time() * 1000)}", stop_reason=stop, parsed_output=parsed,
         content=[SimpleNamespace(type="text", text=raw)],
-        usage=SimpleNamespace(input_tokens=usage[0] or prompt_tokens, output_tokens=usage[1] or 0,
-                              cache_creation_input_tokens=0, cache_read_input_tokens=0),
+        usage=SimpleNamespace(input_tokens=(usage[0] - cached) if usage[0] else prompt_tokens,
+                              output_tokens=usage[1] or 0,
+                              cache_creation_input_tokens=0, cache_read_input_tokens=cached),
         server_timing=dict(timing, estimated_prompt_tokens=prompt_tokens) if timing else None)
+
+
+def _apply_dialect(body: dict, dialect: dict, stage: str, schema: dict, paper: Optional[str]) -> None:
+    """A plain OpenAI-compatible request body changed for the service (`_dialect`)."""
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", stage)[:64] or "answer"
+    body["response_format"]["json_schema"]["name"] = name
+    if dialect["completion_tokens"]:               # GPT-5 and the o-series refuse max_tokens
+        body["max_completion_tokens"] = body.pop("max_tokens")
+    if not dialect["temperature"]:
+        body.pop("temperature", None)
+    if dialect["guided_json"]:                     # NVIDIA's hosted models: guided decoding (nvext)
+        body.pop("response_format", None)
+        body["nvext"] = {"guided_json": schema}
+    if dialect["cache_key"] and paper:             # the steps of one paper share a start: routed to the same cache
+        body["prompt_cache_key"] = "paper-" + hashlib.sha256(paper.encode("utf-8", "replace")).hexdigest()[:24]
+
+
+class _Busy(errors.ApiRequestError):
+    """The service is rate-limiting or briefly unavailable (429 / 5xx): asked again after `wait` seconds."""
+
+    def __init__(self, message: str, code: int, wait: Optional[float], detail: str):
+        super().__init__(message)
+        self.code, self.wait, self.detail = code, wait, detail
+
+
+class ServerQuotaError(errors.PipelineError):
+    """A service's quota for the day (or the account's credit) is used up: every further request would fail."""
+
+
+BUSY_CODES = frozenset({429, 500, 502, 503, 504})
+BUSY_TRIES = {429: 6}                  # attempts in all; 5xx: 3
+BUSY_LONGEST_WAIT = 120                # s; a service asking for longer is out of quota for now
+_DAILY = re.compile(r"per.?day|daily|PerDay|free-models-per-day|insufficient_quota|exceeded your current quota|"
+                    r"credits?\b.*(?:insufficient|exhausted)", re.I)
+
+
+def _wait_for(e: "_Busy", attempt: int) -> float:
+    return e.wait if e.wait is not None else min(60.0, 4.0 * 2 ** (attempt - 1))
+
+
+def _send_with_retries(ctx, local: "LocalSettings", gate: "_Gate", path: str, body: dict, stage: str, model: str,
+                       cancel, on_piece=None) -> tuple:
+    """`_stream`, paced to the service's requests a minute; a rate limit or a brief outage (429 / 5xx) is waited out
+    and asked again (the service's Retry-After, else 4, 8, 16 ... s); a quota for the day stops the run with a
+    plain message."""
+    from parameter_extractor.run_context import report_activity
+    server = local.name or SERVICE_NAMES.get(local.service) or "the model server"
+    attempt = 0
+    while True:
+        attempt += 1
+        gate.pace(cancel, on_wait=lambda: report_activity(ctx, stage, "paced"))
+        try:
+            return _stream(local, path, body, stage, model, cancel, on_piece=on_piece)
+        except _Busy as e:
+            if e.code == 429 and _DAILY.search(e.detail):
+                raise ServerQuotaError(
+                    f"{server} says the quota for {model} is used up ({e.detail[:200]}). Free tiers start again the "
+                    f"next day (Google's at midnight Pacific time): run the rest then, or choose another model or "
+                    f"connection in Models.") from None
+            wait = _wait_for(e, attempt)
+            if attempt >= BUSY_TRIES.get(e.code, 3) or wait > BUSY_LONGEST_WAIT:
+                if e.code == 429:
+                    raise ServerQuotaError(
+                        f"{server} kept refusing the '{stage}' step for its rate limit ({e.detail[:200]}). Wait a "
+                        f"few minutes and run the paper again, or lower Requests at once / a minute in Models > "
+                        f"Connections.") from None
+                raise errors.ApiRequestError(f"{server} was unavailable for the '{stage}' step ({e.code}: "
+                                             f"{e.detail[:200]}), {attempt} times in a row.") from None
+            report_activity(ctx, stage, "paced")
+            if hasattr(ctx, "note"):
+                ctx.note(stage, f"{server} answered {e.code} (rate limit or busy): asking again in {wait:.0f} s")
+            end = time.monotonic() + wait
+            while time.monotonic() < end:
+                if cancel is not None and cancel.is_set():
+                    raise errors.RunCancelledError()
+                time.sleep(min(0.5, max(0.0, end - time.monotonic())))
+
+
+def _retry_after(e: urllib.error.HTTPError, body: str) -> Optional[float]:
+    """Seconds the service asks to wait: the Retry-After header, else Google's retryDelay in the error."""
+    try:
+        header = e.headers.get("Retry-After") if e.headers is not None else None
+        if header:
+            return max(0.0, float(header))
+    except (TypeError, ValueError):
+        pass
+    m = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', body or "")
+    return float(m.group(1)) if m else None
 
 
 def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str, cancel,
@@ -619,7 +985,7 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
             pieces.put(("error", e))
 
     threading.Thread(target=worker, daemon=True, name=f"local-{stage}").start()
-    chunks, stop, usage, timing = [], "end_turn", [0, 0], {}
+    chunks, stop, usage, timing = [], "end_turn", [0, 0, 0], {}
     pieces_seen = 0
     while True:
         try:
@@ -639,7 +1005,10 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
         if kind == "error":
             e = item
             if isinstance(e, urllib.error.HTTPError):
-                detail = _error_text(e)
+                detail, text = _error_parts(e)
+                if e.code in BUSY_CODES:
+                    raise _Busy(f"The model server answered {e.code} during the '{stage}' step: {detail}", e.code,
+                                _retry_after(e, text), detail + " " + text[:2000]) from None
                 if e.code == 404 or "not found" in detail.lower():
                     raise errors.PipelineError(f"The local model '{model}' isn't installed on the server ({detail}). "
                                                f"Ollama: 'ollama pull {model}'; or choose another model in "
@@ -668,7 +1037,7 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
                 on_piece("writing" if message.get("content") else "thinking", pieces_seen)
             if data.get("done"):
                 stop = "max_tokens" if data.get("done_reason") == "length" else "end_turn"
-                usage = [data.get("prompt_eval_count") or 0, data.get("eval_count") or 0]
+                usage = [data.get("prompt_eval_count") or 0, data.get("eval_count") or 0, 0]
                 timing = {k: round((data.get(f"{k}_duration") or 0) / 1e9, 2)
                           for k in ("load", "prompt_eval", "eval", "total")}
         else:
@@ -691,7 +1060,9 @@ def _stream(local: LocalSettings, path: str, body: dict, stage: str, model: str,
                 if choice.get("finish_reason") == "length":
                     stop = "max_tokens"
             if data.get("usage"):
-                usage = [data["usage"].get("prompt_tokens") or 0, data["usage"].get("completion_tokens") or 0]
+                details = data["usage"].get("prompt_tokens_details") or {}
+                usage = [data["usage"].get("prompt_tokens") or 0, data["usage"].get("completion_tokens") or 0,
+                         (details.get("cached_tokens") or 0) if isinstance(details, dict) else 0]
     return "".join(chunks), stop, tuple(usage), timing
 
 

@@ -333,6 +333,12 @@ class ModelsWindow(QDialog):
         menu.addAction("Ollama (local)…", lambda: self.add_server("ollama"))
         menu.addAction("OpenAI-compatible (LM Studio, llama.cpp, vLLM, or a hosted service)…",
                        lambda: self.add_server("openai"))
+        menu.addSeparator()
+        for preset, label in (("nvidia", "NVIDIA: free models (rate-limited)…"),
+                              ("gemini", "Google Gemini: free tier…"),
+                              ("openrouter", "OpenRouter: free and paid models…"),
+                              ("openai", "OpenAI (paid)…")):
+            menu.addAction(label, lambda p=preset: self.add_server("openai", preset=p))
         self.add_server_btn.setMenu(menu)
         row.addWidget(self.new_btn)
         row.addWidget(self.add_server_btn)
@@ -1289,6 +1295,14 @@ class ModelsWindow(QDialog):
         self.server_parallel_spin.setToolTip("How many requests the server answers at once (Ollama: usually 1). "
                                              "The app's steps wait their turn beyond that.")
         sf.addRow("Requests at once:", self.server_parallel_spin)
+        self.per_minute_spin = QSpinBox(minimum=0, maximum=10000, maximumWidth=140, suffix=" a minute")
+        self.per_minute_spin.setSpecialValueText("No limit")
+        self.per_minute_spin.setToolTip("The most requests the app sends this server in a minute: a hosted service's "
+                                        "rate limit (free tiers have one). Steps wait their turn; a refusal for the "
+                                        "rate limit is waited out and asked again.")
+        sf.addRow("Requests a minute:", self.per_minute_spin)
+        self.service_note = _hint()
+        sf.addRow("", self.service_note)
         self.conn_status = _hint()
         sv.addWidget(self.conn_status)
         rv.addWidget(self.server_box)
@@ -1333,6 +1347,7 @@ class ModelsWindow(QDialog):
         self.kind_combo.currentIndexChanged.connect(self._kind_changed)
         self.timeout_spin.valueChanged.connect(self._conn_edited)
         self.server_parallel_spin.valueChanged.connect(self._conn_edited)
+        self.per_minute_spin.valueChanged.connect(self._conn_edited)
         return page
 
     def _conn(self) -> Optional[mp.Connection]:
@@ -1343,8 +1358,8 @@ class ModelsWindow(QDialog):
         anthropic = conn.is_anthropic
         self.title.setText(conn.name)
         self.subtitle.setText("Where the Claude profiles run." if anthropic else
-                              f"{mp.KINDS.get(conn.kind, conn.kind)} · " +
-                              ("on your computer or network (free)" if conn.is_private else "hosted"))
+                              f"{local_models.SERVICE_NAMES.get(conn.service) or mp.KINDS.get(conn.kind, conn.kind)} · "
+                              + ("on your computer or network (free)" if conn.is_private else "hosted"))
         self.anthropic_info.setVisible(anthropic)
         self.server_box.setVisible(not anthropic)
         for wdg in (self.add_model_btn, self.remove_model_btn, self.models_note):
@@ -1360,6 +1375,8 @@ class ModelsWindow(QDialog):
             self.conn_key_edit.setEnabled(conn.kind == "openai")
             self.timeout_spin.setValue(int(conn.timeout_sec))
             self.server_parallel_spin.setValue(int(conn.parallel))
+            self.per_minute_spin.setValue(int(conn.per_minute or 0))
+        self._show_service_note(conn)
         self._fill_models(conn)
         self._loading = False
 
@@ -1437,15 +1454,18 @@ class ModelsWindow(QDialog):
 
     def _models_from_table(self) -> Dict[str, mp.ServerModel]:
         out = {}
+        conn = self._conn()
         t = self.models_table
         for r in range(t.rowCount()):
             name = t.item(r, 0).text()
             context, vision = self._model_cell(r, 1, QSpinBox), self._model_cell(r, 2, QCheckBox)
             if context is None or vision is None:          # the Anthropic table is read-only text
                 return {}
+            before = conn.models.get(name) if conn is not None else None
             out[name] = mp.ServerModel(context=context.value(), vision=vision.isChecked(),
                                        price_input=_price_of(self._model_cell(r, 4, QDoubleSpinBox)),
                                        price_output=_price_of(self._model_cell(r, 5, QDoubleSpinBox)),
+                                       price_cached=before.price_cached if before is not None else None,
                                        thinking=self._model_cell(r, 3, QComboBox).currentData() or "model")
         return out
 
@@ -1458,13 +1478,24 @@ class ModelsWindow(QDialog):
         conn.url = self.url_edit.text().strip()
         conn.timeout_sec = self.timeout_spin.value()
         conn.parallel = self.server_parallel_spin.value()
+        conn.per_minute = self.per_minute_spin.value()
         conn.models = self._models_from_table()
+
+    def _show_service_note(self, conn: mp.Connection) -> None:
+        """A hosted service's own note (where its key comes from, its limits and terms) under its settings."""
+        preset = local_models.PRESETS.get(conn.service) if not conn.is_anthropic else None
+        self.service_note.setText(preset["note"] if preset else "")
+        self.service_note.setVisible(bool(preset))
+        self.conn_key_edit.setPlaceholderText("the service's API key (kept in the system keychain)" if preset else
+                                              "only if the server asks for one (kept in the system keychain)")
 
     def _conn_edited(self, *_a) -> None:
         if self._loading:
             return
         self._commit_connection()
         conn = self._conn()
+        if conn is not None:
+            self._show_service_note(conn)
         item = self.nav.currentItem()
         if conn is not None and item is not None and not conn.is_anthropic:
             item.setText("   " + conn.name)
@@ -1488,16 +1519,23 @@ class ModelsWindow(QDialog):
             for wdg in (self.download_btn, self.fit_btn):
                 wdg.setVisible(conn.kind == "ollama")
 
-    def add_server(self, kind: str, name: Optional[str] = None) -> None:
+    def add_server(self, kind: str, name: Optional[str] = None, preset: str = "") -> None:
+        """A new server; `preset`: a hosted service ready to use (local_models.PRESETS): its address and limits set,
+        the key next."""
         self._commit_connection()
         if name is None:
-            default = "Local server" if kind == "ollama" else "Model server"
+            default = (local_models.PRESETS[preset]["name"] if preset else
+                       "Local server" if kind == "ollama" else "Model server")
             name, ok = QInputDialog.getText(self, "Add a server", "Name for this server:", text=default)
             if not ok or not name.strip():
                 return
-        conn = self.store.add_connection(name.strip(), kind)
+        conn = self.store.add_connection(name.strip(), kind, preset=preset)
         self._fill_nav()
         self.select_server(conn.id)
+        if preset:
+            self.conn_status.setText("Paste its API key above, then Test connection to list its models; then New "
+                                     "profile > On " + conn.name + "… chooses the models for each step.")
+            self.conn_key_edit.setFocus()
 
     def remove_server(self) -> None:
         conn = self._conn()
@@ -1539,7 +1577,8 @@ class ModelsWindow(QDialog):
 
     def _server_settings(self, conn: mp.Connection) -> local_models.LocalSettings:
         return local_models.LocalSettings(kind=conn.kind, url=conn.url, timeout_sec=conn.timeout_sec,
-                                          parallel=conn.parallel, api_key=self.conn_key_edit.text().strip())
+                                          parallel=conn.parallel, per_minute=conn.per_minute, name=conn.name,
+                                          api_key=self.conn_key_edit.text().strip())
 
     def test_connection(self, note: str = "") -> bool:
         """Asks the server for its models, off the window's thread; the answer keeps the settings of models already
@@ -1578,9 +1617,15 @@ class ModelsWindow(QDialog):
             return
         for m in found:
             if m["name"] not in conn.models:
-                context = min(local_models.DEFAULT_CONTEXT, m["max_context"] or local_models.DEFAULT_CONTEXT)
+                if conn.is_private and not conn.service:     # what fits in the GPU memory: entered by hand
+                    context = min(local_models.DEFAULT_CONTEXT, m["max_context"] or local_models.DEFAULT_CONTEXT)
+                else:                                # a hosted service: its model's own context
+                    context = m["max_context"] or local_models.DEFAULT_CONTEXT
                 a = model_setup.advice(m["name"])
                 conn.models[m["name"]] = mp.ServerModel(context=context, vision=bool(m["vision"]),
+                                                        price_input=m.get("price_input"),
+                                                        price_output=m.get("price_output"),
+                                                        price_cached=m.get("price_cached"),
                                                         thinking=a.thinking if a else "model")
         if not shown:
             return

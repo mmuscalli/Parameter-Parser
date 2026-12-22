@@ -1,0 +1,448 @@
+"""
+Hosted services on the model-server path (local_models.py): OpenAI's strict answer formats (every field required,
+the optional ones nullable, the nulls removed again), max_completion_tokens and no temperature for its reasoning
+models, cached-token prices; NVIDIA's guided decoding and image size limit; rate limits (429 waited out and asked
+again, a quota for the day stops the run plainly) and requests a minute; listing a service's models; the ready-made
+connections. A fake service on 127.0.0.1 answers with eder1994's recorded answers (the address is mapped to a
+service for the test), and the run must reproduce the reference CSV byte for byte. No network, no API.
+"""
+import _isolation  # noqa: F401,E402 -- first: the user's own data never reaches a test (tests/_isolation.py)
+import base64
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("PARAMETER_EXTRACTOR_NO_KEYCHAIN", "1")
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pack_facts as pf  # noqa: E402
+from parameter_extractor import errors, local_models, packs
+from parameter_extractor import model_profiles as mp
+from parameter_extractor.config.run_config import RunConfig
+
+REF = ROOT / "runs" / "reference" / "eder1994"
+PDF = ROOT.parent / "Paper Files" / "Paper Lists" / "Initial Easy Papers" / "Eder1994" / "eder1994.pdf"
+
+
+def _fill_nulls(value, schema, defs):
+    """What a strict model writes: every property present, null for the ones it has nothing for."""
+    def resolve(node):
+        while isinstance(node, dict) and "$ref" in node:
+            node = defs[node["$ref"].rsplit("/", 1)[-1]]
+        return node
+
+    def branches(node):
+        node = resolve(node)
+        return [resolve(b) for b in node["anyOf"]] if "anyOf" in node else [node]
+    if isinstance(value, dict):
+        obj = next((b for b in branches(schema) if isinstance(b.get("properties"), dict)
+                    and set(value) <= set(b["properties"])), None)
+        if obj is None:
+            return value
+        def nullable(p):
+            p = resolve(p)
+            t = p.get("type")
+            return "null" in (t if isinstance(t, list) else [t]) or any(
+                resolve(b).get("type") == "null" for b in p.get("anyOf") or [])
+        return {k: (_fill_nulls(value[k], p, defs) if k in value else None) for k, p in obj["properties"].items()
+                if k in value or nullable(p)}
+    if isinstance(value, list):
+        items = next((b["items"] for b in branches(schema) if "items" in b), None)
+        return [_fill_nulls(v, items, defs) for v in value] if items else value
+    return value
+
+
+class FakeService:
+    """An OpenAI-style service answering each step with the reference run's output. `strict`: the answer as a
+    strict model writes it (nulls for every optional field the reference left out). `refuse`: answers to give
+    before the real one, as (status, headers, body)."""
+
+    def __init__(self, strict: bool = False):
+        self.strict, self.requests, self.refuse, self.cached, self.nulls = strict, [], [], 0, 0
+        self.models = [{"id": "fake-model"}]
+        server = self
+        lock = threading.Lock()
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self._send(200, json.dumps({"data": server.models}).encode())
+
+            def do_POST(self):
+                req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                stage = self.headers.get("X-Parameter-Extractor-Step", "")
+                with lock:
+                    server.requests.append((self.path, stage, req))
+                    refusal = server.refuse.pop(0) if server.refuse else None
+                if refusal:
+                    status, headers, body = refusal
+                    self._send(status, json.dumps(body).encode(), headers)
+                    return
+                out = REF / f"{stage}.output.json"
+                answer = out.read_text() if out.is_file() else "{}"
+                if server.strict:
+                    sent = req.get("response_format", {}).get("json_schema", {}).get("schema") or \
+                        (req.get("nvext") or {}).get("guided_json")
+                    answer = json.dumps(_fill_nulls(json.loads(answer), sent, sent.get("$defs") or {}))
+                    server.nulls += answer.count("null")
+                events = [{"choices": [{"delta": {"content": answer}, "finish_reason": "stop"}]},
+                          {"choices": [], "usage": {"prompt_tokens": 10000, "completion_tokens": 500,
+                                                    "prompt_tokens_details": {"cached_tokens": server.cached}}}]
+                payload = b"".join(b"data: " + json.dumps(x).encode() + b"\n\n" for x in events) + b"data: [DONE]\n\n"
+                self._send(200, payload)
+
+            def _send(self, status, data: bytes, headers=None):
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                for k, v in (headers or {}).items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/v1"
+
+    def close(self):
+        self.httpd.shutdown()
+
+
+def _as(service: str):
+    """The fake's address taken as `service`'s (the dialect comes from the host)."""
+    return patch.dict(local_models.SERVICE_HOSTS, {"127.0.0.1": service})
+
+
+def _local(server, model, vision=True, per_minute=0, prices=(None, None, None)) -> dict:
+    return dict(local_models.LocalSettings(
+        kind="openai", url=server.url, parallel=1, timeout_sec=30, per_minute=per_minute, name="Fake service",
+        models={model: local_models.LocalModel(context=131072, vision=vision)},
+        profiles={"Hosted": {"structure_planner": model, "*": model, "figure_planner": model}}).to_dict(),
+        models={model: {"context": 131072, "vision": vision, "price_input": prices[0], "price_output": prices[1],
+                        "price_cached": prices[2]}}, private=False)
+
+
+def _run(server, model, out, **kw):
+    from parameter_extractor.pipeline import run_pipeline
+    cfg = RunConfig.from_settings(api_key="", output_dir=out, provider="local", model_profile="Hosted",
+                                  local=_local(server, model, **kw), use_pubchem=False, registry_path=None)
+    try:
+        return run_pipeline(PDF, cfg)
+    finally:
+        packs.activate("prebiotic_chemistry")
+
+
+def test_strict_formats_and_their_nulls():
+    """Every answer format a run sends, made strict: every property required; the nulls a strict model gives for
+    the formerly optional fields are removed, so the answer reads exactly as the recorded one."""
+    models = {}
+    import pkgutil
+    import importlib
+    import parameter_extractor.schemas as S
+    from pydantic import BaseModel
+    for m in pkgutil.iter_modules(S.__path__):
+        mod = importlib.import_module(f"parameter_extractor.schemas.{m.name}")
+        for v in vars(mod).values():
+            if isinstance(v, type) and issubclass(v, BaseModel) and v.__module__ == mod.__name__:
+                models[v.__name__] = v
+
+    def check(node):
+        if isinstance(node, dict):
+            props = node.get("properties")
+            if isinstance(props, dict):
+                assert set(node["required"]) == set(props), node["required"]
+                assert node.get("additionalProperties") is False
+            for v in node.values():
+                check(v)
+        elif isinstance(node, list):
+            for v in node:
+                check(v)
+    for name, model in models.items():
+        try:
+            schema = local_models.answer_schema(model)
+        except Exception:
+            continue
+        check(local_models.strict_schema(schema))
+    assert len(models) > 10
+    # a nullable enum keeps null among its values; a $ref keeps its description outside the anyOf
+    s = local_models.strict_schema({"type": "object", "properties": {
+        "a": {"type": "string", "enum": ["x", "y"]}, "b": {"$ref": "#/$defs/B", "description": "d"},
+        "c": {"type": "integer"}}, "required": ["c"], "additionalProperties": False,
+        "$defs": {"B": {"type": "object", "properties": {"z": {"type": "string"}}, "required": [],
+                        "additionalProperties": False}}})
+    assert s["properties"]["a"] == {"type": ["string", "null"], "enum": ["x", "y", None]}
+    assert s["properties"]["b"] == {"description": "d", "anyOf": [{"$ref": "#/$defs/B"}, {"type": "null"}]}
+    assert s["properties"]["c"] == {"type": "integer"} and s["required"] == ["a", "b", "c"]
+    assert s["$defs"]["B"]["required"] == ["z"]
+    original = {"type": "object", "properties": s["properties"] | {"a": {"type": "string"}, "b": {"$ref": "#/$defs/B"},
+                                                                  "c": {"type": ["integer", "null"]}},
+                "required": ["c"], "$defs": {"B": {"type": "object", "properties": {"z": {"type": "string"}},
+                                                   "required": []}}}
+    assert local_models.prune_nulls({"a": None, "b": {"z": None}, "c": None}, original) == {"b": {}, "c": None}
+
+
+def test_openai_run_reproduces_the_reference():
+    if not PDF.is_file():
+        print(f"SKIP: needs {PDF}")
+        return
+    server = FakeService(strict=True)
+    server.cached = 4000
+    try:
+        with _as("openai"), tempfile.TemporaryDirectory() as tmp:
+            result = _run(server, "gpt-5.4-mini", Path(tmp), prices=(0.75, 4.5, 0.075))
+            assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text(), pf.why_replay_differs()
+            bodies = [r for _, s, r in server.requests]
+            assert server.nulls > 20, server.nulls            # the answers had nulls to remove
+            assert bodies and all("max_tokens" not in r and r["max_completion_tokens"] > 0 for r in bodies)
+            assert all("temperature" not in r for r in bodies)            # GPT-5: the model's own
+            assert all(r["response_format"]["json_schema"]["strict"] for r in bodies)
+            chem = next(r for _, s, r in server.requests if s == "chemistry")
+            schema = chem["response_format"]["json_schema"]["schema"]
+            defs = schema.get("$defs") or {}
+            for node in [schema] + list(defs.values()):
+                assert set(node.get("required") or []) == set(node.get("properties") or {}), node.get("required")
+            keys = {r.get("prompt_cache_key") for _, s, r in server.requests if s != "metadata"}
+            assert len(keys) == 1 and None not in keys, keys       # one paper, one cache key
+            assert not any(s.endswith("-priming") for _, s, _ in server.requests)   # hosted: never primed
+            summary = json.loads((result.run_dir / "run_summary.json").read_text())
+            n = len(bodies)
+            expected = n * (6000 * 0.75 + 4000 * 0.075 + 500 * 4.5) / 1e6
+            assert abs(summary["estimated_cost_usd"] - expected) < 1e-3, (summary["estimated_cost_usd"], expected)
+        server.requests.clear()
+        with _as("openai"), tempfile.TemporaryDirectory() as tmp:     # a model that takes a temperature
+            _run(server, "gpt-4.1", Path(tmp))
+            assert all("temperature" in r for _, _, r in server.requests)
+    finally:
+        server.close()
+
+
+def test_nvidia_guided_decoding_and_image_size():
+    if not PDF.is_file():
+        print(f"SKIP: needs {PDF}")
+        return
+    server = FakeService(strict=False)
+    try:
+        with _as("nvidia"), tempfile.TemporaryDirectory() as tmp:
+            result = _run(server, "meta/llama-4-maverick-17b-128e-instruct", Path(tmp))
+            assert result.csv_path.read_text() == (REF / "expected_extracted.csv").read_text(), pf.why_replay_differs()
+            for _, _, r in server.requests:
+                assert "response_format" not in r and r["nvext"]["guided_json"]["type"] == "object"
+                assert "max_tokens" in r and "temperature" in r
+                for msg in r["messages"]:
+                    for part in msg["content"] if isinstance(msg["content"], list) else []:
+                        if part["type"] == "image_url":
+                            assert len(part["image_url"]["url"]) < local_models.NIM_IMAGE_LIMIT + 100
+    finally:
+        server.close()
+    from PIL import Image
+    import random
+    random.seed(1)
+    img = Image.new("RGB", (1600, 1600))
+    img.putdata([(random.randrange(256), random.randrange(256), random.randrange(256)) for _ in range(1600 * 1600)])
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    data = base64.b64encode(buf.getvalue()).decode()
+    assert len(data) > local_models.NIM_IMAGE_LIMIT
+    media, small = local_models._shrink_image("image/png", data, local_models.NIM_IMAGE_LIMIT)
+    assert media == "image/jpeg" and len(small) <= local_models.NIM_IMAGE_LIMIT
+    assert local_models._shrink_image("image/png", "abc", 10) == ("image/png", "abc")
+
+
+def _ctx(local: dict):
+    cfg = RunConfig.from_settings(api_key="", output_dir=Path("."), provider="local", local=local)
+    notes = []
+    return type("Ctx", (), {"config": cfg, "cancel_event": None, "note": lambda self, s, m: notes.append(m)})(), notes
+
+
+def test_rate_limits_waited_out_and_quotas_plain():
+    from parameter_extractor.schemas.paper_metadata import PaperMetadata
+    from parameter_extractor.api_client import _streamed
+    _streamed.max_tokens = 4000
+    server = FakeService()
+    try:
+        with _as("gemini"):
+            local = _local(server, "gemini-flash-latest")
+            ctx, notes = _ctx(local)
+            server.refuse = [(429, {"Retry-After": "1"}, {"error": {"message": "slow down"}}),
+                             (503, {}, [{"error": {"message": "overloaded",
+                                                   "details": [{"retryDelay": "1s"}]}}])]
+            start = time.monotonic()
+            msg = local_models.send(ctx, "metadata", "gemini-flash-latest", system_prompt="s", content="c",
+                                    response_model=PaperMetadata)
+            assert msg.parsed_output is not None and len(server.requests) == 3
+            assert time.monotonic() - start >= 1.9                        # both waits honoured
+            assert sum("asking again" in n for n in notes) == 2
+            assert "temperature" not in server.requests[-1][2]            # Gemini 3 / latest: its own temperature
+            assert server.url.endswith("/v1") and server.requests[-1][0] == "/v1/chat/completions"
+            server.refuse = [(429, {}, [{"error": {"message": "Quota exceeded for metric: generate_content_free_tier"
+                                                              "_requests, quotaId: GenerateRequestsPerDayPerProject"
+                                                              "PerModel-FreeTier"}}])]
+            try:
+                local_models.send(ctx, "metadata", "gemini-flash-latest", system_prompt="s", content="c",
+                                  response_model=PaperMetadata)
+                raise AssertionError("a day's quota must stop the run")
+            except local_models.ServerQuotaError as e:
+                assert "used up" in str(e) and "Fake service" in str(e)
+            # a service asking for a long wait: out of quota for now, said at once
+            server.refuse = [(429, {"Retry-After": "3600"}, {"error": {"message": "rate limit"}})]
+            try:
+                local_models.send(ctx, "metadata", "gemini-flash-latest", system_prompt="s", content="c",
+                                  response_model=PaperMetadata)
+                raise AssertionError("a long wait is not waited out")
+            except local_models.ServerQuotaError as e:
+                assert "rate limit" in str(e)
+    finally:
+        server.close()
+
+
+def test_requests_a_minute():
+    gate = local_models._Gate(1, per_minute=2)
+    gate.pace()
+    gate.pace()
+    cancel = threading.Event()
+    waited = []
+    threading.Timer(0.6, cancel.set).start()
+    try:
+        gate.pace(cancel, on_wait=lambda: waited.append(1))
+        raise AssertionError("the third request in a minute waits")
+    except errors.RunCancelledError:
+        pass
+    assert waited == [1]
+    local_models._Gate(1).pace()                                  # no limit: at once
+    a = local_models.LocalSettings(kind="openai", url="http://127.0.0.1:1", per_minute=5)
+    b = local_models.LocalSettings(kind="openai", url="http://127.0.0.1:1", per_minute=0)
+    assert local_models._gate(a) is not local_models._gate(b) and local_models._gate(a).per_minute == 5
+
+
+def test_listing_a_services_models():
+    server = FakeService()
+    try:
+        server.models = [{"id": "gpt-5.4-mini"}, {"id": "gpt-5.4-mini-2026-03-17"}, {"id": "text-embedding-3-large"},
+                         {"id": "gpt-image-1"}, {"id": "whisper-1"}, {"id": "gpt-5.4"}, {"id": "o9-unknown"}]
+        with _as("openai"):
+            listed = {m["name"]: m for m in local_models.list_models(local_models.LocalSettings.from_dict(
+                _local(server, "x")))}
+        assert set(listed) == {"gpt-5.4-mini", "gpt-5.4-mini-2026-03-17", "gpt-5.4", "o9-unknown"}
+        assert listed["gpt-5.4-mini"]["price_input"] == 0.75 and listed["gpt-5.4-mini"]["price_cached"] == 0.075
+        assert listed["gpt-5.4-mini-2026-03-17"]["price_output"] == 4.5
+        assert listed["gpt-5.4"]["max_context"] == 400_000 and listed["gpt-5.4"]["vision"] is True
+        assert "price_input" not in listed["o9-unknown"]
+        server.models = [{"id": "models/gemini-flash-latest"}, {"id": "models/text-embedding-004"}]
+        with _as("gemini"):
+            listed = local_models.list_models(local_models.LocalSettings.from_dict(_local(server, "x")))
+        assert [m["name"] for m in listed] == ["gemini-flash-latest"] and listed[0]["vision"] is True
+        server.models = [{"id": "nvidia/nv-embedqa-e5-v5"}, {"id": "meta/llama-guard-4-12b"},
+                         {"id": "qwen/qwen3-235b-a22b"}]
+        with _as("nvidia"):
+            listed = local_models.list_models(local_models.LocalSettings.from_dict(_local(server, "x")))
+        assert [m["name"] for m in listed] == ["qwen/qwen3-235b-a22b"] and listed[0]["price_input"] == 0
+        server.models = [{"id": "openai/gpt-5.4", "context_length": 400000, "pricing": {"prompt": "0.0000025",
+                          "completion": "0.000015"}, "architecture": {"input_modalities": ["text", "image"]}},
+                         {"id": "meta-llama/llama-3.3-70b-instruct:free", "context_length": 65536,
+                          "pricing": {"prompt": "0", "completion": "0"}, "architecture": {"input_modalities": ["text"]}}]
+        with _as("openrouter"):
+            listed = local_models.list_models(local_models.LocalSettings.from_dict(_local(server, "x")))
+        assert listed[0]["name"].endswith(":free") and listed[0]["price_input"] == 0 and listed[0]["vision"] is False
+        assert listed[1]["price_input"] == 2.5 and listed[1]["max_context"] == 400000
+        # a plain server keeps its old listing
+        server.models = [{"id": "text-embedding-3-large"}]
+        assert local_models.list_models(local_models.LocalSettings.from_dict(_local(server, "x"))) == \
+            [{"name": "text-embedding-3-large", "vision": None, "max_context": None}]
+    finally:
+        server.close()
+
+
+def test_ready_made_connections():
+    with tempfile.TemporaryDirectory() as tmp:
+        store = mp.ModelStore(Path(tmp) / "model_profiles.json")
+        for preset, service in (("openai", "openai"), ("nvidia", "nvidia"), ("gemini", "gemini"),
+                                ("openrouter", "openrouter")):
+            conn = store.add_connection("", preset=preset)
+            assert conn.kind == "openai" and conn.service == service and not conn.is_private, preset
+            assert conn.name == local_models.PRESETS[preset]["name"]
+        gem = next(c for c in store.connections.values() if c.service == "gemini")
+        assert gem.per_minute == 5
+        gem.models["gemini-flash-latest"] = mp.ServerModel(context=1_048_576, vision=True, price_input=0,
+                                                           price_output=0)
+        p = store.add_profile("Free", connection=gem.id)
+        store.save()
+        store = mp.ModelStore(Path(tmp) / "model_profiles.json")
+        cfg = mp.apply(RunConfig.from_settings(api_key="", output_dir=Path(tmp)), p.id, store, key="k")
+        assert cfg.local["per_minute"] == 5 and cfg.local["private"] is False
+        assert local_models.LocalSettings.from_dict(cfg.local).service == "gemini"
+        assert local_models._endpoint(local_models.LocalSettings.from_dict(cfg.local), "/chat/completions") == \
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        # a plain server's address still gets /v1
+        assert local_models._endpoint(local_models.LocalSettings(kind="openai", url="http://localhost:1234"),
+                                      "/models") == "http://localhost:1234/v1/models"
+        # cached tokens priced at the cached price, else at the input price
+        cfg2 = type("C", (), {"local": {"models": {"m": {"price_input": 1.0, "price_output": 2.0}}, "private": False}})
+        assert local_models.server_cost(cfg2, "m", 1000, 1000, 1000) == (1000 + 1000 + 2000) / 1e6
+
+
+def test_the_models_window_adds_a_ready_made_service():
+    """Add a server > OpenAI: its address, requests at once and a minute set, its note shown; Test connection lists
+    the chat models with the prices and context the app knows; the settings reach a run."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from parameter_extractor.gui.models_window import ModelsWindow
+
+    class Keys:
+        def load_key(self, *a):
+            return ""
+
+        def save_key(self, *a):
+            pass
+
+        def delete_key(self, *a):
+            pass
+    server = FakeService()
+    server.models = [{"id": "gpt-5.4-mini"}, {"id": "text-embedding-3-small"}]
+    try:
+        with tempfile.TemporaryDirectory() as tmp, _as("openai"):
+            store = mp.ModelStore(Path(tmp) / "model_profiles.json")
+            m = ModelsWindow(store=store, keys=Keys(), tab="profiles")
+            m.show()
+            m.add_server("openai", name="OpenAI", preset="nvidia")
+            conn = m._conn()
+            assert conn.url == local_models.PRESETS["nvidia"]["url"] and conn.service == "nvidia"
+            assert m.per_minute_spin.value() == 35 and m.server_parallel_spin.value() == 2
+            assert "build.nvidia.com" in m.service_note.text() and not m.service_note.isHidden()
+            assert "API key" in m.conn_status.text()
+            m.url_edit.setText(server.url)                 # the fake, taken as OpenAI's address
+            assert "platform.openai.com" in m.service_note.text()
+            m.per_minute_spin.setValue(50)
+            assert m.test_connection()
+            end = time.time() + 10
+            while m.checking() and time.time() < end:
+                app.processEvents()
+                time.sleep(0.02)
+            app.processEvents()
+            conn = m._conn()
+            assert set(conn.models) == {"gpt-5.4-mini"}, conn.models
+            spec = conn.models["gpt-5.4-mini"]
+            assert spec.context == 400_000 and spec.vision and spec.price_input == 0.75 and spec.price_cached == 0.075
+            m._commit_connection()                         # the table keeps the cached price it doesn't show
+            assert m._conn().models["gpt-5.4-mini"].price_cached == 0.075 and m._conn().per_minute == 50
+            m.close()
+    finally:
+        server.close()
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)

@@ -70,6 +70,7 @@ class ServerModel:
     vision: bool = False
     price_input: Optional[float] = None       # $ per million tokens (None: free on a local server, else unknown)
     price_output: Optional[float] = None
+    price_cached: Optional[float] = None       # $ per million input tokens read from the service's cache (None: input)
     thinking: str = "model"                    # "model" (as the model decides), "off" (Ollama: no reasoning first),
     #                                            or a reasoning level "low" / "medium" / "high" (local_models)
 
@@ -82,6 +83,7 @@ class Connection:
     url: str = ""
     timeout_sec: int = 900
     parallel: int = 1
+    per_minute: int = 0                        # requests a minute a hosted service allows (0: no limit of the app's)
     models: Dict[str, ServerModel] = field(default_factory=dict)
     key_account: str = ""                      # the keychain account holding its key ('' = KEY_ACCOUNT_PREFIX + id)
 
@@ -92,6 +94,12 @@ class Connection:
     @property
     def account(self) -> str:
         return self.key_account or KEY_ACCOUNT_PREFIX + self.id
+
+    @property
+    def service(self) -> str:
+        """The hosted service its address belongs to ('openai', 'nvidia', 'gemini', 'openrouter'), else ''."""
+        from parameter_extractor.local_models import service_of
+        return service_of(self.url) if self.kind == "openai" else ""
 
     @property
     def is_private(self) -> bool:
@@ -246,13 +254,20 @@ class ModelStore:
     def connection(self, cid: str) -> Optional[Connection]:
         return self.anthropic() if cid == ANTHROPIC else self.connections.get(cid)
 
-    def add_connection(self, name: str, kind: str = "ollama", url: str = "") -> Connection:
+    def add_connection(self, name: str, kind: str = "ollama", url: str = "", preset: str = "") -> Connection:
+        """A new server; `preset`: a hosted service's ready-made settings (local_models.PRESETS)."""
+        from parameter_extractor.local_models import DEFAULT_URLS, PRESETS
+        ready = PRESETS.get(preset) or {}
+        name = name or ready.get("name") or "Model server"
         cid = _slug(name)
         n = 2
         while cid in self.connections or cid == ANTHROPIC:
             cid, n = f"{_slug(name)}-{n}", n + 1
-        from parameter_extractor.local_models import DEFAULT_URLS
-        conn = Connection(id=cid, name=name, kind=kind, url=url or DEFAULT_URLS.get(kind, ""))
+        if ready:
+            conn = Connection(id=cid, name=name, kind="openai", url=url or ready["url"], parallel=ready["parallel"],
+                              per_minute=ready["per_minute"], timeout_sec=600)
+        else:
+            conn = Connection(id=cid, name=name, kind=kind, url=url or DEFAULT_URLS.get(kind, ""))
         self.connections[cid] = conn
         return conn
 
@@ -389,6 +404,7 @@ def apply(config, profile_id: str, store: Optional[ModelStore] = None, key: str 
     else:
         changes.update(provider="local", profile_roles={}, local={
             "kind": conn.kind, "url": conn.url, "timeout_sec": conn.timeout_sec, "parallel": conn.parallel,
+            "per_minute": conn.per_minute,
             "models": {n: asdict(m) for n, m in conn.models.items()}, "profiles": {profile.id: dict(profile.roles)},
             "reasoning": {k: v for k, v in profile.reasoning.items() if v},
             "output_caps": {k: int(v) for k, v in profile.output_caps.items() if v},

@@ -215,7 +215,7 @@ def _record(ctx: RunContext, stage: str, model: str, response, elapsed: float) -
     batch = bool(ctx.config.batch_mode)
     if getattr(ctx.config, "is_local", False):           # a model server: its own prices, free when private
         from parameter_extractor.local_models import server_cost
-        cost = server_cost(ctx.config, model, u.input_tokens, u.output_tokens)
+        cost = server_cost(ctx.config, model, u.input_tokens, u.output_tokens, read)
     else:
         cost = request_cost(model, u.input_tokens, u.output_tokens, write - write_1h, read,
                             cache_write_1h_tokens=write_1h, batch=batch, prices=getattr(ctx.config, "prices", None))

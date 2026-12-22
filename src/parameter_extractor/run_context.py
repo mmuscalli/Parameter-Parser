@@ -42,6 +42,7 @@ ACTIVITY_EVERY = 1.0   # seconds between two activity events of one step (a chan
 
 
 ACTIVITY_WORDS = {"queued": "waiting for the model server", "reading": "reading the paper",
+                  "paced": "waiting for the service's rate limit",
                   "thinking": "thinking", "writing": "writing the answer", "done": "done"}
 
 

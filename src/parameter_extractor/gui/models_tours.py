@@ -92,7 +92,8 @@ def _profile(m) -> List[Step]:
             lambda: [m.adv_box]),
         Step("More profiles and servers", rich("", [
             ("New profile", "On Claude or on one of your servers; Duplicate copies the one shown."),
-            ("Add a server", "Ollama, or any OpenAI-compatible server (LM Studio, vLLM, a hosted service).")],
+            ("Add a server", "Ollama, any OpenAI-compatible server (LM Studio, vLLM), or a hosted service ready "
+                             "to use: OpenAI, NVIDIA's free models, Google Gemini's free tier, OpenRouter.")],
             "Save keeps your changes; the main window's Model profile list then shows them."),
             lambda: [m.new_btn, m.add_server_btn]),
     ]
@@ -111,7 +112,9 @@ def _server(m) -> List[Step]:
                         "its models."),
             ("Time limit", "How long a step may wait for the next part of an answer; one that gets nothing is "
                            "asked once more, then left out."),
-            ("Requests at once", "Most local servers answer one at a time.")]),
+            ("Requests at once", "Most local servers answer one at a time."),
+            ("A minute", "A hosted service's limit on requests a minute (free tiers have one); the app's steps "
+                         "wait for it. 0: no limit.")]),
             lambda: [m.server_box, m.test_btn]),
         Step("Its models", rich("Each model the server has, and how the app uses it.", [
             ("Context", "How much the model holds at once. Enter what fits in graphics memory, not the model's "
