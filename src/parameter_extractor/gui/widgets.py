@@ -313,14 +313,25 @@ def install_modal_raiser(app: QApplication) -> None:
 
 class _KeepOnScreen(QObject):
     """Every window the app opens stays inside the usable part of its screen (above the Dock, under the menu bar): a
-    window opened from one that fills the screen came out lower, its bottom under the Dock. On a window's first show
-    (and each later one) it is moved up / left into the screen's available area, and made shorter or narrower only
-    when it is larger than that area."""
+    window opened from one that fills the screen came out lower, its bottom under the Dock. On a window's show (and
+    each later one) it is moved up / left into the screen's available area, and made shorter or narrower only when it
+    is larger than that area. The window system may still move a new window a moment after it shows (macOS offsets a
+    dialog from its parent), so moves and resizes in the first SETTLE_SEC after a show are corrected too; later ones
+    are the user's own and left alone."""
+
+    SETTLE_SEC = 1.5
 
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.Show and isinstance(obj, QWidget) and obj.isWindow() and \
-                obj.windowType() in (Qt.WindowType.Window, Qt.WindowType.Dialog):   # not menus, tooltips, sheets
+        kind = event.type()
+        if kind in (QEvent.Type.Show, QEvent.Type.Move, QEvent.Type.Resize) and isinstance(obj, QWidget) and \
+                obj.isWindow() and obj.windowType() in (Qt.WindowType.Window, Qt.WindowType.Dialog):
+            import time
             from PySide6.QtCore import QTimer
+            now = time.monotonic()
+            if kind == QEvent.Type.Show:
+                obj._shown_at = now
+            elif now - getattr(obj, "_shown_at", -1e9) > self.SETTLE_SEC:
+                return False
             QTimer.singleShot(0, lambda w=obj: keep_on_screen(w))   # after the window system has placed it
         return False
 

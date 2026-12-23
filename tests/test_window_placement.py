@@ -47,6 +47,26 @@ def test_a_window_placed_past_the_bottom_is_moved_up():
     d.close(), tall.close(), main.close()
 
 
+def test_a_move_by_the_window_system_just_after_showing_is_corrected():
+    from parameter_extractor.gui.widgets import install_screen_keeper
+    install_screen_keeper(app)
+    area = app.primaryScreen().availableGeometry()
+    d = QDialog()
+    d.resize(600, area.height() - 120)
+    d.move(area.left() + 40, area.top() + 10)
+    d.show()
+    _pump(0.2)
+    d.move(d.x(), area.bottom() - 200)                 # as macOS offsets a new dialog from its parent
+    _pump(0.2)
+    frame = d.frameGeometry()
+    assert frame.bottom() <= area.bottom() and frame.top() >= area.top(), (area, frame)
+    d._shown_at -= 60                                  # long after the show: a move is the user's, left alone
+    d.move(d.x(), area.bottom() - 200)
+    _pump(0.2)
+    assert d.y() == area.bottom() - 200, d.geometry()
+    d.close()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
