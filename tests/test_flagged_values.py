@@ -357,8 +357,9 @@ def test_opened_from_things_to_check():
 
 
 def test_one_value_at_a_time_from_the_keyboard():
-    """Review one by one: the values to check first; Enter ticks the value's open flags and moves on, → skips,
-    ← goes back, E edits the cell; the bar says where the review is."""
+    """Review one by one: the values to check first; Enter checks the value's open flags on all their values and
+    moves on, D checks / unchecks one value alone (kept through Enter), → skips, ← goes back, E edits the cell; the
+    bar says where the review is."""
     if not _have_inputs():
         return
     from PySide6.QtCore import QCoreApplication, QEvent, Qt
@@ -383,22 +384,39 @@ def test_one_value_at_a_time_from_the_keyboard():
         rank = {tier: n for n, (tier, _l) in enumerate(flag_review.TIERS)}
         tiers = [min(rank[flag_review.tier(f)] for f, k in w.cell_flags[c] if k not in w.checked) for c in order]
         assert tiers == sorted(tiers)                                     # the things to check first
-        assert w.step_label.text().startswith(f"<b>1</b> of {len(order)} to go")
+        assert w.step_head.text().startswith(f"<b>1</b> of {len(order)} to go")
+        assert w.step_flag.text() and "checked and next" not in w.step_label.text()      # the keys are on the buttons
         press(Qt.Key.Key_Right)                                           # skip
         assert w._cell == order[1] and not w.checked
         press(Qt.Key.Key_Left)                                            # back
         assert w._cell == order[0]
         first = order[0]
-        shared = sum(1 for c in order[1:] if {k for _f, k in w.cell_flags[c]} & {k for _f, k in w.cell_flags[first]})
-        assert (f"also checks {shared} other value" in w.step_label.text()) == bool(shared)   # said before ⏎
+        mine = {k for _f, k in w.cell_flags[first]}
+        sharing = [c for c in order[1:] if {k for _f, k in w.cell_flags[c]} & mine]
+        assert (f"also checks {len(sharing)} other value" in w.step_also.text()) == bool(sharing)   # said before ⏎
+        # D: one value alone -- checked, then kept open; a value kept open stays open through ⏎
+        target = sharing[0] if sharing else first
+        w._go(target)
+        press(Qt.Key.Key_D, "d")
+        assert not w._open(target) and all(w._open(c) for c in order if c != target)
+        assert w.value_btn.text().startswith("Uncheck")
+        press(Qt.Key.Key_D, "d")
+        assert w._open(target) and w.value_btn.text().startswith("Check")
+        w._go(first)
+        if sharing:
+            assert (f"also checks {len(sharing) - 1} other value" in w.step_also.text()) == (len(sharing) > 1)
         press(Qt.Key.Key_Return)                                          # checked, next
+        if sharing:
+            assert w._open(target)                                        # its own mark kept it open
+            assert corr.value_mark(next(iter({k for _f, k in w.cell_flags[target]} & mine)), *target, False) \
+                in corr.load_checked(result.run_dir)
         left = w.review_order()          # a flag about several values is checked for all of them at once
         assert not w._open(first) and {k for _f, k in w.cell_flags[first]} <= corr.load_checked(result.run_dir)
-        assert len(left) < len(order) and set(left) < set(order)
+        assert len(left) < len(order) and set(left) < set(order) and (target in left or target == first)
         if left:
             assert w._cell == left[0] and w._cell != first, (first, w._cell)
         else:
-            assert "Every flagged value is checked" in w.step_label.text()
+            assert "Every flagged value is checked" in w.step_head.text()
             press(Qt.Key.Key_Left)                                        # back to the value just checked
             assert w._cell == first
         press(Qt.Key.Key_E, "e")                                          # correct: the cell is edited

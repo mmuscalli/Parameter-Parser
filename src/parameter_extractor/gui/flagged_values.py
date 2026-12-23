@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from parameter_extractor.gui import widgets  # noqa: E402
-from parameter_extractor.gui.widgets import mute  # noqa: E402
+from parameter_extractor.gui.widgets import mute, style_own  # noqa: E402
 from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QObject, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
@@ -73,41 +73,6 @@ ul {{ margin: 2px 0 6px 0; -qt-list-indent: 1; }} li {{ margin: 0 0 3px 0; }}
 
 
 DETAILS_STYLE = details_style()
-# flag kinds in plain words (the Things to check groups say the same)
-KIND_LABELS = {
-    "identity_not_quoted": "Which compound it is was inferred",
-    "quote_unrelated": "The quote doesn't contain the value",
-    "low_confidence": "The model wasn't sure",
-    "assumed_value": "Assumed, not stated in the paper",
-    "assumed_default": "Filled in by a convention",
-    "table_check": "A second reading of the table disagrees",
-    "table_not_found": "Not found in its row of the table's text",
-    "conflicting_values": "The paper gives different values",
-    "out_of_range": "Outside the usual range",
-    "unit_conversion": "Unit or format problem",
-    "value_range": "A range, not one value",
-    "concentration_not_stated": "Concentration not stated",
-    "pass_disagreement": "The passes disagreed",
-    "derived_value": "Calculated by the app",
-    "multimodal": "Several modes reported",
-    "other_estimates": "Other estimates reported",
-    "archive_check": "Differs from the NASA Exoplanet Archive",
-    "no_starting_composition": "Products without a starting composition",
-    "assumed_shared": "Assumed the same as the other experiments",
-    "method_differs": "Differs between experiments (not filled)",
-    "set_gap": "Missing on some rows of its set",
-    "for_solution": "Given for a starting solution",
-    "plan_mismatch": "Rows lack what their row plan says varies",
-    "set_no_values": "Sets with no values of their own",
-    "plan_merged": "Rows per product merged into one per experiment",
-    "paper_summary": "One row for the whole paper",
-    "summary_mixed": "Probably from different experiments",
-    "label_compound": "The row's label names a compound it lacks",
-    "repeated_result": "The same result on every row of a set",
-    "table_compound": "A compound in the table has no values",
-    "figure_axis": "A figure's axis disagrees with its tick labels",
-    "figure_series": "A figure series under another compound",
-}
 
 
 def kind_label(kind: str) -> str:
@@ -116,7 +81,7 @@ def kind_label(kind: str) -> str:
     profile = flag_settings.get()
     if (profile.kinds.get(kind) or {}).get("label") or kind.startswith("rule."):     # renamed, or a rule's own name
         return profile.label(kind)
-    return KIND_LABELS.get(kind) or flag_settings.kind(kind).label
+    return flag_settings.kind(kind).label
 
 
 # "Calculated by the app" covers several things the app does to values (a temperature from a row's
@@ -463,8 +428,8 @@ def _one_value(flag, cells, values) -> bool:
 
 
 class _StepKeys(QObject):
-    """The one-by-one review's keys on the table (when it is on and no cell is being edited): ⏎ checked and next,
-    E correct, → / S skip, ← / B back."""
+    """The one-by-one review's keys on the table (when it is on and no cell is being edited): ⏎ checks the flag on
+    all its values and moves on, D checks / unchecks this value alone, E correct, → / S skip, ← / B back."""
 
     def __init__(self, window):
         super().__init__(window)
@@ -485,6 +450,8 @@ class _StepKeys(QObject):
             w.step_back()
         elif key == Qt.Key.Key_E:
             w.step_correct()
+        elif key == Qt.Key.Key_D:
+            w.step_toggle_value()
         else:
             return False
         return True
@@ -541,9 +508,10 @@ class FlaggedValuesWindow(QDialog):
                                   "agreed. They are always listed under Things to check.")
         self.minor_box.toggled.connect(lambda _on: self._load())
         # one value at a time, from the keyboard: the values to check first, then the assumed ones
-        self.one_btn = QPushButton("Review one by one", checkable=True)
+        self.one_btn = QPushButton("One at a time", checkable=True)
         self.one_btn.setToolTip("Go through the flagged values one at a time, the things to check first: Enter "
-                                "marks the value's flags checked and moves on, E corrects it, → skips, ← goes back")
+                                "checks the flag on all its values and moves on, D checks or unchecks this value "
+                                "alone, E corrects it, → skips, ← goes back")
         self.one_btn.toggled.connect(self.set_one_by_one)
         top.addWidget(self.all_columns_box)
         top.addWidget(self.open_only_box)
@@ -555,21 +523,40 @@ class FlaggedValuesWindow(QDialog):
         self.step_bar = QFrame()
         self.step_bar.setObjectName("stepBar")
         self.step_bar.setStyleSheet(f"QFrame#stepBar {{ border: 1px solid {FLAG_COLOR.name()}; border-radius: 8px; }}")
-        sb = QHBoxLayout(self.step_bar)
-        sb.setContentsMargins(12, 8, 10, 8)
-        sb.setSpacing(8)
+        sb = QVBoxLayout(self.step_bar)
+        sb.setContentsMargins(14, 10, 12, 10)
+        sb.setSpacing(4)
+        # header: where the review is; then the flag (what to look at); then the value and what ⏎ covers
+        self.step_head = QLabel(textFormat=Qt.TextFormat.RichText)
+        style_own(self.step_head, "font-size: 14pt;")
+        self.step_flag = QLabel(wordWrap=True)
+        style_own(self.step_flag, f"font-size: 15pt; font-weight: 700; color: {FLAG_COLOR.name()};")
         self.step_label = QLabel(textFormat=Qt.TextFormat.RichText, wordWrap=True)
-        sb.addWidget(self.step_label, 1)
+        self.step_also = QLabel(textFormat=Qt.TextFormat.RichText, wordWrap=True)
+        for lab in (self.step_head, self.step_flag, self.step_label, self.step_also):
+            sb.addWidget(lab)
+        sb.addSpacing(4)
+        keys = QHBoxLayout()
+        keys.setSpacing(8)
         self.back_btn = QPushButton("← Back", clicked=lambda: self.step_back())
         self.skip_btn = QPushButton("Skip →", clicked=lambda: self.step_next())
-        self.correct_btn = QPushButton("Correct (E)", clicked=lambda: self.step_correct())
-        self.accept_btn = QPushButton("Checked, next  ⏎", clicked=lambda: self.step_accept())
-        self.accept_btn.setDefault(False)
-        self.accept_btn.setAutoDefault(False)
-        for b in (self.back_btn, self.skip_btn, self.correct_btn, self.accept_btn):
+        self.correct_btn = QPushButton("Correct  E", clicked=lambda: self.step_correct())
+        self.value_btn = QPushButton("Check this value  D", clicked=lambda: self.step_toggle_value())
+        self.value_btn.setToolTip("Check or uncheck this value alone. A value marked here keeps its mark when the "
+                                  "flag is checked on all its values (⏎).")
+        self.accept_btn = QPushButton("Check all values for flag  ⏎", clicked=lambda: self.step_accept())
+        self.accept_btn.setToolTip("Mark the flag checked on every value it is about (values checked or unchecked "
+                                   "on their own keep their marks), then go to the next value")
+        for b in (self.back_btn, self.skip_btn):
+            keys.addWidget(b)
+        keys.addStretch(1)
+        for b in (self.correct_btn, self.value_btn, self.accept_btn):
+            keys.addWidget(b)
+        for b in (self.back_btn, self.skip_btn, self.correct_btn, self.value_btn, self.accept_btn):
             b.setAutoDefault(False)
+            b.setDefault(False)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)          # the keys stay with the table
-            sb.addWidget(b)
+        sb.addLayout(keys)
         self.step_bar.hide()
         v.addWidget(self.step_bar)
         self._history: List[Tuple[str, str]] = []
@@ -713,7 +700,7 @@ class FlaggedValuesWindow(QDialog):
 
         def tier(cell) -> int:
             return min((rank.get(flag_review.tier(f), 9) for f, key in self.cell_flags.get(cell, [])
-                        if key not in self.checked), default=9)
+                        if not self._done(key, cell)), default=9)
         cells = [c for c in self.cell_flags if self._open(c)]
         return sorted(cells, key=lambda c: (tier(c), rows.get(c[0], 1 << 30), cols.get(c[1], 1 << 30)))
 
@@ -732,39 +719,72 @@ class FlaggedValuesWindow(QDialog):
         from parameter_extractor import flag_review
         order = self.review_order()
         cell = self._cell
+        muted = self.palette().color(self.palette().ColorRole.PlaceholderText).name()
         if not order:
-            self.step_label.setText("<b>Every flagged value is checked.</b> &nbsp;Untick a flag below to review it "
-                                    "again.")
+            self.step_head.setText("<b>Every flagged value is checked</b>")
+            self.step_flag.setText("")
+            self.step_flag.setVisible(False)
+            self.step_label.setText(f"<span style='color:{muted}'>Untick a flag below, or press D on a value, to "
+                                    f"review it again.</span>")
+            self.step_also.setVisible(False)
             for b in (self.skip_btn, self.correct_btn, self.accept_btn):
                 b.setEnabled(False)
+            self._value_button(cell)
             self.back_btn.setEnabled(bool(self._history))
             return
         here = order.index(cell) + 1 if cell in order else 0
-        flags = [f for f, key in self.cell_flags.get(cell, []) if key not in self.checked] if cell else []
+        all_here = self.cell_flags.get(cell, []) if cell else []
+        flags = [f for f, key in all_here if not self._done(key, cell)]
         tiers = dict(flag_review.TIERS)
-        tier = tiers[min((flag_review.tier(f) for f in flags), key=lambda t: list(tiers).index(t))] if flags else ""
-        what = ", ".join(dict.fromkeys(flag_title(f) for f in flags))
-        muted = self.palette().color(self.palette().ColorRole.PlaceholderText).name()
-        place = f"<b>{escape(cell[1])}</b> on row {escape(cell[0])}" if cell else ""
-        self.step_label.setText(
-            (f"<b>{here}</b> of {len(order)} to go" if here else f"{len(order)} to go") +
-            (f" &nbsp;·&nbsp; {escape(tier)} &nbsp;·&nbsp; {escape(what)}" if flags else "") +
-            (f"<br>{place}" if place else "") +
-            f" &nbsp;<span style='color:{muted}'>⏎ checked and next &nbsp;·&nbsp; E correct &nbsp;·&nbsp; → skip "
-            f"&nbsp;·&nbsp; ← back</span>")
-        # a flag about several values is checked for all of them at once: say so before ⏎
-        keys = {key for _f, key in self.cell_flags.get(cell, []) if key not in self.checked} if cell else set()
+        shown = flags or [f for f, _k in all_here]
+        tier = tiers[min((flag_review.tier(f) for f in shown), key=lambda t: list(tiers).index(t))] if shown else ""
+        count = (f"<b>{here}</b> of {len(order)} to go" if here else f"<b>{len(order)}</b> to go")
+        self.step_head.setText(count + (f"&nbsp;&nbsp;<span style='color:{muted}'>·&nbsp;&nbsp;{escape(tier)}</span>"
+                                        if tier else ""))
+        self.step_flag.setText(" · ".join(dict.fromkeys(flag_title(f) for f in shown)))
+        self.step_flag.setVisible(bool(shown))
+        state = ""
+        if cell and all_here and not flags:
+            state = f" &nbsp;<span style='color:{muted}'>(checked)</span>"
+        elif cell and any(self._own_mark(k, cell) for _f, k in all_here):
+            state = f" &nbsp;<span style='color:{muted}'>(kept open on its own)</span>"
+        self.step_label.setText(f"<b>{escape(cell[1])}</b>&nbsp;&nbsp;<span style='color:{muted}'>row</span> "
+                                f"{escape(cell[0])}{state}" if cell else "")
+        # a flag about several values is checked for all of them at once (but values marked on their own): say so
+        keys = {key for _f, key in all_here if not self._done(key, cell)}
         others = sum(1 for c, fs in self.cell_flags.items() if c != cell and self._open(c)
-                     and any(key in keys for _f, key in fs))
-        if others:
-            self.step_label.setText(self.step_label.text() + (
-                f"<br><span style='color:{FLAG_COLOR.name()}'>⏎ also checks {others} other value"
-                f"{'s' if others != 1 else ''} with the same flag</span>"))
-        open_here = bool(flags)
-        self.accept_btn.setEnabled(open_here)
+                     and any(key in keys and not self._own_mark(key, c) for _f, key in fs))
+        self.step_also.setText(f"<span style='color:{FLAG_COLOR.name()}'>⏎ also checks {others} other value"
+                               f"{'s' if others != 1 else ''} with this flag</span>" if others else "")
+        self.step_also.setVisible(bool(others))
+        self.accept_btn.setEnabled(bool(flags))
         self.correct_btn.setEnabled(cell is not None and cell[1] not in corr.FIXED_COLUMNS)
         self.skip_btn.setEnabled(True)
+        self._value_button(cell)
         self.back_btn.setEnabled(bool(self._history))
+
+    def _value_button(self, cell) -> None:
+        flagged = bool(cell and self.cell_flags.get(cell))
+        self.value_btn.setEnabled(flagged and not self.read_only)
+        self.value_btn.setText("Uncheck this value  D" if flagged and not self._open(cell) else
+                               "Check this value  D")
+
+    def step_toggle_value(self) -> None:
+        """D: this value alone checked (or, when it is checked, kept open), whatever its flags' own marks say."""
+        cell = self._cell
+        if self.read_only or not cell or not self.cell_flags.get(cell):
+            return
+        on = self._open(cell)
+        for _f, key in self.cell_flags[cell]:
+            self.checked.discard(corr.value_mark(key, *cell, not on))
+            self.checked.add(corr.value_mark(key, *cell, on))
+        corr.save_checked(self.result.run_dir, self.checked)
+        self.changed = True
+        self._load()
+        self.show_value(*cell)
+        self._update_step()
+        self.table.setFocus()
+        self.on_changed()
 
     def _go(self, cell, remember: bool = True) -> None:
         if remember and self._cell and self._cell != cell:
@@ -803,16 +823,18 @@ class FlaggedValuesWindow(QDialog):
         self._update_step()
 
     def step_accept(self) -> None:
-        """⏎: this value's flags marked checked, then the next value to check."""
+        """⏎: this value's open flags checked on every value they are about (values marked on their own keep their
+        marks), then the next value to check."""
         if self.read_only or not self._cell:
             return
         cell = self._cell
         order = self.review_order()
-        keys = [key for _f, key in self.cell_flags.get(cell, []) if key not in self.checked]
+        keys = [key for _f, key in self.cell_flags.get(cell, []) if not self._done(key, cell)]
         if not keys:
             self.step_next()
             return
         nxt = self._after(order, cell)
+        self.checked -= {corr.value_mark(key, *cell, False) for key in keys}     # pressed on this value: it too
         self.tick_keys(keys)                         # refills the table
         self._history.append(cell)
         if nxt is not None and self._open(nxt):
@@ -902,8 +924,15 @@ class FlaggedValuesWindow(QDialog):
         self.corrected = corr.load(r.run_dir)
         self._fill_table()
 
+    def _done(self, key: str, cell) -> bool:
+        """The flag counts as checked for this value (its own mark for the value, else the flag's)."""
+        return corr.value_checked(self.checked, key, *cell) if cell else key in self.checked
+
+    def _own_mark(self, key: str, cell) -> bool:
+        return bool(cell) and any(corr.value_mark(key, *cell, on) in self.checked for on in (True, False))
+
     def _open(self, cell) -> bool:
-        return any(key not in self.checked for _f, key in self.cell_flags.get(cell, []))
+        return any(not self._done(key, cell) for _f, key in self.cell_flags.get(cell, []))
 
     def _fill_table(self) -> None:
         self._filling = True
@@ -994,7 +1023,7 @@ class FlaggedValuesWindow(QDialog):
             item.setData(Qt.ItemDataRole.UserRole, (flag, key))
             if not getattr(self, "read_only", False):
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Checked if key in self.checked else Qt.CheckState.Unchecked)
+            item.setCheckState(Qt.CheckState.Checked if self._done(key, cell) else Qt.CheckState.Unchecked)
             self.flag_list.addItem(item)
         self.flag_list.blockSignals(False)
         self._fit_flag_list()
@@ -1516,7 +1545,7 @@ class FlaggedValuesWindow(QDialog):
 
     def mark_all_checked(self, confirm: bool = True) -> int:
         """Tick every flag of this window not checked yet. Returns how many were ticked."""
-        left = self.all_flag_keys() - self.checked
+        left = {k for k in self.all_flag_keys() if k not in self.checked or corr.kept_open(self.checked, k)}
         if not left:
             QMessageBox.information(self, "Mark all flags checked", "Every flag here is checked already.")
             return 0
@@ -1525,6 +1554,7 @@ class FlaggedValuesWindow(QDialog):
                 f"Mark the {len(left)} flag(s) not checked yet as checked?\n\nThey stay listed (greyed) and in "
                 f"the files; untick any of them again at any time.") != QMessageBox.StandardButton.Yes:
             return 0
+        self.checked = corr.set_entry(self.checked, left, True)
         self.tick_keys(left)
         return len(left)
 
@@ -1544,6 +1574,8 @@ class FlaggedValuesWindow(QDialog):
             self.checked.add(key)
         else:
             self.checked.discard(key)
+        if item.listWidget() is self.flag_list and self._cell:      # the value's own marks give way
+            self.checked -= {corr.value_mark(key, *self._cell, on) for on in (True, False)}
         self.mark_all_btn.setEnabled(bool(self.all_flag_keys() - self.checked))
         corr.save_checked(self.result.run_dir, self.checked)
         self.changed = True

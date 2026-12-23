@@ -8,7 +8,9 @@ Corrections and checked marks (W2): the reviewer finishes the review in the app.
   reverted cell gets its extracted value back and leaves corrections.json. A rebuild or resume of the run carries
   the corrections over (pipeline.finish).
 - A **checked mark** on an entry of "Things to check" is the reviewer's own state: flags_checked.json holds the keys
-  (`flag_key`) of the checked ones. Nothing is dropped from any file.
+  (`flag_key`) of the checked ones. A flag about several values can also be marked for ONE of them
+  (`value_mark`: '+<key>|<row>|<column>' checked, '-<key>|<row>|<column>' kept open), which wins over the flag's own
+  mark for that value. Nothing is dropped from any file.
 
 These are the reviewer's corrections, not a curated answer set: nothing here touches gold-standard validation.
 """
@@ -375,6 +377,37 @@ def stored_value(column: str, text: str, registry=None) -> Tuple[str, str]:
 def flag_key(flag, row_id: str = "") -> str:
     """A stable name for one entry of "Things to check" (the same after a rebuild that gives the same flag)."""
     return hashlib.sha1(f"{row_id}|{flag.kind}|{flag.message}".encode()).hexdigest()[:16]
+
+
+def value_mark(key: str, full_id: str, column: str, checked: bool) -> str:
+    """The mark for one value of a flag: checked ('+') or kept open ('-') whatever the flag's own mark says."""
+    return f"{'+' if checked else '-'}{key}|{full_id}|{column}"
+
+
+def value_checked(checked: set, key: str, full_id: str, column: str) -> bool:
+    """Whether a flag counts as checked for this value: its own mark for the value, else the flag's."""
+    if value_mark(key, full_id, column, True) in checked:
+        return True
+    if value_mark(key, full_id, column, False) in checked:
+        return False
+    return key in checked
+
+
+def kept_open(checked: set, key: str) -> bool:
+    """Some value of this flag is kept open on its own (so the flag isn't done)."""
+    return any(m.startswith(f"-{key}|") for m in checked)
+
+
+def entry_checked(checked: set, keys) -> bool:
+    """An entry of Things to check (one flag, perhaps on several rows) is checked: every key, no value kept open."""
+    return all(k in checked and not kept_open(checked, k) for k in keys)
+
+
+def set_entry(checked: set, keys, on: bool) -> set:
+    """Tick or untick a whole entry: its keys, and the value marks that would contradict it."""
+    keys = set(keys)
+    drop = {m for m in checked if m[:1] == ("-" if on else "+") and m[1:].split("|", 1)[0] in keys}
+    return ((checked | keys) if on else (checked - keys)) - drop
 
 
 def load_checked(run_dir: Path) -> set:

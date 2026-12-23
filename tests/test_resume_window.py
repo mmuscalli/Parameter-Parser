@@ -62,7 +62,7 @@ def test_resume_a_failed_run_from_the_menu():
         assert summary["resumed_from"] == str(old) and summary["rebuilt"] is False
         groups = [g.text(0) for t in range(w.flags_tree.topLevelItemCount())
                   for g in (w.flags_tree.topLevelItem(t).child(i) for i in range(w.flags_tree.topLevelItem(t).childCount()))]      # under their tiers
-        assert any("Reused from an earlier run" in g for g in groups), groups
+        assert any("Answers reused from an earlier run" in g for g in groups), groups
         w.close()
 
 

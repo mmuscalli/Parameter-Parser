@@ -1370,34 +1370,44 @@ class MainWindow(QMainWindow):
                                          "kept with the run; tick to list them too.")
         self.hidden_flags_box.setVisible(False)
         self.hidden_flags_box.toggled.connect(lambda _on: self._refresh_flags())
-        self.flags_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        # one line per entry, spaced like the app's other lists; the Issue column takes the room
+        from parameter_extractor.gui.widgets import SpacedRows
+        self.flags_tree.setItemDelegate(SpacedRows(self.flags_tree, gap=4))
+        self.flags_tree.setUniformRowHeights(False)
+        self.flags_tree.setIndentation(18)
+        self.flags_tree.setTextElideMode(Qt.TextElideMode.ElideRight)
+        head = self.flags_tree.header()
+        head.setStretchLastSection(False)
+        head.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        head.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        head.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
         self.flags_tree.currentItemChanged.connect(self._show_flag_details)
         self.flag_details = QTextBrowser(placeholderText="Select a flag to see the full "
                                                          "issue and the supporting quote.")
         flags_split = QSplitter(Qt.Orientation.Vertical)
         flags_top = QWidget()
         ft = QVBoxLayout(flags_top)
-        ft.setContentsMargins(0, 0, 0, 0)
+        ft.setContentsMargins(0, 6, 0, 0)
+        ft.setSpacing(8)
         flags_row = QHBoxLayout()
+        flags_row.setContentsMargins(4, 0, 4, 0)
         # the tiers' counts (flag_review.py): only the first is things to check
         self.flags_summary = QLabel()
         self.flags_summary.setToolTip("To check: values that may be wrong. Assumed: values the app filled in by a "
                                       "convention. Notes: what was done, nothing to fix unless it surprises you.")
-        style_own(self.flags_summary, "font-weight: 600;")
+        style_own(self.flags_summary, "font-weight: 600; font-size: 14px;")
         flags_row.addWidget(self.flags_summary)
         flags_row.addSpacing(12)
         flags_row.addWidget(self.unchecked_only_box)
         flags_row.addWidget(self.hidden_flags_box)
         flags_row.addStretch(1)
+        # the way to work through the flags: one value at a time (in the colour of the Things to check tab)
         self.review_flagged_btn = QPushButton("Review flagged values…", clicked=lambda: self.review_flagged_values())
-        self.review_flagged_btn.setToolTip("Only the rows with a flagged value, the flagged values highlighted; select "
-                                           "one for its issues and the table or figure it came from, correct it or "
-                                           "tick its flags off.")
-        self.review_one_btn = QPushButton("Review one by one…", clicked=lambda: self.review_flagged_values(True))
-        self.review_one_btn.setToolTip("The flagged values one at a time, the things to check first, each beside the "
-                                       "table or figure it came from: Enter marks it checked and moves on, E corrects "
-                                       "it, → skips, ← goes back.")
-        flags_row.addWidget(self.review_one_btn)
+        self.review_flagged_btn.setToolTip("The flagged values one at a time, the things to check first, each beside "
+                                           "the table or figure it came from: Enter checks the flag on all its values "
+                                           "and moves on, D checks or unchecks one value, E corrects it, → skips, "
+                                           "← goes back.")
+        self._style_review_btn()
         flags_row.addWidget(self.review_flagged_btn)
         ft.addLayout(flags_row)
         ft.addWidget(self.flags_tree, 1)
@@ -3052,18 +3062,27 @@ class MainWindow(QMainWindow):
         self.hidden_flags_box.setVisible(bool(n_hidden))
         listed = flag_review.entries(result.paper_flags, result.row_flags, profile, hidden_too)
         self.flags_summary.setText(flag_review.summary_line(listed))
-        bold = QFont(tree.font())
-        bold.setBold(True)
+        from parameter_extractor.gui.flagged_values import _split_merged
+        tier_font = QFont(tree.font())
+        tier_font.setBold(True)
+        tier_font.setPointSizeF(tier_font.pointSizeF() + 1.5)
+        group_font = QFont(tree.font())
+        group_font.setWeight(QFont.Weight.DemiBold)
+        muted = QBrush(themes.MARKS["muted"])
+        tier_colour = {"check": QBrush(QColor(themes.MARKS["tab_check"]))}
         groups = profile.all_groups()
         for tier_id, tier_title in flag_review.TIERS:
             in_tier = [e for e in listed if e.tier == tier_id]
             if not in_tier:
                 continue
             top = QTreeWidgetItem([f"{tier_title} ({len(in_tier)})"])
-            top.setFont(0, bold)
+            top.setFont(0, tier_font)
+            if tier_id in tier_colour:
+                top.setForeground(0, tier_colour[tier_id])
             top.setToolTip(0, flag_review.TIER_HELP[tier_id])
             top.setData(0, FLAG_TIER_ROLE, tier_id)
             tree.addTopLevelItem(top)
+            top.setFirstColumnSpanned(True)
             by_group: dict = {}
             for e in in_tier:
                 by_group.setdefault(e.group if e.group in groups else flag_settings.PAPER_GROUP, []).append(e)
@@ -3071,41 +3090,59 @@ class MainWindow(QMainWindow):
                 if not by_group.get(gid):
                     continue
                 group = QTreeWidgetItem([f"{title} ({len(by_group[gid])})"])
+                group.setFont(0, group_font)
                 for e in by_group[gid]:
                     f = e.flag
-                    shown = f.quote or (f"(from the table image) {f.table_image_quote}" if f.table_image_quote else
-                                        f"(model's wording, not in the paper) {f.unverified_quote}"
-                                        if f.unverified_quote else "")
-                    message = flag_review.compact(f.message)
-                    child = QTreeWidgetItem([message, shown, e.where()])
+                    shown = f.quote or (f"table image: {f.table_image_quote}" if f.table_image_quote else
+                                        f"model's words: {f.unverified_quote}" if f.unverified_quote else "")
+                    full = flag_review.compact(f.message)
+                    lead, merged = _split_merged(f.message or "")
+                    message = " ".join(flag_review.compact(lead).split("\n")[0].split())   # one line; details below
+                    if merged:
+                        message += f"   (+{len(merged)} more on the same value)"
+                    child = QTreeWidgetItem([message, " ".join(shown.split()), e.where()])
                     child.setData(0, Qt.ItemDataRole.UserRole, f)
                     keys = e.keys()
                     child.setData(0, FLAG_KEY_ROLE, keys[0])
                     child.setData(0, FLAG_KEYS_ROLE, keys)
                     child.setData(0, FLAG_ENTRY_ROLE, e)
                     child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                    child.setCheckState(0, Qt.CheckState.Checked if all(k in checked for k in keys)
+                    child.setCheckState(0, Qt.CheckState.Checked if corr.entry_checked(checked, keys)
                                         else Qt.CheckState.Unchecked)
-                    child.setToolTip(0, message)
+                    child.setToolTip(0, full)
                     child.setToolTip(1, shown)
+                    child.setForeground(2, muted)
                     if len(e.rows) > 1:
                         child.setToolTip(2, "Rows: " + ", ".join(e.rows))
                     if not f.quote and (f.unverified_quote or f.table_image_quote):
-                        child.setForeground(1, QBrush(themes.MARKS["muted"]))
+                        child.setForeground(1, muted)
                     group.addChild(child)
                 top.addChild(group)
+                group.setFirstColumnSpanned(True)
                 group.setExpanded(False)      # collapsed until the user opens a category
             top.setExpanded(tier_id != "note")   # the notes folded: nothing to fix there
         if not listed:
             tree.addTopLevelItem(QTreeWidgetItem(["Nothing was flagged."]))
+        tree.setColumnWidth(1, 340)
         tree.resizeColumnToContents(2)
-        tree.setColumnWidth(1, 320)
+        tree.setColumnWidth(2, min(max(tree.columnWidth(2) + 16, 120), 260))
         tree.blockSignals(False)
         self._apply_flag_filter()
 
     # ---- W2: corrections and checked marks -------------------------------------------------------------------
-    def review_flagged_values(self, one_by_one: bool = False) -> None:
-        """Things to check > Review flagged values… / Review one by one… (gui/flagged_values.py)."""
+    def _style_review_btn(self) -> None:
+        """Review flagged values… in the Things to check tab's colour (again after a theme change)."""
+        c = QColor(themes.MARKS["tab_check"])
+        text = "#000000" if c.lightnessF() > 0.55 else "#ffffff"
+        self.review_flagged_btn.setStyleSheet(
+            f"QPushButton {{ background: {c.name()}; color: {text}; border: none; border-radius: 6px; "
+            f"font-weight: 600; padding: 5px 16px; }}"
+            f"QPushButton:hover {{ background: {c.lighter(110).name()}; }}"
+            f"QPushButton:pressed {{ background: {c.darker(115).name()}; }}"
+            f"QPushButton:disabled {{ background: rgba({c.red()}, {c.green()}, {c.blue()}, 90); color: {text}; }}")
+
+    def review_flagged_values(self, one_by_one: bool = True) -> None:
+        """Things to check > Review flagged values… (gui/flagged_values.py), one value at a time."""
         result = self._shown_result
         if result is None or not result.csv_path:
             return
@@ -3123,6 +3160,7 @@ class MainWindow(QMainWindow):
         QSettings().setValue(themes.THEME_KEY, used)
         for action in self.theme_actions.actions():
             action.setChecked(action.data() == used)
+        self._style_review_btn()
         self._refresh_results()
         self.update()
 
@@ -3189,11 +3227,9 @@ class MainWindow(QMainWindow):
         if not key or column != 0 or not run_dir:
             return
         from parameter_extractor import corrections as corr
-        keys = corr.load_checked(run_dir)
         mine = set(item.data(0, FLAG_KEYS_ROLE) or [key])          # every row the entry stands for
-        keys |= mine if item.checkState(0) == Qt.CheckState.Checked else set()
-        keys -= set() if item.checkState(0) == Qt.CheckState.Checked else mine
-        corr.save_checked(run_dir, keys)
+        corr.save_checked(run_dir, corr.set_entry(corr.load_checked(run_dir), mine,
+                                                  item.checkState(0) == Qt.CheckState.Checked))
         self._update_flags_title()
         self._apply_flag_filter()
 

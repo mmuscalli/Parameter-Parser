@@ -329,7 +329,7 @@ def test_new_variables_shown_separately():
         w.show_result(result)
         top = [g.text(0) for t in range(w.flags_tree.topLevelItemCount())
                   for g in (w.flags_tree.topLevelItem(t).child(i) for i in range(w.flags_tree.topLevelItem(t).childCount()))]
-        assert top[0] == "New variables not added to the CSV (3)", top      # the first group to check
+        assert top[0] == "New variables awaiting review (3)", top      # the first group to check
         summary = w.summary_text.toPlainText()
         assert all(f"Not added  {n}" in summary for n in ("Foo", "RbCl", "stirring rate")), summary
         assert "RbCl" in w.summary_text.toPlainText()
@@ -957,7 +957,7 @@ def test_a_paper_by_arxiv_id_from_the_window():
             assert "Done: 1 row " in w.status.text(), w.status.text()
             groups = [g.text(0) for t in range(w.flags_tree.topLevelItemCount())
                       for g in (w.flags_tree.topLevelItem(t).child(i) for i in range(w.flags_tree.topLevelItem(t).childCount()))]
-            assert any(g.startswith("Where the text came from") for g in groups), groups
+            assert any(g.startswith("Where the paper's text came from") for g in groups), groups
             w.close()
     finally:
         packs.activate("prebiotic_chemistry")

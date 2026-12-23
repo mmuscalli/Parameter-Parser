@@ -99,6 +99,20 @@ def test_things_to_check_ticks_a_merged_entry_once():
         w.close()
 
 
+def test_one_value_marked_on_its_own():
+    """A value's own mark wins over its flag's; an entry with a value kept open isn't checked; ticking the entry
+    drops the marks that contradict it."""
+    from parameter_extractor import corrections as corr
+    checked = {"k1", corr.value_mark("k1", "001", "a", False), corr.value_mark("k2", "002", "b", True)}
+    assert not corr.value_checked(checked, "k1", "001", "a") and corr.value_checked(checked, "k1", "003", "a")
+    assert corr.value_checked(checked, "k2", "002", "b") and not corr.value_checked(checked, "k2", "003", "b")
+    assert not corr.entry_checked(checked, ["k1"]) and not corr.entry_checked(checked, ["k2"])
+    on = corr.set_entry(checked, ["k1"], True)
+    assert corr.entry_checked(on, ["k1"]) and corr.value_checked(on, "k1", "001", "a")
+    off = corr.set_entry(checked, ["k2"], False)
+    assert not corr.value_checked(off, "k2", "002", "b")
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -190,6 +190,18 @@ class RowSeparatorDelegate(QStyledItemDelegate):
             painter.restore()
 
 
+class SpacedRows(QStyledItemDelegate):
+    """Rows `gap` px taller above and below, no lines (trees, where a line under every row is clutter)."""
+
+    def __init__(self, parent=None, gap: int = 4):
+        super().__init__(parent)
+        self.gap = gap
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        return QSize(size.width(), size.height() + 2 * self.gap)
+
+
 def in_cell(widget: QWidget) -> QWidget:
     """A cell widget (combo box, spin box) kept at its natural height, centred in the taller row; find it again
     with `table.cellWidget(r, c).findChild(...)`."""

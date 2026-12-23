@@ -221,7 +221,7 @@ def test_the_flags_window():
     assert not any(_banded(s) for s in w.sections())
     w._toggle_section(first)
     assert first.isExpanded() and fs.SECTIONS[0][0] in w._open
-    assert w.details.currentIndex() == PAGE_SECTION and "The model wasn't sure" in w.section_text.text()
+    assert w.details.currentIndex() == PAGE_SECTION and "Low model confidence" in w.section_text.text()
     assert [_banded(s) for s in w.sections()].count(True) == 1 and _banded(first)
     # a gap with a line above every section but the first
     assert w.sections()[1].sizeHint(0).height() > first.sizeHint(0).height()
@@ -244,7 +244,7 @@ def test_the_flags_window():
     assert not w.like_btn.isHidden()
     w.new_btn.click()
     assert w.profile().name == "My flags" and not w.profile().built_in and w.delete_btn.isEnabled()
-    w.find_edit.setText("range, not one")
+    w.find_edit.setText("range given instead")
     shown = [it.data(0, KIND_ROLE) for it in w.kind_items() if not it.isHidden()]
     assert shown == ["value_range"] and w.item_for("value_range").parent().isExpanded()
     w.find_edit.setText("distinctive words")                                 # how it's checked is searched too
