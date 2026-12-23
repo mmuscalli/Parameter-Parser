@@ -47,6 +47,7 @@ from parameter_extractor import packs
 from parameter_extractor.paper_source import ResolvedPaper, resolve_paper, run_name
 from parameter_extractor.calculators import exoplanets as exo
 from parameter_extractor.validation import exoplanet_archive
+from parameter_extractor import reference_data
 from parameter_extractor.config import settings
 from parameter_extractor.config.run_config import RunConfig
 from parameter_extractor.errors import (
@@ -1084,11 +1085,12 @@ def _pack_postprocess(pack, rows, ex: "Extraction", config: RunConfig) -> List[F
            [Flag("conflicting_values", c.message, quote=c.quote or None, source=c.source or None) for c in conflicts]
 
 
-def _archive_check(rows, ex: "Extraction", ctx: RunContext) -> dict:
+def _archive_check(rows, ex: "Extraction", ctx: RunContext, pack=None) -> dict:
     from parameter_extractor.ingestion.flatten_to_template import row_to_template_dict
     reference = exo.reference_name(list(ex.metadata.authors or []), ex.metadata.year_published)
     records = [row_to_template_dict(r) for r in rows]
-    return {**exoplanet_archive.check(records, reference, ctx.run_dir), "reference": reference}
+    columns = set(pack.template_columns) if pack is not None else None
+    return {**exoplanet_archive.check(records, reference, ctx.run_dir, columns=columns), "reference": reference}
 
 
 def _archive_values(rows, archive: dict, pack) -> List[Flag]:
@@ -1109,53 +1111,20 @@ def _archive_values(rows, archive: dict, pack) -> List[Flag]:
     if not filled:
         return []
     kinds = sorted({c for _i, c, _v, _r in filled})
-    return [Flag("archive_check", f"{len(filled)} value(s) filled from the NASA Exoplanet Archive, not from the paper "
+    return [Flag("reference_filled", f"{len(filled)} value(s) filled from the NASA Exoplanet Archive, not from the paper "
                                   f"(catalogue names, position, brightness, detection flags the paper doesn't give): "
                                   f"{', '.join(kinds[:12])}{' ...' if len(kinds) > 12 else ''}.")]
 
 
-def archive_flags(archive: dict) -> List[Flag]:
-    """One flag per planet: how its values compare with the archive's parameter set for this paper."""
+def archive_flags(archive: dict, run_dir=None):
+    """(paper flags, {full_id: flags}): how each planet's values compare with the archive's parameter set for this
+    paper, as a reference-data comparison (reference_data.py; saved in the run folder when `run_dir` is given)."""
     if archive.get("error"):
-        return [Flag("lookup_unavailable", f"Archive check skipped: {archive['error']}.")]
-    flags = []
-    for e in archive["report"]:
-        if e["status"] != "compared":
-            refs = ", ".join(e.get("archive_references", [])) or "none"
-            flags.append(Flag("archive_check", f"{e['pl_name']}"
-                                               + (f" [{e['solution']}]" if e.get("solution") else "")
-                                               + f": {e['status']} ('{archive['reference']}'); the "
-                                               f"archive has: {refs}."))
-            continue
-        differs = "; ".join(f"{d['column']} {d['extracted']:.6g} vs {d['archive']:.6g}"
-                            if isinstance(d["extracted"], (int, float)) and isinstance(d["archive"], (int, float))
-                            else f"{d['column']} '{d['extracted']}' vs '{d['archive']}'" for d in e["differs"])
-        name = (e["pl_name"] + (f" [{e['solution']}]" if e.get("solution") else "")
-                + (f" (the archive's {e['archive_name']}"
-                   + (", matched by orbital period" if e.get("matched_by") else "") + ")"
-                   if e.get("archive_name") else ""))
-        row = packs.row_word()
-        other = (f" -- the archive's parameter set is this planet's [{e['archive_solution']}] {row}, so "
-                 f"differences here are expected" if e.get("archive_solution") else "")
-        flags.append(Flag(
-            "archive_check" if e["differs"] else "archive_match",
-            f"{name}: {len(e['matches'])} of {len(e['matches']) + len(e['differs'])} values match the NASA "
-            f"Exoplanet Archive's '{archive['reference']}' parameter set{other}"
-            + (f"; differ: {differs}" if differs else "")
-            + (f"; minor differences, the paper's values kept: "
-               + "; ".join(f"{m['column']} {m['extracted']} vs {m['archive']} ({m['why']})" for m in e["minor"])
-               if e.get("minor") else "")
-            + (f"; matched another recorded value: "
-               + "; ".join(f"{c} ({how})" for c, how in e["matched_mode"].items())
-               if e.get("matched_mode") else "")
-            + "".join(f"; {len(cols)} more of the archive's values ({', '.join(cols[:6])}"
-                      f"{'...' if len(cols) > 6 else ''}) are in this planet's [{solution}] {row}"
-                      for solution, cols in e.get("in_other_solution", {}).items())
-            + (f"; the archive's {row if e.get('archive_solution') else 'parameter set'} also has "
-               f"{len(e['not_extracted'])} value(s) {f'this {row} does not give' if e.get('archive_solution') else 'not extracted'} "
-               f"({', '.join(e['not_extracted'][:8])}{'...' if len(e['not_extracted']) > 8 else ''})"
-               if e["not_extracted"] else "") + "."))
-    return flags
+        return [Flag("lookup_unavailable", f"Archive check skipped: {archive['error']}.")], {}
+    comp = reference_data.from_archive_report(archive["report"], archive["reference"], packs.row_word())
+    if run_dir is not None:
+        reference_data.save(comp, run_dir)
+    return reference_data.flags(comp, packs.row_word())
 
 
 def _estimate(values: dict, label: str, sample: str, column: str, suffixes=("err1", "err2", "lim")) -> str:
@@ -1739,14 +1708,17 @@ def finish_steps(
     if pack.manifest.formulas:                   # the research area's own calculations (formulas.py), after the review
         from parameter_extractor.formulas import apply_formulas, formula_flags
         paper_flags += formula_flags(apply_formulas(rows, pack.manifest.formulas))
-    archive = None
+    archive, reference_row_flags = None, {}
     if (pack.uses("archive_validation") or pack.uses("archive_values")) and config.online_checks:
-        archive = _archive_check(rows, ex, ctx)
+        archive = _archive_check(rows, ex, ctx, pack)
         if pack.uses("archive_validation"):
-            paper_flags += archive_flags(archive)
+            more, reference_row_flags = archive_flags(archive, ctx.run_dir)
+            paper_flags += more
         if pack.uses("archive_values"):              # catalogue facts the paper doesn't give, from the same lookup
             paper_flags += _archive_values(rows, archive, pack)
     row_flags = {r.full_id: f for r in rows if (f := check_row(r, **thresholds))}
+    for fid, fs in reference_row_flags.items():             # a reference comparison's, on each record's row
+        row_flags.setdefault(fid, []).extend(fs)
     # a Paper summary row with reactants of different experiments, on their cells (calculators/summary_checks.py)
     from parameter_extractor.calculators.summary_checks import summary_mixed_flags
     for fid, flags in summary_mixed_flags(rows, SUMMARY_SET).items():

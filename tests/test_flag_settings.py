@@ -31,7 +31,7 @@ def _raised_kinds() -> set:
                 kinds |= {kw.value.value for kw in node.keywords
                           if kw.arg == "kind" and isinstance(kw.value, ast.Constant)}
     from parameter_extractor.pipeline import MIXING_FLAG_KINDS
-    return kinds | set(MIXING_FLAG_KINDS.values()) | {"archive_match", "table_check", "table_not_found"}
+    return kinds | set(MIXING_FLAG_KINDS.values()) | {"reference_match", "table_check", "table_not_found"}
 
 
 def test_every_kind_raised_is_in_the_catalogue():
@@ -262,8 +262,8 @@ def test_the_flags_window():
     box = w.shown_box(g)
     box.setCurrentIndex(box.findData("note"))
     box.activated.emit(box.currentIndex())
-    assert all(w.profile().shown(k) == "note" for k in ("fit_model", "multimodal", "other_estimates",
-                                                         "archive_check", "archive_match"))
+    assert all(w.profile().shown(k) == "note" for k in ("fit_model", "multimodal", "other_estimates"))
+    assert w.profile().shown("reference_differs") == "check"                  # its own section now
     # name, a new heading and a condition
     w._select_kind("out_of_range")
     w.label_edit.setText("Odd value")

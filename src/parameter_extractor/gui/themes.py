@@ -35,6 +35,8 @@ _DEFAULT_MARKS = {
     "flagged_row": (255, 243, 205),      # a row with a flag (soft amber)
     "archive_row": (212, 237, 218),      # the fit the Exoplanet Archive took (soft green)
     "archive_diff": (255, 196, 140),     # a value that differs from the archive's (orange)
+    "ref_not_in": (140, 180, 240),       # Reference data comparisons: a value the reference doesn't have (blue)
+    "ref_not_found": (180, 160, 220),    #   a reference value the run didn't find (lavender)
     "corrected": (196, 222, 255),        # a value you corrected (light blue)
     "free_group": (206, 236, 214),       # Models window: the free models' heading (green)
     "paid_group": (255, 224, 190),       #   the paid ones' (apricot)

@@ -142,16 +142,31 @@ def planet_sets(rec: dict, archive_rows: List[dict], from_paper: List[dict]):
     return sets, False
 
 
-def compare(records: List[dict], archive_rows: List[dict], reference: str) -> List[dict]:
+def _given(rec: dict, column: str) -> bool:
+    return rec.get(column) not in (None, "")
+
+
+def _comparable(column: str) -> bool:
+    """An archive column that holds a value a paper reports (not a name, reference or the archive's bookkeeping)."""
+    return not (column in SKIP or column in ARCHIVE_ONLY or column.endswith(("str", "reflink")))
+
+
+def compare(records: List[dict], archive_rows: List[dict], reference: str,
+            columns: Optional[set] = None) -> List[dict]:
     """Per extracted row: which archive parameter set it was compared with, and each
-    column's outcome (match / differs / not extracted)."""
+    column's outcome (match / differs / not extracted / not in the archive). `columns`: the data pack's columns --
+    the archive's values only count as not extracted where the pack has a column for them, and the row's values of
+    the archive's columns that the set leaves empty are listed (`not_in_archive`)."""
     report = []
     from_paper = papers_planets(records, archive_rows, reference)      # this paper's planets under other names
+    archive_columns = {c for a in archive_rows for c in a if _comparable(c)}
     for rec in records:
         name = rec.get("pl_name")
         if not name:
             continue
         entry = {"pl_name": name, "reference": reference}
+        if rec.get("full_id"):
+            entry["full_id"] = rec["full_id"]
         if rec.get("pl_fitlabel"):                      # one row per solution: each is compared
             entry["solution"] = rec["pl_fitlabel"]
         sets, by_period = planet_sets(rec, archive_rows, from_paper)
@@ -164,11 +179,14 @@ def compare(records: List[dict], archive_rows: List[dict], reference: str) -> Li
         entry["archive_references"] = sorted({_strip_html(a.get("pl_refname")) for a in sets})
         if chosen is None:
             entry["status"] = "no archive parameter set for this reference" if sets else "planet not in the archive"
+            if columns is not None:                  # every value of the archive's kinds the row gives
+                entry["not_in_archive"] = [{"column": c, "extracted": rec[c]} for c in sorted(archive_columns)
+                                           if c in columns and _given(rec, c) and not _no_value(c, rec[c])]
             report.append(entry)
             continue
         entry["status"] = "compared"
         entry["default_flag"] = chosen.get("default_flag")
-        matches, differs, missing, elsewhere, minor, via_mode = [], [], [], {}, [], {}
+        matches, differs, missing, elsewhere, minor, via_mode, archived_of = [], [], [], {}, [], {}, {}
         for column, archived in chosen.items():
             if column in SKIP or column.endswith(("str", "reflink")) or archived in ("", None):
                 continue
@@ -184,8 +202,9 @@ def compare(records: List[dict], archive_rows: List[dict], reference: str) -> Li
                 if base != column and _number(archived) == 0 and recorded_values(rec, base):
                     matches.append(column)          # '+0.000/-0.000' printed: a zero uncertainty isn't written
                 elif (column.startswith(("pl_", "st_")) and not column.endswith("lim")
-                      and column not in ARCHIVE_ONLY):
+                      and column not in ARCHIVE_ONLY and (columns is None or column in columns)):
                     missing.append(column)
+                    archived_of[column] = _number(archived) if _number(archived) is not None else _strip_html(archived)
                 continue
             hit = next((label for label, value in values if _matches(value, archived, column)), None)
             if hit is not None:
@@ -201,6 +220,14 @@ def compare(records: List[dict], archive_rows: List[dict], reference: str) -> Li
             else:
                 differs.append(item)
         entry.update(matches=matches, differs=differs, not_extracted=missing, from_other_references=elsewhere)
+        if columns is not None:
+            entry["archived"] = archived_of          # the archive's values of the columns not extracted
+            # the row's values the archive's set leaves empty (where the set takes such values from this paper)
+            entry["not_in_archive"] = [
+                {"column": c, "extracted": rec[c]} for c in sorted(archive_columns)
+                if c in columns and _given(rec, c) and c in chosen and chosen.get(c) in ("", None)
+                and not _no_value(c, rec[c])
+                and _from_paper(chosen, c, reference)]
         if minor:
             entry["minor"] = minor
         if via_mode:
@@ -208,6 +235,17 @@ def compare(records: List[dict], archive_rows: List[dict], reference: str) -> Li
         report.append(entry)
     _mark_archive_solution(report)
     return report
+
+
+def _no_value(column: str, value) -> bool:
+    """A zero uncertainty or a limit flag of 0 (no limit): nothing the archive would hold."""
+    return _base_column(column) != column and _number(value) == 0
+
+
+def _from_paper(chosen: dict, column: str, reference: str) -> bool:
+    """The archive's set takes this column's values from the paper (st_ / sy_ / disc_ name their own reference)."""
+    ref_col = next((c for prefix, c in REFERENCE_OF.items() if column.startswith(prefix)), None)
+    return not (ref_col and chosen.get(ref_col) and not _same_reference(chosen[ref_col], reference))
 
 
 # names of things, where the paper's and the archive's wording can differ for the same thing
@@ -279,7 +317,8 @@ def _mark_archive_solution(report: List[dict]) -> None:
                     best.setdefault("in_other_solution", {})[e["solution"]] = moved
 
 
-def check(records: List[dict], reference: str, run_dir, fetch: Optional[Callable] = None) -> dict:
+def check(records: List[dict], reference: str, run_dir, fetch: Optional[Callable] = None,
+          columns: Optional[set] = None) -> dict:
     """Fetch (or reuse run_dir/archive_rows.json), compare, write archive_validation.json.
     Returns {"report": [...], "error": "..."}."""
     from pathlib import Path
@@ -296,7 +335,7 @@ def check(records: List[dict], reference: str, run_dir, fetch: Optional[Callable
             saved.write_text(json.dumps(archive_rows, indent=1))
     except Exception as e:                     # network, HTTP, parsing: never fail the run
         return {"report": [], "error": f"the NASA Exoplanet Archive couldn't be reached ({type(e).__name__}: {e})"}
-    report = compare(records, archive_rows, reference)
+    report = compare(records, archive_rows, reference, columns)
     (run_dir / "archive_validation.json").write_text(json.dumps(report, indent=1, ensure_ascii=False))
     return {"report": report, "error": "", "rows": archive_rows}
 

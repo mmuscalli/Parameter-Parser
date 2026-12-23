@@ -73,7 +73,7 @@ GROUPS: List[Tuple[str, str]] = [
     ("plan", "Sets that don't match the row plan"),
     ("structure", "Values that don't fit the paper's labels, tables or figures"),
     ("summary", "One row for the whole paper (no table or figure rows)"),
-    ("archive", "Compared with the NASA Exoplanet Archive"),
+    ("reference", "Compared with reference data"),
     ("identity", "Compounds not directly named in their quote"),
     ("fits", "How the values were obtained (fitting models)"),
     ("analysis", "Analysis methods (techniques and instrument settings)"),
@@ -202,11 +202,20 @@ CATALOGUE: Dict[str, Kind] = {k.id: k for k in [
        "The answers were imported from another assistant."),
     _K("analysis", "Analysis method notes", "analysis",
        "Notes about the analysis techniques and their instrument settings."),
+    # reference data (reference_data.py: the NASA Exoplanet Archive for exoplanets)
+    _K("reference_differs", "Differs from the reference data", "reference",
+       "A value that differs from the reference dataset's (e.g. the NASA Exoplanet Archive's) by more than the "
+       "paper's rounding."),
+    _K("not_in_reference", "Value not in the reference data", "reference",
+       "A value the run found that the reference dataset doesn't have (its record leaves it empty, or the row isn't "
+       "in the reference at all)."),
+    _K("reference_not_extracted", "Reference value not extracted", "reference",
+       "A value the reference dataset has for this row that the run didn't find."),
+    _K("reference_match", "Matches the reference data", "reference",
+       "A row found in the reference dataset: how many of its values match."),
+    _K("reference_filled", "Filled from the reference data", "reference",
+       "Values filled from the reference dataset (catalogue names, position, brightness), not from the paper."),
     # exoplanets
-    _K("archive_check", "Differs from the NASA Exoplanet Archive", "archive",
-       "A value that differs from the NASA Exoplanet Archive's."),
-    _K("archive_match", "Matches the NASA Exoplanet Archive", "archive",
-       "A planet found in the archive with the same values."),
     _K("fit_model", "Fitting model behind the values", "fits",
        "The fitting model behind a planet's values."),
     _K("multimodal", "Several posterior modes reported", "fits",
@@ -226,11 +235,12 @@ KIND_TIERS: Dict[str, str] = {
         "lookup_unavailable", "plan_mismatch", "set_no_values", "set_gap", "no_starting_composition",
         "paper_summary", "summary_mixed", "possible_duplicate", "no_results", "table_check", "table_not_found",
         "label_compound", "repeated_result", "table_compound", "figure_axis", "figure_series", "auto_digitized",
-        "new_variable", "parameter_check", "archive_check")},
-    **{k: "assumed" for k in ("assumed_value", "assumed_default", "assumed_shared", "for_solution", "cited_data")},
+        "new_variable", "parameter_check", "reference_differs", "not_in_reference", "reference_not_extracted")},
+    **{k: "assumed" for k in ("assumed_value", "assumed_default", "assumed_shared", "for_solution", "cited_data",
+                              "reference_filled")},
     **{k: "note" for k in (
         "method_differs", "derived_value", "duplicate_removed", "plan_merged", "figure_problem", "term_not_found",
-        "scope", "paper_source", "reused_answer", "local_model", "other_assistant", "analysis", "archive_match",
+        "scope", "paper_source", "reused_answer", "local_model", "other_assistant", "analysis", "reference_match",
         "fit_model", "multimodal", "other_estimates")},
 }
 
@@ -261,8 +271,10 @@ SECTIONS: List[Tuple[str, str, Tuple[str, ...]]] = [
      ("new_variable", "term_not_found", "scope", "parameter_check")),
     ("source", "Where the answers came from",
      ("paper_source", "reused_answer", "local_model", "other_assistant", "analysis")),
+    ("reference", "Reference data",
+     ("reference_differs", "not_in_reference", "reference_not_extracted", "reference_match", "reference_filled")),
     ("exoplanets", "Exoplanets",
-     ("archive_check", "archive_match", "fit_model", "multimodal", "other_estimates")),
+     ("fit_model", "multimodal", "other_estimates")),
 ]
 
 
@@ -394,11 +406,20 @@ HOW: Dict[str, Tuple[str, str, str]] = {
     "other_assistant": ("at the start of a run", "imported answers", "The answers came from another assistant."),
     "analysis": (WHEN_STEPS, "the analysis step's techniques and settings", "Notes on techniques and instrument "
                  "settings (outside the vocabulary, or given for several sets)."),
-    "archive_check": (WHEN_ROWS, "each planet's values, against the NASA Exoplanet Archive's parameter set for the "
-                      "same paper", "A value differs from the archive's by more than the paper's rounding (0.5 % or half the last "
-                      "printed digit, whichever is larger; fixed), the planet or the paper's parameter set isn't "
-                      "in the archive, or values were filled from the archive rather than the paper."),
-    "archive_match": (WHEN_ROWS, "the same", "The planet was found and its values match within that rounding."),
+    "reference_differs": (WHEN_ROWS, "each row's values, against the reference dataset's record for the same paper "
+                          "(the NASA Exoplanet Archive's parameter set from this paper)",
+                          "A value differs from the reference's by more than the paper's rounding (0.5 % or half the "
+                          "last printed digit, whichever is larger; fixed). Names worded differently and uncertainties "
+                          "within 20 % are minor differences, listed with the matches."),
+    "not_in_reference": (WHEN_ROWS, "the same", "The row gives a value the reference's record leaves empty (only "
+                         "where the record takes such values from this paper), or the row isn't in the reference: "
+                         "the planet isn't in the archive, or the archive has no parameter set from this paper."),
+    "reference_not_extracted": (WHEN_ROWS, "the same", "The reference's record has a value, of a column the data pack "
+                                "has, that the row doesn't give."),
+    "reference_match": (WHEN_ROWS, "the same", "The row was found in the reference: how many values match within "
+                        "the rounding, the minor differences, and values matched by another recorded estimate."),
+    "reference_filled": (WHEN_ROWS, "catalogue columns no step fills", "Empty catalogue columns (names, position, "
+                         "brightness, detection flags) filled from the reference's record."),
     "fit_model": (WHEN_STEPS, "each planet's fitting step", "The fitting model behind the values."),
     "multimodal": (WHEN_STEPS, "posteriors", "The paper reports several modes: each is a row."),
     "other_estimates": (WHEN_STEPS, "planet values", "Another method's estimate is reported too: each is kept."),
@@ -525,13 +546,27 @@ def _read() -> dict:
     return data
 
 
+# kinds renamed since profiles were saved: a profile's setting for the old one applies to the new one
+RENAMED = {"archive_check": "reference_differs", "archive_match": "reference_match"}
+
+
+def renamed(kinds: dict) -> dict:
+    """A profile's {kind: setting} with renamed kinds under their new names (a group 'archive' is now 'reference')."""
+    out = {}
+    for kid, setting in (kinds or {}).items():
+        if isinstance(setting, dict) and setting.get("group") == "archive":
+            setting = dict(setting, group="reference")
+        out.setdefault(RENAMED.get(kid, kid), setting)
+    return out
+
+
 def profiles() -> List[Profile]:
     """The built-in profile, then the user's."""
     out = [cautious()]
     for d in _read().get("profiles", []):
         if isinstance(d, dict) and d.get("id") and d.get("id") != BUILT_IN:
             from parameter_extractor.flag_rules import normal
-            out.append(Profile(str(d["id"]), str(d.get("name") or d["id"]), dict(d.get("kinds") or {}),
+            out.append(Profile(str(d["id"]), str(d.get("name") or d["id"]), renamed(dict(d.get("kinds") or {})),
                                dict(d.get("conditions") or {}), dict(d.get("groups") or {}),
                                [normal(r) for r in d.get("rules") or [] if isinstance(r, dict) and r.get("id")]))
     return out

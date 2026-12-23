@@ -22,7 +22,8 @@ Cell = Tuple[str, str]                         # (full_id, column)
 
 # flags about the paper or the run, not about particular values
 NOT_ABOUT_VALUES = {"plan_merged", "reused_answer", "paper_source", "cited_data", "scope", "local_model", "other_assistant", "no_results", "new_variable",
-                    "duplicate_removed", "analysis", "fit_model", "lookup_unavailable", "archive_match",
+                    "duplicate_removed", "analysis", "fit_model", "lookup_unavailable", "reference_match",
+                    "reference_not_extracted",
                     "term_not_found", "figure_problem", "auto_digitized"}
 # which reason leads when flags are merged: the more specific / serious first
 # kinds that question each value on its own (a conflict, a range, an unread or unquoted value): always shown on their
@@ -32,7 +33,7 @@ PER_VALUE = {"summary_mixed", "conflicting_values", "out_of_range", "identity_no
              "table_check", "unit_conversion"}
 PRIORITY = ["identity_not_quoted", "quote_unrelated", "assumed_value", "table_check", "conflicting_values", "out_of_range",
             "unit_conversion", "value_range", "table_not_found", "concentration_not_stated", "pass_disagreement",
-            "multimodal", "other_estimates", "archive_check", "assumed_default", "assumed_shared", "method_differs", "set_gap", "plan_mismatch", "summary_mixed", "derived_value",
+            "multimodal", "other_estimates", "reference_differs", "not_in_reference", "assumed_default", "assumed_shared", "method_differs", "set_gap", "plan_mismatch", "summary_mixed", "derived_value",
             "low_confidence"]
 _COMPOUND = re.compile(r"^(initial|stock|sampled|calculated)_(.+?)_(aq|gas|s)_")
 _LISTED = re.compile(r"^- (.+?), ([A-Za-z0-9_%+\-.()]+): read ([-+]?\d[\d.eE+-]*)")

@@ -99,9 +99,13 @@ def test_teng2023_replay_reproduces_reference():
             assert (e167["pl_orbeccen"], e167["pl_orbeccenerr1"]) == ("0.01", "0.033")
             assert all(e.get("archive_solution") for e in report if e.get("differs"))
 
-            flags = json.loads(result.flags_path.read_text())["paper_level"]
+            saved = json.loads(result.flags_path.read_text())
+            flags = saved["paper_level"]
+            on_rows = [f for fs in saved["rows"].values() for f in fs]
             assert any("so differences here are expected" in f["message"] and "HD 14067 b" in f["message"]
-                       for f in flags if f["kind"] == "archive_check")
+                       for f in on_rows if f["kind"] == "reference_differs")
+            comparison = json.loads((result.run_dir / "reference_comparison.json").read_text())
+            assert comparison["source"] == "NASA Exoplanet Archive" and comparison["items"]
             assert sum(f["kind"] == "multimodal" for f in flags) == 4
             heavy = sorted(f["message"].split(":")[0] for f in flags if f["kind"] == "out_of_range")
             assert heavy == ["HD 175679 b", "HD 175679 b", "HD 5608 B"]

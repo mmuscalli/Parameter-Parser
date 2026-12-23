@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from parameter_extractor import reference_data
 from parameter_extractor.errors import PipelineError
 from parameter_extractor.ingestion.observations import QUOTE_IN_PAPER
 from parameter_extractor.run_context import StageUsage
@@ -155,6 +156,12 @@ def load_result(run_dir: Path):
     from parameter_extractor.validation.plausibility_checks import recheck_saved   # older runs' log % flags
     paper_flags = recheck_saved(paper_flags)
     row_flags = {fid: kept for fid, fs in row_flags.items() if (kept := recheck_saved(fs))}
+    if any(f.kind in reference_data.LEGACY_KINDS for f in paper_flags):    # saved before the reference flags' split
+        from parameter_extractor import packs as _packs
+        run_pack = _packs.available().get((summary.get("config") or {}).get("pack", ""))
+        paper_flags, row_flags = reference_data.upgrade_flags(paper_flags, row_flags,
+                                                              reference_data.load(run_dir, csv_path),
+                                                              _packs.row_word(run_pack))
     if observations.is_file():                    # flags about the same values as one entry (older folders too)
         from parameter_extractor import flag_targets
         with open(observations, newline="") as f:

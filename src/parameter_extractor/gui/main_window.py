@@ -1429,6 +1429,10 @@ class MainWindow(QMainWindow):
         sl.addWidget(self.sets_heading)
         sl.addWidget(self.record_view, 1)
 
+        # where the values and a reference dataset's disagree (reference_data.py): only for runs compared with one
+        from parameter_extractor.gui.reference_view import ReferenceView
+        self.reference_view = ReferenceView()
+
         # left to right: the data (by set, then the full table), what to check, what the paper holds, the run
         for page, title, group, tip in (
                 (sets_page, "Sets of data", "tab_data",
@@ -1442,10 +1446,15 @@ class MainWindow(QMainWindow):
                 (flags_split, "Things to check", "tab_check",
                  "Values worth a second look (uncertain, calculated, assumed, or disagreeing), and notes about the "
                  "paper -- grouped by kind. Select one for the details and the quote; tick it once you've dealt with "
-                 "it (saved with the run).")):
+                 "it (saved with the run)."),
+                (self.reference_view, "Reference data comparisons", "tab_check",
+                 "Where the values found in the paper and a reference dataset's (e.g. the NASA Exoplanet Archive's) "
+                 "disagree: values that differ, values the reference doesn't have, and values it has that weren't "
+                 "found. Export them as a CSV.")):
             index = tabs.addTab(page, title)
             tabs.setTabToolTip(index, tip)
             tabs.tabBar().setTabData(index, group)
+        tabs.setTabVisible(tabs.indexOf(self.reference_view), False)
 
         # figures, tables and labelled equations as cards (gui/result_pages.py)
         from parameter_extractor.gui.result_pages import CardList, SummaryView
@@ -2800,6 +2809,7 @@ class MainWindow(QMainWindow):
         self._fill_rows(result)
         self._fill_record(result)
         self._fill_flags(result)
+        self._fill_reference(result)
         self._fill_figures(result)
         self._fill_tables(result)
         self._fill_equations(result)
@@ -2810,6 +2820,18 @@ class MainWindow(QMainWindow):
         self._reveal_results()
         self._update_flags_title()
         self.tabs.setCurrentWidget(self._sets_page)             # the leftmost tab: the data by set
+
+    def _fill_reference(self, result) -> None:
+        """The Reference data comparisons tab: shown only when the run was compared with a reference dataset."""
+        from parameter_extractor import reference_data
+        try:
+            comp = reference_data.load(result.run_dir, result.csv_path)
+        except Exception:                        # noqa: BLE001 -- a broken file never stops the results
+            comp = None
+        self.reference_view.show_comparison(comp, paper=result.paper_id, pack_id=result.pack, run_dir=result.run_dir)
+        index = self.tabs.indexOf(self.reference_view)
+        self.tabs.setTabText(index, f"Reference data comparisons ({self.reference_view.discrepancies()})")
+        self.tabs.setTabVisible(index, comp is not None)
 
     RESULTS_SHARE = 0.75          # results loaded: the inputs take about a quarter of the height
     RESULTS_BEFORE = 140          # the results area before there are any: the tabs and a little of the table
@@ -3175,6 +3197,7 @@ class MainWindow(QMainWindow):
         if self._shown_result is not None:
             self._fill_rows(self._shown_result)
             self._fill_flags(self._shown_result)
+            self._fill_reference(self._shown_result)
             self._update_flags_title()
 
     def _flag_entries(self):

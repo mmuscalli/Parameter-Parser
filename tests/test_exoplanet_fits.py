@@ -203,8 +203,9 @@ def test_one_row_per_solution_with_fit_columns():
             joint_e = by_solution["joint RV + Hipparcos-Gaia astrometry fit (Table 4)"]
             rv_e = by_solution["Keplerian RV fit (Table 3)"]
             assert "pl_orbper" in joint_e["matches"] and "pl_orbper" in [d["column"] for d in rv_e["differs"]]
-            assert any("HD 14067 b [joint RV + Hipparcos-Gaia" in f["message"] for f in flags
-                       if f["kind"] in ("archive_match", "archive_check"))
+            on_rows = [f for fs in json.loads(result.flags_path.read_text())["rows"].values() for f in fs]
+            assert any("HD 14067 b [joint RV + Hipparcos-Gaia" in f["message"] for f in on_rows
+                       if f["kind"] in ("reference_match", "reference_differs"))
             # the summary lists the stage
             assert "fit_models" in [u.stage for u in result.usage]
     finally:

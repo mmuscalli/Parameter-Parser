@@ -155,7 +155,8 @@ def check(data, where: str = "The file") -> SharedProfile:
     rule_ids = {r["id"] for r in rules}
 
     kinds = {}
-    for kid, setting in (body.get("kinds") or {}).items() if isinstance(body.get("kinds"), dict) else []:
+    for kid, setting in (flag_settings.renamed(body.get("kinds")).items()
+                         if isinstance(body.get("kinds"), dict) else []):
         if not isinstance(setting, dict):
             continue
         known = kid in flag_settings.CATALOGUE or (kid.startswith("rule.") and kid[5:] in rule_ids)
