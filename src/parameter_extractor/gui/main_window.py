@@ -114,6 +114,13 @@ def _step_box(number: str, title: str, tip: str):
 
 PRIVACY_NOTE = ("Privacy and cost: each paper's text and table images go to Anthropic (or your own model server) to "
                 "read the values, billed to your API key.")
+PRIVACY_NOTES = {   # under the Run button, for the chosen way of reading the papers
+    "api": PRIVACY_NOTE,
+    "local": "Privacy and cost: each paper's text and table images go to your own model server only; nothing is "
+             "billed.",
+    "agent": "Privacy and cost: nothing is sent or billed from here. The exported requests go wherever your agent "
+             "takes them, at its own cost.",
+}
 
 
 STEP_LABELS = {"structure_planner": "Experiment structure", "metadata": "Bibliographic metadata",
@@ -148,7 +155,7 @@ METHODS = [
     ("api", "API models (Claude by default)",
      "<b>API models</b>: the papers are read by an AI model through its provider's API, paid per paper. Claude "
      "(Anthropic) is the default and the models the app is validated with -- your Anthropic API key goes in "
-     "Settings. OpenAI, Google Gemini and NVIDIA can be added in Models… with their own keys (some have free "
+     "Models › Anthropic API. OpenAI, Google Gemini and NVIDIA can be added in Models… with their own keys (some have free "
      "tiers); they aren't tested with the app to the same degree.<br><br>Press Extract data: the run happens here, "
      "with an estimate of its cost first."),
     ("local", "Local model",
@@ -1074,6 +1081,8 @@ class MainWindow(QMainWindow):
             return
         self._method_shown = True
         method = self.method
+        if hasattr(self, "privacy_note"):
+            self.privacy_note.setText(PRIVACY_NOTES.get(method, PRIVACY_NOTE))
         button = self.method_buttons[method]
         if not button.isChecked():
             button.blockSignals(True)

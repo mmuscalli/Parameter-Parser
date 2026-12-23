@@ -196,8 +196,9 @@ def test_an_assistant_of_ones_own_instead_of_a_key():
     t.show_step(4)                                                        # AI model selection
     _pump()
     b = t.bubble
-    assert not any(x.isVisible() for x in (b.extra, b.alt, b.other, b.other2))    # nothing until a way is chosen
-    assert "Choose one of the three ways" in b.prompt.text() and not b.next.isEnabled()
+    # the way already chosen in the window (API by default) is the step's choice: its button, Next on
+    assert "Chosen: <b>API models" in b.prompt.text() and b.next.isEnabled()
+    assert [x.text() for x in (b.extra, b.alt, b.other, b.other2) if x.isVisible()] == ["Use Claude or another API…"]
     assert "Claude (recommended), other API keys" in b.text.text()
     assert b.caution.isVisible() and "aren't tested" in b.caution.toolTip()   # the disclaimer: on hover
     w.method_buttons["local"].click()
@@ -213,6 +214,12 @@ def test_an_assistant_of_ones_own_instead_of_a_key():
     b.extra.click()                                                       # an assistant of my own
     _pump()
     assert t.via_assistant and t.bubble.title.text() == "5 · Run"
+    assert "Nothing is spent here" in b.text.text() and "estimates the cost" not in b.text.text()
+    assert w.progress in t._targets() and w.privacy_note in t._targets()          # the export's bar and lines too
+    assert "nothing is sent or billed" in w.privacy_note.text()
+    t.show_step(4)                                                        # the tour again, the agent already chosen
+    _pump()
+    assert "Chosen: <b>Another agent" in b.prompt.text() and b.extra.text() == "Use my own assistant…"
     assert "export" in t.bubble.waiting.text()
     titles = [s.title for s in t.steps]
     run, turn = titles.index("5 · Run"), titles.index("Your assistant's turn")

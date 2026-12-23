@@ -5,13 +5,15 @@ background thread (the papers read in worker processes), then a message saying w
 from __future__ import annotations
 
 import threading
+from html import escape
 from pathlib import Path
 from typing import List, Optional
 
-from parameter_extractor.gui.widgets import mute  # noqa: E402
+from parameter_extractor.gui.widgets import mute, style_own  # noqa: E402
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout
+from PySide6.QtGui import QDesktopServices, QFontDatabase
+from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QPlainTextEdit,
+                               QPushButton, QVBoxLayout)
 
 
 class ExportTask(QObject):
@@ -111,65 +113,169 @@ def copy_paths(folders: List[Path]) -> str:
     return text
 
 
+# the window's short notes: (lead, one line); the full caveats (exchange.CAVEATS) are on hover
+NOTES = [
+    ("Each step is answered once", "The app's own runs can read a step several times and vote."),
+    ("Your agent's terms apply", "The papers' text and images go to its provider when you share the folder."),
+]
+
+
+def _section(text: str) -> QLabel:
+    """A small heading over a part of the window."""
+    label = QLabel(text.upper())
+    style_own(label, "color: palette(placeholder-text); font-size: 11px; font-weight: 700; letter-spacing: 1px;")
+    return label
+
+
 class ExportDone(QDialog):
-    """The package's prompt for the assistant (copyable; on the clipboard already) and its folder, what to do next,
-    what to know; Open folder. One package, whatever the number of papers."""
+    """After an export: what was written (a heading, the number of papers), the prompt for the assistant (on the
+    clipboard already; Copy again), three numbered next steps, the package's folder (Copy path, Open folder), a caution
+    and a few notes (closed); papers that couldn't be prepared in a box of their own. One package, whatever the number
+    of papers."""
 
     def __init__(self, folder: Optional[Path], problems: List[tuple], parent=None):
         from parameter_extractor.exchange import CAVEATS, agent_prompt, is_batch, read_package
+        from parameter_extractor.gui.themes import css
+        from parameter_extractor.gui.widgets import CollapsibleSection, fit_to_screen
         super().__init__(parent)
         self.setWindowTitle("Requests for another assistant")
-        self.setMinimumWidth(640)
+        fit_to_screen(self, 700, 200)                      # as tall as its content (the layout's minimum)
         v = QVBoxLayout(self)
+        v.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+        v.setContentsMargins(22, 20, 22, 16)
+        v.setSpacing(14)
         self.prompt_edits, self.path_edits = [], []
+        n = 0
         if folder is not None:
             copy_prompts([folder])
             try:
                 n = len(read_package(folder)["papers"]) if is_batch(folder) else 1
             except Exception:                              # noqa: BLE001 -- the count is only for the words
                 n = 1
-            head = QLabel(f"The requests for {n} paper{'s' if n != 1 else ''} are in one package. A prompt for your "
-                          f"assistant is below -- it is on the clipboard already.", wordWrap=True)
-            head.setStyleSheet("font-weight: bold;")
-            v.addWidget(head)
+        # the heading: what happened
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        ok = folder is not None
+        mark = QLabel("\u2713" if ok else "!", alignment=Qt.AlignmentFlag.AlignCenter)
+        mark.setFixedSize(30, 30)
+        style_own(mark, f"background: {css('ok' if ok else 'error')}; color: white; border-radius: 15px; "
+                        f"font-size: 16px; font-weight: 700;")
+        head.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        words = QVBoxLayout()
+        words.setSpacing(2)
+        self.title = QLabel("Requests ready for your agent" if ok else "No requests were written")
+        style_own(self.title, "font-size: 17px; font-weight: 700;")
+        words.addWidget(self.title)
+        sub = QLabel((f"{n} paper{'s' if n != 1 else ''} in one package  ·  nothing was sent" if ok else
+                      "Nothing was sent."))
+        mute(sub)
+        words.addWidget(sub)
+        head.addLayout(words, 1)
+        v.addLayout(head)
+
+        if ok:
+            # the prompt: the one thing to hand over
+            top = QHBoxLayout()
+            top.addWidget(_section("Prompt for your agent"))
+            top.addStretch(1)
+            self.copied = QLabel("\u2713 On the clipboard")
+            style_own(self.copied, f"color: {css('ok')}; font-weight: 600;")
+            top.addWidget(self.copied)
+            v.addLayout(top)
+            box = QFrame()
+            box.setObjectName("promptBox")
+            box.setStyleSheet("QFrame#promptBox { border: 1px solid palette(mid); border-radius: 8px; "
+                              "background: palette(base); }")
+            bl = QHBoxLayout(box)
+            bl.setContentsMargins(12, 10, 10, 10)
+            bl.setSpacing(10)
             prompt = QPlainTextEdit(agent_prompt(folder), readOnly=True)
-            prompt.setFixedHeight(int(prompt.fontMetrics().lineSpacing() * 4.4))
+            prompt.setFrameShape(QFrame.Shape.NoFrame)
+            prompt.setStyleSheet("QPlainTextEdit { background: transparent; }")
+            fixed = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+            fixed.setPointSizeF(max(fixed.pointSizeF(), 11.0))
+            prompt.setFont(fixed)
+            prompt.setFixedHeight(int(prompt.fontMetrics().lineSpacing() * 4.2))
             self.prompt_edits.append(prompt)
+            bl.addWidget(prompt, 1)
+            copy = QPushButton("Copy prompt")
+            copy.clicked.connect(lambda _c=False: (copy_prompts([folder]), self.copied.setText("\u2713 Copied again")))
+            bl.addWidget(copy, 0, Qt.AlignmentFlag.AlignTop)
+            v.addWidget(box)
+
+            # what to do next: three numbered steps, as in the main window's agent panel
+            v.addWidget(_section("Next"))
+            steps = [("Paste the prompt into your agent", "One that can read and write files works best."),
+                     ("Let it answer", "It answers the requests in order" + (", paper by paper" if n > 1 else "")
+                      + ", into the package's answers folder."),
+                     ("Import the answers", "<i>File › Import answers from another assistant…</i>, then this "
+                                            "folder.")]
+            for i, (title, detail) in enumerate(steps):
+                row = QHBoxLayout()
+                row.setSpacing(12)
+                number = QLabel(str(i + 1), alignment=Qt.AlignmentFlag.AlignCenter)
+                number.setFixedSize(22, 22)
+                style_own(number, "color: palette(link); border: 1.5px solid palette(link); border-radius: 11px; "
+                                  "font-weight: 700;")
+                row.addWidget(number, 0, Qt.AlignmentFlag.AlignTop)
+                cell = QVBoxLayout()
+                cell.setSpacing(1)
+                heading = QLabel(title)
+                style_own(heading, "font-weight: 700;")
+                cell.addWidget(heading)
+                line = QLabel(detail, wordWrap=True, textFormat=Qt.TextFormat.RichText)
+                mute(line)
+                cell.addWidget(line)
+                row.addLayout(cell, 1)
+                v.addLayout(row)
+
+            # where it is
+            v.addWidget(_section("Package"))
             row = QHBoxLayout()
-            row.addWidget(prompt, 1)
-            row.addWidget(QPushButton("Copy prompt", clicked=lambda _c=False: copy_prompts([folder])),
-                          alignment=Qt.AlignmentFlag.AlignTop)
-            v.addLayout(row)
-            row = QHBoxLayout()
+            row.setSpacing(8)
             edit = QLineEdit(str(Path(folder).resolve()), readOnly=True)
-            edit.setCursorPosition(0)
+            edit.setCursorPosition(len(edit.text()))      # the package's own name in view
+            edit.setToolTip(edit.text())
             self.path_edits.append(edit)
-            row.addWidget(QLabel("Folder:"))
             row.addWidget(edit, 1)
             row.addWidget(QPushButton("Copy path", clicked=lambda _c=False: copy_paths([folder])))
-            v.addLayout(row)
-            v.addWidget(QLabel("Paste the prompt into the assistant you use (an agent that can read and write files "
-                               "works best). It answers the requests in order"
-                               + (", one paper after another," if n > 1 else "") +
-                               " and writes its answers into the package, with answers/about.json naming the model. "
-                               "Nothing was sent anywhere.\n\nThen: File > Import answers from another assistant…, "
-                               "and choose this folder" + (": every paper is read with its answers, like a run of "
-                                                          "several papers." if n > 1 else "."), wordWrap=True))
-            notes = QLabel("<b>Good to know</b><ul style='margin-left: -20px'>" +
-                           "".join(f"<li>{c}</li>" for c in CAVEATS) + "</ul>", wordWrap=True,
-                           textFormat=Qt.TextFormat.RichText)
-            mute(notes)
-            v.addWidget(notes)
-        if problems:
-            v.addWidget(QLabel("Not prepared:\n" + "\n".join(f"  • {n + ': ' if n else ''}{why}" for n, why in problems),
-                               wordWrap=True))
-        buttons = QHBoxLayout()
-        if folder is not None:
-            buttons.addWidget(QPushButton("Open folder", clicked=lambda: QDesktopServices.openUrl(
+            row.addWidget(QPushButton("Open folder", clicked=lambda: QDesktopServices.openUrl(
                 QUrl.fromLocalFile(str(folder)))))
+            v.addLayout(row)
+
+            # what to know: the caution in view, the rest folded
+            caution = QLabel("\u26a0\u00a0 Not validated like Claude: review the values against the papers.",
+                             wordWrap=True)
+            style_own(caution, f"color: {css('warning')}; font-weight: 600;")
+            caution.setToolTip(CAVEATS[1])
+            v.addWidget(caution)
+            self.notes = CollapsibleSection("Good to know")
+            for lead, line in NOTES:
+                label = QLabel(f"<b>{lead}.</b> <span style='color: palette(placeholder-text);'>{line}</span>",
+                               wordWrap=True, textFormat=Qt.TextFormat.RichText)
+                self.notes.body.addWidget(label)
+            self.notes.setToolTip("\n\n".join(CAVEATS))
+            v.addWidget(self.notes)
+
+        if problems:
+            box = QFrame()
+            box.setObjectName("problemBox")
+            colour = css("error")
+            box.setStyleSheet(f"QFrame#problemBox {{ border: 1px solid {colour}; border-radius: 8px; }}")
+            pl = QVBoxLayout(box)
+            pl.setContentsMargins(12, 10, 12, 10)
+            pl.setSpacing(4)
+            title = QLabel(f"Not prepared ({len(problems)})")
+            style_own(title, f"color: {colour}; font-weight: 700;")
+            pl.addWidget(title)
+            for name, why in problems:
+                pl.addWidget(QLabel((f"<b>{escape(name)}</b>: " if name else "") + escape(why), wordWrap=True,
+                                    textFormat=Qt.TextFormat.RichText))
+            v.addWidget(box)
+        v.addStretch(1)
+        buttons = QHBoxLayout()
         buttons.addStretch(1)
-        close = QPushButton("Close", clicked=self.accept, default=True)
-        buttons.addWidget(close)
+        buttons.addWidget(QPushButton("Close", clicked=self.accept, default=True))
         v.addLayout(buttons)
 
 

@@ -35,7 +35,7 @@ BLOCKED = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.
 @dataclass
 class Step:
     title: str
-    text: str
+    text: object                                             # rich text, or a callable giving it
     targets: Callable[[], List[QWidget]] = lambda: []        # none: the bubble in the middle of the window
     ready: Optional[Callable[[], bool]] = None               # Next waits for it
     waiting: str = ""                                        # said while it isn't
@@ -385,7 +385,7 @@ class GuidedTour(QObject):
         n = self.index + 1 - self.intro
         b.counter.setText(f"GUIDE  ·  STEP {n} OF {len(self.steps) - self.intro}" if n > 0 else "GUIDE")
         b.title.setText(s.title)
-        b.text.setText(s.text)
+        b.text.setText(s.text() if callable(s.text) else s.text)
         b.back.setVisible(self.index > 0 and not s.advance)
         b.next.setText(s.next_label)
         b.next.setVisible(not s.hide_next)
@@ -775,14 +775,30 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
         picked = tour.picked
         if picked is None:
             return "&#9758;&nbsp; Choose one of the three ways in <i>AI model selection</i> (highlighted) to continue."
+        from parameter_extractor.gui.main_window import METHODS
+        names = {key: label for key, label, _tip in METHODS}
+        chosen = (f"Chosen: <b>{names.get(picked, picked)}</b> (choose another way in <i>AI model selection</i> to "
+                  f"change it).<br>")
         if picked == "api":
-            return ("<b>Use Claude or another API…</b> adds your key in the Models window: Claude's (recommended) or "
-                    "another service's. Next goes on without it, to add later.")
+            return chosen + ("<b>Use Claude or another API…</b> adds your key in the Models window: Claude's "
+                             "(recommended) or another service's. Next goes on without it, to add later.")
         if picked == "local":
-            return ("<b>Set up a local model…</b> finds a model that runs well on this computer (or one on your "
-                    "network) and sets it up.")
-        return ("<b>Use my own assistant…</b>: at step 5 you export the requests for it instead of running them "
-                "here.")
+            return chosen + ("<b>Set up a local model…</b> finds a model that runs well on this computer (or one on "
+                             "your network) and sets it up.")
+        return chosen + ("<b>Use my own assistant…</b>: at step 5 you export the requests for it instead of running "
+                         "them here.")
+
+    def run_text() -> str:
+        if w.method == "agent":
+            return rich("Press <b>Export requests…</b>: every paper's requests go into one folder for your agent; the "
+                        "tour follows the export.", [
+                            ("Nothing is spent here", "The app sends nothing and bills nothing. Any cost is your "
+                                                      "agent's own."),
+                            ("While it exports", "The bar beside the button and the line below it follow each paper; "
+                                                 "the folder is named when it's done.")])
+        return rich("Press <b>Extract data</b> to read your papers; the tour follows the run.", [
+                        ("Before you press it", "The line under the button estimates the cost and time. Nothing is "
+                                                "spent until you press it.")])
 
     def model_buttons() -> List[tuple]:
         first = {"api": ("Use Claude or another API…", set_up_service), "local": ("Set up a local model…", set_up_local),
@@ -807,8 +823,7 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                                "requests). The tour goes with you."),
                       ("Edit…", "Opens the chosen data pack in the editor: its columns, steps, rules and formulas, "
                                 "each page with a walkthrough of its own."),
-                      ("All data packs…", "Every data pack, yours and the app's, and the shared modules: copy, check, "
-                                          "export or import one as a file, remove yours.")]),
+                      ("All data packs…", "Every data pack, yours and the app's, and the shared modules.")]),
              targets=lambda: [w.pack_combo, w.new_pack_btn, w.edit_pack_btn, w.packs_btn, w.pack_description]),
         Step("2 · Add papers",
              rich("The papers to read. Several run one after another.", [
@@ -836,15 +851,13 @@ def main_steps(w, tour: GuidedTour) -> List[Step]:
                       ("Another agent", "An AI assistant or agent you already use answers the requests: the app "
                                         "writes them to a folder and imports its answers.")]),
              targets=lambda: [w.options_box],
-             show=lambda: tour.previous_index != MODEL_STEP and setattr(tour, "picked", None),   # back from a window: kept
+             # the way already chosen in the window (back from a Models window: the one picked there, kept)
+             show=lambda: tour.previous_index != MODEL_STEP and setattr(tour, "picked", w.method or None),
              caution=CAUTION, prompt=model_prompt, buttons=model_buttons, ready=lambda: tour.picked is not None,
              note=lambda: key_note() if tour.picked else ""),
-        Step("5 · Run",
-             rich("Press <b>Extract data</b> to read your papers; the tour follows the run. (With <i>Another "
-                  "agent</i> chosen in step 4 the button is <b>Export requests…</b>: one package for every paper.)", [
-                      ("Before you press it", "The line under the button estimates the cost and time. Nothing is "
-                                              "spent until you press it.")]),
-             targets=lambda: [w.run_btn, w.estimate_line, w.mode_label], note=run_note,
+        Step("5 · Run", run_text,
+             targets=lambda: [w.run_btn, w.estimate_line, w.mode_label, w.progress, w.status, w.privacy_note],
+             note=run_note,
              advance=lambda: running() or tour.exported, hide_next=True,
              extra=("Finish the tour without running", tour.finish),
              other=("Export the requests for my assistant…", export_for_assistant)),
