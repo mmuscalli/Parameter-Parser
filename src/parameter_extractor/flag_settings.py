@@ -91,7 +91,7 @@ CATALOGUE: Dict[str, Kind] = {k.id: k for k in [
        "The model rated its confidence in a value below the level set in its condition ('medium' or 'low')."),
     _K("out_of_range", "Value outside the plausible range", PAPER_GROUP,
        "A temperature outside the plausible range, a negative pressure, duration or concentration, a % yield outside "
-       "0-100, or a concentration in water above the highest possible (limits below)."),
+       "0-100 (above 2 in a log10 column), or a concentration in water above the highest possible (limits below)."),
     _K("value_not_read", "Value not readable in its column's unit", PAPER_GROUP,
        "The model gave a value the app couldn't read as a number in its column's unit."),
     _K("value_pointer", "Value referenced, not given", PAPER_GROUP,
@@ -281,7 +281,7 @@ HOW: Dict[str, Tuple[str, str, str]] = {
                      "compound's mM, _%yield and _%recovered column, every '_aq_' concentration",
                      "A temperature outside the conditions' lowest to highest plausible temperature (-20 to 400 °C "
                      "built in); a negative pressure, duration or concentration; a % yield or % recovered outside 0 to "
-                     "100 (fixed; log columns skipped); a concentration in water above the condition 'Highest "
+                     "100, or in a log10 / ln column above the log of 100 % (2 / 4.61; negative logs are fine); a concentration in water above the condition 'Highest "
                      "concentration in water' (55,500 mM built in; water itself skipped)."),
     "value_not_read": (WHEN_STEPS, "each value a step gave, against its column's unit",
                        "The value can't be read as a number in the column's unit (text where a number belongs, "

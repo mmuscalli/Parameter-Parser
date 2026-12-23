@@ -11,8 +11,9 @@ still a complete human-readable sentence.
 """
 from __future__ import annotations
 
+import math
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Union, Dict, List, Literal, Optional
 
 from parameter_extractor.config import settings
@@ -84,6 +85,44 @@ def _drop_suffix(confidence, drop_below) -> str:
     return ""
 
 
+_LOG_PERCENT = {"log10": (math.log10(100.0), "log10(100%) = 2"), "ln": (math.log(100.0), "ln(100%) = 4.61")}
+
+
+def percent_problem(column: str, val) -> Optional[str]:
+    """Why a % yield / % recovered value can't be right, or None. A plain percentage lies in 0-100; a logarithm of one
+    (a '_log10_' / '_ln_' column) is negative for anything under 1 % and can't exceed the log of 100 %."""
+    if not column.endswith(("_%yield", "_%recovered")) or not isinstance(val, (int, float)) or isinstance(val, bool):
+        return None
+    log = re.search(r"_(log10|ln)_", column)
+    if log:
+        top, words = _LOG_PERCENT[log.group(1)]
+        return f"{column}={val} is above {words}, the log of a 100% {column.rsplit('%', 1)[1]}." \
+            if val > top + 1e-9 else None
+    return None if 0 <= val <= 100 else f"{column}={val} is outside 0-100%."
+
+
+_OLD_PERCENT = re.compile(r"^(\S+_%(?:yield|recovered))=(\S+) is outside 0-100%\.$")
+
+
+def recheck_saved(flags: List["Flag"]) -> List["Flag"]:
+    """Flags read back from an older run, with its out_of_range % flags checked again by today's rule (a log column's
+    negative values were once flagged as outside 0-100 %): dropped where the value is fine, reworded where it isn't.
+    The run's file is left as it was."""
+    out = []
+    for f in flags:
+        m = _OLD_PERCENT.match(f.message or "") if f.kind == "out_of_range" else None
+        if m and re.search(r"_(?:log10|ln)_", m.group(1)):
+            try:
+                problem = percent_problem(m.group(1), float(m.group(2)))
+            except ValueError:
+                problem = f.message
+            if problem is None:
+                continue
+            f = replace(f, message=problem)
+        out.append(f)
+    return out
+
+
 def check_row(
     row: ExtractedRow,
     flag_below: Optional[str] = settings.CONFIDENCE_FLAG_BELOW,
@@ -105,9 +144,9 @@ def check_row(
         out_of_range("initial_pressure_bar is negative -- not physically possible.")
 
     for column, val in row.extra.items():            # every compound's % yield / % recovered
-        if (column.endswith(("_%yield", "_%recovered")) and not re.search(r"_(?:log10|ln)_", column)
-                and isinstance(val, (int, float)) and not isinstance(val, bool) and not (0 <= val <= 100)):
-            out_of_range(f"{column}={val} is outside 0-100%.")
+        problem = percent_problem(column, val)
+        if problem:
+            out_of_range(problem)
 
     for name, conc in row.species_mM.items():
         if conc is not None and conc < 0:

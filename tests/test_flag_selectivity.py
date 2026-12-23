@@ -62,7 +62,7 @@ def test_set_labels_dont_name_the_subject():
     assert {col for _fid, col in ft.targets(flag, index)} == {"initial_Kaolinite_s_mg"}
 
 
-def test_log_percentages_are_not_range_checked():
+def test_log_percentages_are_checked_as_logs():
     from parameter_extractor.schemas.row_schema import ExtractedRow
     from parameter_extractor.validation.plausibility_checks import check_row
     row = ExtractedRow(full_id="001001001", set_id="001001", sample_id="001", entry_number=1, set_type="Independent",
@@ -70,8 +70,27 @@ def test_log_percentages_are_not_range_checked():
                        experiment_type="Batch", solution_type="Wet")
     row.extra["sampled_Gly-Gly_aq_log10_%yield"] = -2.06
     row.extra["sampled_Gly-Gly_aq_%yield"] = 130.0
+    row.extra["sampled_Gly_aq_ln_%recovered"] = -0.5
     messages = " ".join(f.message for f in check_row(row))
-    assert "log10" not in messages and "sampled_Gly-Gly_aq_%yield=130.0 is outside 0-100%" in messages
+    assert "log10" not in messages and "_ln_" not in messages          # negative logs: under 1 %, fine
+    assert "sampled_Gly-Gly_aq_%yield=130.0 is outside 0-100%" in messages
+    row.extra["sampled_Gly-Gly_aq_log10_%yield"] = 2.5                   # above log10(100 %)
+    row.extra["sampled_Gly_aq_ln_%recovered"] = 4.6                      # just under ln(100 %)
+    messages = " ".join(f.message for f in check_row(row))
+    assert "sampled_Gly-Gly_aq_log10_%yield=2.5 is above log10(100%) = 2" in messages and "_ln_" not in messages
+
+
+def test_older_runs_log_percent_flags_are_checked_again():
+    """A run made when a log column's negative values were flagged as outside 0-100 %: read back without them."""
+    from parameter_extractor.validation.plausibility_checks import Flag, recheck_saved
+    old = [Flag("out_of_range", "sampled_Gly-Gly_aq_log10_%yield=-1.756735 is outside 0-100%."),
+           Flag("out_of_range", "sampled_Gly-Gly_aq_log10_%yield=3.1 is outside 0-100%."),
+           Flag("out_of_range", "sampled_Gly-Gly_aq_%yield=130.0 is outside 0-100%."),
+           Flag("low_confidence", "sampled_Gly-Gly_aq_log10_%yield=-1 is outside 0-100%.")]
+    kept = [f.message for f in recheck_saved(old)]
+    assert len(kept) == 3 and "-1.756735" not in " ".join(kept)
+    assert kept[0].startswith("sampled_Gly-Gly_aq_log10_%yield=3.1 is above log10(100%)")
+    assert kept[1:] == [old[2].message, old[3].message]
 
 
 if __name__ == "__main__":
