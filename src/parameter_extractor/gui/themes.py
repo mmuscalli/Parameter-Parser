@@ -4,8 +4,10 @@ Themes (Settings > Theme): the window's colours and the highlight colours the ap
 
 - Every theme draws with Qt's Fusion style, so the controls have one shape, size and spacing whichever theme is on
   (Default used the native macOS style, laid out slightly differently from the others).
-- `Default` keeps the platform's own colours (light or dark as macOS is set, following a change) and the highlight
-  colours below (MARKS' defaults).
+- `Default` keeps the platform's own colours (light or dark as the system is set, following a change) and the
+  highlight colours below (MARKS' defaults). Off macOS the system's selection, link and accent colours (Windows takes
+  them from the user's accent colour: bright on a dark window) and its alternate row colour (an accent tint) are
+  replaced by macOS's (`macos_like`), so the window looks the same on every system.
 - Other themes set a full palette (the native macOS style would ignore most palette colours) and their own highlight
   colours.
 
@@ -19,6 +21,7 @@ drawn with `mark_text` on them -- `contrast()` checks it (tests/test_themes.py).
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from typing import Dict
 
@@ -351,6 +354,54 @@ def build_palette(theme: Theme) -> QPalette:
     return pal
 
 
+# macOS's Default colours for what other systems take from their accent colour (dark window / light window)
+MACOS_ROLES = {
+    True: {"Highlight": "#314f78", "HighlightedText": "#ffffff", "Link": "#3586ff", "Accent": "#0a60ff"},
+    False: {"Highlight": "#b3d7ff", "HighlightedText": "#000000", "Link": "#0068da", "Accent": "#007aff"},
+}
+ALTERNATE_SHARE = 0.05          # every other row: the base colour this much toward the text colour (macOS: 5 % white)
+PLACEHOLDER_SHARE = 0.55        # secondary text: the window colour this much toward the text colour
+
+
+def macos_like(pal: QPalette) -> QPalette:
+    """The system palette `pal` with macOS's selection, link and accent colours, its every-other-row colour and its
+    dimmed secondary text."""
+    out = QPalette(pal)
+    window = pal.color(QPalette.ColorRole.Window)
+    dark = window.lightness() < 128
+    for role_name, value in MACOS_ROLES[dark].items():
+        role = getattr(QPalette.ColorRole, role_name, None)
+        if role is not None:
+            out.setColor(QPalette.ColorGroup.All, role, QColor(value))
+    base, text = pal.color(QPalette.ColorRole.Base), pal.color(QPalette.ColorRole.Text)
+    mix = lambda a, b: round(a + (b - a) * ALTERNATE_SHARE)
+    out.setColor(QPalette.ColorGroup.All, QPalette.ColorRole.AlternateBase,
+                 QColor(mix(base.red(), text.red()), mix(base.green(), text.green()), mix(base.blue(), text.blue())))
+    # secondary text (hints, muted labels): between the window and the text colour, as macOS dims it (Windows gives
+    # the text colour itself, so muted labels didn't stand back)
+    wtext = pal.color(QPalette.ColorRole.WindowText)
+    half = lambda a, b: round(a + (b - a) * PLACEHOLDER_SHARE)
+    out.setColor(QPalette.ColorGroup.All, QPalette.ColorRole.PlaceholderText,
+                 QColor(half(window.red(), wtext.red()), half(window.green(), wtext.green()),
+                        half(window.blue(), wtext.blue())))
+    return out
+
+
+_scheme_hooked = False
+
+
+def _follow_scheme(app) -> None:
+    """Off macOS the Default palette is set explicitly, so a change of the system's light / dark is applied again."""
+    global _scheme_hooked
+    if _scheme_hooked:
+        return
+    hints = app.styleHints()
+    signal = getattr(hints, "colorSchemeChanged", None)
+    if signal is not None:
+        signal.connect(lambda *_a: apply(app, DEFAULT) if _current == DEFAULT else None)
+        _scheme_hooked = True
+
+
 def apply(app, theme_id: str) -> str:
     """Use a theme (unknown ids: Default). Returns the id used."""
     global _current
@@ -365,6 +416,9 @@ def apply(app, theme_id: str) -> str:
         app.setPalette(build_palette(theme))
     else:
         app.setPalette(QPalette())                    # the platform's own colours, following light / dark
+        if sys.platform != "darwin":
+            app.setPalette(macos_like(app.palette()))
+            _follow_scheme(app)
     _current = theme.id
     _restyle(app)
     return theme.id

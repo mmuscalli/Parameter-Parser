@@ -72,6 +72,27 @@ def test_the_settings_menu():
     w.close()
 
 
+def test_default_off_macos_takes_macos_colours():
+    """Windows gives the Default palette its accent colour (bright links / selection on a dark window) and an accent
+    tint for every other row: replaced by macOS's, light or dark, the window's own colours kept."""
+    from PySide6.QtGui import QColor, QPalette
+    from parameter_extractor.gui import themes
+    for dark, window, base, text in ((True, "#202020", "#191919", "#ffffff"), (False, "#f3f3f3", "#ffffff", "#000000")):
+        pal = QPalette()
+        for role, value in (("Window", window), ("Base", base), ("Text", text), ("WindowText", text), ("Highlight", "#99ebff"),
+                            ("Link", "#99ebff"), ("AlternateBase", "#2d7d46")):
+            pal.setColor(QPalette.ColorGroup.All, getattr(QPalette.ColorRole, role), QColor(value))
+        out = themes.macos_like(pal)
+        assert out.color(QPalette.ColorRole.Link).name() == themes.MACOS_ROLES[dark]["Link"]
+        assert out.color(QPalette.ColorRole.Highlight).name() == themes.MACOS_ROLES[dark]["Highlight"]
+        assert out.color(QPalette.ColorRole.Window).name() == window and out.color(QPalette.ColorRole.Base).name() == base
+        alt = out.color(QPalette.ColorRole.AlternateBase)
+        assert alt.red() == alt.green() == alt.blue() and 1.05 < themes.contrast(alt, QColor(base)) < 1.3, alt.name()
+        assert themes.contrast(out.color(QPalette.ColorRole.Link), QColor(base)) >= 4.5
+        muted = out.color(QPalette.ColorRole.PlaceholderText)
+        assert 2.5 < themes.contrast(muted, QColor(window)) < themes.contrast(QColor(text), QColor(window))
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
