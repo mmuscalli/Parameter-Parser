@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from parameter_extractor.validation.plausibility_checks import Flag  # noqa: E402
 
 from PySide6.QtGui import QColor, QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
@@ -90,7 +91,7 @@ def test_the_summary_keeps_the_open_buttons():
         paper_id="Riggi2023", run_dir=Path("/tmp/run"), csv_path=Path("/tmp/run/R_extracted.csv"),
         observations_path=None, rows=[SimpleNamespace(set_id="001001", paper_title="Minerals", journal_published="Life",
                                                       year_published=2023)],
-        paper_flags=[1, 2], row_flags={}, usage=usage, figures=[{"figure_id": "Fig. 3", "status": "skipped"}],
+        paper_flags=[Flag("low_confidence", "a"), Flag("out_of_range", "b")], row_flags={}, usage=usage, figures=[{"figure_id": "Fig. 3", "status": "skipped"}],
         input_tokens=1000, cached_tokens=0, output_tokens=200, cost_usd=0.0)
     opened = []
     with tempfile.TemporaryDirectory() as tmp:

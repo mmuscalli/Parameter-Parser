@@ -182,13 +182,13 @@ def test_the_results_window():
         assert "Corrected by you" in cell.toolTip() and repr(before) in cell.toolTip()
         assert "Corrected initial_temperature_C" in w.status.text()
         # Things to check: tick one, the count and the filter follow; saved with the run
-        entries = [child for _g, child in w._flag_entries()]
+        entries = [child for _g, child in w._flag_entries() if w._entry_tier(child) == "check"]
         assert entries and w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == f"Things to check ({len(entries)})"
         entries[0].setCheckState(0, Qt.CheckState.Checked)
         assert w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == f"Things to check ({len(entries) - 1} of {len(entries)} left)"
         w.unchecked_only_box.setChecked(True)
         assert entries[0].isHidden() and (len(entries) == 1 or not entries[-1].isHidden())
-        assert len(corr.load_checked(result.run_dir)) == 1
+        assert len(corr.load_checked(result.run_dir)) == len(entries[0].data(0, main_window.FLAG_KEYS_ROLE))
         w.unchecked_only_box.setChecked(False)
         # reopened later: the correction and the tick are still there
         w2 = main_window.MainWindow()

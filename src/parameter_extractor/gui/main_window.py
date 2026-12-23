@@ -24,7 +24,7 @@ import re
 from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor.gui.widgets import bring_to_front, mute, style_own  # noqa: E402
 from PySide6.QtCore import QSettings, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QKeySequence, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QDesktopServices, QFont, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
     QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
@@ -59,6 +59,9 @@ CORRECTED_COLOR = themes.MARKS["corrected"]       # light blue: a value you corr
 MARK_TEXT = themes.MARKS["mark_text"]             # text on those
 SHOWN_ROLE = Qt.ItemDataRole.UserRole + 2   # a cell's value as shown (what a correction changes)
 FLAG_KEY_ROLE = Qt.ItemDataRole.UserRole + 1  # an entry of Things to check: its key (corrections.flag_key)
+FLAG_KEYS_ROLE = Qt.ItemDataRole.UserRole + 2  # ... every key it stands for (the same flag on several rows)
+FLAG_ENTRY_ROLE = Qt.ItemDataRole.UserRole + 3  # ... its flag_review.Entry
+FLAG_TIER_ROLE = Qt.ItemDataRole.UserRole + 4  # a tier's heading: its id (check / assumed / note)
 # the value checks against labels, tables and figures (calculators/value_checks.py): one group in Things to check
 GROUP_TINT = themes.MARKS["group_tint"]      # every other block of columns (category), faint in either theme
 MAX_COLUMN_WIDTH = 260
@@ -1376,13 +1379,25 @@ class MainWindow(QMainWindow):
         ft = QVBoxLayout(flags_top)
         ft.setContentsMargins(0, 0, 0, 0)
         flags_row = QHBoxLayout()
+        # the tiers' counts (flag_review.py): only the first is things to check
+        self.flags_summary = QLabel()
+        self.flags_summary.setToolTip("To check: values that may be wrong. Assumed: values the app filled in by a "
+                                      "convention. Notes: what was done, nothing to fix unless it surprises you.")
+        style_own(self.flags_summary, "font-weight: 600;")
+        flags_row.addWidget(self.flags_summary)
+        flags_row.addSpacing(12)
         flags_row.addWidget(self.unchecked_only_box)
         flags_row.addWidget(self.hidden_flags_box)
         flags_row.addStretch(1)
-        self.review_flagged_btn = QPushButton("Review flagged values…", clicked=self.review_flagged_values)
+        self.review_flagged_btn = QPushButton("Review flagged values…", clicked=lambda: self.review_flagged_values())
         self.review_flagged_btn.setToolTip("Only the rows with a flagged value, the flagged values highlighted; select "
                                            "one for its issues and the table or figure it came from, correct it or "
                                            "tick its flags off.")
+        self.review_one_btn = QPushButton("Review one by one…", clicked=lambda: self.review_flagged_values(True))
+        self.review_one_btn.setToolTip("The flagged values one at a time, the things to check first, each beside the "
+                                       "table or figure it came from: Enter marks it checked and moves on, E corrects "
+                                       "it, → skips, ← goes back.")
+        flags_row.addWidget(self.review_one_btn)
         flags_row.addWidget(self.review_flagged_btn)
         ft.addLayout(flags_row)
         ft.addWidget(self.flags_tree, 1)
@@ -2483,11 +2498,12 @@ class MainWindow(QMainWindow):
         self.progress.setValue(self.progress.maximum())
         from parameter_extractor.gui.result_pages import wall_seconds
         self.run_view.finish(True, took=wall_seconds(result.run_dir))
-        n_flags = len(result.paper_flags) + sum(len(f) for f in result.row_flags.values())
+        from parameter_extractor import flag_review
+        flagged = flag_review.summary_line(flag_review.entries(result.paper_flags, result.row_flags))
         n_fig_rows = sum(f["points"] for f in result.figures)
         self.status.setText(f"Done: {counted(len(result.rows), 'row')} extracted"
                             + (f" ({n_fig_rows} digitized from figures)" if n_fig_rows else "")
-                            + f", {n_flags} item(s) flagged for review. Saved to {result.run_dir}")
+                            + f"; flagged: {flagged.lower()}. Saved to {result.run_dir}")
         self.show_result(result)
         # a resumed run that had stopped before its dataset: its figures nobody decided on were not offered
         stopped_early = (self._resume_old is not None and not extraction.ctx.config.rebuild
@@ -2506,7 +2522,7 @@ class MainWindow(QMainWindow):
         if self._single_item is not None:
             self.tag_in_zotero([(self._single_item, True)], {self._single_item: (result.csv_path, True)})
         self.notifier.notify(f"{result.run_dir.name.rsplit('_', 1)[0]}: run finished",
-                             f"{counted(len(result.rows), 'row')}, {n_flags} item(s) to check.")
+                             f"{counted(len(result.rows), 'row')}; flagged: {flagged.lower()}.")
 
     @staticmethod
     def _keep_figures(extraction, digitized) -> int:
@@ -3016,54 +3032,71 @@ class MainWindow(QMainWindow):
         return "\n".join(lines)
 
     def _fill_flags(self, result) -> None:
+        """Things to check: the run's flags in their tiers (flag_review.py) -- To check, Assumed by the app, Notes --,
+        each by its group; the same flag on several rows is one entry, ticked once for all of them."""
         tree = self.flags_tree
         tree.clear()
         self.flag_details.clear()
 
         from parameter_extractor import corrections as corr
+        from parameter_extractor import flag_review, flag_settings
         checked = corr.load_checked(result.run_dir) if result.run_dir else set()
         tree.blockSignals(True)
-
-        def add_group(title, flags, row_id=""):
-            group = QTreeWidgetItem([f"{title} ({len(flags)})"])
-            for f in flags:
-                shown = f.quote or (f"(from the table image) {f.table_image_quote}" if f.table_image_quote else
-                                    f"(model's wording, not in the paper) {f.unverified_quote}"
-                                    if f.unverified_quote else "")
-                where = ", ".join(x for x in (f.source or "", f"p. {f.page}" if f.page else "") if x)
-                child = QTreeWidgetItem([f.message, shown, where])
-                child.setData(0, Qt.ItemDataRole.UserRole, f)
-                key = corr.flag_key(f, row_id)              # W2: ticked once dealt with
-                child.setData(0, FLAG_KEY_ROLE, key)
-                child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                child.setCheckState(0, Qt.CheckState.Checked if key in checked else Qt.CheckState.Unchecked)
-                child.setToolTip(0, f.message)
-                child.setToolTip(1, shown)
-                if not f.quote and (f.unverified_quote or f.table_image_quote):
-                    child.setForeground(1, QBrush(themes.MARKS["muted"]))
-                group.addChild(child)
-            tree.addTopLevelItem(group)
-            group.setExpanded(False)          # collapsed until the user opens a category
-
         # grouped as the flag profile in use says (flag_settings.py: the app's groups, in their order, the profile's
         # own before Whole paper); kinds it hides are left out unless "Show hidden flags" is ticked
-        from parameter_extractor import flag_settings
         profile = flag_settings.get()
         hidden_too = self.hidden_flags_box.isChecked()
         all_flags = [*result.paper_flags, *(f for fs in result.row_flags.values() for f in fs)]
         n_hidden = len(all_flags) - len(flag_settings.visible(all_flags, profile))
         self.hidden_flags_box.setText(f"Show hidden flags ({n_hidden})" if n_hidden else "Show hidden flags")
         self.hidden_flags_box.setVisible(bool(n_hidden))
-        by_group: dict = {}
-        for f in flag_settings.visible(result.paper_flags, profile, hidden_too):
-            by_group.setdefault(profile.group(f.kind), []).append(f)
-        for gid, title in profile.all_groups().items():
-            if by_group.get(gid):
-                add_group(title, by_group[gid])
-        for row_id, flags in result.row_flags.items():
-            if (flags := flag_settings.visible(flags, profile, hidden_too)):
-                add_group(f"Row {row_id}", flags, row_id)
-        if not result.paper_flags and not result.row_flags:
+        listed = flag_review.entries(result.paper_flags, result.row_flags, profile, hidden_too)
+        self.flags_summary.setText(flag_review.summary_line(listed))
+        bold = QFont(tree.font())
+        bold.setBold(True)
+        groups = profile.all_groups()
+        for tier_id, tier_title in flag_review.TIERS:
+            in_tier = [e for e in listed if e.tier == tier_id]
+            if not in_tier:
+                continue
+            top = QTreeWidgetItem([f"{tier_title} ({len(in_tier)})"])
+            top.setFont(0, bold)
+            top.setToolTip(0, flag_review.TIER_HELP[tier_id])
+            top.setData(0, FLAG_TIER_ROLE, tier_id)
+            tree.addTopLevelItem(top)
+            by_group: dict = {}
+            for e in in_tier:
+                by_group.setdefault(e.group if e.group in groups else flag_settings.PAPER_GROUP, []).append(e)
+            for gid, title in groups.items():
+                if not by_group.get(gid):
+                    continue
+                group = QTreeWidgetItem([f"{title} ({len(by_group[gid])})"])
+                for e in by_group[gid]:
+                    f = e.flag
+                    shown = f.quote or (f"(from the table image) {f.table_image_quote}" if f.table_image_quote else
+                                        f"(model's wording, not in the paper) {f.unverified_quote}"
+                                        if f.unverified_quote else "")
+                    message = flag_review.compact(f.message)
+                    child = QTreeWidgetItem([message, shown, e.where()])
+                    child.setData(0, Qt.ItemDataRole.UserRole, f)
+                    keys = e.keys()
+                    child.setData(0, FLAG_KEY_ROLE, keys[0])
+                    child.setData(0, FLAG_KEYS_ROLE, keys)
+                    child.setData(0, FLAG_ENTRY_ROLE, e)
+                    child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                    child.setCheckState(0, Qt.CheckState.Checked if all(k in checked for k in keys)
+                                        else Qt.CheckState.Unchecked)
+                    child.setToolTip(0, message)
+                    child.setToolTip(1, shown)
+                    if len(e.rows) > 1:
+                        child.setToolTip(2, "Rows: " + ", ".join(e.rows))
+                    if not f.quote and (f.unverified_quote or f.table_image_quote):
+                        child.setForeground(1, QBrush(themes.MARKS["muted"]))
+                    group.addChild(child)
+                top.addChild(group)
+                group.setExpanded(False)      # collapsed until the user opens a category
+            top.setExpanded(tier_id != "note")   # the notes folded: nothing to fix there
+        if not listed:
             tree.addTopLevelItem(QTreeWidgetItem(["Nothing was flagged."]))
         tree.resizeColumnToContents(2)
         tree.setColumnWidth(1, 320)
@@ -3071,8 +3104,8 @@ class MainWindow(QMainWindow):
         self._apply_flag_filter()
 
     # ---- W2: corrections and checked marks -------------------------------------------------------------------
-    def review_flagged_values(self) -> None:
-        """Things to check > Review flagged values… (gui/flagged_values.py)."""
+    def review_flagged_values(self, one_by_one: bool = False) -> None:
+        """Things to check > Review flagged values… / Review one by one… (gui/flagged_values.py)."""
         result = self._shown_result
         if result is None or not result.csv_path:
             return
@@ -3082,7 +3115,7 @@ class MainWindow(QMainWindow):
             registry = VariableRegistry(self.registry_path) if self.registry_path else None
         except Exception:
             registry = None
-        FlaggedValuesWindow(result, registry, self, on_changed=self._refresh_results).exec()
+        FlaggedValuesWindow(result, registry, self, on_changed=self._refresh_results, one_by_one=one_by_one).exec()
 
     def _set_theme(self, theme_id: str) -> None:
         """Settings > Theme: applied at once and remembered; the shown results are refilled in the new colours."""
@@ -3107,16 +3140,26 @@ class MainWindow(QMainWindow):
             self._update_flags_title()
 
     def _flag_entries(self):
+        """(group item, entry item) for every entry of Things to check, under its tier and group."""
         tree = self.flags_tree
-        for g in range(tree.topLevelItemCount()):
-            group = tree.topLevelItem(g)
-            for i in range(group.childCount()):
-                child = group.child(i)
+
+        def walk(parent):
+            for i in range(parent.childCount()):
+                child = parent.child(i)
                 if child.data(0, FLAG_KEY_ROLE):
-                    yield group, child
+                    yield parent, child
+                else:
+                    yield from walk(child)
+        yield from walk(tree.invisibleRootItem())
+
+    @staticmethod
+    def _entry_tier(item) -> str:
+        entry = item.data(0, FLAG_ENTRY_ROLE)
+        return getattr(entry, "tier", "check")
 
     def _update_flags_title(self) -> None:
-        entries = [child for _g, child in self._flag_entries()]
+        """The tab counts the things to check (the check tier); assumed values and notes are counted in the tab."""
+        entries = [child for _g, child in self._flag_entries() if self._entry_tier(child) == "check"]
         left = sum(child.checkState(0) != Qt.CheckState.Checked for child in entries)
         if entries and left < len(entries):
             self.tabs.setTabText(self.tabs.indexOf(self._flags_page), f"Things to check ({left} of {len(entries)} left)")
@@ -3125,12 +3168,20 @@ class MainWindow(QMainWindow):
 
     def _apply_flag_filter(self) -> None:
         only = self.unchecked_only_box.isChecked()
-        for group, child in self._flag_entries():
+        for _group, child in self._flag_entries():
             child.setHidden(only and child.checkState(0) == Qt.CheckState.Checked)
-        for g in range(self.flags_tree.topLevelItemCount()):
-            group = self.flags_tree.topLevelItem(g)
-            group.setHidden(only and group.childCount() > 0 and all(group.child(i).isHidden()
-                                                                    for i in range(group.childCount())))
+
+        def hide_empty(item) -> bool:           # a group or tier with nothing left shown
+            if item.data(0, FLAG_KEY_ROLE):
+                return item.isHidden()
+            if item.childCount() == 0:
+                return False
+            empty = all([hide_empty(item.child(i)) for i in range(item.childCount())])
+            item.setHidden(only and empty)
+            return item.isHidden()
+        root = self.flags_tree.invisibleRootItem()
+        for g in range(root.childCount()):
+            hide_empty(root.child(g))
 
     def _flag_checked(self, item, column: int) -> None:
         key = item.data(0, FLAG_KEY_ROLE) if item is not None else None
@@ -3139,7 +3190,9 @@ class MainWindow(QMainWindow):
             return
         from parameter_extractor import corrections as corr
         keys = corr.load_checked(run_dir)
-        keys.add(key) if item.checkState(0) == Qt.CheckState.Checked else keys.discard(key)
+        mine = set(item.data(0, FLAG_KEYS_ROLE) or [key])          # every row the entry stands for
+        keys |= mine if item.checkState(0) == Qt.CheckState.Checked else set()
+        keys -= set() if item.checkState(0) == Qt.CheckState.Checked else mine
         corr.save_checked(run_dir, keys)
         self._update_flags_title()
         self._apply_flag_filter()
@@ -3234,6 +3287,10 @@ class MainWindow(QMainWindow):
             quote += f"<p><b>Model's note</b><br>{html.escape(flag.model_note)}</p>"
         where = ", ".join(x for x in (flag.source or "", f"page {flag.page}" if flag.page else "") if x)
         source = f"<p><b>Where</b><br>{html.escape(where)}</p>" if where else ""
+        rows = getattr(item.data(0, FLAG_ENTRY_ROLE), "rows", [])
+        if rows:
+            source += (f"<p><b>{'Rows' if len(rows) > 1 else 'Row'}</b> (the same flag on each; one tick for all)"
+                       f"<br>{html.escape(', '.join(rows))}</p>")
         from parameter_extractor.gui.flagged_values import details_style, flag_message_html
         muted = self.palette().color(self.palette().ColorRole.PlaceholderText).name()
         self.flag_details.setHtml(details_style(muted) + flag_message_html(flag.message) + quote + source)

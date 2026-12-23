@@ -37,7 +37,7 @@ from parameter_extractor.gui import widgets  # noqa: E402
 from parameter_extractor.gui.widgets import mute  # noqa: E402
 from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QObject, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
                                QSplitter, QTableWidget, QTableWidgetItem, QTextBrowser, QToolButton, QVBoxLayout,
                                QWidget)
@@ -462,9 +462,37 @@ def _one_value(flag, cells, values) -> bool:
     return len(rows) >= 2 and len(found) == 1 and "" not in found
 
 
+class _StepKeys(QObject):
+    """The one-by-one review's keys on the table (when it is on and no cell is being edited): ⏎ checked and next,
+    E correct, → / S skip, ← / B back."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+
+    def eventFilter(self, obj, event):
+        w = self.window
+        if event.type() != QEvent.Type.KeyPress or not w.one_btn.isChecked() or \
+                w.table.state() == QAbstractItemView.State.EditingState or event.modifiers() & ~(
+                    Qt.KeyboardModifier.KeypadModifier):
+            return False
+        key = event.key()
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            w.step_accept()
+        elif key in (Qt.Key.Key_Right, Qt.Key.Key_S):
+            w.step_next()
+        elif key in (Qt.Key.Key_Left, Qt.Key.Key_B):
+            w.step_back()
+        elif key == Qt.Key.Key_E:
+            w.step_correct()
+        else:
+            return False
+        return True
+
+
 class FlaggedValuesWindow(QDialog):
     def __init__(self, result, registry=None, parent=None, on_changed=None, focus=None, read_only: bool = False,
-                 note: str = ""):
+                 note: str = "", one_by_one: bool = False):
         """`focus` (row, column): the value to open at -- shown even when it has no flag (Data Packs > Check a data
         pack on past runs: a changed value). `read_only`: no corrections or ticks (a check's rebuild, in
         a scratch folder: they wouldn't be kept); `note` says why, above the table."""
@@ -507,17 +535,45 @@ class FlaggedValuesWindow(QDialog):
                                    "give them one new value")
         # notes rather than doubts (Flag.minor: 'medium' confidence, a clear majority of passes): hidden here until
         # asked for -- still in Things to check (they clogged this window)
-        self.minor_box = QCheckBox("Show minor notes")
-        self.minor_box.setToolTip("Also show the minor notes: values a step gave 'medium' confidence, and values the "
-                                  "passes disagreed on where most passes agreed. They are always listed under "
-                                  "Things to check.")
+        self.minor_box = QCheckBox("Show notes")
+        self.minor_box.setToolTip("Also show the notes (Things to check's Notes): what was done, values a step gave "
+                                  "'medium' confidence, and values the passes disagreed on where most passes "
+                                  "agreed. They are always listed under Things to check.")
         self.minor_box.toggled.connect(lambda _on: self._load())
+        # one value at a time, from the keyboard: the values to check first, then the assumed ones
+        self.one_btn = QPushButton("Review one by one", checkable=True)
+        self.one_btn.setToolTip("Go through the flagged values one at a time, the things to check first: Enter "
+                                "marks the value's flags checked and moves on, E corrects it, → skips, ← goes back")
+        self.one_btn.toggled.connect(self.set_one_by_one)
         top.addWidget(self.all_columns_box)
         top.addWidget(self.open_only_box)
         top.addWidget(self.minor_box)
         top.addStretch(1)
+        top.addWidget(self.one_btn)
         top.addWidget(self.change_btn)
         v.addLayout(top)
+        self.step_bar = QFrame()
+        self.step_bar.setObjectName("stepBar")
+        self.step_bar.setStyleSheet(f"QFrame#stepBar {{ border: 1px solid {FLAG_COLOR.name()}; border-radius: 8px; }}")
+        sb = QHBoxLayout(self.step_bar)
+        sb.setContentsMargins(12, 8, 10, 8)
+        sb.setSpacing(8)
+        self.step_label = QLabel(textFormat=Qt.TextFormat.RichText, wordWrap=True)
+        sb.addWidget(self.step_label, 1)
+        self.back_btn = QPushButton("← Back", clicked=lambda: self.step_back())
+        self.skip_btn = QPushButton("Skip →", clicked=lambda: self.step_next())
+        self.correct_btn = QPushButton("Correct (E)", clicked=lambda: self.step_correct())
+        self.accept_btn = QPushButton("Checked, next  ⏎", clicked=lambda: self.step_accept())
+        self.accept_btn.setDefault(False)
+        self.accept_btn.setAutoDefault(False)
+        for b in (self.back_btn, self.skip_btn, self.correct_btn, self.accept_btn):
+            b.setAutoDefault(False)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)          # the keys stay with the table
+            sb.addWidget(b)
+        self.step_bar.hide()
+        v.addWidget(self.step_bar)
+        self._history: List[Tuple[str, str]] = []
+        self._keys = _StepKeys(self)
         # flags about a column on every row (e.g. a method's confidence 'for every experiment set'): listed once, in
         # a collapsed list, not as highlights -- they would mark every row and the table would no longer be pared
         # down. "Add their columns to the table" puts their values in the table too.
@@ -562,6 +618,7 @@ class FlaggedValuesWindow(QDialog):
         self.table.itemSelectionChanged.connect(self._selection_changed)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
+        self.table.installEventFilter(self._keys)
 
         self.flag_list = QListWidget()
         self.flag_list.setWordWrap(True)                 # long issues wrap instead of running off sideways
@@ -635,13 +692,143 @@ class FlaggedValuesWindow(QDialog):
             self.howto.setText("Select a value for its flags and the table or figure it came from. This is a check's "
                                "rebuild: values can't be corrected and flags can't be ticked here.")
             self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-            for w in (self.change_btn, self.mark_all_btn, self.review_all_btn):
+            for w in (self.change_btn, self.mark_all_btn, self.review_all_btn, self.one_btn):
                 w.setVisible(False)
         self._load()
         if note:
             self.summary_note(note)
         if self.focus:
             self.show_value(*self.focus)
+        if one_by_one and not read_only:
+            self.one_btn.setChecked(True)
+
+    # ---- one value at a time ---------------------------------------------------------------------------------------
+    def review_order(self) -> List[Tuple[str, str]]:
+        """The values with flags not checked yet, in the order to review them: those whose flags are to check, then
+        the assumed ones, then notes; each in the table's order (row, then column)."""
+        from parameter_extractor import flag_review
+        rank = {t: n for n, (t, _label) in enumerate(flag_review.TIERS)}
+        rows = {row.get("full_id", ""): n for n, row in enumerate(self.rows)}
+        cols = {c: n for n, c in enumerate(self.header)}
+
+        def tier(cell) -> int:
+            return min((rank.get(flag_review.tier(f), 9) for f, key in self.cell_flags.get(cell, [])
+                        if key not in self.checked), default=9)
+        cells = [c for c in self.cell_flags if self._open(c)]
+        return sorted(cells, key=lambda c: (tier(c), rows.get(c[0], 1 << 30), cols.get(c[1], 1 << 30)))
+
+    def set_one_by_one(self, on: bool) -> None:
+        self.step_bar.setVisible(on)
+        if not on:
+            return
+        self._history = []
+        order = self.review_order()
+        if order and self._cell not in order:
+            self.show_value(*order[0])
+        self._update_step()
+        self.table.setFocus()
+
+    def _update_step(self) -> None:
+        from parameter_extractor import flag_review
+        order = self.review_order()
+        cell = self._cell
+        if not order:
+            self.step_label.setText("<b>Every flagged value is checked.</b> &nbsp;Untick a flag below to review it "
+                                    "again.")
+            for b in (self.skip_btn, self.correct_btn, self.accept_btn):
+                b.setEnabled(False)
+            self.back_btn.setEnabled(bool(self._history))
+            return
+        here = order.index(cell) + 1 if cell in order else 0
+        flags = [f for f, key in self.cell_flags.get(cell, []) if key not in self.checked] if cell else []
+        tiers = dict(flag_review.TIERS)
+        tier = tiers[min((flag_review.tier(f) for f in flags), key=lambda t: list(tiers).index(t))] if flags else ""
+        what = ", ".join(dict.fromkeys(flag_title(f) for f in flags))
+        muted = self.palette().color(self.palette().ColorRole.PlaceholderText).name()
+        place = f"<b>{escape(cell[1])}</b> on row {escape(cell[0])}" if cell else ""
+        self.step_label.setText(
+            (f"<b>{here}</b> of {len(order)} to go" if here else f"{len(order)} to go") +
+            (f" &nbsp;·&nbsp; {escape(tier)} &nbsp;·&nbsp; {escape(what)}" if flags else "") +
+            (f"<br>{place}" if place else "") +
+            f" &nbsp;<span style='color:{muted}'>⏎ checked and next &nbsp;·&nbsp; E correct &nbsp;·&nbsp; → skip "
+            f"&nbsp;·&nbsp; ← back</span>")
+        # a flag about several values is checked for all of them at once: say so before ⏎
+        keys = {key for _f, key in self.cell_flags.get(cell, []) if key not in self.checked} if cell else set()
+        others = sum(1 for c, fs in self.cell_flags.items() if c != cell and self._open(c)
+                     and any(key in keys for _f, key in fs))
+        if others:
+            self.step_label.setText(self.step_label.text() + (
+                f"<br><span style='color:{FLAG_COLOR.name()}'>⏎ also checks {others} other value"
+                f"{'s' if others != 1 else ''} with the same flag</span>"))
+        open_here = bool(flags)
+        self.accept_btn.setEnabled(open_here)
+        self.correct_btn.setEnabled(cell is not None and cell[1] not in corr.FIXED_COLUMNS)
+        self.skip_btn.setEnabled(True)
+        self.back_btn.setEnabled(bool(self._history))
+
+    def _go(self, cell, remember: bool = True) -> None:
+        if remember and self._cell and self._cell != cell:
+            self._history.append(self._cell)
+        self.show_value(*cell)
+        self._update_step()
+        self.table.setFocus()
+
+    def _after(self, order: List[Tuple[str, str]], cell) -> Optional[Tuple[str, str]]:
+        """The value after `cell` in `order` (from the start when it isn't there, round to the start at the end)."""
+        rest = [c for c in order if c != cell]
+        if not rest:
+            return None
+        if cell in order:
+            i = order.index(cell)
+            later = [c for c in order[i + 1:] if c != cell]
+            return later[0] if later else rest[0]
+        return rest[0]
+
+    def step_next(self) -> None:
+        """→: the next value to check, this one left as it is."""
+        nxt = self._after(self.review_order(), self._cell)
+        if nxt is not None:
+            self._go(nxt)
+        else:
+            self._update_step()
+
+    def step_back(self) -> None:
+        """←: the value shown before."""
+        while self._history:
+            cell = self._history.pop()
+            if self.show_value(*cell):
+                self._update_step()
+                self.table.setFocus()
+                return
+        self._update_step()
+
+    def step_accept(self) -> None:
+        """⏎: this value's flags marked checked, then the next value to check."""
+        if self.read_only or not self._cell:
+            return
+        cell = self._cell
+        order = self.review_order()
+        keys = [key for _f, key in self.cell_flags.get(cell, []) if key not in self.checked]
+        if not keys:
+            self.step_next()
+            return
+        nxt = self._after(order, cell)
+        self.tick_keys(keys)                         # refills the table
+        self._history.append(cell)
+        if nxt is not None and self._open(nxt):
+            self.show_value(*nxt)
+        elif (order := self.review_order()):
+            self.show_value(*order[0])
+        else:
+            self.show_value(*cell)
+        self._update_step()
+        self.table.setFocus()
+
+    def step_correct(self) -> None:
+        """E: edit the value in its cell (Enter saves it; its flags stay open until ⏎)."""
+        item = self.table.currentItem()
+        if item is not None and not self.read_only and item.flags() & Qt.ItemFlag.ItemIsEditable:
+            self.table.editItem(item)
 
     def show_value(self, full_id: str, column: str) -> bool:
         """Select this value in the table (and so its details and table image). False when it isn't in the table."""
@@ -649,6 +836,8 @@ class FlaggedValuesWindow(QDialog):
             for c in range(self.table.columnCount()):
                 if self._cell_of(r, c) == (full_id, column):
                     self.table.setCurrentCell(r, c)
+                    if self._cell != (full_id, column):      # the same place after a refill: no signal
+                        self._show_cell(r, c)
                     self.table.scrollToItem(self.table.item(r, c))
                     return True
         return False
@@ -672,7 +861,7 @@ class FlaggedValuesWindow(QDialog):
         all_rows = {row.get("full_id", "") for row in self.rows}
         self.cell_flags: Dict[Tuple[str, str], List[Tuple[object, str]]] = {}
         self.everywhere: List[Tuple[object, str, List[str]]] = []
-        from parameter_extractor import flag_settings       # kinds the flag profile hides: not listed (kept on file)
+        from parameter_extractor import flag_review, flag_settings   # hidden kinds: not listed (kept on file)
         profile = flag_settings.get()
         entries = [(f, "") for f in flag_settings.visible(r.paper_flags, profile)] + \
                   [(f, rid) for rid, fs in r.row_flags.items() for f in flag_settings.visible(fs, profile)]
@@ -680,7 +869,7 @@ class FlaggedValuesWindow(QDialog):
         self.hidden_minor = set()
         for flag, rid in entries:
             key = corr.flag_key(flag, rid)
-            if flag_settings.is_note(flag, profile) and not self.minor_box.isChecked():
+            if flag_review.tier(flag, profile) == "note" and not self.minor_box.isChecked():
                 self.hidden_minor.add(key)
                 continue
             cells = ft.targets(flag, index, rid)
@@ -708,8 +897,8 @@ class FlaggedValuesWindow(QDialog):
         n_open = sum(key not in self.checked for _f, key, _c, _cells in self.everywhere)
         self.everywhere_toggle.setText(f"{EVERYWHERE_TITLE} ({len(self.everywhere)}, {n_open} not checked yet)")
         n_minor = len(self.hidden_minor - self.checked)
-        self.minor_box.setText(f"Show minor notes ({n_minor} not checked)" if n_minor or self.hidden_minor
-                               else "Show minor notes")
+        self.minor_box.setText(f"Show notes ({n_minor} not checked)" if n_minor or self.hidden_minor
+                               else "Show notes")
         self.corrected = corr.load(r.run_dir)
         self._fill_table()
 
@@ -817,6 +1006,8 @@ class FlaggedValuesWindow(QDialog):
             self.details.setHtml(self._style() + self._cell_html
                                  + ("<p class='more'>No flags on this value.</p>" if cell else ""))
             self._show_place(None)
+        if getattr(self, "one_btn", None) is not None and self.one_btn.isChecked():
+            self._update_step()                      # a value chosen by hand: the bar follows it
 
     def _fit_flag_list(self) -> None:
         """The flag list as tall as its flags (up to four lines; it scrolls beyond), so the details get the room."""
@@ -1387,4 +1578,8 @@ class FlaggedValuesWindow(QDialog):
         corr.correct(self.result.run_dir, full_id, column, before, value)
         self.changed = True
         self._load()
+        self.show_value(full_id, column)            # stay on the value just corrected
+        if self.one_btn.isChecked():
+            self._update_step()
+            self.table.setFocus()
         self.on_changed()

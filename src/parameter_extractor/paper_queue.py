@@ -474,15 +474,26 @@ def run_queue(items: Sequence[PaperItem], config: RunConfig, on_change=None, can
     return queue
 
 
+def _dataset_columns(result) -> list:
+    """A finished paper's dataset columns (its CSV's header), for naming what a flag is about."""
+    import csv as _csv
+    try:
+        with open(result.csv_path, newline="", encoding="utf-8") as f:
+            return next(_csv.reader(f), [])
+    except (OSError, TypeError, AttributeError, StopIteration):
+        return []
+
+
 def overview(papers: Sequence[QueuedPaper]) -> dict:
     """The whole run at a glance (the window's Whole run tab): totals and one line per paper -- status, title, rows,
-    things to check (flags listed on screen; row flags as papers.csv counts them), figures, the time spent digitizing
-    by hand, cost, the new columns added in the review -- and the kinds of flag raised, most papers first."""
+    things to check (the check tier of Things to check, flag_review.py), figures, the time spent digitizing by hand,
+    cost, the new columns added in the review -- and the issues across the papers: one line per tier, kind and column
+    (the papers that raised it, its entries, the rows it marks), the things to check first."""
     import json as _json
-    from parameter_extractor import flag_settings
+    from parameter_extractor import flag_review, flag_settings
     from parameter_extractor.run_context import total_cost
     profile = flag_settings.get()
-    lines, kinds = [], {}
+    lines, issues = [], {}
     for i, p in enumerate(papers, start=1):
         r = p.result
         meta = getattr(p.extraction, "metadata", None)
@@ -495,18 +506,17 @@ def overview(papers: Sequence[QueuedPaper]) -> dict:
                 "cost_usd": (total_cost(r.usage) or 0.0) if r else 0.0,
                 "cost_total_usd": (total_cost(r.usage, including_reused=True) or 0.0) if r else 0.0, "added": []}
         if r is not None:
-            shown = flag_settings.visible(r.paper_flags, profile)
-            line["to_check"] = len(shown)
+            listed = flag_review.entries(r.paper_flags, r.row_flags, profile)
+            n = flag_review.counts(listed)
+            line["to_check"], line["assumed"], line["notes"] = n["check"], n["assumed"], n["note"]
             line["rows_marked"] = len(r.row_flags)
-            for kind in {getattr(f, "kind", "") or "other" for f in shown} | {getattr(f, "kind", "") for fs in
-                                                                    r.row_flags.values() for f in fs}:
-                if kind:
-                    kinds.setdefault(kind, [0, 0, 0])[0] += 1
-            for f in shown:                    # the things to check (the totals' count), by kind
-                kinds.setdefault(getattr(f, "kind", "") or "other", [0, 0, 0])[1] += 1
-            for fs in r.row_flags.values():    # rows flagged, by kind (a row counted once per kind)
-                for kind in {getattr(f, "kind", "") for f in fs if getattr(f, "kind", "")}:
-                    kinds[kind][2] += 1
+            columns = _dataset_columns(r)
+            for e in listed:
+                key = (e.tier, e.kind, flag_review.subject(e.flag, columns))
+                issue = issues.setdefault(key, [set(), 0, set()])
+                issue[0].add(i)
+                issue[1] += 1
+                issue[2].update((i, row) for row in e.rows)
             try:
                 saved = _json.loads((Path(r.run_dir) / "new_variables.json").read_text(encoding="utf-8"))
                 line["added"] = [a["column"] for a in saved.get("accepted", [])
@@ -517,13 +527,17 @@ def overview(papers: Sequence[QueuedPaper]) -> dict:
     totals = {"papers": len(lines), "finished": sum(x["status"] == "finished" for x in lines),
               "failed": sum(x["status"] in ("failed", "cancelled") for x in lines),
               "rows": sum(x["rows"] for x in lines), "to_check": sum(x["to_check"] for x in lines),
+              "assumed": sum(x.get("assumed", 0) for x in lines), "notes": sum(x.get("notes", 0) for x in lines),
               "figures": sum(x["figures"] for x in lines), "digitized": sum(x["digitized"] for x in lines),
               "digitizing_active_min": round(sum(x["digitizing_active_min"] for x in lines), 1),
               "cost_usd": sum(x["cost_usd"] for x in lines),
               "cost_total_usd": sum(x["cost_total_usd"] for x in lines),
               "added": sorted({c for x in lines for c in x["added"]})}
-    # (kind's words, papers, things to check -- adding up to the totals' to_check, rows flagged), most papers first
-    flag_kinds = sorted(((profile.label(k), *n) for k, n in kinds.items()), key=lambda x: (-x[1], -x[2], x[0]))
+    # (tier, kind's words, column or '', papers, entries, rows), the tiers in order, most papers first
+    order = {t: n for n, (t, _label) in enumerate(flag_review.TIERS)}
+    flag_kinds = sorted(((t, profile.label(k), column, len(x[0]), x[1], len(x[2]))
+                         for (t, k, column), x in issues.items()),
+                        key=lambda x: (order.get(x[0], 9), -x[3], -x[4], x[1], x[2]))
     return {"totals": totals, "papers": lines, "flag_kinds": flag_kinds}
 
 

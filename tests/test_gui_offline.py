@@ -189,8 +189,7 @@ def test_full_run_fills_results():
                                                                             kinds={kind: {"shown": "hidden"}})],
                            "quiet")
         w._refresh_flags()
-        listed = [f for g in range(w.flags_tree.topLevelItemCount()) for i in range(w.flags_tree.topLevelItem(g)
-                  .childCount()) if (f := w.flags_tree.topLevelItem(g).child(i).data(0, Qt.ItemDataRole.UserRole))]
+        listed = [c.data(0, Qt.ItemDataRole.UserRole) for _g, c in w._flag_entries()]
         assert not any(f.kind == kind for f in listed) and not w.hidden_flags_box.isHidden()
         w.hidden_flags_box.setChecked(True)
         assert w.flags_tree.topLevelItemCount() == before
@@ -208,9 +207,12 @@ def test_full_run_fills_results():
         assert header_items[7].text() == "paper_title" and "Metadata" in header_items[7].toolTip()
         tip = w.rows_table.item(0, headers.index("sampled_Gly-Gly_aq_%yield")).toolTip()
         assert tip.startswith("From: chemistry (high confidence)") and "Table 1" in tip, tip
-        groups = [w.flags_tree.topLevelItem(i) for i in range(w.flags_tree.topLevelItemCount())]
+        tiers = [w.flags_tree.topLevelItem(i) for i in range(w.flags_tree.topLevelItemCount())]
+        assert tiers[0].text(0).startswith("To check (") and tiers[0].isExpanded()   # the tiers, To check first
+        groups = [t.child(i) for t in tiers for i in range(t.childCount())]
         assert not any(g.isExpanded() for g in groups)                   # categories start collapsed
-        whole_paper = next(g for g in groups if g.text(0).startswith("Whole paper"))
+        whole_paper = next(g for g in groups if g.text(0).startswith("Whole paper") and g.childCount()
+                           and "confidence" in g.child(0).text(0))
         w.flags_tree.setCurrentItem(whole_paper.child(0))
         assert "confidence" in w.flag_details.toPlainText()
         details = w.flag_details.toPlainText()
@@ -325,8 +327,9 @@ def test_new_variables_shown_separately():
         result = finish(ex)
         w = _window(keys, Path(tmp))
         w.show_result(result)
-        top = [w.flags_tree.topLevelItem(i).text(0) for i in range(w.flags_tree.topLevelItemCount())]
-        assert top[0] == "New variables not added to the CSV (3)", top
+        top = [g.text(0) for t in range(w.flags_tree.topLevelItemCount())
+                  for g in (w.flags_tree.topLevelItem(t).child(i) for i in range(w.flags_tree.topLevelItem(t).childCount()))]
+        assert top[0] == "New variables not added to the CSV (3)", top      # the first group to check
         summary = w.summary_text.toPlainText()
         assert all(f"Not added  {n}" in summary for n in ("Foo", "RbCl", "stirring rate")), summary
         assert "RbCl" in w.summary_text.toPlainText()
@@ -952,7 +955,8 @@ def test_a_paper_by_arxiv_id_from_the_window():
             w.run_btn.click()
             _wait_until_idle(w)
             assert "Done: 1 row " in w.status.text(), w.status.text()
-            groups = [w.flags_tree.topLevelItem(i).text(0) for i in range(w.flags_tree.topLevelItemCount())]
+            groups = [g.text(0) for t in range(w.flags_tree.topLevelItemCount())
+                      for g in (w.flags_tree.topLevelItem(t).child(i) for i in range(w.flags_tree.topLevelItem(t).childCount()))]
             assert any(g.startswith("Where the text came from") for g in groups), groups
             w.close()
     finally:

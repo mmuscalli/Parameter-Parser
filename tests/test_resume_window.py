@@ -60,7 +60,8 @@ def test_resume_a_failed_run_from_the_menu():
         assert w.rows_table.rowCount() == 42 and w.resume_action.isEnabled()
         summary = json.loads((new / "run_summary.json").read_text())
         assert summary["resumed_from"] == str(old) and summary["rebuilt"] is False
-        groups = [w.flags_tree.topLevelItem(i).text(0) for i in range(w.flags_tree.topLevelItemCount())]
+        groups = [g.text(0) for t in range(w.flags_tree.topLevelItemCount())
+                  for g in (w.flags_tree.topLevelItem(t).child(i) for i in range(w.flags_tree.topLevelItem(t).childCount()))]      # under their tiers
         assert any("Reused from an earlier run" in g for g in groups), groups
         w.close()
 

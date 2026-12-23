@@ -159,7 +159,8 @@ def test_the_window_shows_an_opened_run():
         with patch.object(open_results.OpenResultsDialog, "exec", choose):
             w.open_results_action.trigger()
         app.processEvents()
-        n_flags = len(result.paper_flags) + sum(len(f) for f in result.row_flags.values())
+        from parameter_extractor import flag_review
+        n_flags = flag_review.to_check(result.paper_flags, result.row_flags)     # the check tier's entries
         assert w.rows_table.rowCount() == len(result.rows)
         assert w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == f"Things to check ({n_flags})"
         assert "opened from its folder (data pack: Prebiotic chemistry; made by version" in w.summary_text.toPlainText()

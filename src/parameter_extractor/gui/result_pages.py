@@ -493,8 +493,8 @@ class SummaryView(_Column):
         n_sets = len({x.set_id for x in r.rows})
         figs = r.figures or []
         done = sum(1 for f in figs if str(f.get("status", "")).startswith("digitized"))
-        from parameter_extractor import flag_settings     # what Things to check lists (hidden kinds aside)
-        to_check = len(flag_settings.visible(r.paper_flags))
+        from parameter_extractor import flag_review       # Things to check's count: its check tier (hidden aside)
+        to_check = flag_review.to_check(r.paper_flags, r.row_flags)
         go = (lambda tab: (lambda: open_tab(tab))) if open_tab else (lambda tab: None)
         items = [(f"{len(r.rows):,}", "rows", "", None, ""),
                  (f"{n_sets:,}", "sets" if n_sets != 1 else "set", "", None, ""),
@@ -767,23 +767,39 @@ class QueueSummaryView(_Column):
         self.column.addWidget(sec)
 
         if data["flag_kinds"]:
-            sec = _Section("Things to check, by kind")
-            sec.body.addWidget(_label("Each kind of flag: the papers that raised it, its things to check (they add "
-                                      "up to the total above) and the rows it marks. A paper's own list is in its "
-                                      "Things to check.", size=12, muted=True))
-            kinds = _table(["Kind", "Papers", "Things to check", "Rows flagged"])
-            for label, papers, things, rows in data["flag_kinds"]:
+            from parameter_extractor import flag_review
+            tiers = dict(flag_review.TIERS)
+            sec = _Section("Flags across the papers")
+            counts = "  ·  ".join(f"{n:,} {word}" for n, word in ((t["to_check"], "to check"),
+                                                                  (t.get("assumed", 0), "assumed"),
+                                                                  (t.get("notes", 0), "notes")) if n)
+            sec.body.addWidget(_label(f"{counts}. One line per kind of flag and the column it is about: the papers "
+                                      f"that raised it, its entries in their Things to check (the same flag on several "
+                                      f"rows is one entry) and the rows it marks. Only the first tier counts as "
+                                      f"things to check.", size=12, muted=True))
+            self.texts.append(counts)
+            kinds = _table(["Tier", "Kind", "Column", "Papers", "Entries", "Rows"])
+            for tier_id, label, column, papers, things, rows in data["flag_kinds"]:
                 r = kinds.rowCount()
                 kinds.insertRow(r)
-                for c, text in enumerate((label, str(papers), str(things), str(rows) if rows else "")):
+                cells = (tiers.get(tier_id, tier_id), label, column, str(papers), str(things),
+                         str(rows) if rows else "")
+                for c, text in enumerate(cells):
                     item = QTableWidgetItem(text)
-                    if c:
+                    if c >= 3:
                         item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    if c == 0:
+                        item.setToolTip(flag_review.TIER_HELP.get(tier_id, ""))
+                        if tier_id == "check":
+                            item.setForeground(QColor(themes.css("warning")))
+                    if tier_id == "note":
+                        item.setForeground(QColor(themes.css("muted")))
                     kinds.setItem(r, c, item)
-                self.texts.append(f"{label}: {papers} papers, {things} to check" + (f", {rows} rows" if rows else ""))
+                self.texts.append(f"{tiers.get(tier_id, tier_id)}: {label}" + (f" ({column})" if column else "")
+                                  + f": {papers} papers, {things} entries" + (f", {rows} rows" if rows else ""))
             kinds.resizeColumnsToContents()
             kinds.horizontalHeader().setStretchLastSection(True)
-            _fit_height(kinds, max_rows=12)
+            _fit_height(kinds, max_rows=15)
             sec.body.addWidget(kinds)
             self.column.addWidget(sec)
 

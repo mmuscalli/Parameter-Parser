@@ -335,6 +335,7 @@ def test_opened_from_things_to_check():
         w.registry_path = Path(tmp) / "registry.json"
         w.show_result(result)
         total = len([c for _g, c in w._flag_entries()])
+        ticked = lambda: sum(c.checkState(0) == Qt.CheckState.Checked for _g, c in w._flag_entries())
 
         def use(window):                    # stands in for the user: tick the first flag of the first flagged value
             r, c = next((r, c) for r in range(window.table.rowCount()) for c in range(window.table.columnCount())
@@ -346,9 +347,63 @@ def test_opened_from_things_to_check():
             assert w.review_flagged_btn.isEnabled()
             w.review_flagged_btn.click()
         app.processEvents()
-        assert w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == f"Things to check ({total - 1} of {total} left)"
+        assert ticked() == 1 and len([c for _g, c in w._flag_entries()]) == total   # the tick reached the tab
+        check = [c for _g, c in w._flag_entries() if w._entry_tier(c) == "check"]
+        left = sum(c.checkState(0) != Qt.CheckState.Checked for c in check)
+        assert w.tabs.tabText(w.tabs.indexOf(w._flags_page)) == (
+            f"Things to check ({left} of {len(check)} left)" if left < len(check) else f"Things to check ({len(check)})")
         w.close()
         app.processEvents()
+
+
+def test_one_value_at_a_time_from_the_keyboard():
+    """Review one by one: the values to check first; Enter ticks the value's open flags and moves on, → skips,
+    ← goes back, E edits the cell; the bar says where the review is."""
+    if not _have_inputs():
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QAbstractItemView, QApplication
+    QCoreApplication.setOrganizationName("ParameterExtractorTests")
+    app = QApplication.instance() or QApplication([])
+    from parameter_extractor import flag_review
+    from parameter_extractor.gui.flagged_values import FlaggedValuesWindow
+    with tempfile.TemporaryDirectory() as tmp:
+        with patch.object(api_client, "_send", _replay_send):
+            result = run_pipeline(PDF, _config(Path(tmp)))
+        opened = run_folder.load_result(result.run_dir)
+        w = FlaggedValuesWindow(opened, one_by_one=True)
+        t = w.table
+
+        def press(key, text=""):
+            QApplication.sendEvent(t, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, text))
+            app.processEvents()
+        order = w.review_order()
+        assert len(order) >= 2 and w.step_bar.isVisibleTo(w) and w._cell == order[0]
+        rank = {tier: n for n, (tier, _l) in enumerate(flag_review.TIERS)}
+        tiers = [min(rank[flag_review.tier(f)] for f, k in w.cell_flags[c] if k not in w.checked) for c in order]
+        assert tiers == sorted(tiers)                                     # the things to check first
+        assert w.step_label.text().startswith(f"<b>1</b> of {len(order)} to go")
+        press(Qt.Key.Key_Right)                                           # skip
+        assert w._cell == order[1] and not w.checked
+        press(Qt.Key.Key_Left)                                            # back
+        assert w._cell == order[0]
+        first = order[0]
+        shared = sum(1 for c in order[1:] if {k for _f, k in w.cell_flags[c]} & {k for _f, k in w.cell_flags[first]})
+        assert (f"also checks {shared} other value" in w.step_label.text()) == bool(shared)   # said before ⏎
+        press(Qt.Key.Key_Return)                                          # checked, next
+        left = w.review_order()          # a flag about several values is checked for all of them at once
+        assert not w._open(first) and {k for _f, k in w.cell_flags[first]} <= corr.load_checked(result.run_dir)
+        assert len(left) < len(order) and set(left) < set(order)
+        if left:
+            assert w._cell == left[0] and w._cell != first, (first, w._cell)
+        else:
+            assert "Every flagged value is checked" in w.step_label.text()
+            press(Qt.Key.Key_Left)                                        # back to the value just checked
+            assert w._cell == first
+        press(Qt.Key.Key_E, "e")                                          # correct: the cell is edited
+        assert t.state() == QAbstractItemView.State.EditingState
+        w.close()
 
 
 if __name__ == "__main__":

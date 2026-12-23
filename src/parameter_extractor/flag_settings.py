@@ -213,6 +213,31 @@ CATALOGUE: Dict[str, Kind] = {k.id: k for k in [
        "Estimates by another method, each kept."),
 ]}
 
+# ---- the tier each kind is listed in (flag_review.py): 'check' -- a value that may be wrong; 'assumed' -- a value the app
+# filled in; 'note' -- what was done, not a doubt. Only 'check' counts as things to check. Every kind of the catalogue
+# is named here (a test fails otherwise); a flag profile's 'Listed as a note' moves a kind to the notes.
+KIND_TIERS: Dict[str, str] = {
+    **{k: "check" for k in (
+        "low_confidence", "out_of_range", "value_not_read", "value_pointer", "unit_conversion", "value_range",
+        "conflicting_values", "quote_unrelated", "identity_not_quoted", "ambiguous_paper_wide_species",
+        "ambiguous_name", "not_a_compound", "concentration_not_stated", "pass_disagreement", "not_calculated",
+        "lookup_unavailable", "plan_mismatch", "set_no_values", "set_gap", "no_starting_composition",
+        "paper_summary", "summary_mixed", "possible_duplicate", "no_results", "table_check", "table_not_found",
+        "label_compound", "repeated_result", "table_compound", "figure_axis", "figure_series", "auto_digitized",
+        "new_variable", "parameter_check", "archive_check")},
+    **{k: "assumed" for k in ("assumed_value", "assumed_default", "assumed_shared", "for_solution", "cited_data")},
+    **{k: "note" for k in (
+        "method_differs", "derived_value", "duplicate_removed", "plan_merged", "figure_problem", "term_not_found",
+        "scope", "paper_source", "reused_answer", "local_model", "other_assistant", "analysis", "archive_match",
+        "fit_model", "multimodal", "other_estimates")},
+}
+
+
+def kind_tier(kind_id: str) -> str:
+    """A kind's tier (a rule of the user's own, or a kind not in the catalogue: 'check')."""
+    return KIND_TIERS.get(kind_id or "", "check")
+
+
 # ---- the Flag settings window's sections: kinds of flag by what they are about (the window
 # listed each Things to check group with its flags under it -- most groups hold one flag of nearly the same words, so
 # every line came twice). A group is where Things to check lists a flag; a section is only the window's order.

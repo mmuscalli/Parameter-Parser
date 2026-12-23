@@ -210,7 +210,9 @@ def test_the_whole_run_counts_things_to_check_by_kind_adding_up_to_the_total():
                   {"001001001": [Flag("unit_unknown", "a")], "001001002": [Flag("unit_unknown", "b")]})
         b = paper("002", [Flag("unit_unknown", "d")], {})
         data = paper_queue.overview([a, b])
-    kinds = {label: (papers, things, rows) for label, papers, things, rows in data["flag_kinds"]}
+    # the same flag on a row and on the paper is one entry; the check tier adds up to the total
+    kinds = {label: (papers, things, rows) for tier, label, _column, papers, things, rows in data["flag_kinds"]
+             if tier == "check"}
     assert sum(t for _p, t, _r in kinds.values()) == data["totals"]["to_check"] == 4
     assert sorted(kinds.values()) == [(1, 1, 0), (2, 3, 2)]
 
