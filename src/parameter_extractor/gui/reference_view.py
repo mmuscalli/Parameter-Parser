@@ -1,7 +1,8 @@
 """
 The results' Reference data comparisons tab: where the run's values and a reference dataset's (the NASA Exoplanet
 Archive for exoplanets; reference_data.py) don't agree, by type -- differs, found but not in the reference, in the
-reference but not found, minor differences -- each type in its own faint colour. Identical comparisons on several
+reference but not found, minor differences -- each type in its own faint colour, each found value beside the
+model's quote for it. Identical comparisons on several
 rows are one line (Group identical comparisons); Export… writes every comparison, a line each, as a CSV.
 Shown only for runs compared with a reference.
 """
@@ -10,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -23,7 +24,9 @@ from parameter_extractor.gui.widgets import SpacedRows, mute, style_own
 TYPE_MARK = {ref.DIFFERS: "archive_diff", ref.NOT_IN_REFERENCE: "ref_not_in", ref.NOT_EXTRACTED: "ref_not_found",
              ref.MINOR: "muted"}
 TINT_ALPHA = 46
-COLUMNS = ["Parameter", "Found in the paper", "Reference value", "Difference", "Rows", "Note"]
+COLUMNS = ["Parameter", "Found in the paper", "Reference value", "Difference", "Quote / evidence", "Rows", "Note"]
+EVIDENCE, ROWS, NOTE = 4, 5, 6
+WIDTHS = (170, 120, 120, 120, 320, 90)          # the note takes the rest
 
 
 def _swatch(colour: QColor) -> QIcon:
@@ -45,6 +48,30 @@ def _difference(found, reference) -> str:
     return f"{diff:+.4g}" + (f" ({rel:+.3g} %)" if rel is not None else "")
 
 
+class _WrappedRows(SpacedRows):
+    """SpacedRows whose quote and note cells wrap onto several lines, measured at their column's width."""
+
+    def __init__(self, tree, gap: int = 4):
+        super().__init__(tree, gap=gap)
+        self.tree = tree
+
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        if index.column() in (EVIDENCE, NOTE):
+            option.features |= option.ViewItemFeature.WrapText
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        if index.column() not in (EVIDENCE, NOTE):
+            return size
+        text = index.data() or ""
+        width = max(40, self.tree.columnWidth(index.column()) - 12)
+        if index.column() == NOTE:                     # the last column stretches to the view's edge
+            width = max(width, self.tree.viewport().width() - self.tree.header().sectionPosition(NOTE) - 12)
+        rect = option.fontMetrics.boundingRect(QRect(0, 0, width, 100000), int(Qt.TextFlag.TextWordWrap), text)
+        return QSize(size.width(), max(size.height(), rect.height() + 2 * self.gap + 4))
+
+
 class ReferenceView(QWidget):
     """The comparisons of one run (`show_comparison`); `toPlainText` for tests."""
 
@@ -54,6 +81,7 @@ class ReferenceView(QWidget):
         self.paper = ""
         self.pack_id = ""
         self.run_dir: Optional[Path] = None
+        self.evidence: dict = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 6, 0, 0)
         layout.setSpacing(6)
@@ -77,28 +105,35 @@ class ReferenceView(QWidget):
         row.addWidget(self.saved_label)
         self.export_btn = QPushButton("Export comparisons as CSV…", clicked=self.export)
         self.export_btn.setToolTip("Every comparison in this tab, a line each, with the parameter, the value found, the "
-                                   "reference's value and their difference.")
+                                   "reference's value, their difference and the model's quote for the value.")
         row.addWidget(self.export_btn)
         layout.addLayout(row)
 
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(COLUMNS)
-        self.tree.setItemDelegate(SpacedRows(self.tree, gap=4))
+        self.tree.setItemDelegate(_WrappedRows(self.tree, gap=4))
         self.tree.setUniformRowHeights(False)
         self.tree.setIndentation(18)
         self.tree.setSortingEnabled(False)
         self.tree.setAlternatingRowColors(False)
+        self.tree.setWordWrap(True)
+        self.tree.setTextElideMode(Qt.TextElideMode.ElideNone)                 # quotes and notes read whole, on several lines if need be
         head = self.tree.header()
         head.setStretchLastSection(True)
+        head.sectionResized.connect(lambda *_: self.tree.scheduleDelayedItemsLayout())   # wrapped rows re-measured
         for i in range(len(COLUMNS) - 1):
             head.setSectionResizeMode(i, QHeaderView.ResizeMode.Interactive)
+        for c, width in enumerate(WIDTHS):          # before any rows: wrapped rows are measured at these widths
+            self.tree.setColumnWidth(c, width)
         layout.addWidget(self.tree, 1)
 
     # ---- filling ----------------------------------------------------------------------------------------------
 
     def show_comparison(self, comp: Optional[ref.Comparison], paper: str = "", pack_id: str = "",
-                        run_dir=None) -> None:
+                        run_dir=None, evidence=None) -> None:
+        """`evidence`: {(full_id, column): where the value came from} (`reference_data.evidence_of` the run's rows)."""
         self.comparison, self.paper, self.pack_id = comp, paper, pack_id
+        self.evidence = evidence or {}
         self.run_dir = Path(run_dir) if run_dir else None
         self.saved_label.setText("")
         self._fill()
@@ -150,14 +185,16 @@ class ReferenceView(QWidget):
             for g in groups:
                 rows = g.rows
                 shown_rows = rows[0] if len(rows) == 1 else f"{len(rows)} rows: {rows[0]}, …"
+                quote, quote_tip = self._evidence(g)
                 child = QTreeWidgetItem(top, [
                     g.column, "" if g.found is None else ref._shown(g.found).strip("'"),
                     "" if g.reference is None else ref._shown(g.reference).strip("'"),
                     _difference(g.found, g.reference) if kind in (ref.DIFFERS, ref.MINOR) else "",
-                    shown_rows, g.note])
+                    quote, shown_rows, g.note])
                 child.setIcon(0, _swatch(colour))
-                child.setToolTip(4, "\n".join(rows))
-                child.setToolTip(5, g.note)
+                child.setToolTip(EVIDENCE, quote_tip)
+                child.setToolTip(ROWS, "\n".join(rows))
+                child.setToolTip(NOTE, g.note)
                 try:
                     from parameter_extractor import column_labels
                     child.setToolTip(0, f"{g.column}\n{column_labels.readable(g.column, self.pack_id)}")
@@ -166,8 +203,25 @@ class ReferenceView(QWidget):
                 for c in (1, 2, 3):
                     child.setTextAlignment(c, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             top.setExpanded(kind != ref.MINOR)        # minor differences: the paper's values kept, folded
-        for c, width in enumerate((190, 140, 140, 130, 300)):
-            self.tree.setColumnWidth(c, width)
+        self.tree.doItemsLayout()                   # row heights for the wrapped quotes and notes
+
+    def _evidence(self, group) -> tuple:
+        """(the quote shown, its hover text) for a line: the model's quote for the found value (none for values not
+        found); rows quoted differently show the first and say how many others there are."""
+        if group.found is None:
+            return "", ""
+        quotes, tips = [], []
+        for item in group.items:
+            text = ref.evidence_text(self.evidence.get((item.full_id, item.column)))
+            if text and text not in quotes:
+                quotes.append(text)
+            if text:
+                tips.append(f"{item.row_label}: {text}" if len(group.items) > 1 else text)
+        if not quotes:
+            return "", ""
+        shown = quotes[0] + (f"  (+{len(quotes) - 1} other quote{'s' if len(quotes) > 2 else ''})"
+                             if len(quotes) > 1 else "")
+        return shown, "\n".join(tips[:40]) + ("\n…" if len(tips) > 40 else "")
 
     # ---- export -----------------------------------------------------------------------------------------------
 
@@ -185,7 +239,7 @@ class ReferenceView(QWidget):
             return None
         if not path.lower().endswith(".csv"):
             path += ".csv"
-        lines = ref.write_csv(self.comparison, path, paper=self.paper, pack_id=self.pack_id)
+        lines = ref.write_csv(self.comparison, path, paper=self.paper, pack_id=self.pack_id, evidence=self.evidence)
         self.saved_label.setText(f"{lines} comparisons saved to {Path(path).name}")
         return Path(path)
 

@@ -429,7 +429,8 @@ def _one_value(flag, cells, values) -> bool:
 
 class _StepKeys(QObject):
     """The one-by-one review's keys on the table (when it is on and no cell is being edited): ⏎ checks the flag on
-    all its values and moves on, D checks / unchecks this value alone, E correct, → / S skip, ← / B back."""
+    all its values and moves on, D marks this value alone checked / unchecked, E changes the cell's value, → / S skip,
+    ← / B back."""
 
     def __init__(self, window):
         super().__init__(window)
@@ -510,8 +511,8 @@ class FlaggedValuesWindow(QDialog):
         # one value at a time, from the keyboard: the values to check first, then the assumed ones
         self.one_btn = QPushButton("One at a time", checkable=True)
         self.one_btn.setToolTip("Go through the flagged values one at a time, the things to check first: Enter "
-                                "checks the flag on all its values and moves on, D checks or unchecks this value "
-                                "alone, E corrects it, → skips, ← goes back")
+                                "marks the flag checked on all its values and moves on, D marks this value alone as checked or "
+                                "unchecked, E changes the cell's value, → skips, ← goes back")
         self.one_btn.toggled.connect(self.set_one_by_one)
         top.addWidget(self.all_columns_box)
         top.addWidget(self.open_only_box)
@@ -540,11 +541,11 @@ class FlaggedValuesWindow(QDialog):
         keys.setSpacing(8)
         self.back_btn = QPushButton("← Back", clicked=lambda: self.step_back())
         self.skip_btn = QPushButton("Skip →", clicked=lambda: self.step_next())
-        self.correct_btn = QPushButton("Correct  E", clicked=lambda: self.step_correct())
-        self.value_btn = QPushButton("Check this value  D", clicked=lambda: self.step_toggle_value())
+        self.correct_btn = QPushButton("Change cell value (E)", clicked=lambda: self.step_correct())
+        self.value_btn = QPushButton("Mark value as checked (D)", clicked=lambda: self.step_toggle_value())
         self.value_btn.setToolTip("Check or uncheck this value alone. A value marked here keeps its mark when the "
                                   "flag is checked on all its values (⏎).")
-        self.accept_btn = QPushButton("Check all values for flag  ⏎", clicked=lambda: self.step_accept())
+        self.accept_btn = QPushButton("Check all values for flag (⏎)", clicked=lambda: self.step_accept())
         self.accept_btn.setToolTip("Mark the flag checked on every value it is about (values checked or unchecked "
                                    "on their own keep their marks), then go to the next value")
         for b in (self.back_btn, self.skip_btn):
@@ -766,8 +767,8 @@ class FlaggedValuesWindow(QDialog):
     def _value_button(self, cell) -> None:
         flagged = bool(cell and self.cell_flags.get(cell))
         self.value_btn.setEnabled(flagged and not self.read_only)
-        self.value_btn.setText("Uncheck this value  D" if flagged and not self._open(cell) else
-                               "Check this value  D")
+        self.value_btn.setText("Mark value as unchecked (D)" if flagged and not self._open(cell) else
+                               "Mark value as checked (D)")
 
     def step_toggle_value(self) -> None:
         """D: this value alone checked (or, when it is checked, kept open), whatever its flags' own marks say."""

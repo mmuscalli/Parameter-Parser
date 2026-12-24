@@ -84,6 +84,7 @@ def test_flags_split_by_type():
         assert k in flag_settings.CATALOGUE and k in flag_settings.KIND_TIERS
     assert flag_settings.kind_tier("reference_differs") == "check"
     assert flag_settings.kind_tier("reference_match") == "note"
+    assert flag_settings.kind_tier("reference_not_extracted") == "note"
     assert flag_settings.kind_tier("reference_filled") == "assumed"
 
 
@@ -150,16 +151,31 @@ def test_csv_and_tab():
         assert (d["found"], d["reference_value"], d["difference"], d["difference_%"]) == ("104.0", "100.0", "4", "4")
         assert d["comparison"] == "Differs from the NASA Exoplanet Archive" and d["row"] == "HD 1 b"
 
+        from types import SimpleNamespace
+        from parameter_extractor.schemas.row_schema import CellSource
+        rows = [SimpleNamespace(full_id="001001001", provenance={
+                    "pl_orbper": CellSource(origin="planet parameters", quote="HD 1 b P 104.0", source="Table 2", page=4),
+                    "pl_orbincl": CellSource(origin="planet parameters", quote="i = 88 deg", source="Sect. 3")}),
+                SimpleNamespace(full_id="001002001", provenance={
+                    "pl_orbincl": CellSource(origin="planet parameters", quote="both at i = 88", source="Sect. 3")})]
+        evidence = ref.evidence_of(rows)
+        ref.write_csv(comp, path, paper="doe2030", evidence=evidence)
+        d = next(l for l in csv.DictReader(open(path)) if l["parameter"] == "pl_orbper" and l["found"] == "104.0")
+        assert (d["quote"], d["quote_source"]) == ("HD 1 b P 104.0", "Table 2, p. 4"), d
+        assert ref.evidence_text(evidence[("001001001", "pl_orbper")]) == "HD 1 b P 104.0 (Table 2, p. 4)"
+
         view = ReferenceView()
-        view.show_comparison(comp, paper="doe2030", run_dir=tmp)
+        view.show_comparison(comp, paper="doe2030", run_dir=tmp, evidence=evidence)
         app.processEvents()
         text = view.toPlainText()
         assert "Compared with the NASA Exoplanet Archive" in text
         for heading in ("Differs from the NASA Exoplanet Archive  (1)", "Found, not in the NASA Exoplanet Archive  (3)",
                         "In the NASA Exoplanet Archive, not found  (1)", "Minor differences"):
             assert heading in text, text
-        assert "pl_orbper | 104 | 100 | +4 (+4 %) | HD 1 b" in text, text
-        assert "pl_orbincl | 88 |  |  | 2 rows: HD 1 b, …" in text, text       # the same on two rows: one line
+        assert "pl_orbper | 104 | 100 | +4 (+4 %) | HD 1 b P 104.0 (Table 2, p. 4) | HD 1 b" in text, text
+        # the same on two rows: one line, quoted differently: the first quote and how many others
+        assert "pl_orbincl | 88 |  |  | i = 88 deg (Sect. 3)  (+1 other quote) | 2 rows: HD 1 b, …" in text, text
+        assert "pl_rvamp |  | 50 |  |  |" in text, text                  # not found: nothing to quote
         view.group_box.setChecked(False)
         assert view.toPlainText().count("pl_orbincl | 88") == 2
         assert view.discrepancies() == 5

@@ -1405,7 +1405,7 @@ class MainWindow(QMainWindow):
         self.review_flagged_btn = QPushButton("Review flagged values…", clicked=lambda: self.review_flagged_values())
         self.review_flagged_btn.setToolTip("The flagged values one at a time, the things to check first, each beside "
                                            "the table or figure it came from: Enter checks the flag on all its values "
-                                           "and moves on, D checks or unchecks one value, E corrects it, → skips, "
+                                           "and moves on, D marks one value checked or unchecked, E changes the cell's value, → skips, "
                                            "← goes back.")
         self._style_review_btn()
         flags_row.addWidget(self.review_flagged_btn)
@@ -2828,7 +2828,8 @@ class MainWindow(QMainWindow):
             comp = reference_data.load(result.run_dir, result.csv_path)
         except Exception:                        # noqa: BLE001 -- a broken file never stops the results
             comp = None
-        self.reference_view.show_comparison(comp, paper=result.paper_id, pack_id=result.pack, run_dir=result.run_dir)
+        self.reference_view.show_comparison(comp, paper=result.paper_id, pack_id=result.pack, run_dir=result.run_dir,
+                                            evidence=reference_data.evidence_of(result.rows) if comp else None)
         index = self.tabs.indexOf(self.reference_view)
         self.tabs.setTabText(index, f"Reference data comparisons ({self.reference_view.discrepancies()})")
         self.tabs.setTabVisible(index, comp is not None)

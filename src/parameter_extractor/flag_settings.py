@@ -235,13 +235,13 @@ KIND_TIERS: Dict[str, str] = {
         "lookup_unavailable", "plan_mismatch", "set_no_values", "set_gap", "no_starting_composition",
         "paper_summary", "summary_mixed", "possible_duplicate", "no_results", "table_check", "table_not_found",
         "label_compound", "repeated_result", "table_compound", "figure_axis", "figure_series", "auto_digitized",
-        "new_variable", "parameter_check", "reference_differs", "not_in_reference", "reference_not_extracted")},
+        "new_variable", "parameter_check", "reference_differs", "not_in_reference")},
     **{k: "assumed" for k in ("assumed_value", "assumed_default", "assumed_shared", "for_solution", "cited_data",
                               "reference_filled")},
     **{k: "note" for k in (
         "method_differs", "derived_value", "duplicate_removed", "plan_merged", "figure_problem", "term_not_found",
         "scope", "paper_source", "reused_answer", "local_model", "other_assistant", "analysis", "reference_match",
-        "fit_model", "multimodal", "other_estimates")},
+        "reference_not_extracted", "fit_model", "multimodal", "other_estimates")},
 }
 
 

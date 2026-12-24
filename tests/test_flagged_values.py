@@ -399,9 +399,9 @@ def test_one_value_at_a_time_from_the_keyboard():
         w._go(target)
         press(Qt.Key.Key_D, "d")
         assert not w._open(target) and all(w._open(c) for c in order if c != target)
-        assert w.value_btn.text().startswith("Uncheck")
+        assert w.value_btn.text() == "Mark value as unchecked (D)"
         press(Qt.Key.Key_D, "d")
-        assert w._open(target) and w.value_btn.text().startswith("Check")
+        assert w._open(target) and w.value_btn.text() == "Mark value as checked (D)"
         w._go(first)
         if sharing:
             assert (f"also checks {len(sharing) - 1} other value" in w.step_also.text()) == (len(sharing) > 1)

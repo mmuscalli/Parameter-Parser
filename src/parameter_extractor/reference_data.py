@@ -357,12 +357,44 @@ def difference(found, reference) -> Tuple[Optional[float], Optional[float]]:
     return a - b, (100.0 * (a - b) / abs(b) if b else None)
 
 
+def evidence_of(rows) -> Dict[Tuple[str, str], object]:
+    """{(full_id, column): where the value came from} for a run's rows (objects with `full_id` and `provenance`)."""
+    out: Dict[Tuple[str, str], object] = {}
+    for r in rows or ():
+        for column, src in (getattr(r, "provenance", None) or {}).items():
+            if src is not None:
+                out[(r.full_id, column)] = src
+    return out
+
+
+def where_of(src) -> str:
+    """'Table 3, p. 9': where a value's quote is from."""
+    if src is None:
+        return ""
+    page = getattr(src, "page", None)
+    return ", ".join(x for x in (getattr(src, "source", "") or "", f"p. {page}" if page else "") if x)
+
+
+def evidence_text(src) -> str:
+    """A value's quote (or, without one, where it is from) as one line: 'HD 2952 b P 312.08 (Table 3, p. 9)'."""
+    if src is None:
+        return ""
+    quote = (getattr(src, "quote", "") or "").strip()
+    where = where_of(src)
+    if quote:
+        return f"{quote} ({where})" if where else quote
+    return where
+
+
 CSV_COLUMNS = ["paper", "reference_source", "reference_set", "comparison", "row", "solution", "full_id", "parameter",
-               "parameter_name", "found", "reference_value", "difference", "difference_%", "note"]
+               "parameter_name", "found", "reference_value", "difference", "difference_%", "quote", "quote_source",
+               "note"]
 
 
-def write_csv(comp: Comparison, path, paper: str = "", pack_id: str = "", types=TYPES) -> int:
-    """Every comparison of the chosen types, a line each (grouped ones too); returns the number of lines."""
+def write_csv(comp: Comparison, path, paper: str = "", pack_id: str = "", types=TYPES, evidence=None) -> int:
+    """Every comparison of the chosen types, a line each (grouped ones too), with the found value's quote and where
+    it is from (`evidence`: `evidence_of` the run's rows); returns the number of lines."""
+    evidence = evidence or {}
     from parameter_extractor import column_labels
     lines = 0
     with open(path, "w", newline="", encoding="utf-8") as f:
@@ -377,9 +409,12 @@ def write_csv(comp: Comparison, path, paper: str = "", pack_id: str = "", types=
                     words = column_labels.readable(i.column, pack_id)
                 except Exception:          # noqa: BLE001 -- the words are a convenience
                     words = ""
+                src = evidence.get((i.full_id, i.column)) if i.found is not None else None
+                quote = (getattr(src, "quote", "") or "") if src is not None else ""
                 w.writerow([paper, comp.source, comp.reference, type_label(t, "the " + comp.source if comp.source else "the reference"), i.record, i.solution,
                             i.full_id, i.column, words, "" if i.found is None else i.found,
                             "" if i.reference is None else i.reference,
-                            "" if diff is None else f"{diff:.6g}", "" if rel is None else f"{rel:.3g}", i.note])
+                            "" if diff is None else f"{diff:.6g}", "" if rel is None else f"{rel:.3g}",
+                            quote, where_of(src), i.note])
                 lines += 1
     return lines
